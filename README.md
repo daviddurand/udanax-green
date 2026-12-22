@@ -55,6 +55,21 @@ current directory.
     tests/smoke.sh     start-up smoke test (run by `make check`)
     .clang-format      formatting rules (`make format`)
 
+## Tested configurations
+
+| Compiler / platform              | WORD_BITS | Address | `make check`                    |
+|----------------------------------|-----------|---------|---------------------------------|
+| Apple clang 21, macOS arm64      | 32        | 64      | pass                            |
+| Apple clang 21, macOS arm64      | 64        | 64      | pass                            |
+| gcc 12, Debian i386 (container)  | 32        | 32      | backend aborts at quit (see below) |
+| gcc 12, Debian i386 (container)  | 64        | 32      | pass                            |
+
+The i386 `backend` failure is an original bug: `writeenfilades()` in
+`corediskout.c` passes a partly uninitialized stack crum to the disk writer,
+and on that platform the garbage `age` byte equals `RESERVED`, tripping an
+internal assertion.  Re-opening an existing `enf.enf` also fails on every
+platform (see the REVIEW note in `hgetinfo()` in `corediskin.c`).
+
 ## Known problems
 
 The port deliberately did **not** fix bugs in the original logic.  Suspected
