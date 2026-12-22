@@ -13,10 +13,11 @@
 #include "xanadu.h"
 
 /*
- * NOTE: the structures below are written to the disk file (enf.enf) as raw
- * bytes, so the on-disk format depends on XU_WORD_BITS (the width of INT)
- * and on the compiler's struct layout.  Files written by a 32-bit-word build
- * cannot be read by a 64-bit-word build and vice versa.
+ * NOTE: some of the structures below (the file header, the block header and
+ * the partial-free-space table) are written to the disk file (enf.enf) as
+ * raw bytes.  Their fields have fixed widths, so the format does not depend
+ * on XU_WORD_BITS, but it does depend on byte order and struct layout.
+ * Everything else is packed into blocks using the humber encoding.
  */
 
 /* typediskloafhedr */
@@ -142,18 +143,26 @@ extern struct structdiskheader diskheader;
 #define SPANFDISKLOCATION (NUMDISKLOAFSINHEADER + 2)
 #define PARTIALFREEDISKLOCATION (NUMDISKLOAFSINHEADER + 3)
 
+/*
+ * The partial-free-space table is stored on disk as raw structs (starting
+ * at PARTIALFREEDISKLOCATION), so its fields have fixed widths: the same
+ * enf.enf works with either XU_WORD_BITS.  (They were INT, which made the
+ * table -- and so the file -- depend on the word size.)
+ */
 typedef struct {
-    INT partialdiskblocknumber;
+    int32_t partialdiskblocknumber;
     unsigned short freespaceinloaf;
     SINT moreallignmentdummy;
 } freediskentry;
 
 #define NFREEENTRYS ((NUMBYTESINLOAF - sizeof(freediskentry)) / (sizeof(freediskentry)))
 typedef struct {
-    INT nextdiskblocknumber;
-    INT numberofentrysinthisblock;
+    int32_t nextdiskblocknumber;
+    int32_t numberofentrysinthisblock;
     freediskentry freeentryarray[NFREEENTRYS];
 } freediskarray;
+_Static_assert(sizeof(freediskentry) == 8, "on-disk free-space entry must be 8 bytes");
+_Static_assert(sizeof(freediskarray) <= NUMBYTESINLOAF, "free-space table block must fit a block");
 
 extern int varcrums; /* defined in entexit.c (was a tentative definition here) */
 

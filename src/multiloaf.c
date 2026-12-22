@@ -71,7 +71,7 @@ void dumpfdorderedtable(void) {
 void dumpfreediskentry(freediskentry *ptr) {
 #ifndef DISTRIBUTION
     fprintf(stderr, "partialdiskblocknumber = %" XU_PRId " freespaceinloaf = %d\n",
-            diskntohl(ptr->partialdiskblocknumber), diskntohs(ptr->freespaceinloaf));
+            (INT)diskntohl(ptr->partialdiskblocknumber), diskntohs(ptr->freespaceinloaf));
 #endif
 }
 
@@ -103,7 +103,7 @@ void savepartialdiskalloctabletodisk(void) {
             bucket++;
             if (bucket >= NUMBEROFFREEDISKBUCKETS) {
                 /*goto endofbuckets;*/
-                loaf.numberofentrysinthisblock = diskhtonl(i);
+                loaf.numberofentrysinthisblock = diskhtonl((int32_t)i);
                 loaf.nextdiskblocknumber = 0;
                 actuallywriteloaf((typeuberrawdiskloaf *)&loaf, blocknumber);
                 return;
@@ -113,7 +113,7 @@ void savepartialdiskalloctabletodisk(void) {
         loaf.freeentryarray[i] = *(ptr->stuff);
         if (i >= (INT)NFREEENTRYS - 1) {
             dl = diskalloc();
-            loaf.nextdiskblocknumber = diskhtonl(dl.diskblocknumber);
+            loaf.nextdiskblocknumber = diskhtonl((int32_t)dl.diskblocknumber);
             loaf.numberofentrysinthisblock = diskhtonl(NFREEENTRYS);
             actuallywriteloaf((typeuberrawdiskloaf *)&loaf, blocknumber);
             /* REVIEW(c17): off-by-one: the loop's "i++" runs after this, so the
@@ -189,7 +189,7 @@ void addtofreediskstructures(freediskentry *diskentry) {
 void addallocatedloaftopartialallocedtables(typediskloafptr dp, INT size) {
     freediskentry stuff;
     /*fprintf(stderr,"addallocatedloaftopartialallocedtables entering\n");*/
-    stuff.partialdiskblocknumber = diskhtonl(dp.diskblocknumber);
+    stuff.partialdiskblocknumber = diskhtonl((int32_t)dp.diskblocknumber);
     stuff.freespaceinloaf = diskhtons(sizeof(typeuberrawdiskloaf) - size - SIZEOFUBERDISKHEADER);
     addtofreediskstructures(&stuff);
     /*fprintf(stderr,"addallocatedloaftopartialallocedtables exiting\n");*/
@@ -327,7 +327,7 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
     if (!freeentry) {
         dlp = diskalloc();
         dlp.insidediskblocknumber = 0 /*1*/;
-        diskentry.partialdiskblocknumber = diskhtonl(dlp.diskblocknumber);
+        diskentry.partialdiskblocknumber = diskhtonl((int32_t)dlp.diskblocknumber);
         /* REVIEW(c17): size is not checked against NUMBYTESINLOAF -
            SIZEOFUBERDISKHEADER (1018); the diagnostic above only prints.  A larger
            loaf makes this negative, which wraps in the unsigned short and then
@@ -344,7 +344,7 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
             dumpincoretables();
 #ifndef DISTRIBUTION
             fprintf(stderr, "size = %" XU_PRId " number = %" XU_PRId "\n ", size,
-                    diskntohl(freeentry->partialdiskblocknumber));
+                    (INT)diskntohl(freeentry->partialdiskblocknumber));
             gerror("partialdiskalloc  found loaf too small\n");
 #else
             gerror("");
@@ -352,7 +352,7 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
         }
         dlp.diskblocknumber = diskntohl(freeentry->partialdiskblocknumber);
         actuallyreadrawloaffromhash((typeuberrawdiskloaf *)&loaf,
-                                    diskntohl(freeentry->partialdiskblocknumber));
+                                    (INT)diskntohl(freeentry->partialdiskblocknumber));
         dlp.insidediskblocknumber =
             findandallocateinsidediskblocknumber(dlp.diskblocknumber, size, &loaf);
         if (dlp.insidediskblocknumber > 100) {

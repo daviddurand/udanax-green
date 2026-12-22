@@ -31,9 +31,12 @@ Each configuration builds into its own directory,
   32-bit programs, so 32-bit-address builds must be done elsewhere (e.g. an
   i386 Linux container).
 
-The disk file (`enf.enf`) stores raw structures that contain `INT`s, so files
-written by a `WORD_BITS=32` build cannot be read by a `WORD_BITS=64` build or
-vice versa.
+The disk file (`enf.enf`) has the same format for both word sizes: its raw
+structures use fixed-width fields, and everything else is stored in the
+"humber" variable-length encoding.  Humbers hold at most 32 bits, so with
+`WORD_BITS=64` values of 2^31 or more cannot be stored (see the REVIEW note
+in `tumbleari.c`).  The file is in host byte order, so it is not portable
+between big- and little-endian machines.
 
 ## Programs
 
