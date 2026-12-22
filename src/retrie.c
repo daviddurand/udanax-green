@@ -209,9 +209,8 @@ typecontext *findcbcnd(typecorecrum *father, typewid *offsetptr, tumbler *addres
 
     if (father->height != 0) {
         prologuend(father, offsetptr, &grasp, (typedsp *)NULL);
-        /* REVIEW(c17): 'retr' is only assigned inside the loop condition; if findleftson
-         * returns NULL (no sons in core/on disk) the function returns an uninitialized
-         * pointer.  Initialize retr = NULL. */
+        /* Fixed: retr was uninitialized when father had no sons. */
+        retr = NULL;
         for (ptr = findleftson((typecuc *)father); ptr; ptr = getrightbro(ptr))
             if (retr = findcbcnd(ptr, &grasp, address, index))
                 break;

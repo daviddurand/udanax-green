@@ -178,13 +178,10 @@ static void findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typ
         else
             tumblerincrement(&lowerbound, 0, 1, isaptr);
     }
-    /* REVIEW(c17): in a DISTRIBUTION build there is no else branch, so an atomtype other
-     * than TEXTATOM/LINKATOM (with lowerbound shorter than hintisa) leaves *isaptr
-     * unset and the caller tumblerjustify()s and inserts at a garbage address. */
-#ifndef DISTRIBUTION
+    /* Fixed: the else branch only existed in non-DISTRIBUTION builds, so an
+     * unknown atomtype left *isaptr unset in DISTRIBUTION builds. */
     else
         gerror("findisatoinsertmoleculegr\n");
-#endif
 }
 
 static void klugefindisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr,

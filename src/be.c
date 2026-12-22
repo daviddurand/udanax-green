@@ -110,9 +110,9 @@ bool establishprotocol(FILE *inp, FILE *outp) {
     temptask.outp = outp;
     temptask.errp = stderr;
 
-    /* REVIEW(c17): temptask.charinbuff/charbuff are never initialized, but
-       pullc() checks charinbuff first; if the stack garbage is nonzero the
-       first "character" is a garbage byte and the handshake may be misread. */
+    /* Fixed: charinbuff was never initialized, so pullc() could return a
+       garbage pushed-back character during the handshake. */
+    temptask.charinbuff = FALSE;
     while ((ch = pullc(&temptask)) != '\n')
         ;
     while ((ch = pullc(&temptask)) == '\n')

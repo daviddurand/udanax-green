@@ -56,13 +56,14 @@ void diskflush(void) {
 
 /* Write entire granfilade and spanfilade to disk and flag as unmodified in core */
 void writeenfilades(void) {
-    typecbc temporgl;
+    /* Zero-initialized: this stack crum used to have most fields (notably
+       age) uninitialized, and orglwritepart2() calls reserve() on it, which
+       aborted whenever the garbage age happened to equal RESERVED (seen on
+       i386 Linux). */
+    typecbc temporgl = {0};
 
-    /* REVIEW(c17): possible bug: temporgl is a stack crum with most fields
-       (notably age) uninitialized.  orglwritepart2() calls reserve() on it,
-       which aborts if the garbage age happens to equal RESERVED, and
-       rejuvinate() later.  granf/spanf->leftbroorfather are also left pointing
-       at this stack object after return (dangling if they outlive the call). */
+    /* REVIEW(c17): granf/spanf->leftbroorfather are left pointing at this
+       stack object after return (dangling if they outlive the call). */
     temporgl.leftbroorfather = NULL;
     temporgl.modified = TRUE;
     temporgl.cinfo.granstuff.orglstuff.orglincore = TRUE;
@@ -366,7 +367,10 @@ void deletefullcrumandgarbageddescendents(typediskloafptr diskptr, bool deletefu
                                           typediskloaf *loafp, typediskloafptr newdiskptr) {
     typecbc *tempcbc;
     typecbc crum;
-    typeuberrawdiskloaf crum2;
+    /* Storage that inorglinternal() uses as the orgl's apex crum: zeroed (its
+       unset fields, notably age, used to be stack garbage) and aligned for
+       the crum's pointers. */
+    _Alignas(max_align_t) typeuberrawdiskloaf crum2 = {0};
 
     if (diskptr.diskblocknumber == DISKPTRNULL) {
         return;
@@ -403,8 +407,10 @@ void deletefullcrumandgarbageddescendents(typediskloafptr diskptr, bool deletefu
 
 void deletewithgarbageddescendents(typediskloafptr diskptr, typecuc *father,
                                    bool deletefullcrumflag) {
-    typecbc *ptr;
-    typediskloafptr ignoreddiskptr;
+    typecbc *ptr = NULL;
+    /* Fixed: was passed on uninitialized; it is ignored by the callee when
+       deletefullcrumflag is TRUE, as it is here. */
+    typediskloafptr ignoreddiskptr = {DISKPTRNULL, 0};
 
     if (father->height > 0) {
         ptr = (typecbc *)findleftson(father);
@@ -426,8 +432,7 @@ void deletewithgarbageddescendents(typediskloafptr diskptr, typecuc *father,
                      SPANFDISKLOCATION) {
             deletefullcrumandgarbageddescendents(
                 ((typecbc *)father)->cinfo.granstuff.orglstuff.diskorglptr, TRUE,
-                /*ECH 8-28-88ignoreddiskptr,*/ (typediskloaf *)NULL,
-                ignoreddiskptr); /* REVIEW(c17): ignoreddiskptr is never initialized */
+                /*ECH 8-28-88ignoreddiskptr,*/ (typediskloaf *)NULL, ignoreddiskptr);
         }
     }
     /*subtreefree(ptr);*/ /*12/04/86*/

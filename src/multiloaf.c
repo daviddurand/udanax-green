@@ -202,9 +202,10 @@ void changefreediskstructures(freediskentry *diskentry, INT newsize) {
     /*fprintf(stderr,"entering changefreediskstructures-----------------\n");*/
     /*dumpfdhashtable();*/
     temp = fdhash(diskntohl(diskentry->partialdiskblocknumber));
-    /* REVIEW(c17): if no entry matches, newptr is used uninitialized after
-       this loop. */
+    /* Fixed: newptr was uninitialized when no entry matched, and the
+       not-found test (oldptr == newptr) could never fire. */
     oldptr = 0;
+    newptr = NULL;
     for (ptr = fdhashtable[temp]; ptr; ptr = ptr->next) {
         if (ptr->stuff->partialdiskblocknumber == diskentry->partialdiskblocknumber) {
             newptr = ptr;
@@ -212,7 +213,7 @@ void changefreediskstructures(freediskentry *diskentry, INT newsize) {
         }
         oldptr = ptr;
     }
-    if (oldptr == newptr) {
+    if (newptr == NULL) {
 #ifndef DISTRIBUTION
         gerror("in hashfromdiskblock not found\n");
 #else
@@ -373,9 +374,10 @@ void deletefromfreediskstructures(freediskentry *diskentry) {
     freediskconscell *ptr, *newptr, *oldptr;
     /* first change hash table*/
     temp = fdhash(diskntohl(diskentry->partialdiskblocknumber));
-    /* REVIEW(c17): if no entry matches, newptr is used uninitialized after
-       this loop. */
+    /* Fixed: newptr was uninitialized when no entry matched, and the
+       not-found test (oldptr == newptr) could never fire. */
     oldptr = 0;
+    newptr = NULL;
     for (ptr = fdhashtable[temp]; ptr; ptr = ptr->next) {
         if (ptr->stuff->partialdiskblocknumber == diskentry->partialdiskblocknumber) {
             newptr = ptr;
@@ -383,7 +385,7 @@ void deletefromfreediskstructures(freediskentry *diskentry) {
         }
         oldptr = ptr;
     }
-    if (oldptr == newptr) {
+    if (newptr == NULL) {
 #ifndef DISTRIBUTION
         gerror("in hashfromdiskblock not found\n");
 #else
@@ -500,11 +502,10 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
     if (temp < 0) {
         dumphexstuff(lp);
         dumphexstuff((char *)loafp);
-        /* REVIEW(c17): 'n' is uninitialized here, and the format has fewer
-           conversions than arguments (size is never printed). */
+        /* Fixed: printed the uninitialized 'n' (and never printed size). */
         fprintf(stderr,
                 "2temp = %" XU_PRId " lp = %p loafp = %p i = %" XU_PRId "  size = %" XU_PRId " \n",
-                temp, lp, loafp, i, n, size);
+                temp, lp, loafp, i, size);
         fprintf(stderr, "lp - loafp = %td ", lp - (char *)loafp);
         fprintf(stderr,
                 "expression = %" XU_PRId " diskblocknumber = %" XU_PRId " number = %" XU_PRId "\n",

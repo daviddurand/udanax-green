@@ -80,9 +80,9 @@ void intersectlinksets(typetask *taskptr, typelinkset linkset1, typelinkset link
 
     /* At least two linksets aren't null */
     /* If only two are, put them in temp1 and linkset2 */
-    /* REVIEW(c17): if all three linksets are NULL (e.g. findlinksfromtothreesp called
-     * with no from/to/three specs), the early return above is skipped and temp1 is
-     * never assigned, so the loop below walks an uninitialized pointer. */
+    /* Fixed: if all three linksets were NULL, temp1 was never assigned and
+     * the loop below walked an uninitialized pointer; now it finds nothing. */
+    temp1 = NULL;
     if (linkset1)
         temp1 = linkset1;
     if (linkset1 && !linkset2 && linkset3) {

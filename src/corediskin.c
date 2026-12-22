@@ -182,11 +182,10 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     hgetfromloaf(&temp, loafp);
     hgetfromloaf(&temp2, loafp);
     if (/*FALSE&&*/ crumptr) {
-        /* REVIEW(c17): possible bug: crumptr is raw, uninitialized stack storage
-           (crum2 in deletefullcrumandgarbageddescendents), not a crum from
-           createcrum().  Fields not set below (age, leftson, ...) are garbage, yet
-           rejuvinate() at the end reads ->age: if it happens to equal RESERVED,
-           reservnumber is decremented or testforrejuvinate() runs on it. */
+        /* crumptr is caller-supplied storage (crum2 in
+           deletefullcrumandgarbageddescendents), not a crum from createcrum();
+           the caller now zero-initializes it, so the fields not set below
+           (age, leftson, ...) are no longer stack garbage. */
         ptr = (typecuc *)crumptr; /* ECH I DON'T LIKE THIS!!! */
     }
     else {
@@ -265,43 +264,32 @@ void hgetinfo(/*this assumes ptr crum is ok except for info*/
             return;
         }
         else if (ptr->cinfo.infotype == GRANORGL) {
-            /* REVIEW(c17): likely bug: the comment that starts below was meant to end
-               after the gerror() block, but its "*" + "/" terminator has been lost (the
-               line now reads just "/"), so it swallows the real code.  Compared with
-               hputinfo() in corediskout.c, which writes diskblocknumber AND
-               insidediskblocknumber for GRANORGL and the homedoc tumbler for 2-D
-               bottom crums:
-                 - GRANORGL: *loafptrptr is never advanced and insidediskblocknumber is
-                   never read, so every following son in the loaf is decoded from the
-                   wrong offset;
-                 - the "else" below now applies to non-2-D GRANNULL crums and decodes a
-                   2-D homedoc tumbler they never wrote;
-                 - 2-D bottom crums (is2dcrum true) read nothing, so homedoc is lost.
-               Any granf/spanf/POOM loaf containing these crums is misread when it is
-               paged back in from disk. */
+            /* Restored: a lost comment terminator in the original sources had
+               commented out the code from here to the 2-D branch, so the loaf
+               pointer was never advanced past diskblocknumber,
+               insidediskblocknumber was never read, and 2-D bottom crums lost
+               their homedoc.  This now mirrors hputinfo() in corediskout.c. */
             ptr->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber = intof((humber)*loafptrptr);
-            /*          if(temp == 0 || temp == -1){
-
-             fprintf(stderr,"bad diskblocknumber = %d \n",temp);
-
-             gerror("boo in hgetinfo");
-
-             }
-
-             /
-             (*loafptrptr) += lengthof((humber)*loafptrptr);
-             ptr->cinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber = intof((humber)*loafptrptr);
-             (*loafptrptr) += lengthof((humber)*loafptrptr);
-             return;
-             } else {
-             return;
-             }
-             } else {
-             if(ptr ->height) {
-             -- looks like we got this all*/
+            /*  if (temp == 0 || temp == -1) {
+                    fprintf(stderr, "bad diskblocknumber = %d \n", temp);
+                    gerror("boo in hgetinfo");
+                }
+            */
+            (*loafptrptr) += lengthof((humber)*loafptrptr);
+            ptr->cinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber =
+                intof((humber)*loafptrptr);
+            (*loafptrptr) += lengthof((humber)*loafptrptr);
+            return;
         }
         else {
-
+            return;
+        }
+    }
+    else {
+        if (ptr->height) {
+            /* looks like we got this all */
+        }
+        else {
             temp = tumblerptrtofixed((humber)*loafptrptr, &((type2dcbc *)ptr)->c2dinfo.homedoc);
             (*loafptrptr) += temp;
         }

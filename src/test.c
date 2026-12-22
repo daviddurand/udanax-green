@@ -214,7 +214,7 @@ void dumpwholesubtree(typecuc *father) {
 void assertspecisstring(typespecset specptr, char *string) {
 #ifndef DISTRIBUTION
     typetask taskfoo;
-    typevstuffset vstuffset;
+    typevstuffset vstuffset = NULL;
     INT i;
     INT savedebug;
     fprintf(stderr, "assertspecisstring entering \n");
@@ -234,11 +234,13 @@ void assertspecisstring(typespecset specptr, char *string) {
      }
      fprintf(stderr,"in assertspecisstring succeded %s \n",string);
      */
-    /* REVIEW(c17): doretrievev()'s result is ignored, so vstuffset may be
-       uninitialized or NULL here; and typetext.string is not NUL-terminated,
-       so %s reads past the text. */
-    fprintf(stderr, "in assertspecisstring string2 =%s %" XU_PRId "\n", vstuffset->xxxtext.string,
-            vstuffset->xxxtext.length);
+    /* Fixed: doretrievev()'s result was ignored and vstuffset could be
+       uninitialized or NULL; the text is printed with an explicit length
+       because typetext.string is not NUL-terminated. */
+    if (vstuffset)
+        fprintf(stderr, "in assertspecisstring string2 =%.*s %" XU_PRId "\n",
+                (int)vstuffset->xxxtext.length, vstuffset->xxxtext.string,
+                vstuffset->xxxtext.length);
     tfree(&taskfoo);
     debug = savedebug;
     fprintf(stderr, "assertspecisstring leaving \n");

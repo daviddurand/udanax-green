@@ -154,10 +154,10 @@ void sporglset2vspanset(typetask *taskptr, typeisa *homedoc, typesporglset *spor
 
     sporglptr = (typesporgl *)*sporglsetptr;
     /*  tumblerclear (&zero); */
-    /* REVIEW(c17): findorgl's result is ignored; on failure (non-DISTRIBUTION build)
-     * it returns FALSE without setting orgl, so ispan2vspanset below runs on an
-     * uninitialized orgl pointer. */
-    (void)findorgl(taskptr, granf, homedoc /*&sporglptr->sporgladdress*/, &orgl, type);
+    /* Fixed: findorgl's result was ignored, so on failure ispan2vspanset ran on
+     * an uninitialized orgl pointer.  Now nothing is added to the vspanset. */
+    if (!findorgl(taskptr, granf, homedoc /*&sporglptr->sporgladdress*/, &orgl, type))
+        return;
     ispan.itemid = ISPANID;
     ispan.next = NULL;
     movetumbler(&sporglptr->sporglorigin, &ispan.stream);
@@ -195,15 +195,11 @@ void unpacksporgl(typesporglset sporglptr, tumbler *streamptr, tumbler *widthptr
         movetumbler(&((typesporgl *)sporglptr)->sporgladdress,
                     &infoptr->homedoc /* should be sourcedoc */);
     }
-    /* REVIEW(c17): on a bad itemid nothing is stored, so *streamptr, *widthptr and
-     * infoptr->homedoc keep whatever the caller had (often uninitialized) and the
-     * iszerotumbler(widthptr) test below reads them. */
+    /* Fixed: a bad itemid used to print a message and carry on with the
+     * outputs unset (often uninitialized); it is now fatal like the other
+     * consistency checks here. */
     else {
-#ifndef DISTRIBUTION
-        fprintf(stderr, "unpacksporgl - bad itemid\n");
-#else
-        ;
-#endif
+        gerror("unpacksporgl - bad itemid\n");
     }
     if (iszerotumbler(widthptr)) {
 #ifndef DISTRIBUTION

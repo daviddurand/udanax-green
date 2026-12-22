@@ -35,14 +35,13 @@ void recombineseq(typecuc *father) {
     if (father->height < 3 || !father->modified) {
         return;
     }
-    /* REVIEW(c17): this loop recurses on 'ptr', which is uninitialized here;
-       it almost certainly meant (typecuc *)sptr.  The next loop's condition
-       also reads ptr->rightbro before ptr is first assigned.  (Masked in
-       practice because recombineseq returns early for height < 3.) */
+    /* Fixed: the first loop recursed on 'ptr', which was uninitialized there
+       (it meant sptr), and the second loop's condition tested ptr->rightbro
+       before ptr was assigned. */
     for (sptr = getleftson(father); sptr; sptr = macrogetrightbro(sptr)) {
-        recombineseq((typecuc *)ptr);
+        recombineseq((typecuc *)sptr);
     }
-    for (sptr = getleftson(father); sptr && ptr->rightbro; sptr = macrogetrightbro(sptr)) {
+    for (sptr = getleftson(father); sptr && sptr->rightbro; sptr = macrogetrightbro(sptr)) {
         ptr = (typecuc *)sptr;
 
         if (ptr->age == RESERVED)
@@ -246,8 +245,10 @@ void takenephewnd(typecuc *me, typecuc *nephew) {
     adopt((typecorecrum *)nephew, RIGHTMOSTSON, (typecorecrum *)me);
     prologuend((typecorecrum *)nephew, &bro->cdsp, &nephewsgrasp, (typedsp *)NULL);
     /*fprintf(stderr,"in takenephewnd calling makeroomnd \n");*/
-    /* REVIEW(c17): 'offset' is never initialized (eatbrossubtreend clears its copy), so
-     * makeroomonleftnd computes me's grasp and new dsp from stack garbage.  Also the
+    /* Fixed: 'offset' was never initialized; it is now cleared, as in
+     * eatbrossubtreend, instead of passing stack garbage to makeroomonleftnd. */
+    clear(&offset, sizeof(offset));
+    /* REVIEW(c17): the
      * nephew has already been adopted into me, so if makeroomonleftnd expands me
      * leftward it adds 'base' to the nephew's cdsp as well -- and that cdsp is the very
      * 'origin' being passed in -- so the dspsub below leaves the nephew off by 'base'.

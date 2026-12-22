@@ -19,6 +19,10 @@ void inittask(typetask *taskptr) {
     taskptr->errp = stderr;
     taskptr->tempspacehead = NULL;
     taskptr->tempspacetail = NULL;
+    /* Fixed: the FEBE reader's one-character pushback was left uninitialized,
+       so pullc() could return a garbage character first. */
+    taskptr->charinbuff = FALSE;
+    taskptr->charbuff = 0;
     /*  tumblerclear(&taskptr->account);*/
 }
 

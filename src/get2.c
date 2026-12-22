@@ -266,6 +266,7 @@ bool getcutseq(typetask *taskptr, typecutseq *cutseqptr) {
     tumbler cutaddress;
 
     i = 0;
+    cutseqptr->numberofcuts = 0; /* Fixed: was never set if no cuts were entered */
     for (;;) {
         prompt(taskptr, "any cuts? ");
         if (!getbool(taskptr, &anycuts))
@@ -274,8 +275,7 @@ bool getcutseq(typetask *taskptr, typecutseq *cutseqptr) {
             break;
         prompt(taskptr, "cut address=> ");
         /* REVIEW(c17): off-by-one: the bound is tested after the store, so a
-           5th cut writes cutsarray[MAXCUTS], past the array.  Also, if no cuts
-           are entered numberofcuts is never set (garbage for rearrangepm). */
+           5th cut writes cutsarray[MAXCUTS], past the array. */
         if (!getvsa(taskptr, &cutseqptr->cutsarray[i]))
             return (FALSE);
         if (++i > MAXCUTS)

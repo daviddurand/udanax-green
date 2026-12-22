@@ -151,9 +151,10 @@ bool findnextlinkvsa(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr) {
     tumblerincrement(&firstlink, 0, 2, &firstlink);
     tumblerincrement(&firstlink, 1, 1, &firstlink);
 
-    /* REVIEW(c17): if doretrievedocvspan() fails (doc not found or not
-       open for read), vspan is uninitialized and used by tumbleradd(). */
-    (void)doretrievedocvspan(taskptr, docisaptr, &vspan);
+    /* Fixed: doretrievedocvspan()'s failure was ignored and the
+       uninitialized vspan used. */
+    if (!doretrievedocvspan(taskptr, docisaptr, &vspan))
+        return (FALSE);
     tumbleradd(&vspan.stream, &vspan.width, &vspanreach);
     if (tumblercmp(&vspanreach, &firstlink) == LESS)
         movetumbler(&firstlink, vsaptr);

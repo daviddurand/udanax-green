@@ -74,11 +74,12 @@ void insert(/* cheating version for unix zzz */
     typeisa docisa, vsa;
     typetextset textset;
 
-    /* REVIEW(c17): getinsert() failure is ignored: doinsert() then runs on
-       uninitialized docisa/vsa and a NULL or partially built textset, the
-       client is told it succeeded, and the unread remainder of the request
-       desynchronizes the protocol stream. */
-    (void)getinsert(taskptr, &docisa, &vsa, &textset);
+    /* Fixed: a getinsert() failure was ignored and the request carried out on
+       uninitialized arguments (and reported as successful). */
+    if (!getinsert(taskptr, &docisa, &vsa, &textset)) {
+        putrequestfailed(taskptr);
+        return;
+    }
     putinsert(taskptr);
     if (!doinsert(taskptr, &docisa, &vsa, textset))
 #ifndef DISTRIBUTION
@@ -144,9 +145,12 @@ void rearrange(/* speed hack for unix */
     typeisa docisa;
     typecutseq cutseq;
 
-    /* REVIEW(c17): getrearrange() failure is ignored; dorearrange() then uses
-       uninitialized docisa and cutseq (numberofcuts/cutsarray garbage). */
-    (void)getrearrange(taskptr, &docisa, &cutseq);
+    /* Fixed: a getrearrange() failure was ignored and the request carried out on
+       uninitialized arguments (and reported as successful). */
+    if (!getrearrange(taskptr, &docisa, &cutseq)) {
+        putrequestfailed(taskptr);
+        return;
+    }
     putrearrange(taskptr);
     if (!dorearrange(taskptr, &docisa, &cutseq))
 #ifndef DISTRIBUTION
@@ -296,9 +300,12 @@ void deletevspan(/* kluged unix version for speed */
     typeisa docisa;
     typespan vspan;
 
-    /* REVIEW(c17): getdeletevspan() failure is ignored; dodeletevspan() then
-       deletes using uninitialized docisa/vspan (could delete real content). */
-    (void)getdeletevspan(taskptr, &docisa, &vspan);
+    /* Fixed: a getdeletevspan() failure was ignored and the request carried out on
+       uninitialized arguments (and reported as successful). */
+    if (!getdeletevspan(taskptr, &docisa, &vspan)) {
+        putrequestfailed(taskptr);
+        return;
+    }
     putdeletevspan(taskptr);
     if (!dodeletevspan(taskptr, &docisa, &vspan))
 #ifndef DISTRIBUTION

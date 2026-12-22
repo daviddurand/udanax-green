@@ -276,9 +276,11 @@ int hashoftumbler(tumbler *tp) {
 bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, int connection) {
     INT openState;
 
-    /* REVIEW(c17): returns success without setting *newtp; myopen() then
-       sends the uninitialized tumbler back (reachable via xumain's getopen). */
+    /* Fixed: returned success without setting *newtp, so myopen() sent an
+       uninitialized tumbler back.  With no access check the document opened
+       is the one asked for. */
     if (type == NOBERTREQUIRED) {
+        tumblercopy(tp, newtp);
         return 1;
     }
 

@@ -196,13 +196,9 @@ int getopen(typetask *taskptr, tumbler *tp, INT *typep, INT *modep)
 
 {
 
-    /* REVIEW(c17): get2.c's getnumber() leaves *numptr unset on failure, so a
-       bad entry leaves type/mode uninitialized, yet TRUE is returned and the
-       garbage values reach doopen() (array index in addtoopen, gerror). */
-    gettumbler(taskptr, tp);
-    getnumber(taskptr, typep);
-    getnumber(taskptr, modep);
-    return (TRUE);
+    /* Fixed: parse failures were ignored (getnumber() leaves *numptr unset on
+       failure), so uninitialized type/mode reached doopen(). */
+    return (gettumbler(taskptr, tp) && getnumber(taskptr, typep) && getnumber(taskptr, modep));
 }
 
 int getclose(typetask *taskptr, tumbler *tp) {
