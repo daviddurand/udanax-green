@@ -21,7 +21,6 @@
  typewid *offset;
  {
  typecorecrum *ptr, *next;
- typecorecrum *findthecutsonnd();
 
  clear (offset, sizeof(*offset));
  ptr = fullcrumptr;
@@ -47,8 +46,6 @@ void newfindintersectionnd(typecuc *fullcrumptr, typeknives *knives, typecuc **p
  {
  typedsp grasp;
  typecorecrum *ptr, *cutcrum;
- bool allcutswiththiscrumnd();
- bool cutinthiscrumnd();
 
  // note that intersection can't be bottom crum //
  if (father->height == 1 || (ptr = findleftson (father)) == NULL)

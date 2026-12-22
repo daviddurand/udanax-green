@@ -8,7 +8,7 @@
  */
 /* inwisp.d - integrated wid and dsp arithmetic routines */
 
-#include "common.h"
+#include "xanadu.h"
 #include "enf.h"
 
 /* GRAN dsps across, POOM and SPAN dsp down */
@@ -82,7 +82,6 @@ void dspsub(typedsp *a, typewisp *b, typedsp *c, INT enftype) {
  */
 int setwispupwards(typecuc *ptr, INT testflag) {
     typecuc *father, *findfather(), *oldptr;
-    bool setwisp();
     bool changed;
     INT ntimeschanged;
     ntimeschanged = 0;
@@ -118,7 +117,6 @@ void setwispsofsons(typecuc *ptr) {
 
 /* the widditive operation in general */
 bool setwisp(typecorecrum *ptr) {
-    bool setwidseq(), setwispnd();
     if (ptr->height == 0)
         return (FALSE);
     switch (ptr->cenftype) {
@@ -149,7 +147,6 @@ bool setwisp(typecorecrum *ptr) {
 bool setwidseq(typecuc *father) {
     typecorecrum *ptr;
     typewid sum;
-    bool lockeq();
 
     if (father->height == 0) {
         return (FALSE);
@@ -170,7 +167,6 @@ bool setwispnd(typecuc *father) {
     typecorecrum *ptr;
     typedsp newdsp, mindsp;
     typewid newwid, tempwid;
-    bool lockeq(), iszerolock();
     bool lockiszerop;
     bool somethingchangedp = FALSE; /* mindsp != 0 or some tempwid !=0 */
 
@@ -311,7 +307,6 @@ bool lockis1story(tumbler *lock, unsigned loxize) {
  typecuc *ptr;
  {
  typecuc *father, *findfather(),*oldptr;
- bool setwisp();
  bool changed;
  if (!ptr)
  return;

@@ -1,0 +1,120 @@
+# Makefile for the Udanax Green (Xanadu) backend.  Requires GNU Make.
+#
+# Programs:
+#   backend        FEBE-protocol backend talking on stdin/stdout   (be.c)
+#   backenddaemon  multi-user FEBE backend listening on a socket   (bed.c)
+#   xumain         interactive, human-readable debugging front end (xumain.c)
+#
+# Configuration (see headers/config.h):
+#   WORD_BITS=32|64      width of INT, the engine's integer type (default 32)
+#   ADDRESS_BITS=32|64   add -m32 / -m64; empty (default) = compiler's native
+#                        target.  Note: current macOS SDKs cannot link 32-bit
+#                        programs; ADDRESS_BITS=32 needs a platform that can.
+#
+# Each configuration builds into its own directory, build/w<WORD>-a<ADDR>/,
+# so different configurations can coexist.
+#
+# Targets:
+#   all (default)  build all three programs
+#   check          build, then smoke-test that each program starts up
+#   format         reformat sources with clang-format
+#   clean          remove build/ entirely
+#
+# Examples:
+#   make
+#   make WORD_BITS=64
+#   make CC=gcc ADDRESS_BITS=32       (e.g. on a Linux host with multilib)
+
+CC ?= cc
+ifeq ($(origin CC),default)
+CC := clang
+endif
+
+WORD_BITS    ?= 32
+ADDRESS_BITS ?=
+
+ifneq ($(filter-out 32 64,$(WORD_BITS)),)
+$(error WORD_BITS must be 32 or 64)
+endif
+ifneq ($(filter-out 32 64,$(ADDRESS_BITS)),)
+$(error ADDRESS_BITS must be 32, 64 or empty)
+endif
+
+ifeq ($(ADDRESS_BITS),)
+ARCH_FLAGS :=
+ADDR_TAG   := native
+else
+ARCH_FLAGS := -m$(ADDRESS_BITS)
+ADDR_TAG   := $(ADDRESS_BITS)
+endif
+
+BUILD_DIR := build/w$(WORD_BITS)-a$(ADDR_TAG)
+OBJ_DIR   := $(BUILD_DIR)/obj
+
+SRC_DIR := src
+INC_DIR := headers
+
+CSTD     := -std=c17
+OPTFLAGS ?= -O1 -g
+WARNINGS ?= -Wall -Wno-unused-variable -Wno-unused-but-set-variable \
+            -Wno-unused-function -Wno-parentheses -Wno-dangling-else
+CPPFLAGS += -I$(INC_DIR) -DXU_WORD_BITS=$(WORD_BITS)
+CFLAGS   += $(CSTD) $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS)
+LDFLAGS  += $(ARCH_FLAGS)
+DEPFLAGS  = -MMD -MP
+
+# ---------------------------------------------------------------------------
+# Sources
+# ---------------------------------------------------------------------------
+
+# Main programs and the two alternative front ends.
+MAIN_SRCS  := be.c bed.c xumain.c socketbe.c
+FEBE_SRCS  := get1fe.c get2fe.c putfe.c
+XU_SRCS    := get1.c get2.c put.c
+
+# Everything else is the engine proper, shared by all programs.
+ALL_SRCS    := $(notdir $(wildcard $(SRC_DIR)/*.c))
+ENGINE_SRCS := $(filter-out $(MAIN_SRCS) $(FEBE_SRCS) $(XU_SRCS),$(ALL_SRCS))
+
+obj = $(addprefix $(OBJ_DIR)/,$(1:.c=.o))
+
+ENGINE_OBJS := $(call obj,$(ENGINE_SRCS))
+FEBE_OBJS   := $(call obj,$(FEBE_SRCS))
+XU_OBJS     := $(call obj,$(XU_SRCS))
+
+PROGRAMS := $(BUILD_DIR)/backend $(BUILD_DIR)/backenddaemon $(BUILD_DIR)/xumain
+
+# ---------------------------------------------------------------------------
+# Rules
+# ---------------------------------------------------------------------------
+
+.PHONY: all check format clean
+.DELETE_ON_ERROR:
+
+all: $(PROGRAMS)
+
+$(BUILD_DIR)/backend: $(call obj,be.c) $(FEBE_OBJS) $(ENGINE_OBJS)
+	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+$(BUILD_DIR)/backenddaemon: $(call obj,bed.c socketbe.c) $(FEBE_OBJS) $(ENGINE_OBJS)
+	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+$(BUILD_DIR)/xumain: $(call obj,xumain.c) $(XU_OBJS) $(ENGINE_OBJS)
+	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
+
+$(OBJ_DIR):
+	mkdir -p $@
+
+check: all
+	./tests/smoke.sh $(BUILD_DIR)
+
+format:
+	clang-format -i $(SRC_DIR)/*.c $(INC_DIR)/*.h
+
+clean:
+	rm -rf build
+
+-include $(wildcard $(OBJ_DIR)/*.d)

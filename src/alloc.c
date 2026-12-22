@@ -7,7 +7,7 @@
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
 
-#include "common.h"
+#include "xanadu.h"
 #include "alloc.h"
 #include <errno.h>
 static HEADER *weresurethatthisisourmorecore(void);
@@ -44,7 +44,7 @@ INT checkalloc(char *c) {
         if (r->s.size == 0 && r != (HEADER *)zzalloctop) {
             fprintf(stderr, "checkalloc glorphed with ptr = %x bottom = %x top = %x\n", r,
                     zzallocbot, zzalloctop);
-            statusofalloc();
+            statusofalloc("");
             gerror("found zero size in alloced stuff");
             return (1);
         }
@@ -135,7 +135,6 @@ INT *falloc(unsigned nbytes) {
 static HEADER *weresurethatthisisourmorecore(void) {
     char *cp;
     HEADER *up;
-    char *sbrk();
     INT temp;
 
     if (flag)

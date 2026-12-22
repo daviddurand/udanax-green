@@ -6,5 +6,7 @@
 * license.html.  If this file is absent, a copy can be found at
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
+#ifndef XU_CRUM_H
+#define XU_CRUM_H
 #include "xanadu.h"
-#include "enf.h"
+#endif

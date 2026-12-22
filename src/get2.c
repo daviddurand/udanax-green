@@ -127,7 +127,6 @@ bool getvsa(typetask *taskptr, tumbler *vsaptr) {
 }
 
 bool getrequest(typetask *taskptr, typerequest *requestptr) {
-    bool validrequest();
     int c;
 
     prompt(taskptr, "\nrequest? ");
@@ -156,9 +155,7 @@ bool validaccount(typetask *taskptr, typeisa *accountptr) {
 
 bool getspecset(typetask *taskptr, typespecset *specsetptr) {
     bool any, type;
-    bool getvspec(), getbool(), getspan(), gettext();
     typespec *specset;
-    INT *taskalloc();
 
     for (;;) {
         prompt(taskptr, "any spans or vspecs? ");
@@ -188,7 +185,6 @@ bool getspecset(typetask *taskptr, typespecset *specsetptr) {
 }
 
 bool getvspec(typetask *taskptr, typevspec *vspecptr) {
-    bool getspanset();
     vspecptr->itemid = VSPECID;
     vspecptr->next = NULL;
     prompt(taskptr, "document=> ");
@@ -200,7 +196,6 @@ bool getvspec(typetask *taskptr, typevspec *vspecptr) {
 bool getspanset(typetask *taskptr, typespanset *spansetptr, int id) {
     bool any;
     typespan *spanset;
-    INT *taskalloc();
 
     for (;;) {
         prompt(taskptr, "any spans? ");
@@ -232,7 +227,6 @@ bool getspan(typetask *taskptr, typespan *spanptr, int id) {
 
 bool gettextset(typetask *taskptr, typetextset *textsetptr) {
     typetext *textset;
-    INT *taskalloc();
 
     for (;;) {
         textset = (typetext *)taskalloc(taskptr, sizeof(typetext));
@@ -288,7 +282,6 @@ bool getcutseq(typetask *taskptr, typecutseq *cutseqptr) {
 bool getboolset(typetask *taskptr, typeboolsetnode **boolsetptr) {
     bool disjunct;
     typeboolsetnode *boolset;
-    INT *taskalloc();
 
     for (;;) {
         prompt(taskptr, "any disjunctions? ");

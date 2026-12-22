@@ -40,8 +40,6 @@ void restrictvspecsetovercommonispans(typetask *taskptr, typeispanset ispanset, 
     typeorgl versionorgl;
     typevspec *s1;
     typevspanset docvspanset, *ispan2vspanset();
-    INT *taskalloc();
-    bool findorgl();
 #ifndef DISTRIBUTION
     fooitemset("entering restrictspecsetovercommonispans \n", ispanset);
     fooitemset("\nspecset = \n", specset);
@@ -80,8 +78,6 @@ void removespansnotinoriginal(typetask *taskptr, typespecset original, typespecs
     typespecset new;
     typevspanset newspanset;
     typevspec *okspec, *first, **nextptr;
-    INT *taskalloc();
-    bool intersectspansets();
 #ifndef DISTRIBUTION
     foo("entering removespansnotinoriginal\n");
 #endif
@@ -123,7 +119,6 @@ void removespansnotinoriginal(typetask *taskptr, typespecset original, typespecs
 bool intersectspansets(typetask *taskptr, typespanset set1, typespanset set2, typespanset *set3,
                        INT spantype) {
     typespan *p;
-    bool comparespans();
 #ifndef DISTRIBUTION
     foo("entering intersectspansets");
 #endif
@@ -157,8 +152,6 @@ bool intersectspansets(typetask *taskptr, typespanset set1, typespanset set2, ty
 
 bool comparespans(typetask *taskptr, typespan *span1, typespan *span2, typespan **span3,
                   INT spantype) {
-    INT *taskalloc();
-    bool spanintersection();
 
     if (iszerotumbler(&span1->width) || iszerotumbler(&span2->width))
         return (FALSE);
@@ -255,7 +248,6 @@ void makespanpairset(typetask *taskptr, typeispanset ispanset, typespecset specs
 
 void makespanpairsforispan(typetask *taskptr, tumbler *iwidth, typespecset *specset1ptr,
                            typespecset *specset2ptr, typespanpairset *pairsetptr) {
-    typespanpair *makespanpair();
     typevspec *spec1, *spec2;
     typespan *span1, *span2;
     tumbler sum;
@@ -319,7 +311,6 @@ void makespanpairsforispan(typetask *taskptr, tumbler *iwidth, typespecset *spec
 typespanpair *makespanpair(typetask *taskptr, tumbler *doc1, tumbler *start1, tumbler *doc2,
                            tumbler *start2, tumbler *width) {
     typespanpair *spanpair;
-    INT *taskalloc();
 
     spanpair = (typespanpair *)taskalloc(taskptr, sizeof(typespanpair));
     docidandvstream2tumbler(doc1, start1, &spanpair->stream1);

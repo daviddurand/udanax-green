@@ -13,8 +13,8 @@
  */
 #include "crum.h"
 #include "coredisk.h"
-static varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typecuc *father);
-static hgetwiddsp(typecuc *ptr, char **loafptrptr);
+static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typecuc *father);
+static void hgetwiddsp(typecuc *ptr, char **loafptrptr);
 
 /* Initialize thing from old enf.enf */
 void initkluge(typecuc **granfptr, typecuc **spanfptr) {
@@ -45,13 +45,13 @@ typediskloaf *lookinsideloaffor(INT insidenumber, typediskloaf *uloafptr) {
     return (uloafptr);
 }
 
-static unpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typecuc *father) {
+static void unpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typecuc *father) {
     varunpackloaf(insidediskblocknumber, uloafptr, father);
     return;
 }
 /*#define hgetfromloaf(ip,lp) (*(ip)=intof(lp),fprintf(stderr,"hgetfromloaf gets %d\n",*(ip)),(lp)=((char*)lp)+lengthof(lp))*/
 
-static varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typecuc *father) {
+static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typecuc *father) {
     typediskloaf *xloafptr;
     typecuc *ptr;
     char *loafp;
@@ -170,7 +170,7 @@ void inorgl(typecbc *granorglptr) {
 void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     typediskloaf loaf;
     typecuc *ptr;
-    unsigned INT temp, temp2;
+    UINT temp, temp2;
     char *loafp;
     int size;
 
@@ -226,9 +226,9 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     /*dump(ptr);*/
 }
 
-static hgetwiddsp(typecuc *ptr, char **loafptrptr) {
+static void hgetwiddsp(typecuc *ptr, char **loafptrptr) {
     int i, nstreams;
-    unsigned INT temp;
+    UINT temp;
     typewid *wptr;
     nstreams = widsize(ptr->cenftype);
     wptr = &ptr->cdsp;
@@ -245,7 +245,7 @@ static hgetwiddsp(typecuc *ptr, char **loafptrptr) {
 
 void hgetinfo(/*this assumes ptr crum is ok except for info*/
               typecbc *ptr, char **loafptrptr) {
-    unsigned INT temp;
+    UINT temp;
     if (!is2dcrum((typecorecrum *)ptr)) {
         hgetfromloaf(&ptr->cinfo.infotype, *loafptrptr);
         /*  dump(ptr);*/

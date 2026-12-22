@@ -13,7 +13,6 @@
 
 bool specset2sporglset(typetask *taskptr, typespecset specset, typesporglset *sporglsetptr,
                        int type) {
-    typesporglset *vspanset2sporglset();
 
     *sporglsetptr = NULL;
     for (; specset; specset = (typespecset)((typeitemheader *)specset)->next) {
@@ -40,8 +39,6 @@ typesporglset *vspanset2sporglset(typetask *taskptr, typeisa *docisa, typevspans
     typeorgl orgl;
     typesporgl *sporglset;
     typeispanset ispanset, *vspanset2ispanset();
-    INT *taskalloc();
-    bool findorgl();
 
     ispanset = NULL;
     if (!findorgl(taskptr, granf, docisa, &orgl, type)) {
@@ -74,8 +71,6 @@ bool link2sporglset(typetask *taskptr, typeisa *linkisa, typesporglset *sporglse
     typevspan vspan;
     typecontext *context, *c, *retrieverestricted();
     typesporgl *sporglptr;
-    INT *taskalloc();
-    bool findorgl();
 
     if (!findorgl(taskptr, granf, linkisa, &orgl, type)) {
         return (FALSE);
@@ -102,7 +97,6 @@ bool link2sporglset(typetask *taskptr, typeisa *linkisa, typesporglset *sporglse
 bool linksporglset2specset(typetask *taskptr, typeisa *homedoc, typesporglset sporglset,
                            typespecset *specsetptr, int type) {
     typespecset specset;
-    INT *taskalloc();
 
     *specsetptr = NULL;
     for (; sporglset; sporglset = (typesporglset)((typeitemheader *)sporglset)->next) {
@@ -150,8 +144,6 @@ void sporglset2vspanset(typetask *taskptr, typeisa *homedoc, typesporglset *spor
     typeispan ispan;
     /*  tumbler zero; */
     typesporgl *sporglptr;
-    typevspanset *ispan2vspanset();
-    bool findorgl();
 
     sporglptr = (typesporgl *)*sporglsetptr;
     /*  tumblerclear (&zero); */
@@ -249,9 +241,7 @@ void sporglset2linksetinrange(typetask *taskptr, typecuc *spanfptr, typesporglse
     type2dbottomcruminfo linfo;
     type2dbottomcruminfo *infoptr;
     typecontext *context, *c;
-    typecontext *retrieverestricted();
     typeisa linksa;
-    bool onlinklist();
 
     infoptr = &linfo;
     for (; sporglset; sporglset = (typesporglset)((typeitemheader *)sporglset)->next) {

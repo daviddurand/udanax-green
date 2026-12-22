@@ -6,6 +6,9 @@
 * license.html.  If this file is absent, a copy can be found at
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
+#ifndef XU_QUEUES_H
+#define XU_QUEUES_H
+
 /*
 
     Queue definitions
@@ -25,6 +28,15 @@ struct queue {
 
 /*  Queue functions  */
 
-void qinit(), qinsert(), qpush();
-int qlength(), qvalid();
-struct queue *qremove(), *qnext(), *qdchain();
+typedef int Boolean;
+
+void qinit(struct queue *qhead);
+void qinsert(struct queue *qhead, struct queue *object);
+void qpush(struct queue *qhead, struct queue *object);
+struct queue *qremove(struct queue *qhead);
+struct queue *qnext(struct queue *qthis, struct queue *qhead);
+struct queue *qdchain(struct queue *qitem);
+int qlength(struct queue *qhead);
+Boolean qvalid(struct queue *qhead);
+
+#endif /* XU_QUEUES_H */

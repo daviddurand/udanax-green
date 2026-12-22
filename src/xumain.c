@@ -11,6 +11,8 @@
 
 /*#include <signal.h>*/
 #include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include "xanadu.h"
 #include "requests.h"
 
@@ -31,7 +33,6 @@ int main(void) /* inside temporary */
 {
     typetask task;
     FILE *fd;
-    void diskexit();
     INT i = 0;
 
     setbuf(stderr, NULL);
@@ -78,15 +79,14 @@ void xanadu(typetask *taskptr) {
     tfree(taskptr);
 }
 
-bool setmaximumsetupsize(typetask *taskptr) {
+void setmaximumsetupsize(typetask *taskptr) {
     char buff[100];
 
     fprintf(taskptr->outp, "maximumsetupsize = ? ");
     maximumsetupsize = atoi(fgets(buff, 100, taskptr->inp));
-    return (TRUE);
 }
 
-bool sourceunixcommand(typetask *taskptr) {
+void sourceunixcommand(typetask *taskptr) {
     char unixcommand[132];
     char file[64];
     typeisa docisa;
@@ -95,8 +95,6 @@ bool sourceunixcommand(typetask *taskptr) {
     FILE *infile, *fopen();
     INT count, lines, bugger;
     INT status;
-    bool getmuchtext();
-    INT *taskalloc();
 
     count = 0;
     lines = 0;
@@ -148,7 +146,6 @@ bool sourceunixcommand(typetask *taskptr) {
     fclose(taskptr->inp);
     unlink(file);
     taskptr->inp = infile;
-    return (TRUE);
 }
 
 bool getmuchtext(

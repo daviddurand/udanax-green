@@ -19,7 +19,6 @@ INT *taskalloc(typetask *taskptr, INT nbytes);
 bool appendpm(typetask *taskptr, typeisa *docisaptr, typetextset textset) {
     typeorgl orglptr;
     tumbler vsa;
-    bool findorgl(), doinsert();
 
     if (!findorgl(taskptr, granf, docisaptr, &orglptr, WRITEBERT))
         return (FALSE);
@@ -189,7 +188,6 @@ void walkorglonvpm(typetask *taskptr, typecorecrum *crumptr, tumbler *voffset,
     typecorecrum *ptr, *findleftson();
     typevspan vspan;
     tumbler localvoffset;
-    bool is1story();
 
     if (is1story(&crumptr->cwid.dsas[V])) {
         vspan.itemid = VSPANID;
@@ -208,7 +206,6 @@ void walkorglonvpm(typetask *taskptr, typecorecrum *crumptr, tumbler *voffset,
 
 typevspan *makevspan(typetask *taskptr, typevspan *spanptr, typevspan *nextspan) {
     typevspan *ret;
-    INT *taskalloc();
 
     ret = (typevspan *)taskalloc(taskptr, sizeof(typevspan));
     movetumbler(&spanptr->stream, &ret->stream);
@@ -221,7 +218,6 @@ typevspan *makevspan(typetask *taskptr, typevspan *spanptr, typevspan *nextspan)
 void cleanupvspanlist(typetask *taskptr, typevspanset *vspansetptr) {
     typevspan *ptr;
     tumbler spanend;
-    bool tumblereq();
 
     if (!(ptr = *vspansetptr))
         return;
@@ -238,7 +234,6 @@ void putvspaninlist(typetask *taskptr, typevspan *spanptr, typevspanset *spanset
     typevspan *ptr, *last, *makevspan();
     tumbler newspanend, oldspanend;
     INT startcmp, endcmp, spancmp;
-    INT *taskalloc();
 
     ptr = *spansetptr;
     last = NULL;
@@ -298,21 +293,18 @@ void putvspaninlist(typetask *taskptr, typevspan *spanptr, typevspanset *spanset
 
 typevspanset *ispan2vspanset(typetask *taskptr, typeorgl orgl, typeispan *ispanptr,
                              typevspanset *vspansetptr) {
-    typespanset *permute();
 
     return permute(taskptr, orgl, ispanptr, I, vspansetptr, V);
 }
 
 typeispanset *vspanset2ispanset(typetask *taskptr, typeorgl orgl, typevspanset vspanptr,
                                 typeispanset *ispansetptr) {
-    typespanset *permute();
 
     return permute(taskptr, orgl, vspanptr, V, ispansetptr, I);
 }
 
 typespanset *permute(typetask *taskptr, typeorgl orgl, typespanset restrictionspanset,
                      INT restrictionindex, typespanset *targspansetptr, INT targindex) {
-    typespanset *span2spanset();
     typespanset *save;
     save = targspansetptr;
 #ifndef DISTRIBUTION
@@ -338,7 +330,6 @@ typespanset *span2spanset(typetask *taskptr, typeorgl orgl, typespanset restrict
     typecontext *context, *c, *retrieverestricted();
     typespan foundspan;
     typespan *nextptr;
-    typeitem *onitemlist();
 #ifndef DISTRIBUTION
     foo("entering span2spanset\n");
 #endif

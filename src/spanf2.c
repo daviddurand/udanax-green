@@ -22,7 +22,6 @@ bool isinlinklist(typelinkset linkset, typeisa *linkisaptr) {
 
 void onlinklist(typetask *taskptr, typelinkset *linksetptr, typeisa *linkisaptr) {
     typelink *linkset, *temp, *nextlink;
-    typelink *makelinkitem();
 
     linkset = makelinkitem(taskptr, linkisaptr);
 
@@ -45,7 +44,6 @@ void intersectlinksets(typetask *taskptr, typelinkset linkset1, typelinkset link
     typelinkset temp1;
     typelinkset temp2;
     typelinkset temp3;
-    typelink *makelinkitem();
     bool olddebug = debug;
 #ifndef DISTRIBUTION
     if (debug) {
@@ -123,7 +121,6 @@ void intersectlinksets(typetask *taskptr, typelinkset linkset1, typelinkset link
 }
 
 typelink *makelinkitem(typetask *taskptr, typeisa *linkisa) {
-    INT *taskalloc();
     typelink *link;
 #ifndef DISTRIBUTION
     footumbler("makelinkitem", linkisa);

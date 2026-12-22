@@ -9,6 +9,8 @@
 /* put.d - Xanadu output routines - no front end version */
 /* as of Jul 12 19:00:00 */
 
+#include <fcntl.h>
+#include <unistd.h>
 #include "xanadu.h"
 
 #define MINEXP -10
@@ -221,27 +223,23 @@ void putrearrange(typetask *taskptr) {
 void putrequestfailed(typetask *taskptr) {
     fprintf(taskptr->outp, "?\n");
 }
-void kluge(void) {
-}
-int putxaccount(typetask *taskptr) {
+bool kluge(void) {
     return (TRUE);
 }
-int putcreatenode_or_account(typetask *taskptr, tumbler *tp) {
+void putxaccount(typetask *taskptr) {
+}
+void putcreatenode_or_account(typetask *taskptr, tumbler *tp) {
     puttumbler(taskptr->outp, tp);
-    return (TRUE);
 }
 
-int putopen(typetask *taskptr, tumbler *tp)
+void putopen(typetask *taskptr, tumbler *tp)
 
 {
     puttumbler(taskptr->outp, tp);
-    return (TRUE);
 }
-int putclose(typetask *taskptr) {
-    return (TRUE);
+void putclose(typetask *taskptr) {
 }
 
-int putquitxanadu(typetask *taskptr) {
+void putquitxanadu(typetask *taskptr) {
     fprintf(taskptr->outp, "Good Bye.\n");
-    return (TRUE);
 }

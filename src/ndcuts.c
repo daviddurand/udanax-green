@@ -11,7 +11,6 @@
 
 void makecutsnd(typecuc *fullcrumptr, typeknives *knives) {
     typewid offset;
-    bool crumiscut(), sonsarecut();
 
     logbertmodifiedforcrum(fullcrumptr, user);
     /*(fprintf(stderr,"\nmakecutsnd knives = \n"); displaycutspm(knives);*/
@@ -71,8 +70,6 @@ void makecutsbackuptohere(typecuc *ptr, typewid *offset, typeknives *knives) {
     typewid grasp;
     INT i;
     typecuc *son, *new, *nextson;
-    typecorecrum *createcrum(), *findleftson();
-    bool crumiscutbyithknife();
 
     if (ptr->height == 0) {
         for (i = 0; i < knives->nblades; i++) {
@@ -215,8 +212,6 @@ void peelsoncorrectly(typecorecrum *ptr, typewid *offset, typecorecrum *son, typ
                       typeknives *knives,
                       INT i) { /* put son in leftest uncle with room that  is less than cut*/
     typecuc *uncle;
-    bool crumleftofithcut();
-    typecorecrum *createcrum();
 
     uncle = (typecuc *)findleftmostbro(ptr);
     for (; uncle; uncle = (typecuc *)findrightbro((typecorecrum *)uncle)) {
@@ -358,7 +353,6 @@ bool crumiscutbyithknife(typecuc *ptr, typewid *offset, typeknives *knives, INT 
 
 bool sonsarecut(typecuc *ptr, typewid *offset, typeknives *knives) {
     typecuc *son;
-    bool crumiscut();
     typewid grasp;
 
     prologuend((typecorecrum *)ptr, offset, &grasp, (typedsp *)NULL);

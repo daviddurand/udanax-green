@@ -8,6 +8,8 @@
  */
 /* Xanadu lower-level disk routines */
 #include <stdio.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include "crum.h"
 #include "coredisk.h"
 void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber);
@@ -20,14 +22,12 @@ INT nolwrote = 0 /* same for writes */;
 INT enffiledes;   /* enfilade file descriptor where disk stuff is */
 bool enffileread; /* yeah another external */
 
-char *findinsideloaf();
 
 INT findnumberofdamnsons(typediskloafptr diskptr) {
     typeuberrawdiskloaf loaf;
     char *loafp;
     /*  INT refcount; */
     /*  INT numberofunterloafs; */
-    void actuallywriteloaf();
     INT numberofsons;
     INT height, enftype;
     INT isapex;
@@ -54,8 +54,6 @@ INT changerefcount(typediskloafptr diskptr, INT delta) {
     char *loafp;
     INT refcount;
     INT numberofunterloafs;
-    void actuallywriteloaf();
-    char *findinsideloaf();
 
     if (diskptr.diskblocknumber == DISKPTRNULL)
 #ifndef DISTRIBUTION
@@ -83,9 +81,9 @@ INT changeunterrefcount(typediskloaf *wholeloafp, char *originalloafp, INT delta
     char *loafp;
     INT height, enftype;
     INT isapex;
-    unsigned INT refcount;
+    UINT refcount;
     INT foo;
-    unsigned INT oldlength, newlength, dummylength, dummy;
+    UINT oldlength, newlength, dummylength, dummy;
     INT lengthdif;
     INT size;
     char *refcountloafp;
@@ -171,7 +169,6 @@ void readloaf(typediskloaf *loafptr, typediskloafptr diskptr) {
 }
 
 void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber) {
-    bool goodblock();
     /*fprintf(stderr,"entering actuallyreadloaf diskblocknumber = %d\n",blocknumber);*/
     if (!loafptr || blocknumber == DISKPTRNULL) {
 #ifndef DISTRIBUTION
@@ -224,7 +221,6 @@ void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber) {
 /* Writes stuff at loaf onto piece of disk named by loafptr
  */
 void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
-    void actuallywriteloaf();
     /*typeuberdiskloaf loaf;*/
     typeuberrawdiskloaf loaf;
     char *temp;
@@ -256,7 +252,7 @@ void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
         }
         else {
             last = findinsideloaf((typeuberdiskloaf *)&loaf,
-                                  (INT)ntohs(loaf.xuberdiskloaf.numberofunterloafs) - 1);
+                                  (INT)diskntohs(loaf.xuberdiskloaf.numberofunterloafs) - 1);
             /*dumphexstuff(last);*/
             /*fprintf(stderr,"last = %x\n",last);*/
             end = last + intof((humber)last);
@@ -265,15 +261,15 @@ void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
         /*fprintf(stderr,"s = %d\n",s);*/
         movmem(loafptr, /*((char*)&loaf)+6*/ temp, s);
         loaf.xuberdiskloaf.versiondisknumber = 1;
-        loaftemp = ntohs(loaf.xuberdiskloaf.numberofunterloafs) + 1;
-        loaf.xuberdiskloaf.numberofunterloafs = htons(loaftemp);
+        loaftemp = diskntohs(loaf.xuberdiskloaf.numberofunterloafs) + 1;
+        loaf.xuberdiskloaf.numberofunterloafs = diskhtons(loaftemp);
     }
     else {
         /*fprintf(stderr,"writeloaf A\n");*/
         movmem(loafptr, ((char *)&loaf) + 6, sizeof(typeuberrawdiskloaf) - SIZEOFUBERDISKHEADER);
         /*fprintf(stderr,"writeloaf B\n");*/
-        loaf.xuberdiskloaf.versiondisknumber = htonl(1);
-        loaf.xuberdiskloaf.numberofunterloafs = htons(1);
+        loaf.xuberdiskloaf.versiondisknumber = diskhtonl(1);
+        loaf.xuberdiskloaf.numberofunterloafs = diskhtons(1);
     }
     /*dumphexstuff(&loaf);*/
     actuallywriteloaf(/*size,*/ &loaf, diskptr.diskblocknumber);
@@ -283,7 +279,6 @@ void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
 void actuallywriteloaf(
     /*INT size;*/
     typeuberrawdiskloaf *loafptr, INT diskblocknumber) {
-    void writethruhash();
     /*fprintf(stderr,"entering actuallywriteloaf diskblocknumber = %d\n",diskblocknumber);*/
     /*dumphexstuff(loafptr);*/
     writethruhash(loafptr, diskblocknumber);
@@ -294,7 +289,11 @@ void actuallywriteloaf(
     if (!goodblock(diskblocknumber)) {
         qerror("unallocated block.\n");
     }
-    if (fseek(enffiledes, (long)diskblocknumber * NUMBYTESINLOAF, 0) < 0) {
+    /* REVIEW(c17): this was fseek(enffiledes, ...), but enffiledes is a Unix
+       file descriptor, not a FILE * -- with implicit declarations that passed
+       an int as a FILE * (a crash).  Changed to lseek() so it compiles; this
+       matches the "lseek" error messages and the write() call below. */
+    if (lseek(enffiledes, (off_t)diskblocknumber * NUMBYTESINLOAF, SEEK_SET) < 0) {
         perror("lseek");
         gerror("lseek failed\n");
     }
@@ -307,9 +306,9 @@ void actuallywriteloaf(
 }
 
 bool initenffile(void) {
-    INT fd, creat();
+    INT fd;
     bool ret, readallocinfo();
-    static times = 0;
+    static int times = 0;
 
     if (times)
         qerror("too many inits\n");

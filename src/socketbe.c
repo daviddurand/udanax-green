@@ -8,7 +8,9 @@
  */
 
 #include <stdio.h>
-#include "common.h"
+#include <fcntl.h>
+#include <unistd.h>
+#include "xanadu.h"
 #include "players.h"
 #include "port.h"
 #include <errno.h>
@@ -53,7 +55,7 @@ void new_players(PLAYER player[], /* array of player info structures      */
     char devicename[100];
     int len;
     typerequest requestinstance;
-    INT open_sock(); /* to open main socket */
+    /* to open main socket */
 
     if (main_socket == ERROR) {
         main_socket = open_sock();
@@ -200,8 +202,12 @@ INT open_sock(void) /* Open the main socket. */
     return (s);
 }
 
-void crash(void) {
+void crash(int sig) { /* signal handler */
     INT i;
+
+    (void)sig;
+    /* REVIEW(c17): fprintf, close and exit are not async-signal-safe; this
+       handler should only use _exit() and write(). */
 
     fprintf(stderr, "CRASH while dealing with user %d\n", user);
     for (i = 0; i < 32; i++)

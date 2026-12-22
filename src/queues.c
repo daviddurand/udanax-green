@@ -27,7 +27,6 @@
 #define FALSE 0
 #define TRUE 1
 
-typedef int Boolean;
 
 /*  QINIT  --  Initialise links for null queue  */
 

@@ -54,7 +54,6 @@ int checkforopen(tumbler *tp, int type, int connection) {
     conscell *p;
     bertentry *bert;
     int foundnonread = FALSE;
-    bool isthisusersdocument();
 
     if (type == NOBERTREQUIRED) {
         return 1; /* Random > 0 */
@@ -138,7 +137,7 @@ void addtoopen(tumbler *tp, int connection, int created, int type) {
     ptr->connection = connection;
     ptr->count = 1;
     ptr->created = created;
-    ptr->modified = NULL;
+    ptr->modified = 0;
     ptr->type = type;
     if ((consp = (conscell *)eallocwithtag(sizeof(conscell), BERTCONSCELLTAG)) == NULL)
         gerror("out of memory\n");
@@ -258,7 +257,6 @@ int hashoftumbler(tumbler *tp) {
 */
 bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, int connection) {
     INT openState;
-    bool docreatenewversion();
 
     if (type == NOBERTREQUIRED) {
         return 1;

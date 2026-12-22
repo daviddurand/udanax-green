@@ -10,9 +10,9 @@
 
 #include "crum.h"
 #include "coredisk.h"
-static uniqueoutloaf(typecuc *father, int refcount);
-static subtreewriterecurs(typetask *taskptr, typecuc *father);
-static orglwritepart2(typetask *taskptr, typecbc *orglcbcptr);
+static void uniqueoutloaf(typecuc *father, int refcount);
+static void subtreewriterecurs(typetask *taskptr, typecuc *father);
+static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr);
 static void indiskexit(void);
 
 INT nolread;
@@ -49,7 +49,6 @@ static void indiskexit(void) {
 
 /* Update disk copy of all enfilades, and reset core versions for multiuser */
 void diskflush(void) {
-    void initkluge();
 
     writeenfilades();
     initkluge((typecuc **)&granf, (typecuc **)&spanf);
@@ -78,12 +77,12 @@ void writeenfilades(void) {
 }
 
 #define hputinloaf(hp, lp, tp)                                                                     \
-    ((void)humberput((INT)(hp), (humber)(lp), (unsigned INT *)(tp)), (lp) = ((char *)lp) + *(tp))
+    ((void)humberput((INT)(hp), (humber)(lp), (UINT *)(tp)), (lp) = ((char *)lp) + *(tp))
 /*#define hputwisp(wp,lp,tp) ((tp)=tumblerfixedtoptr((lp),&(wp.dsas[0])),((char*)lp)+=(tp),(tp)=tumblerfixedtoptr((lp),&(wp.dsas[1])),((char *)lp)+=(tp))*/
 
-static hputwiddsp(typecuc *ptr, char **loafptrptr) {
+static void hputwiddsp(typecuc *ptr, char **loafptrptr) {
     int i, nstreams;
-    unsigned INT temp;
+    UINT temp;
     typewid *wptr;
 
     nstreams = widsize(ptr->cenftype);
@@ -118,7 +117,7 @@ static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int refcount, in
     typecorecrum *ptr;
     INT ret;
     char *loafptr; /*,*tempptr;*/
-    unsigned INT temp;
+    UINT temp;
 
     loafptr = (char *)xloafptr;
     if (!flag) {
@@ -217,7 +216,7 @@ static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int refcount, in
  */
 
 void hputinfo(typecbc *ptr, char **loafptrptr) {
-    unsigned INT temp;
+    UINT temp;
 
     if (!is2dcrum((typecorecrum *)ptr)) {
         (void)humberput(ptr->cinfo.infotype, (humber)*loafptrptr, &temp);
@@ -288,14 +287,13 @@ void orglwrite(typecbc *orglcbcptr) {
 
 typediskloaf zzzeroloaf;
 
-static orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
+static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
     typegranbottomcruminfo *infoptr;
-    typediskloafptr partialdiskalloc(), diskalloc();
     typediskloafptr olddiskptr;
     typediskloaf loaf;
     typediskloafptr temploaf;
     INT size;
-    unsigned INT dummy;
+    UINT dummy;
     INT newloaf;
     typecuc *orglptr;
 
@@ -349,7 +347,7 @@ static orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
     }
 }
 
-int deletefullcrumandgarbageddescendents(typediskloafptr diskptr, bool deletefullcrumflag,
+void deletefullcrumandgarbageddescendents(typediskloafptr diskptr, bool deletefullcrumflag,
                                          typediskloaf *loafp, typediskloafptr newdiskptr) {
     typecbc *tempcbc;
     typecbc crum;
@@ -380,7 +378,7 @@ int deletefullcrumandgarbageddescendents(typediskloafptr diskptr, bool deleteful
     /*kluge SKIMP reserve and rejuvinate added 11-23-86*/
 }
 
-int deletewithgarbageddescendents(typedisk typediskloafptr diskptr, typecuc *father,
+void deletewithgarbageddescendents(typediskloafptr diskptr, typecuc *father,
                                   bool deletefullcrumflag) {
     typecbc *ptr;
     typediskloafptr ignoreddiskptr;
@@ -419,7 +417,7 @@ void subtreewrite(typecuc *father) {
     tfree(&task);
 }
 
-static subtreewriterecurs(typetask *taskptr, typecuc *father) {
+static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
     typecbc *ptr;
     /*fprintf(stderr,"entering subtreewriterecurs \n");*/
 
@@ -504,11 +502,10 @@ void checkmodifiednotthere(typecuc *father, char *string) {
 }
 typeuberdiskloaf zzzerouberloaf;
 
-static uniqueoutloaf(typecuc *father, int refcount) {
+static void uniqueoutloaf(typecuc *father, int refcount) {
     typeuberdiskloaf loaf;
-    typediskloafptr diskalloc();
     INT size;
-    unsigned INT temp;
+    UINT temp;
     INT newloaf;
     /*fprintf(stderr,"entering uniqueoutloaf\n");*/
     if (!father->modified) {

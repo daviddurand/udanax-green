@@ -8,10 +8,15 @@
 */
 
 /* common xanadu header file */
-/*#include <assert.h>*/
-#include <stdio.h>
-#include <ctype.h>
+#ifndef XU_COMMON_H
+#define XU_COMMON_H
 
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "config.h"
 #include "tags.h"
 #include "defs.h"
 #include "reap.h"
@@ -24,13 +29,11 @@
 
 #define XUBUFSIZ 1024
 
-#ifdef sun
-#define BCOPYWORKS 1
-#define SUN 1
-#else
-#define SUN 0
-#define BCOPYWORKS 0
-#endif
+/*
+ * The engine's own boolean.  It is deliberately NOT C99/C17 <stdbool.h>
+ * bool: it is an int, appears inside on-disk/in-core structures, and some
+ * code stores values other than 0/1 in it.  Never include <stdbool.h>.
+ */
 typedef int bool;
 #define TRUE 1
 #define FALSE 0
@@ -48,7 +51,7 @@ typedef int bool;
 #define RECURSIVE
 typedef unsigned char *humber;
 #define TUMBLERMINUS 129
-typedef unsigned INT tdigit;
+typedef UINT tdigit;
 /* tumbler */
 typedef struct structtumbler {
     humber xvartumbler;
@@ -107,15 +110,33 @@ typedef struct structcutseq {
 
 #define GRANTEXTLENGTH 950
 
-INT debug;
+extern INT debug; /* defined in init.c */
 
 #define gerror(s) qerror(s)
 
 typedef unsigned tagtype; /* for tagging allocated things -- see credel.d*/
 
-long ntaskorcommand;
+/*
+ * Bytes reserved in front of each tagged allocation (see credel.c).  The
+ * original code reserved exactly sizeof(tagtype) (4) bytes, which leaves the
+ * returned pointer only 4-byte aligned -- wrong for 64-bit targets, where the
+ * structs stored there contain 8-byte pointers.  The slot is rounded up to the
+ * strictest fundamental alignment so the user pointer stays aligned.
+ * NOTE: tags are still read and written through a char pointer at the start
+ * of the slot (see efree/eallocwithtag), so only the low byte is meaningful.
+ */
+#define TAGSLOTSIZE                                                                                \
+    (((sizeof(tagtype) + _Alignof(max_align_t) - 1) / _Alignof(max_align_t)) *                      \
+     _Alignof(max_align_t))
 
-#define rejuvinateifnotRESERVED(x) (((x)->age == RESERVED) ? (int)(x) : ((x)->age = NEW))
+extern long ntaskorcommand; /* defined in init.c */
+
+/*
+ * The original first arm was "(int)(x)" -- a pointer-to-int cast that
+ * truncates on 64-bit targets.  The value of this macro is never used (it is
+ * only evaluated for its side effect), so the arm is now just 0.
+ */
+#define rejuvinateifnotRESERVED(x) (((x)->age == RESERVED) ? 0 : ((x)->age = NEW))
 
 #define rejuvinate(x)                                                                              \
     ((x)->age == RESERVED) ? (reservnumber ? --reservnumber : testforrejuvinate(x)) : 0,           \
@@ -147,12 +168,10 @@ long ntaskorcommand;
 extern INT reservnumber;
 #define lengthoftumbler(x) intof((x))
 #define SIZEOFZEROHUMBER 3
-#define clear(a, b) bzero((char *)(a), (int)(b))
-#if BCOPYWORKS
-#define movmem(a, b, c) bcopy((char *)(a), (char *)(b), (int)(c))
-#else
-#define movmem(a, b, c) mymovmem((char *)(a), (char *)(b), (unsigned)(c))
-#endif
+/* clear(ptr, nbytes) and movmem(source, dest, nbytes) -- note the argument
+   order of movmem is source first, unlike memmove. */
+#define clear(a, b) memset((void *)(a), 0, (size_t)(b))
+#define movmem(a, b, c) memmove((void *)(b), (const void *)(a), (size_t)(c))
 #define NOBERTREQUIRED 0
 #define READBERT 1
 #define WRITEBERT 2
@@ -161,28 +180,15 @@ extern INT reservnumber;
 #define BERTMODECOPYIF 2
 #define BERTMODECOPY 3
 
-/* credel.c */
-extern void etag();
-extern INT *eallocwithtag();
-extern INT *ealloc();
-extern void efree();
-extern void efreewithtag();
+/*
+ * REVIEW(c17): in intof/lengthof the leading "(UINT)" cast applies only to the
+ * comparison result (casts bind tighter than ?:), not to the value of the
+ * whole expression as was presumably intended.  Harmless as written, but
+ * misleading.
+ */
+#define intof(x) ((UINT)((unsigned)((humber)(x))[0] <= 127) ? ((humber)(x))[0] : functionintof(x))
 
-extern humber humberput();
-extern humber humber3put();
-
-/* tumble.c */
-extern bool tumblereq();
-extern bool tumbleraccounteq();
-extern INT tumblercmp();
-extern INT intervalcmp();
-extern bool is1story();
-extern bool tumblercheckptr();
-#define intof(x)                                                                                   \
-    ((unsigned INT)((unsigned)((humber)(x))[0] <= 127) ? ((humber)(x))[0] : functionintof(x))
-
-#define lengthof(x)                                                                                \
-    ((unsigned INT)((unsigned)((humber)(x))[0] <= 127) ? (unsigned INT)1 : functionlengthof(x))
+#define lengthof(x) ((UINT)((unsigned)((humber)(x))[0] <= 127) ? (UINT)1 : functionlengthof(x))
 /*
 #define lengthof(x) functionlengthof(x)*/
 #define weakfindfather(x)                                                                          \
@@ -191,3 +197,5 @@ extern bool tumblercheckptr();
                      : (typecuc *)functionweakfindfather((typecuc *)(x))))
 /*#define tumbleradd(x,y,z) if(iszerotumbler(y)){movetumbler(x,z);}else{functiontumbleradd(x,y,z);}*/
 #define tumbleradd(x, y, z) functiontumbleradd(x, y, z)
+
+#endif /* XU_COMMON_H */

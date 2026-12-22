@@ -239,7 +239,6 @@ bool roomformoresons(typecuc *ptr) {
 
 void levelpush(typecuc *fullcrumptr) {
     typecuc *new;
-    typecorecrum *createcrum();
     typediskloafptr temploafptr;
 
 #ifndef DISTRIBUTION

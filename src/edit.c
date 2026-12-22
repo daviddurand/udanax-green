@@ -8,14 +8,13 @@
  */
 /* edit.d -  crum rearrange and deletion routines */
 
-#include "common.h"
+#include "xanadu.h"
 #include "enf.h"
 
 /* use with GRAN */
 void deleteseq(typecuc *fullcrumptr, tumbler *address, INT index) {
     typecrumcontext *context;
     typecbc *ptr;
-    typecrumcontext *retrievecrums();
 
     context = retrievecrums(fullcrumptr, address, index);
     ptr = (typecbc *)context->corecrum;
@@ -79,7 +78,6 @@ void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index) {
     typeknives knives;
     tumbler diff[4];
     INT i;
-    bool splitcrumupwards();
     /*displaycutspm(cutseqptr); */
     knives.dimension = index;
     knives.nblades = cutseqptr->numberofcuts;

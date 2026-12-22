@@ -67,8 +67,6 @@ char pullc(typetask *taskptr) {
 
 bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
     char c;
-    bool gettdigit();
-    bool getnum();
     INT i, num, value;
     /*fprintf(taskptr->errp,"X gettumbler\n"); */
     tumblerclear(tumblerptr);
@@ -142,8 +140,6 @@ bool getspecset(typetask *taskptr, typespecset *specsetptr) {
     INT num;
     char c, c1;
     typespecset specset;
-    bool getvspec();
-    bool getspan();
 
     *specsetptr = NULL;
     if (!getnumber(taskptr, &num)) {
@@ -175,7 +171,6 @@ bool getspecset(typetask *taskptr, typespecset *specsetptr) {
 }
 
 bool getvspec(typetask *taskptr, typevspec *vspecptr) {
-    bool getspanset();
     /*fprintf (logfile, " vspec"); fprintf (taskptr->errp, "X getvspec\n"); */
     vspecptr->itemid = VSPECID;
     vspecptr->next = NULL;
@@ -228,7 +223,6 @@ bool getcutseq(typetask *taskptr, typecutseq *cutseqptr) {
 bool gettextset(typetask *taskptr, typetextset *textsetptr) {
     typetextset textset;
     INT num;
-    bool gettext();
     /*fprintf (logfile, " textset"); fprintf (taskptr->errp, "X gettextset\n"); */
     *textsetptr = NULL;
     if (!getnumber(taskptr, &num))
@@ -275,7 +269,6 @@ bool gettext(typetask *taskptr, typetext *textptr) {
 }
 
 bool getrequest(typetask *taskptr, typerequest *requestptr) {
-    bool validrequest();
     char c;
     INT num;
     bool flag;

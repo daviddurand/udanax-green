@@ -166,12 +166,10 @@ bool findnextnlinksfromtothreesp(typetask *taskptr, typespecset fromvspecset,
 bool finddocscontainingsp(typetask *taskptr, typespanset ispanset, typelinkset *addresssetptr) {
     tumbler docid;
     typecontext *context, *c;
-    typecontext *retrieverestricted();
     typelinkset *headptr;
     typelink document;
     typespan docspace;
     typeitem /*typelinkset*/ *onitemlist();
-    bool isinlinklist();
 #ifndef DISTRIBUTION
     if (debug) {
         fprintf(stderr, "\nFINDDOCSCONTAININGsp\n");
@@ -214,7 +212,6 @@ bool retrieveendsetsfromspanf(typetask *taskptr, typespecset specset, typespecse
     typesporglset fromsporglset;
     typesporglset tosporglset;
     typesporglset threesporglset;
-    bool bang(), retrievesporglsetinrange(), linksporglset2specset();
     bool temp;
 #ifndef DISTRIBUTION
     if (debug) {
@@ -259,9 +256,7 @@ bool retrieveendsetsfromspanf(typetask *taskptr, typespecset specset, typespecse
 bool retrievesporglsetinrange(typetask *taskptr, typesporglset sporglptr, typespan *whichspace,
                               typesporglset *sporglsetptr) {
     typecontext *context, *c, *tmp;
-    typecontext *retrieverestricted();
     typesporgl *sporglset;
-    INT *taskalloc();
 
     for (; sporglptr; sporglptr = (typesporglset)sporglptr->xxxxsporgl.next) {
         context = retrieverestricted(

@@ -7,6 +7,17 @@
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
 /* core-disk header file */
+#ifndef XU_COREDISK_H
+#define XU_COREDISK_H
+
+#include "xanadu.h"
+
+/*
+ * NOTE: the structures below are written to the disk file (enf.enf) as raw
+ * bytes, so the on-disk format depends on XU_WORD_BITS (the width of INT)
+ * and on the compiler's struct layout.  Files written by a 32-bit-word build
+ * cannot be read by a 64-bit-word build and vice versa.
+ */
 
 /* typediskloafhedr */
 typedef struct structdiskloafhedr {
@@ -108,11 +119,14 @@ typedef union unionuberrawdiskloaf {
 #define NUMLOAFSOFBITMAP 50
 #define BITMAPSIZE (NUMBYTESINLOAF * NUMLOAFSOFBITMAP - (sizeof(unsigned) + sizeof(bool)))
 
-struct {
+struct structdiskheader {
     unsigned filesize;       /* number of last allocated block */
     char bitmap[BITMAPSIZE]; /* bit set for each free block */
     bool hasenftops;         /* GRAN & SPAN tops are in file */
-} diskheader;                /* header for file */
+};
+/* header for file; was a tentative definition in this header, now defined
+   in diskalloc.c */
+extern struct structdiskheader diskheader;
 
 #define NUMDISKLOAFSINHEADER (sizeof(diskheader) / NUMBYTESINLOAF + 1)
 
@@ -133,18 +147,61 @@ typedef struct {
     freediskentry freeentryarray[NFREEENTRYS];
 } freediskarray;
 
-int varcrums;
+extern int varcrums; /* defined in entexit.c (was a tentative definition here) */
 
 #define hgetfromloaf(ip, lp) (*(ip) = intof((humber)lp), (lp) = ((char *)lp) + lengthof((humber)lp))
 
+/*
+ * REVIEW(c17): SIZEOFUBERDISKHEADER is hard-wired to 6 == 4-byte INT
+ * versiondisknumber + 2-byte numberofunterloafs.  It is wrong when
+ * XU_WORD_BITS == 64 (and ignores any padding the compiler inserts); it
+ * should probably be offsetof(typeuberdiskloaf, fakepartialuberloaf) or
+ * similar.
+ */
 #define SIZEOFUBERDISKHEADER 6
 
-extern unsigned INT intlengthoflength();
+/*
+ * Byte-order conversion for values stored on disk.  These were originally
+ * named htonl/htons/ntohl/ntohs (and shadowed the socket functions of the
+ * same name); they are identity operations, i.e. the disk file is in host
+ * byte order.  Renamed so they no longer collide with <arpa/inet.h>.
+ * REVIEW(c17): the 16-bit versions cast to (short), i.e. sign-extend, while
+ * the fields they are used on are unsigned short.
+ */
+#define diskhtonl(x) (x)
+#define diskhtons(x) ((short)x)
+#define diskntohl(x) (x)
+#define diskntohs(x) ((short)x)
 
-extern void writeloaf();
-extern void readloaf();
+/* cashedisk.c */
+void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber);
+void writethruhash(typeuberrawdiskloaf *loafptr, INT blocknumber);
+void addtohash(typeuberrawdiskloaf *loafptr, INT blocknumber);
 
-#define htonl(x) (x)
-#define htons(x) ((short)x)
-#define ntohl(x) (x)
-#define ntohs(x) ((short)x)
+/* corediskin.c */
+typediskloaf *lookinsideloaffor(INT insidenumber, typediskloaf *uloafptr);
+void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr);
+
+/* corediskout.c */
+void deletefullcrumandgarbageddescendents(typediskloafptr diskptr, bool deletefullcrumflag, typediskloaf *loafp, typediskloafptr newdiskptr);
+void deletewithgarbageddescendents(typediskloafptr diskptr, typecuc *father, bool deletefullcrumflag);
+
+/* disk.c */
+INT changeunterrefcount(typediskloaf *wholeloafp, char *originalloafp, INT delta);
+void readloaf(typediskloaf *loafptr, typediskloafptr diskptr);
+void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber);
+void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf);
+void actuallywriteloaf(typeuberrawdiskloaf *loafptr, INT diskblocknumber);
+
+/* multiloaf.c */
+void dumpfreediskentry(freediskentry *ptr);
+void addtofreediskstructures(freediskentry *diskentry);
+void changefreediskstructures(freediskentry *diskentry, INT newsize);
+freediskentry *findfreeenoughloafinbucket(INT size);
+void deletefromfreediskstructures(freediskentry *diskentry);
+INT deallocateinloaf(typeuberdiskloaf *loafp, INT insidediskblocknumber);
+int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuberdiskloaf *loafp);
+INT numberofliveunterloafs(typeuberdiskloaf *loafp);
+char *findinsideloaf(typeuberdiskloaf *loafp, INT ninsideloaf);
+
+#endif /* XU_COREDISK_H */

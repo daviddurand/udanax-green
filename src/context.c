@@ -15,7 +15,6 @@ INT crumcontextnum = 0;
 
 typecontext *createcontext(SINT type) {
     typecontext *ret;
-    INT *eallocwithtag();
 
     if (type == GRAN) {
         ret = (typecontext *)eallocwithtag(sizeof(typecontext), CONTEXTTAG);
@@ -50,7 +49,6 @@ void contextfree(typecontext *context) {
 
 typecrumcontext *createcrumcontext(typecorecrum *crumptr, typedsp *offsetptr) {
     typecrumcontext *ret;
-    INT *eallocwithtag();
 
     reserve(crumptr);
     ret = (typecrumcontext *)eallocwithtag(sizeof(typecrumcontext), CRUMCONTEXTTAG);
@@ -251,7 +249,6 @@ bool context2vstuff(typetask *taskptr, typecontext *context, typeispan *ispanptr
                     typevstuffset *vstuffsetptr) {
     typevstuffset vstuffset;
     INT contextinfotype;
-    INT *taskalloc();
 
 #ifndef DISTRIBUTION
     foo("context2stuff\n");

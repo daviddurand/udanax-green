@@ -7,7 +7,12 @@
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
 /* enf.h */
-/* general enfilade header file - does not include common.h */
+/* general enfilade header file - expects common.h to have been included */
+#ifndef XU_ENF_H
+#define XU_ENF_H
+
+#include "common.h"
+
 
 /* wid and dsp index for gr */
 #define WIDTH 0
@@ -264,142 +269,6 @@ typedef struct structknives {
     INT dimension; /* always V, assigned by rearrange2d */
 } typeknives;
 
-/* src/genf.c */
-bool is2dcrum(typecorecrum *ptr);
-typecorecrum *getleftson(typecuc *ptr);
-typecorecrum *routinegetrightbro(typecorecrum *ptr);
-typecorecrum *getrightmostbro(typecorecrum *ptr);
-typecorecrum *getleftbro(typecorecrum *ptr);
-typecorecrum *getleftmostbro(typecorecrum *ptr);
-typecuc *getfather(typecorecrum *ptr);
-typecuc *findfullcrum(typecorecrum *descendant);
-bool isemptyenfilade(typecuc *ptr);
-typecuc *functionweakfindfather(typecorecrum *ptr);
-typecuc *findfather(typecorecrum *son);
-typecorecrum *findleftbro(typecorecrum *ptr);
-typecorecrum *findleftmostbro(typecorecrum *ptr);
-typecorecrum *weakfindleftmostbro(typecorecrum *ptr);
-typecorecrum *funcfindrightbro(register typecorecrum *ptr);
-typecorecrum *weakfindrightbro(typecorecrum *ptr);
-typecorecrum *findrightmostbro(typecorecrum *leftbro);
-typecorecrum *findleftson(register typecuc *ptr);
-typecorecrum *findrightmostson(typecuc *ptr);
-bool toomanysons(typecuc *ptr);
-bool roomformoresons(typecuc *ptr);
-int levelpush(typecuc *fullcrumptr);
-int transferloaf(typecuc *from, typecuc *to);
-int levelpull(typecuc *fullcrumptr);
-int disown(typecorecrum *crumptr);
-int disownnomodify(typecorecrum *crumptr);
-int adopt(typecorecrum *new, int relative, typecorecrum *old);
-int ivemodified(typecorecrum *ptr);
-int qerror(char *message);
-int nferror(char *message);
 #define isfullcrum(x) ((bool)((typecorecrum *)(x))->isapex)
 
-/* credel.c */
-/* These next two are macros right now.
-    extern void          rejuvinate();
-    extern void          rejuvinateifnotRESERVED();
-*/
-/* src/credel.c */
-int *eallocwithtag(unsigned nbytes, tagtype tag);
-int *ealloc(unsigned nbytes);
-void efree(char *ptr);
-void initgrimreaper(void);
-int grimlyreap(void);
-bool isreapable(int *fuckinap, typecorecrum *localreaper);
-int reap(typecorecrum *localreaper);
-int testforrejuvinate(register typecorecrum *ptr);
-int funcrejuvinate(register typecorecrum *ptr);
-void reserve(typecorecrum *ptr);
-void testforreservedness(char *msg);
-void subtreefree(typecorecrum *ptr);
-void freecrum(typecorecrum *ptr);
-void loaffree(typecuc *father);
-void orglfree(typecuc *ptr);
-typecuc *createenf(int enftype);
-typecorecrum *createcrum(int crumheight, int enftype);
-void initcrum(int crumheight, int enftype, typecorecrum *ptr);
-typecorecrum *createcruminternal(int crumheight, int enftype, typecorecrum *allocated);
-int initqueues(void);
-int dumptable(void);
-char *allocfromqueue(int n);
-void freetoqueue(char *ptr);
-int xgrabmorecore(void);
-
-/* src/test.c */
-int foo(char *msg);
-int foocrum(char *msg, typecorecrum *crumptr);
-int foohex(char *msg, int num);
-int foodec(char *msg, int num);
-int foocontext(char *msg, typecontext *context);
-int foocontextlist(char *msg, typecontext *context);
-int footumbler(char *msg, tumbler *tptr);
-int foodsp(char *msg, typedsp *dptr, int enftype);
-int foowid(char *msg, typewid *wptr, int enftype);
-int dumpsubtree(typecuc *father);
-int dumpwholesubtree(typecuc *father);
-bool asserttreeisok(typecorecrum *ptr);
-int assertsubtreeisok(typecorecrum *ptr);
-int assertsonswispmatchesfather(typecuc *father);
-int assertwidsarepositive(typecorecrum *ptr);
-int dumpwholetree(typecorecrum *ptr);
-int checkwholesubtree(typecuc *father);
-int check(typecuc *ptr);
-int dump(typecorecrum *ptr);
-int yesdump(typecorecrum *ptr);
-int dumphedr(typecorecrumhedr *ptr);
-int dumpwid(typewid *widptr, int enftype);
-int dumpdsp(typewid *dspptr, int enftype);
-int dumpinfo(typegranbottomcruminfo *infoptr, int enftype);
-int dumptumbler(tumbler *tumblerptr);
-int displaycutspm(typeknives *knivesptr);
-int examine(typetask *taskptr);
-int showorgl(typetask *taskptr);
-int showsubtree(typecorecrum *father);
-int showistream(typecuc *granfptr);
-int showspanf(typecuc *spanfptr);
-int doshowspanf(typecorecrum *crumptr, typedsp *offsetptr, int enfheight);
-int showspanfcrum(typecorecrum *crumptr, typedsp *offsetptr, int enfheight);
-int dumpmem(char *loc, unsigned count);
-bool dumpgranfwids(typetask *taskptr);
-int showgranwids(typecorecrum *crum, int down, tumbler *retptr);
-int dumppoomwisps(typecorecrum *orgl);
-int showpoomwisps(typecuc *crum, int down);
-int dumpistreamgr(typecuc *crumptr);
-int dodumpistreamgr(typecuc *crumptr, tumbler *offsetptr);
-int dumpmoleculegr(tumbler *offsetptr, typecbc *cbcptr);
-int dumpisagr(tumbler *offsetptr);
-typecorecrum *checkenftypes(typecuc *father, char *message);
-typecorecrum *checkthebleedingcrum(typecorecrum *crumptr);
-int teststack(void);
-char *enftypestring(int type);
-typecorecrum *sonoriginok(typecorecrum *father);
-int dumpcontextlist(typecontext *context);
-int dumpcontext(typecontext *context);
-bool ioinfo(typetask *taskptr);
-bool showenfilades(typetask *taskptr);
-int checkpointer(char *msg, char *ptr);
-int dumphexstuff(char *ptr);
-int checknumofsons(typecuc *ptr);
-int nchecknumofsons(typecuc *ptr);
-
-/* src/wisp.c */
-int dspadd(typedsp *a, typewisp *b, typedsp *c, int enftype);
-int dspsub(typedsp *a, typewisp *b, typedsp *c, int enftype);
-int setwispupwards(typecuc *ptr, int testflag);
-int setwispsofsons(typecuc *ptr);
-bool setwisp(typecorecrum *ptr);
-bool setwidseq(typecuc *father);
-bool setwispnd(typecuc *father);
-int didntchangewisps(void);
-int setwidnd(typecuc *father);
-bool iszerolock(tumbler *lock, unsigned loxize);
-bool lockeq(tumbler *lock1, tumbler *lock2, register unsigned loxize);
-int lockadd(register tumbler *lock1, register tumbler *lock2, register tumbler *lock3,
-            register unsigned loxize);
-int locksubtract(tumbler *lock1, tumbler *lock2, tumbler *lock3, unsigned loxize);
-int lockmin(tumbler *lock1, tumbler *lock2, tumbler *lock3, unsigned loxize);
-int lockmax(tumbler *lock1, tumbler *lock2, tumbler *lock3, unsigned loxize);
-bool lockis1story(tumbler *lock, unsigned loxize);
+#endif /* XU_ENF_H */

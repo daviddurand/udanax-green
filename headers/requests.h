@@ -6,6 +6,9 @@
 * license.html.  If this file is absent, a copy can be found at
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
+#ifndef XU_REQUESTS_H
+#define XU_REQUESTS_H
+
 /* The requests */
 /* see xanadu.j for NREQUESTS  currently set to 40*/
 
@@ -43,3 +46,5 @@
 #define CLOSE 36
 
 #define CREATENODE_OR_ACCOUNT 38
+
+#endif /* XU_REQUESTS_H */

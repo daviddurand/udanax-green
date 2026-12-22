@@ -6,6 +6,9 @@
 * license.html.  If this file is absent, a copy can be found at
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
+#ifndef XU_TAGS_H
+#define XU_TAGS_H
+
 /*tags.j tags for alloced things*/
 
 #define TASKEDTAG 1
@@ -51,3 +54,5 @@
 #define
 */
 #define POINTERTAG 100
+
+#endif /* XU_TAGS_H */

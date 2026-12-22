@@ -8,7 +8,7 @@
  */
 /* tumble.d -  tumbler arithmetic routines */
 
-#include "common.h"
+#include "xanadu.h"
 /* EXTERNAL VARIABLE BEWARE!!*/
 tumbler ZEROTUMBLERvar;
 

@@ -31,7 +31,6 @@ void inithash(void) {
 
 void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
     INT temp;
-    void addtohash(), actuallyreadrawloaf();
     /*fprintf(stderr,"actuallyreadrawloaffromhash %d \n",blocknumber);*/
     if (temp = blockisinhash(blocknumber)) {
         *loafptr = xhashtable[temp].urdloaf;
@@ -43,7 +42,6 @@ void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber) 
 
 void writethruhash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
     INT temp;
-    void addtohash();
 
     if (temp = blockisinhash(blocknumber)) {
         xhashtable[temp].urdloaf = *loafptr;

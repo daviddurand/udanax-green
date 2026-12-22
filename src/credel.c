@@ -8,7 +8,7 @@
  */
 /* credel.d -  enfilade creation and deletion routines */
 #define NEWALLOC
-#include "common.h"
+#include "xanadu.h"
 #include "enf.h"
 #include "reap.h"
 
@@ -22,9 +22,6 @@ INT nreapings = 0;
 
 INT reservnumber = 0;
 
-extern INT *falloc();
-void freetoqueue();
-char *allocfromqueue();
 
 /*
  void
@@ -37,7 +34,6 @@ char *allocfromqueue();
  */
 
 INT *eallocwithtag(unsigned nbytes, tagtype tag) {
-    INT *ealloc();
     char *ret;
     if (tag == CBCTAG || tag == CUCTAG) {
         ret = (char *)ealloc(nbytes);
@@ -64,7 +60,7 @@ INT *ealloc(/* with tag*/
 
         if (ret) {
             /*        setmem(ret+sizeof(tagtype),nbytes,0xf9);  */
-            *(tagtype *)ret = NULL;
+            *(tagtype *)ret = 0;
             return (INT *)(ret + sizeof(tagtype));
         }
         if (grimreaper == NULL) {
@@ -104,7 +100,6 @@ void initgrimreaper(void) {
 
 void grimlyreap(void) {
     typecorecrum *ptr;
-    bool isreapable();
     int eh;
 
     ingrimreaper = TRUE;
@@ -364,7 +359,7 @@ void funcrejuvinate(/* inner if is testing very useful test */
 /* protect a crum and its ancestors from being grimly reaped */
 void reserve(typecorecrum *ptr) {
 #ifndef DISTRIBUTION
-    foohex("reserve\n", ptr);
+    foopointer("reserve\n", ptr);
 #endif
     if (ptr->age != RESERVED) {
         ++reservnumber;
@@ -532,14 +527,12 @@ typecorecrum *createcrum(INT crumheight, INT enftype) {
 }
 
 void initcrum(INT crumheight, INT enftype, typecorecrum *ptr) {
-    typecorecrum *createcruminternal();
 
     createcruminternal(crumheight, enftype, ptr);
 }
 
 typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allocated) {
     typecorecrum *ptr;
-    INT *eallocwithtag();
     unsigned crumsize;
 
     if (crumheight == 0) {
@@ -655,7 +648,7 @@ void freetoqueue(char *ptr) {
 }
 
 void xgrabmorecore(void) {
-    char *malloc(), *tmp;
+    char *tmp;
     tmp = (char *)malloc((long)incrementalallocsize);
     if (!tmp) {
         gerror("no more memory in xgrabmorecore\n");

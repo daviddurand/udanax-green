@@ -33,8 +33,6 @@ tumbler defaultaccount = {0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0}; /* 1.1.0.1 */
 
 int main(void) {
     typetask task;
-    void exit();
-    bool establishprotocol();
     char buf[100];
     FILE *fd;
     struct tm *local;

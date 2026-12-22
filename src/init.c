@@ -12,7 +12,12 @@
 #include <time.h>
 #include "xanadu.h"
 #include "requests.h"
-void (*requestfns[NREQUESTS])();
+typerequestfn requestfns[NREQUESTS];
+
+/* These two were tentative definitions in common.h (one per source file,
+   merged by old "common" linkers); C17 needs exactly one definition. */
+INT debug;
+long ntaskorcommand;
 
 void nullfun(typetask *taskptr) {
     putrequestfailed(taskptr);
@@ -20,15 +25,7 @@ void nullfun(typetask *taskptr) {
 
 int init(bool safe) {
     INT i;
-    void copy(), insert(), makelink(), retrievedocvspanset(), rearrange(), retrievev(),
-        navigateonht(), showrelationof2versions(), createnewdocument(), deletevspan(),
-        createnewversion(), retrievedocvspan(), sourceunixcommand(), followlink(),
-        finddocscontaining(), exit(), retrieveendsets(), createlink(), findnumoflinksfromtothree(),
-        findlinksfromtothree(), findnextnlinksfromtothree(), xaccount(), createnode_or_account(),
-        myopen(), myclose(), quitxanadu();
     /* Debugging stuff */
-    void setdebug(), showenfilades(), examine(), dumpgranfwids(), ioinfo(), playwithalloc(),
-        setmaximumsetupsize();
     long start_time;
     struct tm *tm;
 

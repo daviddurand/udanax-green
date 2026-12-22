@@ -15,7 +15,6 @@ int backenddaemon = 0;
 
 bool findorgl(/*BERT*/
               typetask *taskptr, typegranf granfptr, typeisa *isaptr, typeorgl *orglptr, int type) {
-    typeorgl fetchorglgr();
     int temp;
 
     if (/*backenddaemon &&*/ (temp = checkforopen(isaptr, type, user)) <= 0) {
@@ -41,12 +40,10 @@ bool findorgl(/*BERT*/
 
 bool inserttextingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr,
                        typetextset textset, typeispanset *ispansetptr) {
-    bool inserttextgr();
     return (inserttextgr(taskptr, granfptr, hintptr, textset, ispansetptr));
 }
 
 bool createorglingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr, typeisa *isaptr) {
-    bool createorglgr();
 
     return (createorglgr(taskptr, /*GRR not defd (typecuc*)*/ granfptr, hintptr, isaptr));
 }
@@ -54,7 +51,6 @@ bool createorglingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr,
 bool ispanset2vstuffset(typetask *taskptr, typegranf granfptr, typeispanset ispanset,
                         typevstuffset *vstuffsetptr) {
     typevstuffset *save;
-    typevstuffset *ispan2vstuffset();
     save = vstuffsetptr;
 #ifndef DISTRIBUTION
     if (debug) {

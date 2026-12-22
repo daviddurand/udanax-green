@@ -13,7 +13,6 @@
 #include "enf.h"
 
 typecrumcontext *retrievecrums(typecuc *fullcrumptr, tumbler *address, INT index) {
-    typecrumcontext *findcbcseqcrum();
     typedsp offset;
     clear(&offset, sizeof(typedsp));
     if (fullcrumptr->cenftype == GRAN)
@@ -31,9 +30,7 @@ typecrumcontext *retrievecrums(typecuc *fullcrumptr, tumbler *address, INT index
 typecontext *retrieve(typecuc *fullcrumptr, tumbler *address,
                       INT index /* used when enftype == SPAN or POOM */
 ) {
-    typecontext *findcbcnd();
     typedsp offset;
-    typecontext *findcbcseq();
 
     clear(&offset, sizeof(typedsp));
     switch (fullcrumptr->cenftype) {
@@ -56,7 +53,6 @@ typecontext *retrieverestricted(typecuc *fullcrumptr, typespan *span1ptr, INT in
                                 typespan *span2ptr, INT index2, typeisa *docisaptr) {
     tumbler span1start, span1end, span2start, span2end;
     type2dbottomcruminfo info, *infoptr;
-    typecontext *retrieveinarea();
     typecontext *temp;
 
     if (span1ptr) {
@@ -117,7 +113,6 @@ typecontext *retrieveinarea(typecuc *fullcrumptr, tumbler *span1start, tumbler *
 typecontext *retrieveinspan(typecuc *fullcrumptr, tumbler *spanstart, tumbler *spanend, INT index) {
     typedsp offset;
     typecontext *context, *c;
-    typecontext *findlastcbcseq();
 
     clear(&offset, sizeof(offset));
     context = NULL;
@@ -167,7 +162,6 @@ typecontext *findlastcbcseq(typecorecrum *fullcrumptr) {
 /* Model-T like retrieves */
 typecrumcontext *findcbcseqcrum(typecorecrum *ptr, typedsp *offsetptr, tumbler *address) {
 
-    typecrumcontext *createcrumcontext();
 
     if (!ptr)
 #ifndef DISTRIBUTION
@@ -191,7 +185,6 @@ typecrumcontext *findcbcseqcrum(typecorecrum *ptr, typedsp *offsetptr, tumbler *
 
 typecontext *findcbcseq(typecorecrum *ptr, typedsp *offsetptr, tumbler *address) {
 
-    typecontext *makecontextfromcbc();
     for (; getrightbro(ptr); ptr = ptr->rightbro) {
         if (whereoncrum(ptr, offsetptr, address, WIDTH) <= THRUME)
             break;
@@ -233,8 +226,6 @@ void findcbcinarea2d(typecorecrum *crumptr, typedsp *offsetptr, tumbler *span1st
 
     typedsp localoffset;
     typecontext *context, *makecontextfromcbc();
-    bool crumintersectsarea2d();
-    bool crumqualifies2d();
 
 #ifndef DISTRIBUTION
     /*foo(" entering findcbcinarea2d\n");*/
@@ -319,7 +310,6 @@ void findcbcinspanseq(typecorecrum *crumptr, typewid *offsetptr, tumbler *spanst
 
     typewid localoffset;
     typecontext *context, *makecontextfromcbc();
-    bool crumintersectsspanseq();
 
     movewisp(offsetptr, &localoffset);
     for (; crumptr; crumptr = getrightbro(crumptr)) {

@@ -11,8 +11,13 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 */
+#include <fcntl.h>
+#include <unistd.h>
 #include "crum.h"
 #include "coredisk.h"
+
+/* Was a tentative definition in coredisk.h. */
+struct structdiskheader diskheader;
 
 INT enffiledes;
 bool maximumsetupsizehasbeenhit = FALSE;
@@ -23,7 +28,6 @@ char mask[8] = {1, 2, 4, 8, 16, 32, 64, 128};
 /*  typediskloafptr partialdiskalloc(size)
   long size;
 {
-  typediskloafptr diskalloc();
     return(diskalloc());
 }
 */
@@ -63,7 +67,6 @@ typediskloafptr diskalloc(void)
 *       i.e. de-allocate it
 */
 void diskfree(typediskloafptrdigit loafptr) {
-    bool goodblock();
 
     if (loafptr == DISKPTRNULL)
         return;
@@ -74,7 +77,6 @@ void diskfree(typediskloafptrdigit loafptr) {
 }
 
 void diskset(typediskloafptrdigit loafptr) {
-    bool goodblock();
 
     if (loafptr == DISKPTRNULL)
         return;

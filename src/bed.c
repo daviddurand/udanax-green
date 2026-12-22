@@ -14,6 +14,8 @@
 #include <signal.h>
 #include <sys/time.h> /* includes <time.h>*/
 #include <time.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include "xanadu.h"
 #include "requests.h"
 #include "players.h"
@@ -43,15 +45,12 @@ bool mightbeblocked = FALSE;
 int main(void) /* inside temporary */
 {
     typetask task;
-    void exit();
     char buf[100];
     FILE *fd;
     struct tm *local;
     long clock;
-    extern long time();  /* unique parameter to above */
-    extern void crash(); /* if broken pipe, release port (I hope) */
-    extern INT strcmp();
-    void flagquitting();
+    /* unique parameter to above */
+    /* if broken pipe, release port (I hope) */
 
     INT s; /* for socket*/
     INT inputfds2;
@@ -169,7 +168,11 @@ void xanadu(typetask *taskptr) {
     logstuff = FALSE;
 }
 
-void flagquitting(void) {
+void flagquitting(int sig) { /* SIGINT handler */
+    (void)sig;
+    /* REVIEW(c17): this handler calls stdio, writeenfilades() and exit(),
+       none of which are async-signal-safe; it can corrupt state if the
+       signal arrives in the middle of a request or a malloc. */
     signal(SIGINT, SIG_IGN); /* Don't die too early */
     if (mightbeblocked) {
         if (interfaceinput) {

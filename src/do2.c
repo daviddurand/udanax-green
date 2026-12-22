@@ -13,9 +13,7 @@
 
 bool specset2ispanset(typetask *taskptr, typespec *specset, typeispanset *ispansetptr, int type) {
     typeorgl docorgl;
-    typeispanset *vspanset2ispanset();
     typeispanset *save;
-    bool findorgl();
 
     save = ispansetptr;
     *ispansetptr = NULL;
@@ -47,7 +45,6 @@ bool specset2ispanset(typetask *taskptr, typespec *specset, typeispanset *ispans
 
 bool tumbler2spanset(typetask *taskptr, typeisa *tumblerptr, typespanset *spansetptr) {
     typespan *spanptr;
-    INT *taskalloc();
 
     spanptr = (typespan *)taskalloc(taskptr, sizeof(typespan));
     spanptr->next = NULL;
@@ -65,7 +62,6 @@ bool tumbler2spanset(typetask *taskptr, typeisa *tumblerptr, typespanset *spanse
  typespanset spanset;
  tumbler *tmblptr;
  {
- INT *ealloc(),*eallocwithtag();
 
  if (spanset->next || !iszerotumbler(&spanset->width))
  return (FALSE);
@@ -106,7 +102,6 @@ bool acceptablevsa(tumbler *vsaptr, typeorgl orglptr) {
 bool insertendsetsinspanf(typetask *taskptr, typespanf spanfptr, typeisa *linkisaptr,
                           typesporglset fromsporglset, typesporglset tosporglset,
                           typesporglset threesporglset) {
-    bool insertspanf();
     if (!(insertspanf(taskptr, spanfptr, linkisaptr, fromsporglset, LINKFROMSPAN) &&
           insertspanf(taskptr, spanfptr, linkisaptr, tosporglset, LINKTOSPAN)))
         return (FALSE);
@@ -121,7 +116,6 @@ bool insertendsetsinspanf(typetask *taskptr, typespanf spanfptr, typeisa *linkis
 bool insertendsetsinorgl(typetask *taskptr, tumbler *linkisaptr, typeorgl link, tumbler *fromvsa,
                          typesporglset fromsporglset, tumbler *tovsa, typesporglset tosporglset,
                          tumbler *threevsa, typesporglset threesporglset) {
-    bool insertpm();
     if (!(insertpm(taskptr, linkisaptr, link, fromvsa, fromsporglset) &&
           insertpm(taskptr, linkisaptr, link, tovsa, tosporglset))) {
         return (FALSE);
@@ -145,7 +139,6 @@ bool insertendsetsinorgl(typetask *taskptr, tumbler *linkisaptr, typeorgl link, 
 bool findnextlinkvsa(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr) {
     tumbler vspanreach, firstlink;
     typevspan vspan;
-    bool doretrievedocvspan();
     tumblerclear(&firstlink);
     tumblerincrement(&firstlink, 0, 2, &firstlink);
     tumblerincrement(&firstlink, 1, 1, &firstlink);

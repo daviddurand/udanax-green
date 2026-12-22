@@ -6,6 +6,11 @@
 * license.html.  If this file is absent, a copy can be found at
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
+#ifndef XU_PLAYERS_H
+#define XU_PLAYERS_H
+
+#include "xanadu.h"
+
 /*
 ** A structure is maintained with information on each player.
 */
@@ -24,9 +29,15 @@ extern PLAYER player[];
 
 extern INT n_players; /* current number of players (including computer) */
 
-extern void new_players(), leave(), crash();
+
 
 extern INT fdtoplayer[32];
 extern INT inputfds;
 extern INT nfds;
 extern INT user;
+
+/* socketbe.c */
+void new_players(PLAYER player[], INT *n_playersp, INT block, typetask *taskptr);
+void leave(PLAYER player[], INT *xn_players);
+
+#endif /* XU_PLAYERS_H */

@@ -89,8 +89,6 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     tumbler lsa, spanorigin;
     typegranbottomcruminfo locinfo;
     typeispan *ispanptr;
-    bool findisatoinsertgr();
-    INT *taskalloc();
 
     if (!findisatoinsertgr((typecuc *)fullcrumptr, hintptr, &lsa))
         return (FALSE);
@@ -114,8 +112,6 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
 
 bool createorglgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, typeisa *isaptr) {
     typegranbottomcruminfo locinfo;
-    bool findisatoinsertgr();
-    typecuc *createenf();
 
     if (!findisatoinsertgr((typecuc *)fullcrumptr, hintptr, isaptr))
         return (FALSE);
@@ -124,14 +120,13 @@ bool createorglgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     reserve((typecorecrum *)locinfo.granstuff.orglstuff.orglptr);
     locinfo.granstuff.orglstuff.orglincore = TRUE;
     locinfo.granstuff.orglstuff.diskorglptr.diskblocknumber = DISKPTRNULL;
-    locinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber = NULL;
+    locinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber = 0;
     insertseq((typecuc *)fullcrumptr, isaptr, &locinfo);
     rejuvinate((typecorecrum *)locinfo.granstuff.orglstuff.orglptr);
     return (TRUE);
 }
 
 bool findisatoinsertgr(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr) {
-    bool isaexistsgr();
 
     /*  isaexistsgr (fullcrumptr, &hintptr->hintisa);*/
     if (!isaexistsgr(fullcrumptr, &hintptr->hintisa)) {
@@ -155,7 +150,7 @@ bool findisatoinsertgr(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr)
     return (TRUE);
 }
 
-static findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr) {
+static void findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr) {
     typeisa upperbound, lowerbound;
 
     tumblerincrement(&hintptr->hintisa, 2, hintptr->atomtype + 1, &upperbound);
@@ -181,7 +176,7 @@ static findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa 
 #endif
 }
 
-static klugefindisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr) {
+static void klugefindisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr) {
     /*  typeisa upperbound, lowerbound;
      INT depth, hintlength;
 
@@ -200,7 +195,7 @@ static klugefindisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr, 
     tumblercopy(&hintptr->hintisa, isaptr);
 }
 
-static findisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr) {
+static void findisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr) {
     typeisa upperbound, lowerbound;
     INT depth, hintlength;
 
@@ -264,8 +259,6 @@ typevstuffset *ispan2vstuffset(typetask *taskptr, typegranf fullcrumptr, typeisp
     typevstuffset vstuffset;
     typeisa lowerbound, upperbound;
     typecontext *context, *temp;
-    typecontext *retrieveinspan();
-    bool context2vstuff();
 
     *vstuffsetptr = NULL;
     movetumbler(&ispanptr->stream, &lowerbound);
@@ -281,9 +274,9 @@ typevstuffset *ispan2vstuffset(typetask *taskptr, typegranf fullcrumptr, typeisp
 #endif
         if (context2vstuff(taskptr, temp, ispanptr, &vstuffset)) {
 #ifndef DISTRIBUTION
-            foohex("vstuffsetptr = ", vstuffsetptr);
-            foohex("vstuffset = ", vstuffset);
-            foohex("&vstuffset->next = ", &((typeitemheader *)vstuffset)->next);
+            foopointer("vstuffsetptr = ", vstuffsetptr);
+            foopointer("vstuffset = ", vstuffset);
+            foopointer("&vstuffset->next = ", &((typeitemheader *)vstuffset)->next);
 #endif
             *vstuffsetptr = vstuffset;
             vstuffsetptr = (typevstuffset *)&((typeitemheader *)vstuffset)->next;

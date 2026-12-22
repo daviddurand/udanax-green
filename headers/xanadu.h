@@ -7,6 +7,8 @@
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
 /* xanadu.h - xanadu top header file */
+#ifndef XU_XANADU_H
+#define XU_XANADU_H
 
 #include "common.h"
 
@@ -18,7 +20,9 @@ extern typespanf spanf;
 
 #define typerequest INT
 #define NREQUESTS 40 /* number of requests */
-extern void (*requestfns[NREQUESTS])();
+/* Every request handler has this type; see init.c for the dispatch table. */
+typedef void (*typerequestfn)(typetask *taskptr);
+extern typerequestfn requestfns[NREQUESTS];
 
 typedef tumbler typeisa;
 
@@ -152,6 +156,7 @@ typedef struct {
     typeisa hintisa;
 } typehint;
 
-/*
-#include "protonocrum.h"
-*/
+#include "enf.h"
+#include "protos.h"
+
+#endif /* XU_XANADU_H */

@@ -26,7 +26,6 @@ static freediskconscell *fdorderedtable[NUMBEROFFREEDISKBUCKETS];
 
 static freediskconscell *fdhashtable[FDHASHTABLESIZE];
 
-INT findandallocateinsidediskblocknumber();
 
 void dumpincoretables(void) {
 #ifndef DISTRIBUTION
@@ -35,8 +34,6 @@ void dumpincoretables(void) {
 #endif
 }
 
-extern void actuallyreadrawloaffromhash();
-extern void actuallywriteloaf();
 
 void dumpfdhashtable(void) {
 #ifndef DISTRIBUTION
@@ -75,7 +72,7 @@ void dumpfdorderedtable(void) {
 void dumpfreediskentry(freediskentry *ptr) {
 #ifndef DISTRIBUTION
     fprintf(stderr, "partialdiskblocknumber = %d freespaceinloaf = %d\n",
-            ntohl(ptr->partialdiskblocknumber), ntohs(ptr->freespaceinloaf));
+            diskntohl(ptr->partialdiskblocknumber), diskntohs(ptr->freespaceinloaf));
 #endif
 }
 
@@ -92,7 +89,6 @@ void initincorealloctables(void) /* since these tables are extern i.e. initializ
     }
 }
 
-typediskloafptr diskalloc();
 void savepartialdiskalloctabletodisk(void) {
     freediskarray loaf;
     INT blocknumber, i;
@@ -108,7 +104,7 @@ void savepartialdiskalloctabletodisk(void) {
             bucket++;
             if (bucket >= NUMBEROFFREEDISKBUCKETS) {
                 /*goto endofbuckets;*/
-                loaf.numberofentrysinthisblock = htonl(i);
+                loaf.numberofentrysinthisblock = diskhtonl(i);
                 loaf.nextdiskblocknumber = 0;
                 actuallywriteloaf((typeuberrawdiskloaf *)&loaf, blocknumber);
                 return;
@@ -118,8 +114,8 @@ void savepartialdiskalloctabletodisk(void) {
         loaf.freeentryarray[i] = *(ptr->stuff);
         if (i >= NFREEENTRYS - 1) {
             dl = diskalloc();
-            loaf.nextdiskblocknumber = htonl(dl.diskblocknumber);
-            loaf.numberofentrysinthisblock = htonl(NFREEENTRYS);
+            loaf.nextdiskblocknumber = diskhtonl(dl.diskblocknumber);
+            loaf.numberofentrysinthisblock = diskhtonl(NFREEENTRYS);
             actuallywriteloaf((typeuberrawdiskloaf *)&loaf, blocknumber);
             i = 0;
             blocknumber = dl.diskblocknumber;
@@ -134,20 +130,20 @@ void readpartialdiskalloctablefromdisk(void) {
     /*return;*/
     first = TRUE;
     for (blocknumber = PARTIALFREEDISKLOCATION; blocknumber;
-         blocknumber = ntohl(loaf.nextdiskblocknumber)) {
+         blocknumber = diskntohl(loaf.nextdiskblocknumber)) {
         /*fprintf(stderr,"readpartialdiskalloctablefromdisk reading block# %d\n",blocknumber);*/
         actuallyreadrawloaffromhash((typeuberrawdiskloaf *)&loaf, blocknumber);
         if (!first) {
             diskfree(blocknumber);
         }
         first = FALSE;
-        if (ntohl(loaf.numberofentrysinthisblock) > NFREEENTRYS)
+        if (diskntohl(loaf.numberofentrysinthisblock) > NFREEENTRYS)
 #ifndef DISTRIBUTION
             gerror("numberofentrysinthisblock too big!\n");
 #else
             gerror("FOO");
 #endif
-        for (i = 0; i < ntohl(loaf.numberofentrysinthisblock); i++) {
+        for (i = 0; i < diskntohl(loaf.numberofentrysinthisblock); i++) {
             addtofreediskstructures(&(loaf.freeentryarray[i]));
         }
     }
@@ -164,14 +160,14 @@ void addtofreediskstructures(freediskentry *diskentry) {
     newcons = (freediskconscell *)malloc(sizeof(freediskconscell));
     newcons->stuff = newde;
     *newde = *diskentry;
-    i = ntohs(diskentry->freespaceinloaf) / SIZEOFFREEDISKBUCKET;
+    i = diskntohs(diskentry->freespaceinloaf) / SIZEOFFREEDISKBUCKET;
     /*fprintf(stderr,"orderedtable i = %d\n",i);*/
     newcons->next = fdorderedtable[i];
     fdorderedtable[i] = newcons;
 
     newcons = (freediskconscell *)malloc(sizeof(freediskconscell));
     newcons->stuff = newde;
-    i = fdhash(ntohl(diskentry->partialdiskblocknumber));
+    i = fdhash(diskntohl(diskentry->partialdiskblocknumber));
     /*fprintf(stderr,"hashtable i = %d\n",i);*/
     newcons->next = fdhashtable[i];
     fdhashtable[i] = newcons;
@@ -183,8 +179,8 @@ void addtofreediskstructures(freediskentry *diskentry) {
 void addallocatedloaftopartialallocedtables(typediskloafptr dp, INT size) {
     freediskentry stuff;
     /*fprintf(stderr,"addallocatedloaftopartialallocedtables entering\n");*/
-    stuff.partialdiskblocknumber = htonl(dp.diskblocknumber);
-    stuff.freespaceinloaf = htons(sizeof(typeuberrawdiskloaf) - size - SIZEOFUBERDISKHEADER);
+    stuff.partialdiskblocknumber = diskhtonl(dp.diskblocknumber);
+    stuff.freespaceinloaf = diskhtons(sizeof(typeuberrawdiskloaf) - size - SIZEOFUBERDISKHEADER);
     addtofreediskstructures(&stuff);
     /*fprintf(stderr,"addallocatedloaftopartialallocedtables exiting\n");*/
 }
@@ -195,7 +191,7 @@ void changefreediskstructures(freediskentry *diskentry, INT newsize) {
     /* first change hash table*/
     /*fprintf(stderr,"entering changefreediskstructures-----------------\n");*/
     /*dumpfdhashtable();*/
-    temp = fdhash(ntohl(diskentry->partialdiskblocknumber));
+    temp = fdhash(diskntohl(diskentry->partialdiskblocknumber));
     oldptr = 0;
     for (ptr = fdhashtable[temp]; ptr; ptr = ptr->next) {
         if (ptr->stuff->partialdiskblocknumber == diskentry->partialdiskblocknumber) {
@@ -221,7 +217,7 @@ void changefreediskstructures(freediskentry *diskentry, INT newsize) {
     /*dumpfdhashtable();*/
     /*fprintf(stderr," I changefreediskstructures---------------\n");*/
     /*dumpfdorderedtable();*/
-    temp = ntohs(diskentry->freespaceinloaf) / SIZEOFFREEDISKBUCKET;
+    temp = diskntohs(diskentry->freespaceinloaf) / SIZEOFFREEDISKBUCKET;
     oldptr = 0;
     for (ptr = fdorderedtable[temp]; ptr; ptr = ptr->next) {
         if (ptr->stuff->partialdiskblocknumber == diskentry->partialdiskblocknumber) {
@@ -237,7 +233,7 @@ void changefreediskstructures(freediskentry *diskentry, INT newsize) {
         oldptr->next = newptr->next;
     }
     /* last change size in entry */
-    newptr->stuff->freespaceinloaf = htons(newsize);
+    newptr->stuff->freespaceinloaf = diskhtons(newsize);
     addtofreediskstructures(newptr->stuff); /* just call standard routine*/
     /*then delete stuff left lying around  do this more efficiently later */
     free((char *)newptr->stuff);
@@ -246,12 +242,12 @@ void changefreediskstructures(freediskentry *diskentry, INT newsize) {
     /*fprintf(stderr," X changefreediskstructures++++++++++++++++++++\n");*/
 }
 
-freediskconscell *hashfromdiskblock(INT diskblocknumber) {
+static freediskconscell *hashfromdiskblock(INT diskblocknumber) {
     INT temp;
     freediskconscell *ptr;
     temp = fdhash(diskblocknumber);
     for (ptr = fdhashtable[temp]; ptr; ptr = ptr->next) {
-        if (ntohl(ptr->stuff->partialdiskblocknumber) == diskblocknumber) {
+        if (diskntohl(ptr->stuff->partialdiskblocknumber) == diskblocknumber) {
             return (ptr);
         }
     }
@@ -274,7 +270,7 @@ freediskentry *findfreeenoughloafinbucket(INT size) {
 
     for (i = size / SIZEOFFREEDISKBUCKET + 1; i < NUMBEROFFREEDISKBUCKETS; i++) {
         for (ptr = fdorderedtable[i]; ptr; ptr->next) {
-            if (ntohs(ptr->stuff->freespaceinloaf) >= size) {
+            if (diskntohs(ptr->stuff->freespaceinloaf) >= size) {
                 return (ptr->stuff);
             }
         }
@@ -287,7 +283,7 @@ freediskentry *findfreeenoughloafinbucket(INT size) {
     freediskconscell *ptr;
     for (i = NUMBEROFFREEDISKBUCKETS - 1; i >= size / SIZEOFFREEDISKBUCKET; i--) {
         for (ptr = fdorderedtable[i]; ptr; ptr = ptr->next) {
-            if (ntohs(ptr->stuff->freespaceinloaf) >= size) {
+            if (diskntohs(ptr->stuff->freespaceinloaf) >= size) {
                 return (ptr->stuff);
             }
         }
@@ -310,27 +306,27 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
     if (!freeentry) {
         dlp = diskalloc();
         dlp.insidediskblocknumber = 0 /*1*/;
-        diskentry.partialdiskblocknumber = htonl(dlp.diskblocknumber);
-        diskentry.freespaceinloaf = htons(NUMBYTESINLOAF - size - SIZEOFUBERDISKHEADER);
+        diskentry.partialdiskblocknumber = diskhtonl(dlp.diskblocknumber);
+        diskentry.freespaceinloaf = diskhtons(NUMBYTESINLOAF - size - SIZEOFUBERDISKHEADER);
         addtofreediskstructures(&diskentry);
         /*fprintf(stderr,"partialdiskblock returning TRUE with diskblocknumber = %d\n",dlp.diskblocknumber);*/
         *newloafp = TRUE;
         return (dlp);
     }
     else {
-        if (size >= ntohs(freeentry->freespaceinloaf)) {
+        if (size >= diskntohs(freeentry->freespaceinloaf)) {
             dumpincoretables();
 #ifndef DISTRIBUTION
             fprintf(stderr, "size = %d number = %d\n ", size,
-                    ntohl(freeentry->partialdiskblocknumber));
+                    diskntohl(freeentry->partialdiskblocknumber));
             gerror("partialdiskalloc  found loaf too small\n");
 #else
             gerror("");
 #endif
         }
-        dlp.diskblocknumber = ntohl(freeentry->partialdiskblocknumber);
+        dlp.diskblocknumber = diskntohl(freeentry->partialdiskblocknumber);
         actuallyreadrawloaffromhash((typeuberrawdiskloaf *)&loaf,
-                                    ntohl(freeentry->partialdiskblocknumber));
+                                    diskntohl(freeentry->partialdiskblocknumber));
         dlp.insidediskblocknumber =
             findandallocateinsidediskblocknumber(dlp.diskblocknumber, size, &loaf);
         if (dlp.insidediskblocknumber > 100) {
@@ -340,7 +336,7 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
             gerror("");
 #endif
         }
-        changefreediskstructures(freeentry, (INT)(ntohs(freeentry->freespaceinloaf) - size));
+        changefreediskstructures(freeentry, (INT)(diskntohs(freeentry->freespaceinloaf) - size));
         *newloafp = FALSE;
         /*fprintf(stderr,"leaving partialdiskalloc o\n");*/
         return (dlp);
@@ -351,7 +347,7 @@ void deletefromfreediskstructures(freediskentry *diskentry) {
     INT temp;
     freediskconscell *ptr, *newptr, *oldptr;
     /* first change hash table*/
-    temp = fdhash(ntohl(diskentry->partialdiskblocknumber));
+    temp = fdhash(diskntohl(diskentry->partialdiskblocknumber));
     oldptr = 0;
     for (ptr = fdhashtable[temp]; ptr; ptr = ptr->next) {
         if (ptr->stuff->partialdiskblocknumber == diskentry->partialdiskblocknumber) {
@@ -374,7 +370,7 @@ void deletefromfreediskstructures(freediskentry *diskentry) {
         oldptr->next = newptr->next;
     }
     /* next change ordered table */
-    temp = ntohs(diskentry->freespaceinloaf) / SIZEOFFREEDISKBUCKET;
+    temp = diskntohs(diskentry->freespaceinloaf) / SIZEOFFREEDISKBUCKET;
     oldptr = 0;
     for (ptr = fdorderedtable[temp]; ptr; ptr = ptr->next) {
         if (ptr->stuff->partialdiskblocknumber == diskentry->partialdiskblocknumber) {
@@ -412,20 +408,20 @@ int newpartialdiskfree(typediskloafptr diskloaf) {
         ptr = hashfromdiskblock(diskloaf.diskblocknumber);
         temp = deallocateinloaf(&loaf, diskloaf.insidediskblocknumber);
         changefreediskstructures(ptr->stuff /*ECH 8-26-88 BAD BUG (no->stuff)*/,
-                                 (INT)ntohs(ptr->stuff->freespaceinloaf) + temp);
+                                 (INT)diskntohs(ptr->stuff->freespaceinloaf) + temp);
         actuallywriteloaf(/*3377,*/ (typeuberrawdiskloaf *)&loaf, diskloaf.diskblocknumber);
     }
 }
 #endif
 INT deallocateinloaf(typeuberdiskloaf *loafp, INT insidediskblocknumber) {
     char *lp;
-    unsigned INT number, n;
+    UINT number, n;
     INT i;
-    unsigned INT temp;
+    UINT temp;
 
     /*lp = (char *)&loafp->fakepartialuberloaf;*/ lp = (char *)loafp + 6;
 
-    number = ntohs(loafp->numberofunterloafs);
+    number = diskntohs(loafp->numberofunterloafs);
     for (i = 0; i < number; i++) {
         n = lengthof((humber)lp);
         temp = intof((humber)lp);
@@ -458,7 +454,7 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
 
     /*fprintf(stderr,"entering findandallocateinsidediskblocknumber\n");*/
     lp = /*(char *)&loafp->fakepartialuberloaf;*/ (char *)loafp + 6;
-    number = ntohs(loafp->numberofunterloafs);
+    number = diskntohs(loafp->numberofunterloafs);
     for (i = 0; i < number; i++) {
         temp = intof((humber)lp);
         lp += temp;
@@ -466,8 +462,8 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
     /*fprintf(stderr,"2temp = %d lp = %x loafp = %x i = %d n = %d size = %d \n",temp,lp,loafp,i,n,size);
      fprintf(stderr,"lp - loafp = %d ",lp-(char*)loafp);
      */
-    loaftemp = ntohs(loafp->numberofunterloafs) + 1;
-    loafp->numberofunterloafs = htons(loaftemp);
+    loaftemp = diskntohs(loafp->numberofunterloafs) + 1;
+    loafp->numberofunterloafs = diskhtons(loaftemp);
     temp = sizeof(typeuberrawdiskloaf) - (lp - (char *)loafp) - size;
 #ifndef DISTRIBUTION
     if (temp < 0) {
@@ -492,9 +488,9 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
 #ifdef UNdEfInED
 INT findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuberdiskloaf *loafp) {
     char *lp;
-    unsigned INT number, n = 999999;
+    UINT number, n = 999999;
     INT insideblocknumber;
-    unsigned INT temp;
+    UINT temp;
     short loaftemp;
 
     fprintf(stderr,
@@ -502,7 +498,7 @@ INT findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
             diskblocknumber, size, loafp);
 
     lp = /*(char*) &loafp->fakepartialuberloaf;*/ (char *)loafp + 6;
-    number = ntohs(loafp->numberofunterloafs);
+    number = diskntohs(loafp->numberofunterloafs);
     fprintf(stderr, "number = %d\n", number);
     for (insideblocknumber = 0; insideblocknumber < number; insideblocknumber++) {
         fprintf(stderr, "insideblocknumber = %d ", insideblocknumber);
@@ -513,8 +509,8 @@ INT findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
     fprintf(stderr, "2temp = %d lp = %x insideblocknumber = %d n = %d ", temp, lp,
             insideblocknumber, n);
     fprintf(stderr, "(lp - loafp) = %d ", lp - (char *)loafp);
-    loaftemp = ntohs(loafp->numberofunterloafs) + 1;
-    loafp->numberofunterloafs = htons(loaftemp);
+    loaftemp = diskntohs(loafp->numberofunterloafs) + 1;
+    loafp->numberofunterloafs = diskhtons(loaftemp);
     temp = sizeof(typeuberrawdiskloaf) - (lp - (char *)loafp) - size;
     fprintf(stderr, "3temp = %d\n", temp);
 #ifndef DISTRIBUTION
@@ -543,14 +539,14 @@ INT findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
 #endif
 INT numberofliveunterloafs(typeuberdiskloaf *loafp) {
     char *lp;
-    unsigned INT number, n;
+    UINT number, n;
     INT i;
     INT ret;
-    unsigned INT temp;
+    UINT temp;
 
     ret = 0;
     lp = /*(char *)&loafp->fakepartialuberloaf;*/ (char *)loafp + 6;
-    number = ntohs(loafp->numberofunterloafs);
+    number = diskntohs(loafp->numberofunterloafs);
     for (i = 0; i < number; i++) {
         n = lengthof((humber) /*loafp*/ lp); /* ECH 8-29-88 */
         temp = intof((humber)lp);
@@ -569,16 +565,16 @@ INT numberofliveunterloafs(typeuberdiskloaf *loafp) {
 
 char *findinsideloaf(typeuberdiskloaf *loafp, INT ninsideloaf) {
     char *lp;
-    unsigned INT number, n;
+    UINT number, n;
     INT i;
-    unsigned INT temp;
+    UINT temp;
 
     /*fprintf(stderr,"findinsideloaf ninsideloaf = %x \n",ninsideloaf);*/
     /*fprintf(stderr,"findinsideloaf loafp = %x \n",loafp);*/
     /*fprintf(stderr,"findinsideloaf lp = %x \n",lp);*/
     lp = /*(char *)&loafp->fakepartialuberloaf;*/ (char *)loafp + 6;
 
-    number = ntohs(loafp->numberofunterloafs);
+    number = diskntohs(loafp->numberofunterloafs);
     /*fprintf(stderr,"findinsideloaf number = %x \n",number);*/
     for (i = 0; i < number; i++) {
         n = lengthof((humber)loafp);

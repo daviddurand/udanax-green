@@ -6,7 +6,7 @@
 * license.html.  If this file is absent, a copy can be found at
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
-#include "common.h"
+#include "xanadu.h"
 /* Various integers relating to humbers */
 #define FIRSTCHAR 0x100
 #define SECONDCHAR 0x10000
@@ -15,8 +15,7 @@
 
 /* --------- Routines below set and change tumblers -------- */
 
-unsigned INT lengthoflength();
-#define mlengthoflength(x) (unsigned INT)((*(x)) < 128 ? 1 : lengthoflength(x))
+#define mlengthoflength(x) (UINT)((*(x)) < 128 ? 1 : lengthoflength(x))
 #define mexponentof(x) (humber)((x) + mlengthoflength(x))
 
 INT tumblerptrtofixed(humber p, tumbler *tptr) {
@@ -56,15 +55,14 @@ INT tumblerptrtofixed(humber p, tumbler *tptr) {
 }
 
 INT tumblerfixedtoptr(tumbler *ptr, humber p) {
-    unsigned INT tumblerlength;
-    unsigned INT lengthofexponent;
-    unsigned INT i;
-    unsigned INT digitlength;
-    unsigned INT totallength;
-    unsigned INT lengthlength;
-    unsigned INT numberofsignificantdigits;
+    UINT tumblerlength;
+    UINT lengthofexponent;
+    UINT i;
+    UINT digitlength;
+    UINT totallength;
+    UINT lengthlength;
+    UINT numberofsignificantdigits;
     humber op;
-    unsigned INT intlengthoflength();
     if (ptr->sign)
         gerror("negative tumbler in tumblerfixedtoptr\n");
     op = p;
@@ -95,12 +93,12 @@ humberfree(ptr)
 */
 /*  humber
 vartumbleralloc(size)
- unsigned INT size;
+ UINT size;
 {
         return(fooalloc(size));
 }
 */
-humber fooalloc(unsigned INT size) {
+humber fooalloc(UINT size) {
     return ((humber)eallocwithtag((unsigned)size, HUMBERTAG));
 }
 
@@ -108,8 +106,8 @@ void foofree(humber ptr) {
     efree((char *)ptr);
 }
 
-unsigned INT calculatetotallength(/* of tumbler ie adds length of exponent in length of body*/
-                                  unsigned INT lengthofbody) {
+UINT calculatetotallength(/* of tumbler ie adds length of exponent in length of body*/
+                                  UINT lengthofbody) {
     if (lengthofbody < 127) {
         return (lengthofbody + 1);
     }
@@ -131,7 +129,7 @@ unsigned INT calculatetotallength(/* of tumbler ie adds length of exponent in le
 }
 humber humberput(
     /*unsigned*/
-    INT i, humber humberfoo, unsigned INT *lengthofhumberptr) {
+    INT i, humber humberfoo, UINT *lengthofhumberptr) {
     if ((int)i == -1) {
         gerror("humberput of -1\n");
     }
@@ -179,7 +177,7 @@ humber humberput(
 
 humber humber3put(
     /*unsigned*/
-    INT i, humber humberfoo, unsigned INT *lengthofhumberptr) {
+    INT i, humber humberfoo, UINT *lengthofhumberptr) {
     if ((int)i == -1) {
         gerror("humber3put of -1\n");
     }
@@ -218,7 +216,7 @@ humber humber3put(
     return (humberfoo);
 }
 
-unsigned INT functionintof(humber h) {
+UINT functionintof(humber h) {
     INT k;
     INT i;
     if (((unsigned)h[0]) <= 127) {
@@ -270,7 +268,7 @@ unsigned INT functionintof(humber h) {
     return 0; /* for lint */
 }
 
-unsigned INT intlengthoflength(unsigned INT i) {
+UINT intlengthoflength(UINT i) {
     if (i < 127) {
         return (1);
     }
@@ -290,7 +288,7 @@ unsigned INT intlengthoflength(unsigned INT i) {
     return (0);
 }
 
-unsigned INT lengthoflength(humber ptr) { /* YUCK */
+UINT lengthoflength(humber ptr) { /* YUCK */
     int i;
     if (*ptr < 128)
         return 1;
@@ -325,11 +323,11 @@ humber exponentof(humber ptr) {
     return (ptr + mlengthoflength(ptr));
 }
 
-unsigned INT lengthofexp(tumbler *ptr) {
+UINT lengthofexp(tumbler *ptr) {
     return (lengthof(mexponentof(ptr->xvartumbler))); /* ZZZ ECH 8-26-88 */
 }
 
-unsigned INT functionlengthof(/* length of humber or vartumbler */
+UINT functionlengthof(/* length of humber or vartumbler */
                               humber ptr) {
     int i;
     /*typedef union{char charlongchar[sizeof(INT)];INT charlonglong;} typecharlong;

@@ -18,7 +18,6 @@ void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *i
     typecbc *ptr;
     typedsp offset, reach;
     tumbler nextaddress;
-    bool fillupcbcseq();
     bool splitsomething, splitcrumupwards();
 
     movetumbler(address, &nextaddress);

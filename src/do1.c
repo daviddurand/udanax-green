@@ -13,14 +13,13 @@
 
 bool dofinddocscontaining(typetask *taskptr, typespecset specset, typelinkset *addresssetptr) {
     typeispanset ispanset;
-    bool specset2ispanset(), finddocscontainingsp();
 
     return (specset2ispanset(taskptr, specset, &ispanset, NOBERTREQUIRED) &&
             finddocscontainingsp(taskptr, ispanset, addresssetptr));
 }
 
 bool doappend(typetask *taskptr, typeisa *docptr, typetextset textset) {
-    bool appendpm(), insertspanf(); /*zzz dies this put in granf?*/
+    /*zzz dies this put in granf?*/
 
     return (appendpm(taskptr, docptr, textset) /*&&
      appendpm includes insertspanf!  insertspanf(taskptr,spanf,docptr,textset,DOCISPAN)*/
@@ -29,7 +28,6 @@ bool doappend(typetask *taskptr, typeisa *docptr, typetextset textset) {
 
 bool dorearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr) {
     typeorgl docorgl;
-    bool findorgl(), rearrangepm();
     ;
 
     return (findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
@@ -40,8 +38,6 @@ bool dorearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr) {
 bool docopy(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset specset) {
     typeispanset ispanset;
     /*  typeisa htisa;      */ typeorgl docorgl;
-    bool specset2ispanset(), findorgl(), acceptablevsa(), insertpm(), insertspanf();
-    bool asserttreeisok();
 
     return (specset2ispanset(taskptr, specset, &ispanset, NOBERTREQUIRED) &&
             findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
@@ -57,8 +53,6 @@ bool docopy(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset 
 bool docopyinternal(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset specset) {
     typeispanset ispanset;
     /*  typeisa htisa;      */ typeorgl docorgl;
-    bool specset2ispanset(), findorgl(), acceptablevsa(), insertpm(), insertspanf();
-    bool asserttreeisok();
 
     return (specset2ispanset(taskptr, specset, &ispanset, NOBERTREQUIRED) &&
             findorgl(taskptr, granf, docisaptr, &docorgl, NOBERTREQUIRED) &&
@@ -81,7 +75,6 @@ bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextse
     /* these defs for debug*/
     /*  typespan thisspan;*/ INT ret;
     /*  INT temp;*/
-    bool doretrievev(), inserttextingranf(), docopy();
 
     /*if(debug){
      debug = FALSE;
@@ -118,7 +111,6 @@ void checkspecandstringbefore(void) {
 
 void copyspecset(typetask *taskptr, typespec *specptr, typespec *newptr) {
     typespec *this;
-    INT *talloc();
     if (specptr == NULL)
         return;
     this = newptr;
@@ -132,7 +124,6 @@ void copyspecset(typetask *taskptr, typespec *specptr, typespec *newptr) {
 
 void copyspanset(typetask *taskptr, typespan *spanptr, typespan **newptrptr) {
     typespan *this;
-    INT *talloc();
 
     this = (typespan *)talloc(taskptr, sizeof(typespan));
     *newptrptr = this;
@@ -145,7 +136,6 @@ void copyspanset(typetask *taskptr, typespan *spanptr, typespan **newptrptr) {
 
 bool dodeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
     typeorgl docorgl;
-    bool findorgl(), deletevspanpm();
 
     return (findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
             deletevspanpm(taskptr, docisaptr, docorgl, vspanptr)
@@ -160,8 +150,6 @@ bool domakelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset,
     typesporglset fromsporglset;
     typesporglset tosporglset;
     typeorgl link;
-    bool createorglingranf(), insertendsetsinspanf(), insertendsetsinorgl(), docopy();
-    bool tumbler2spanset(), findnextlinkvsa(), findorgl(), specset2sporglset(), setlinkvsas();
 
     makehint(DOCUMENT, ATOM, LINKATOM, docisaptr, &hint);
     return (createorglingranf(taskptr, granf, &hint, linkisaptr) &&
@@ -186,8 +174,6 @@ bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset
     typesporglset tosporglset;
     typesporglset threesporglset;
     typeorgl link;
-    bool createorglingranf(), insertendsetsinspanf(), insertendsetsinorgl(), docopy();
-    bool tumbler2spanset(), findnextlinkvsa(), findorgl(), specset2sporglset(), setlinkvsas();
 
     makehint(DOCUMENT, ATOM, LINKATOM, docisaptr, &hint);
     return (createorglingranf(taskptr, granf, &hint, linkisaptr) &&
@@ -208,7 +194,6 @@ bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset
 
 bool dofollowlink(typetask *taskptr, typeisa *linkisaptr, typespecset *specsetptr, INT whichend) {
     typesporglset sporglset;
-    bool link2sporglset(), linksporglset2specset();
 
     return (link2sporglset(taskptr, linkisaptr, &sporglset, whichend, NOBERTREQUIRED) &&
             linksporglset2specset(taskptr, &((typesporgl *)sporglset)->sporgladdress, sporglset,
@@ -217,19 +202,17 @@ bool dofollowlink(typetask *taskptr, typeisa *linkisaptr, typespecset *specsetpt
 
 bool docreatenewdocument(typetask *taskptr, typeisa *isaptr) {
     typehint hint;
-    bool createorglingranf();
 
-    makehint(ACCOUNT, DOCUMENT, NULL, &taskptr->account, &hint);
+    makehint(ACCOUNT, DOCUMENT, 0, &taskptr->account, &hint);
     return (createorglingranf(taskptr, granf, &hint, isaptr));
 }
 
 bool docreatenode_or_account(typetask *taskptr, typeisa *isaptr) {
     typeisa isa;
     typehint hint;
-    bool createorglingranf();
 
     tumblercopy(isaptr, &isa);
-    makehint(NODE, NODE, NULL, /*&taskptr->account*/ &isa, &hint);
+    makehint(NODE, NODE, 0, /*&taskptr->account*/ &isa, &hint);
     return createorglingranf(taskptr, granf, &hint, &isa);
 }
 
@@ -239,17 +222,16 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
     typevspan vspan;
     typevspec vspec;
     tumbler newtp; /* for internal open */
-    bool doretrievedocvspanfoo(), createorglingranf();
 
     /* ECH 7-13 introduced test for ownership to do right thing for explicit creation
      of new version of someone else's document */
     if (tumbleraccounteq(isaptr, wheretoputit) && isthisusersdocument(isaptr)) {
-        makehint(DOCUMENT, DOCUMENT, NULL, isaptr /*wheretoputit*/, &hint);
+        makehint(DOCUMENT, DOCUMENT, 0, isaptr /*wheretoputit*/, &hint);
     }
     else {
         /* This does the right thing for new version of someone else's document, as it
          duplicates the behavior of docreatenewdocument */
-        makehint(ACCOUNT, DOCUMENT, NULL, wheretoputit, &hint);
+        makehint(ACCOUNT, DOCUMENT, 0, wheretoputit, &hint);
     }
     if (!createorglingranf(taskptr, granf, &hint, newisaptr)) {
         return (FALSE);
@@ -290,7 +272,6 @@ bool doretrievedocvspanfoo(
     typetask *taskptr, typeisa *docisaptr,
     typevspan *vspanptr) { /* this routine is a kluge not yet kluged*/
     typeorgl docorgl;
-    bool findorgl(), retrievedocumentpartofvspanpm();
 
     return (findorgl(taskptr, granf, docisaptr, &docorgl, NOBERTREQUIRED) &&
             retrievedocumentpartofvspanpm(taskptr, docorgl, vspanptr));
@@ -298,7 +279,6 @@ bool doretrievedocvspanfoo(
 
 bool doretrievedocvspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
     typeorgl docorgl;
-    bool findorgl(), retrievevspanpm();
 
     return findorgl(taskptr, granf, docisaptr, &docorgl, READBERT) &&
            retrievevspanpm(taskptr, docorgl, vspanptr);
@@ -306,7 +286,6 @@ bool doretrievedocvspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanp
 
 bool doretrievedocvspanset(typetask *taskptr, typeisa *docisaptr, typevspanset *vspansetptr) {
     typeorgl docorgl;
-    bool findorgl(), isemptyorgl(), retrievevspansetpm();
 
     return findorgl(taskptr, granf, docisaptr, &docorgl, READBERT) && !isemptyorgl(docorgl) &&
            retrievevspansetpm(taskptr, docorgl, vspansetptr);
@@ -314,7 +293,6 @@ bool doretrievedocvspanset(typetask *taskptr, typeisa *docisaptr, typevspanset *
 
 bool doretrievev(typetask *taskptr, typespecset specset, typevstuffset *vstuffsetptr) {
     typeispanset ispanset;
-    bool specset2ispanset(), ispanset2vstuffset();
 
     return specset2ispanset(taskptr, specset, &ispanset, READBERT) &&
            ispanset2vstuffset(taskptr, granf, ispanset, vstuffsetptr);
@@ -323,7 +301,6 @@ bool doretrievev(typetask *taskptr, typespecset specset, typevstuffset *vstuffse
 bool dofindlinksfromtothree(typetask *taskptr, typespecset fromvspecset, typespecset tovspecset,
                             typespecset threevspecset, typeispan *orglrangeptr,
                             typelinkset *linksetptr) {
-    bool findlinksfromtothreesp();
 
     return findlinksfromtothreesp(taskptr, spanf, fromvspecset, tovspecset, threevspecset,
                                   orglrangeptr, linksetptr);
@@ -332,7 +309,6 @@ bool dofindlinksfromtothree(typetask *taskptr, typespecset fromvspecset, typespe
 bool dofindnumoflinksfromtothree(typetask *taskptr, typespecset *fromvspecset,
                                  typespecset *tovspecset, typespecset *threevspecset,
                                  typeispan *orglrangeptr, INT *numptr) {
-    bool findnumoflinksfromtothreesp();
 
     return findnumoflinksfromtothreesp(taskptr, spanf, fromvspecset, tovspecset, threevspecset,
                                        orglrangeptr, numptr);
@@ -341,7 +317,6 @@ bool dofindnumoflinksfromtothree(typetask *taskptr, typespecset *fromvspecset,
 bool dofindnextnlinksfromtothree(typetask *taskptr, typevspec *fromvspecptr, typevspec *tovspecptr,
                                  typevspec *threevspecptr, typeispan *orglrangeptr,
                                  typeisa *lastlinkisaptr, typelinkset *nextlinksetptr, INT *nptr) {
-    bool findnextnlinksfromtothreesp();
 
     return findnextnlinksfromtothreesp(taskptr, fromvspecptr, tovspecptr, threevspecptr,
                                        orglrangeptr, lastlinkisaptr, nextlinksetptr, nptr);
@@ -349,7 +324,6 @@ bool dofindnextnlinksfromtothree(typetask *taskptr, typevspec *fromvspecptr, typ
 
 bool doretrieveendsets(typetask *taskptr, typespecset specset, typespecset *fromsetptr,
                        typespecset *tosetptr, typespecset *threesetptr) {
-    bool retrieveendsetsfromspanf();
 
     return retrieveendsetsfromspanf(taskptr, specset, fromsetptr, tosetptr, threesetptr);
 }
@@ -359,9 +333,6 @@ bool doshowrelationof2versions(typetask *taskptr, typespecset version1, typespec
     typeispanset version1ispans = NULL;
     typeispanset version2ispans = NULL;
     typeispanset commonispans = NULL;
-    bool specset2ispanset();
-    bool intersectspansets();
-    bool ispansetandspecsets2spanpairset();
 
     return specset2ispanset(taskptr, version1, &version1ispans, READBERT) &&
            specset2ispanset(taskptr, version2, &version2ispans, READBERT) &&

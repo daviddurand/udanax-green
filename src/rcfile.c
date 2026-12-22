@@ -9,7 +9,7 @@
 /*
  rcfile.c - process .backendrc for xlog, backenddaemon and ??
  */
-#include "defs.h"
+#include "xanadu.h"
 #include <stdio.h>
 #include <strings.h>
 #include "port.h"

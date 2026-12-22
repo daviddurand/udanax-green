@@ -6,9 +6,14 @@
 * license.html.  If this file is absent, a copy can be found at
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
+#ifndef XU_PORT_H
+#define XU_PORT_H
+
 /*
 ** Port for POKER.
 */
 
 #define PORT 55146
 #define HOST "localhost"
+
+#endif /* XU_PORT_H */

@@ -9,7 +9,7 @@
 
 #include "crum.h"
 
-static widdiffs(typecuc *crumptr);
+static INT widdiffs(typecuc *crumptr);
 
 /* use with SPAN and POOM */
 
@@ -210,7 +210,6 @@ INT insertmorend(typecuc *father, typedsp *offset, typewid *origin, typewid *wid
 
     typedsp grasp;
     typecorecrum *ptr;
-    typecorecrum *findsontoinsertundernd();
     INT temp;
 
     if (iszerotumbler(&width->dsas[index]))
@@ -236,8 +235,6 @@ INT insertmorend(typecuc *father, typedsp *offset, typewid *origin, typewid *wid
 INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin, typewid *width,
                 type2dbottomcruminfo *infoptr) {
     typecorecrum *ptr, *new;
-    typecorecrum *createcrum();
-    bool isanextensionnd(), iszerolock();
     bool splitsomething, splitcrumupwards();
 
 #ifndef DISTRIBUTION
@@ -305,7 +302,6 @@ typecorecrum *findsontoinsertundernd(typecuc *father, typedsp *grasp, typewid *o
 bool isanextensionnd(typecbc *ptr, typedsp *offsetptr, typedsp *originptr,
                      type2dbottomcruminfo *infoptr) {
     typedsp grasp, reach;
-    bool lockeq();
     if (!tumblereq(&infoptr->homedoc, &((type2dcbc *)ptr)->c2dinfo.homedoc))
         return (FALSE);
     prologuend((typecorecrum *)ptr, offsetptr, &grasp, &reach);

@@ -6,7 +6,8 @@
 * license.html.  If this file is absent, a copy can be found at
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
-#ifndef INT
-#define INT int
-#define SINT unsigned char /*short*/
+/* INT, UINT and SINT are now defined by config.h (word size selection). */
+#ifndef XU_DEFS_H
+#define XU_DEFS_H
+#include "config.h"
 #endif

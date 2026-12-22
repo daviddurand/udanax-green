@@ -24,7 +24,6 @@ void inittask(typetask *taskptr) {
 }
 
 bool getaccount(typetask *taskptr, typeisa *accountptr) {
-    bool validaccount();
     tumblerclear(accountptr);
     return (TRUE);
 
@@ -42,7 +41,6 @@ INT *taskalloc(typetask *taskptr, INT nbytes) {
 
 /* lint will go crazy */ INT *talloc(typetask *taskptr, INT nbytes) {
     typetthingheader *this, *head;
-    INT *ealloc();
 
     head = taskptr->tempspacehead;
     this =

@@ -98,7 +98,6 @@ void recombinend(typecuc *father) {
     typecorecrum *ptr;
     typecorecrum *sons[MAXUCINLOAF];
     INT i, j, n;
-    bool ishouldbother();
 
     if (father->height < 2 || !father->modified)
         return;
@@ -158,7 +157,6 @@ int takeovernephewsnd(typecuc **meptr, typecuc **broptr) {
     typecuc *me, *bro;
     INT i, n;
     bool ret;
-    bool roomformoresons();
 
     me = *meptr;
     bro = *broptr;

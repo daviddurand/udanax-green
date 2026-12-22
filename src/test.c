@@ -15,11 +15,12 @@
  *      on 80/10/12
  */
 
+#include <fcntl.h>
+#include <unistd.h>
 #include "xanadu.h"
 #include "enf.h"
 #include "coredisk.h"
 
-extern bool gettumbler();
 
 extern typecorecrum *grimreaper;
 extern INT reservnumber;
@@ -79,6 +80,13 @@ void foocrum(char *msg, typecorecrum *crumptr) {
         fprintf(stderr, msg);
         dump(crumptr);
     }
+#endif
+}
+
+void foopointer(char *msg, const void *ptr) {
+#ifndef DISTRIBUTION
+    if (debug)
+        fprintf(stderr, "%s %p\n", msg, ptr);
 #endif
 }
 
@@ -570,7 +578,6 @@ void showorgl(typetask *taskptr) {
 #ifndef DISTRIBUTION
     typeorgl orgl;
     typeisa orglisa;
-    bool findorgl();
 
     prompt(taskptr, "orgl isa => ");
     if (!(gettumbler(taskptr, &orglisa) && findorgl(taskptr, granf, &orglisa, &orgl, READBERT))) {
@@ -670,7 +677,7 @@ void dumpmem(char *loc, unsigned count) {
 #endif
 }
 
-bool dumpgranfwids(typetask *taskptr) {
+void dumpgranfwids(typetask *taskptr) {
 #ifndef DISTRIBUTION
     tumbler subtreewid;
     INT fullheight;
@@ -689,7 +696,7 @@ bool dumpgranfwids(typetask *taskptr) {
     }
     fprintf(stderr, "\n");
 #endif
-    return (TRUE);
+    return;
 }
 
 void showgranwids(/* down is distance from top */
@@ -962,7 +969,6 @@ char *enftypestring(INT type) {
 }
 
 typecorecrum *sonoriginok(typecorecrum *father) {
-    bool goodblock();
     return (father); /*
      if (!father)
      return (father);
@@ -998,7 +1004,6 @@ void dumpcontextlist(typecontext *context) {
 
 void dumpcontext(typecontext *context) {
 #ifndef DISTRIBUTION
-    char *enftypestring();
 
     fprintf(stderr, "  context %x:\n", context);
     if (context == NULL) {
@@ -1099,11 +1104,11 @@ void dumptext(typetext *textptr) {
 #endif
 }
 
-bool ioinfo(typetask *taskptr) {
+void ioinfo(typetask *taskptr) {
 #ifndef DISTRIBUTION
     fprintf(stderr, "Total reads = %ld,  total writes = %ld\n", nolread, nowread);
 #endif
-    return (TRUE);
+    return;
 }
 
 void showenfilades(typetask *taskptr) {

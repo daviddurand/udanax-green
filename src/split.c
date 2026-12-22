@@ -67,7 +67,6 @@ void splitcrum(typecuc *father) {
 /* splits a crum for sequential enfilades */
 void splitcrumseq(typecuc *father) {
     typecorecrum *new, *ptr, *next;
-    typecorecrum *createcrum();
     INT i, halfsons;
 
     ivemodified((typecorecrum *)father);
@@ -91,7 +90,6 @@ void splitcrumseq(typecuc *father) {
 
 void splitcrumsp(typecuc *father) {
     typecorecrum *ptr, *correctone;
-    typecorecrum *createcrum();
 
     for (correctone = ptr = findleftson(father); ptr; ptr = findrightbro(ptr)) {
         /*                if (tumblercmp(&ptr->cdsp.dsas[SPANRANGE], &correctone->cdsp.dsas[SPANRANGE]) == GREATER)*/
@@ -111,7 +109,6 @@ void splitcrumpminthiscrum(typecuc *father) {
 
 void splitcrumpm(typecuc *father) {
     typecorecrum *ptr, *correctone;
-    typecorecrum *createcrum();
 
     for (correctone = ptr = findleftson(father); ptr; ptr = findrightbro(ptr)) {
         if (tumblercmp(&ptr->cdsp.dsas[SPANRANGE], &correctone->cdsp.dsas[SPANRANGE]) == GREATER)

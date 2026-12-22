@@ -104,7 +104,6 @@ bool getretrievev(typetask *taskptr, typespecset *specsetptr) {
 bool getfindnumoflinksfromtothree(typetask *taskptr, typespecset *fromvspecsetptr,
                                   typespecset *tovspecsetptr, typespecset *threevspecsetptr,
                                   typeispanset *homesetptr) {
-    bool getfindlinksfromtothree();
 
     return (getfindlinksfromtothree(taskptr, fromvspecsetptr, tovspecsetptr, threevspecsetptr,
                                     homesetptr));
@@ -113,7 +112,6 @@ bool getfindnumoflinksfromtothree(typetask *taskptr, typespecset *fromvspecsetpt
 bool getfindlinksfromtothree(typetask *taskptr, typespecset *fromvspecsetptr,
                              typespecset *tovspecsetptr, typespecset *threevspecsetptr,
                              typeispanset *homesetptr) {
-    bool kluge();
 
     return (getspecset(taskptr, fromvspecsetptr) && getspecset(taskptr, tovspecsetptr) &&
             getspecset(taskptr, threevspecsetptr) && getspanset(taskptr, homesetptr, ISPANID) &&
@@ -158,8 +156,10 @@ bool getretrievedocvspan(typetask *taskptr, typeisa *docisaptr) {
     return (gettumbler(taskptr, docisaptr));
 }
 
-bool setdebug(typetask *taskptr) {
-    return (getnumber(taskptr, &debug));
+void setdebug(typetask *taskptr) {
+    /* REVIEW(c17): was "return (getnumber(...))" from a function used as a
+       void request handler; the result is now discarded. */
+    getnumber(taskptr, &debug);
 }
 
 /* disk exit */
@@ -202,7 +202,6 @@ void playwithalloc(typetask *taskptr) {
 #include "players.h"
 
 bool getxaccount(typetask *taskptr, typeisa *accountptr) {
-    bool validaccount();
 
     logstuff = TRUE;
     if (interfaceinput)

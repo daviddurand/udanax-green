@@ -11,14 +11,15 @@
 #include "enf.h"
 #include "coredisk.h"
 
+/* Was a tentative definition in coredisk.h. */
+int varcrums;
+
 INT maxthingies;
 INT numbytesinloaf;
 INT numdiskblocksinloaf;
 INT numdiskloafsinheader;
 
 void initmagicktricks(void) {
-    bool initenffile();
-    void initkluge(), initgrimreaper();
 
     /* for debugging with adb or dbx*/
     varcrums = TRUE;
