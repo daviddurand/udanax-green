@@ -74,15 +74,23 @@ typedef union uniondiskloaf {
     type2ddbcloaf x2ddbcloaf;
 } typediskloaf;
 
+/*
+ * The first SIZEOFUBERDISKHEADER (6) bytes of every disk block are a 4-byte
+ * version number followed by a 2-byte count of the loaves packed into the
+ * block; the packed loaves start at byte 6 (the code uses "+ 6" directly).
+ * versiondisknumber was INT, which made the header 8+2 bytes when
+ * XU_WORD_BITS == 64 and overlapped the packed data; it is now always 32
+ * bits so the layout is the same for every configuration.
+ */
 typedef struct structuberdiskloaf {
-    INT versiondisknumber;
+    int32_t versiondisknumber;
     unsigned short numberofunterloafs;
     SINT anoherallignmentdummy;
     typediskloaf fakepartialuberloaf;
 } typeuberdiskloaf;
 
 typedef struct structuberdiskloaffake {
-    INT versiondisknumber;
+    int32_t versiondisknumber;
     unsigned short numberofunterloafs;
     SINT yetanotherallignmentdummy;
     INT fakepartialuberloaf;
@@ -151,14 +159,13 @@ extern int varcrums; /* defined in entexit.c (was a tentative definition here) *
 
 #define hgetfromloaf(ip, lp) (*(ip) = intof((humber)lp), (lp) = ((char *)lp) + lengthof((humber)lp))
 
-/*
- * REVIEW(c17): SIZEOFUBERDISKHEADER is hard-wired to 6 == 4-byte INT
- * versiondisknumber + 2-byte numberofunterloafs.  It is wrong when
- * XU_WORD_BITS == 64 (and ignores any padding the compiler inserts); it
- * should probably be offsetof(typeuberdiskloaf, fakepartialuberloaf) or
- * similar.
- */
+/* Size of the block header described above typeuberdiskloaf. */
 #define SIZEOFUBERDISKHEADER 6
+_Static_assert(offsetof(typeuberdiskloaffake, numberofunterloafs) == 4 &&
+                   offsetof(typeuberdiskloaffake, numberofunterloafs) +
+                           sizeof(((typeuberdiskloaffake *)0)->numberofunterloafs) ==
+                       SIZEOFUBERDISKHEADER,
+               "on-disk block header layout must be 4-byte version + 2-byte count");
 
 /*
  * Byte-order conversion for values stored on disk.  These were originally
