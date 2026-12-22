@@ -92,6 +92,8 @@ void new_players(PLAYER player[], /* array of player info structures      */
 #endif
                 /*read ttyname and open socket for it;*/
 
+                /* REVIEW(c17): every 'break' error path below leaks the
+                   accepted socket and any FILEs already fdopen'd for it. */
                 player[*n_playersp].socket = s;
                 if ((player[*n_playersp].inp = fdopen(s, "r")) == NULL) {
                     perror("fdopen(r)");
@@ -101,6 +103,9 @@ void new_players(PLAYER player[], /* array of player info structures      */
                     perror("fdopen(w)");
                     break;
                 }
+                /* REVIEW(c17): blocking read from an unauthenticated new
+                   connection inside the single-threaded server; a client that
+                   connects and sends nothing hangs every other user. */
                 if (fgets(devicename, 100, player[*n_playersp].inp) == NULL) {
                     perror("fgets(devicename)");
                     break;
@@ -108,6 +113,12 @@ void new_players(PLAYER player[], /* array of player info structures      */
                 taskptr->inp = player[*n_playersp].inp;
                 taskptr->outp = stderr; /* to get account from intx or ints */
 
+                /* REVIEW(c17): getrequest()'s result is ignored (the request
+                   need not be XACCOUNT).  getxaccount() also stores into
+                   player[user].account, where 'user' is the previously served
+                   player, not this new slot -- clobbering an existing
+                   player's account.  EOF here calls frontenddied(), which
+                   longjmps to a stale jmp_buf (see bed.c). */
                 getrequest(taskptr, &requestinstance);
                 getxaccount(taskptr, &(player[*n_playersp].account));
                 logaccount(&(player[*n_playersp].account));
@@ -122,6 +133,10 @@ void new_players(PLAYER player[], /* array of player info structures      */
                 if ((len = strlen(devicename)) && devicename[len - 1] == '\n')
                     devicename[len - 1] = '\0';
 
+                /* REVIEW(c17): devicename comes straight from the remote
+                   client and is passed to fopen() for read and write: any
+                   network client can make the server open (and with "w",
+                   truncate) an arbitrary file the daemon can access. */
                 if (strcmp(devicename, "SOCKET")) {
                     /*not socket */
                     if ((taskptr->inp = player[*n_playersp].inp = fopen(devicename, "r")) == NULL) {
@@ -145,6 +160,10 @@ void new_players(PLAYER player[], /* array of player info structures      */
                 }
                 player[*n_playersp].wantsout = FALSE;
 
+                /* REVIEW(c17): s is not checked against 32: fdtoplayer[s]
+                   overflows and 1 << s is undefined for s >= 31.  With
+                   MAX_PLAYERS 25 plus std streams, logs, the disk file and
+                   the listening socket, fds >= 32 are reachable. */
                 fdtoplayer[s] = *n_playersp;
                 inputfds |= (1 << s);
                 nfds = max(s, nfds);
@@ -163,10 +182,20 @@ void leave(PLAYER player[], INT *xn_players) {
     for (i = 0; i < *xn_players; i++)
         if (player[i].wantsout) {
             inputfds ^= (1 << (player[i].socket));
+            /* REVIEW(c17): only the fd is closed; the two FILEs from fdopen()
+               (or fopen() for the devicename case, whose output fd is never
+               closed at all) are never fclose'd, leaking memory and fds on
+               every disconnect. */
             if (close(player[i].socket) != 0) {
                 fprintf(stderr, "user %" XU_PRId ": ", i);
                 perror("close player.socket");
             }
+            /* REVIEW(c17): moving the last player into slot i without
+               updating fdtoplayer[player[i].socket] leaves that fd mapped to
+               the old (now free) index.  When a new player later takes that
+               index, two fds share one slot and requests are read from / run
+               as the wrong player.  Bert open-state is also keyed by this
+               index (connection = user), so it is misattributed too. */
             if (*xn_players > 1) {
                 player[i] = player[*xn_players - 1];
             }

@@ -47,6 +47,9 @@ void restrictvspecsetovercommonispans(typetask *taskptr, typeispanset ispanset, 
 
     *newspecsetptr = NULL;
     for (; ispanset; ispanset = ispanset->next) {
+        /* REVIEW(c17): the inner loop advances the 'specset' parameter itself and never
+         * resets it, so after the first ispan specset is NULL and every later ispan in
+         * ispanset is silently ignored.  Needs a local cursor reset per ispan. */
         for (; specset; specset = (typespecset)((typeitemheader *)specset)->next) {
             if (!findorgl(taskptr, granf, &((typevspec *)specset)->docisa, &versionorgl, READBERT))
 #ifndef DISTRIBUTION
@@ -108,6 +111,8 @@ void removespansnotinoriginal(typetask *taskptr, typespecset original, typespecs
             }
         }
     }
+    /* REVIEW(c17): if no spec in *newptr intersects 'original', nextptr is still NULL
+     * and "*nextptr = NULL" below dereferences NULL. */
     tfreeitemset(taskptr, (typeitemset)*newptr);
     *nextptr = NULL;
     *newptr = (typespecset)first;
@@ -238,6 +243,11 @@ void makespanpairset(typetask *taskptr, typeispanset ispanset, typespecset specs
         movetumbler(&ispanset->width, &iwidth);
         makespanpairsforispan(taskptr, &iwidth, &specset1, &specset2, &pairset);
         *pairsetptr = pairset;
+        /* REVIEW(c17): pairset is the HEAD of the chain built by makespanpairsforispan, so
+         * pointing at its ->nextspanpair means the next iteration (and the final
+         * "*pairsetptr = NULL") overwrites the head's link, discarding every pair after
+         * the first.  Also if makespanpairsforispan produced no pairs, pairset is NULL and
+         * this dereferences NULL.  Should advance to the tail of the chain. */
         pairsetptr = &pairset->nextspanpair;
     }
     *pairsetptr = NULL;
@@ -263,6 +273,9 @@ void makespanpairsforispan(typetask *taskptr, tumbler *iwidth, typespecset *spec
     span1 = spec1->vspanset;
     spec2 = (typevspec *)*specset2ptr;
     span2 = spec2->vspanset;
+    /* REVIEW(c17): the pair widths are not clipped to the remaining iwidth - sum, so the
+     * last pair can extend beyond the ispan's width (possible over-reporting).  Also
+     * spec1/spec2 are dereferenced above without a NULL check. */
     while (span1 && span2 && tumblercmp(iwidth, &sum) == GREATER) {
         cmp = tumblercmp(&span1->width, &span2->width);
         switch (cmp) {

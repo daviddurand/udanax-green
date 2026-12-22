@@ -33,6 +33,9 @@ void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber) 
     INT temp;
     /*fprintf(stderr,"actuallyreadrawloaffromhash %d \n",blocknumber);*/
     if (temp = blockisinhash(blocknumber)) {
+        /* REVIEW(c17): a cache hit bypasses the goodblock() check done in
+           actuallyreadrawloaf(), and diskfree() never invalidates the cache, so a
+           freed block's stale contents are returned instead of an error. */
         *loafptr = xhashtable[temp].urdloaf;
         return;
     }

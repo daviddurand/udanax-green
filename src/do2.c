@@ -18,11 +18,19 @@ bool specset2ispanset(typetask *taskptr, typespec *specset, typeispanset *ispans
     save = ispansetptr;
     *ispansetptr = NULL;
     for (; specset; specset = (typespec *)((typeitemheader *)specset)->next) {
+        /* REVIEW(c17): possible: ISPAN items from the caller's specset are
+           linked into the result in place, so a following VSPEC's ispans
+           are written into that item's ->next, mutating the caller's list
+           (doshowrelationof2versions reuses version1/version2 afterwards);
+           and if a trailing VSPEC yields no ispans, ->next still points at
+           the VSPEC, which then is treated as an ispan. */
         if (((typeitemheader *)specset)->itemid == ISPANID) {
             *ispansetptr = (typeispanset)specset;
             ispansetptr = (typeispanset *)&((typeitemheader *)specset)->next;
         }
         else if (((typeitemheader *)specset)->itemid == VSPECID) {
+            /* REVIEW(c17): a client-supplied zero docisa reaches qerror(),
+               which abort()s -- one bad request kills the multi-user daemon. */
             if (iszerotumbler(&((typevspec *)specset)->docisa))
 #ifndef DISTRIBUTION
                 qerror("retrieve called with docisa 0\n");
@@ -143,6 +151,8 @@ bool findnextlinkvsa(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr) {
     tumblerincrement(&firstlink, 0, 2, &firstlink);
     tumblerincrement(&firstlink, 1, 1, &firstlink);
 
+    /* REVIEW(c17): if doretrievedocvspan() fails (doc not found or not
+       open for read), vspan is uninitialized and used by tumbleradd(). */
     (void)doretrievedocvspan(taskptr, docisaptr, &vspan);
     tumbleradd(&vspan.stream, &vspan.width, &vspanreach);
     if (tumblercmp(&vspanreach, &firstlink) == LESS)

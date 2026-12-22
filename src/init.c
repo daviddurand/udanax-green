@@ -37,6 +37,9 @@ void init(bool safe) {
     long start_time;
     struct tm *tm;
 
+    /* REVIEW(c17): possible bug: start_time is long but time()/gmtime() take
+       time_t *; this only works where time_t is long.  On ABIs with a 64-bit
+       time_t and 32-bit long, gmtime() reads past start_time. */
     start_time = time((long *)0);
     tm = gmtime(&start_time);
     for (i = 0; i < NREQUESTS; ++i)

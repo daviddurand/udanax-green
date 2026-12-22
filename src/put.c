@@ -115,6 +115,9 @@ void putspan(typetask *taskptr, typespan *spanptr) {
 }
 
 void puttext(typetask *taskptr, typetext *textptr) {
+    /* REVIEW(c17): write() to the fd bypasses the stdio buffer that all other
+       output uses, so text can appear before earlier, still-buffered
+       fprintf output (always when outp is a pipe/file).  Also unchecked. */
     write(fileno(taskptr->outp), textptr->string, textptr->length);
 }
 
@@ -205,6 +208,7 @@ void putretrieveendsets(typetask *taskptr, typespecset fromset, typespecset tose
     fprintf(taskptr->outp, "\ntoset\n");
     putitemset(taskptr, (typeitemset)toset);
     fprintf(taskptr->outp, "\nthreeset\n");
+    /* REVIEW(c17): wrong variable -- prints toset again; threeset is never shown. */
     putitemset(taskptr, (typeitemset)toset);
 }
 

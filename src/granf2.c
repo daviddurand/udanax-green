@@ -41,6 +41,11 @@ typeorgl fetchorglgr(typetask *taskptr, typegranf fullcrumptr, typeisa *address)
         return (NULL);
     }
 
+    /* REVIEW(c17): possible: this reads the orglstuff arm of the granstuff union before
+     * infotype is checked.  For a GRANTEXT crum it reinterprets text bytes as a pointer
+     * and a disk block number, so text that happens to start with zero bytes (and the
+     * right pattern after) aborts with a bogus "No orgl core ptr" error.  Move this
+     * check inside the GRANORGL branch. */
     if (!context->corecrum->cinfo.granstuff.orglstuff.orglptr &&
         context->corecrum->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber == DISKPTRNULL) {
 #ifndef DISTRIBUTION
@@ -96,6 +101,9 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     for (; textset; textset = textset->next) {
         locinfo.infotype = GRANTEXT;
         locinfo.granstuff.textstuff.textlength = textset->length;
+        /* REVIEW(c17): textset->length is not checked against GRANTEXTLENGTH; a longer
+         * length (get2fe.c gettext() reads it from the wire unchecked) overruns the
+         * stack-allocated locinfo.textstring here. */
         movmem(textset->string, locinfo.granstuff.textstuff.textstring,
                locinfo.granstuff.textstuff.textlength);
         insertseq((typecuc *)fullcrumptr, &lsa, &locinfo);
@@ -170,6 +178,9 @@ static void findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typ
         else
             tumblerincrement(&lowerbound, 0, 1, isaptr);
     }
+    /* REVIEW(c17): in a DISTRIBUTION build there is no else branch, so an atomtype other
+     * than TEXTATOM/LINKATOM (with lowerbound shorter than hintisa) leaves *isaptr
+     * unset and the caller tumblerjustify()s and inserts at a garbage address. */
 #ifndef DISTRIBUTION
     else
         gerror("findisatoinsertmoleculegr\n");

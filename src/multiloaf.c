@@ -116,6 +116,11 @@ void savepartialdiskalloctabletodisk(void) {
             loaf.nextdiskblocknumber = diskhtonl(dl.diskblocknumber);
             loaf.numberofentrysinthisblock = diskhtonl(NFREEENTRYS);
             actuallywriteloaf((typeuberrawdiskloaf *)&loaf, blocknumber);
+            /* REVIEW(c17): off-by-one: the loop's "i++" runs after this, so the
+               next block starts filling at index 1; slot 0 still holds the previous
+               block's entry 0 and is written (and later read back) as a duplicate
+               free-space entry.  Should be i = -1.  Only hit with > NFREEENTRYS
+               partially-free blocks. */
             i = 0;
             blocknumber = dl.diskblocknumber;
         }
@@ -155,10 +160,16 @@ void addtofreediskstructures(freediskentry *diskentry) {
 
     /*fprintf(stderr,"entering addtofreediskstructures\n");*/
     /*dumpincoretables();*/
+    /* REVIEW(c17): the three malloc() results in this function are not
+       checked; out of memory -> NULL dereference. */
     newde = (freediskentry *)malloc(sizeof(freediskentry));
     newcons = (freediskconscell *)malloc(sizeof(freediskconscell));
     newcons->stuff = newde;
     *newde = *diskentry;
+    /* REVIEW(c17): no range check on i.  diskntohs() sign-extends, so a free
+       space that underflowed (loaf size > 1018, see partialdiskalloc()) gives
+       a negative i, and any value > 1049 gives i >= NUMBEROFFREEDISKBUCKETS;
+       either way fdorderedtable[] is written out of bounds. */
     i = diskntohs(diskentry->freespaceinloaf) / SIZEOFFREEDISKBUCKET;
     /*fprintf(stderr,"orderedtable i = %d\n",i);*/
     newcons->next = fdorderedtable[i];
@@ -209,6 +220,11 @@ void changefreediskstructures(freediskentry *diskentry, INT newsize) {
 #endif
     }
     if (oldptr == 0) {
+        /* REVIEW(c17): the hash-table cell unlinked here is never freed (only the
+           ordered-table cell is freed below): one cell leaks per partial
+           allocation in a long-running backend.  Also, if the entry is missing
+           from the ordered table, newptr still points at this hash cell and the
+           ordered list is spliced with a hash-chain pointer. */
         fdhashtable[temp] = newptr->next;
     }
     else {
@@ -311,6 +327,11 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
         dlp = diskalloc();
         dlp.insidediskblocknumber = 0 /*1*/;
         diskentry.partialdiskblocknumber = diskhtonl(dlp.diskblocknumber);
+        /* REVIEW(c17): size is not checked against NUMBYTESINLOAF -
+           SIZEOFUBERDISKHEADER (1018); the diagnostic above only prints.  A larger
+           loaf makes this negative, which wraps in the unsigned short and then
+           indexes fdorderedtable[] out of bounds in addtofreediskstructures(), and
+           writeloaf() silently truncates the loaf to fit the block. */
         diskentry.freespaceinloaf = diskhtons(NUMBYTESINLOAF - size - SIZEOFUBERDISKHEADER);
         addtofreediskstructures(&diskentry);
         /*fprintf(stderr,"partialdiskblock returning TRUE with diskblocknumber = %d\n",dlp.diskblocknumber);*/
@@ -432,6 +453,10 @@ INT deallocateinloaf(typeuberdiskloaf *loafp, INT insidediskblocknumber) {
         n = lengthof((humber)lp);
         temp = intof((humber)lp);
         if (i == insidediskblocknumber) {
+            /* REVIEW(c17): wrong length: copying from lp + temp needs
+               sizeof - (lp - loafp) - temp bytes; this reads temp - 1 bytes past the
+               end of the 1024-byte block and shifts that garbage into it.  (Only
+               reachable from the #ifdef'd-out newpartialdiskfree().) */
             movmem(lp + temp, lp + 1, sizeof(typeuberrawdiskloaf) - (lp - (char *)loafp) - 1);
             *lp = 1;
             return (temp - 1);
@@ -480,7 +505,7 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
         fprintf(stderr,
                 "2temp = %" XU_PRId " lp = %p loafp = %p i = %" XU_PRId "  size = %" XU_PRId " \n",
                 temp, lp, loafp, i, n, size);
-        fprintf(stderr, "lp - loafp = %ld ", lp - (char *)loafp);
+        fprintf(stderr, "lp - loafp = %td ", lp - (char *)loafp);
         fprintf(stderr,
                 "expression = %" XU_PRId " diskblocknumber = %" XU_PRId " number = %" XU_PRId "\n",
                 temp, diskblocknumber, number);
@@ -587,6 +612,10 @@ char *findinsideloaf(typeuberdiskloaf *loafp, INT ninsideloaf) {
     number = diskntohs(loafp->numberofunterloafs);
     /*fprintf(stderr,"findinsideloaf number = %x \n",number);*/
     for (i = 0; i < number; i++) {
+        /* REVIEW(c17): wrong variable: should be lengthof((humber)lp), as fixed
+           in numberofliveunterloafs() ("ECH 8-29-88").  This reads the first byte
+           of the block's version number, which happens to give n == 1 for version
+           1 on either byte order, so it is latent. */
         n = lengthof((humber)loafp);
         /*fprintf(stderr,"findinsideloaf n = %x \n",n);*/
         if (i == ninsideloaf) {
@@ -601,6 +630,11 @@ char *findinsideloaf(typeuberdiskloaf *loafp, INT ninsideloaf) {
             lp += temp;
         }
     }
+    /* REVIEW(c17): when ninsideloaf >= number this returns a pointer into the
+       free space after the last loaf rather than NULL, so callers'
+       NULL checks (readloaf) never fire and garbage is decoded as a loaf.  No
+       walker here bounds lp against the 1024-byte block either, so a corrupt
+       count/length reads past the buffer. */
     /*fprintf(stderr,"findinsideloaf returningNULL substitute\n");*/
     return lp;
 }

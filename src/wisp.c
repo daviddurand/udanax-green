@@ -237,6 +237,11 @@ void didntchangewisps(void) {
 void setwidnd(typecuc *father) {
     typecorecrum *ptr;
     typewid newwid;
+    /* REVIEW(c17): clear(&newwid) is inside the loop, so the running max is
+       reset for every son and newwid ends up as the LAST son's wid, not the
+       max over all sons -> father's wid can shrink wrongly.  If there are no
+       sons, newwid is never initialized and garbage is compared/copied below.
+       The clear() belongs before the loop. */
     for (ptr = findleftson(father); ptr; ptr = getrightbro(ptr)) {
         clear(&newwid, sizeof(newwid));
         lockmax((tumbler *)&newwid, (tumbler *)&ptr->cwid, (tumbler *)&newwid,

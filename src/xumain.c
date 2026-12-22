@@ -81,6 +81,7 @@ void setmaximumsetupsize(typetask *taskptr) {
     char buff[100];
 
     fprintf(taskptr->outp, "maximumsetupsize = ? ");
+    /* REVIEW(c17): fgets() returns NULL on EOF/error and atoi(NULL) crashes. */
     maximumsetupsize = atoi(fgets(buff, 100, taskptr->inp));
 }
 
@@ -100,9 +101,15 @@ void sourceunixcommand(typetask *taskptr) {
 
     /*    dgd: not on Mac!    sprintf (file, "xum%d", getpid()); */
     prompt(taskptr, " Enter unix command : ");
+    /* REVIEW(c17): fgets() result unchecked: on EOF unixcommand is
+       uninitialized, and if it is empty strlen()-1 indexes unixcommand[-1]. */
     fgets(unixcommand, 132, taskptr->inp);
     if (unixcommand[strlen(unixcommand) - 1] == '\n')
         unixcommand[strlen(unixcommand) - 1] = '\0';
+    /* REVIEW(c17): 'file' is never initialized (the sprintf that named it
+       was commented out), so garbage is appended to the shell command,
+       then fopen()ed and unlink()ed below.  Also, a command of up to 131
+       chars plus " >" plus file overflows unixcommand[132]. */
     strcat(unixcommand, " >");
     strcat(unixcommand, file);
     if (status = system(unixcommand)) {
@@ -112,6 +119,7 @@ void sourceunixcommand(typetask *taskptr) {
     }
     if (debug) {
         prompt(taskptr, "lines until debug : ");
+        /* REVIEW(c17): atoi(NULL) crash if fgets() hits EOF. */
         count = atoi(fgets(unixcommand, 132, taskptr->inp));
         if (count)
             debug = 0;

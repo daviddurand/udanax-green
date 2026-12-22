@@ -32,6 +32,9 @@ char mask[8] = {1, 2, 4, 8, 16, 32, 64, 128};
 }
 */
 INT isalloced(INT n) {
+    /* REVIEW(c17): bug: "|" should be "&" (and the sense inverted, since a set
+       bit means FREE); as written this always returns nonzero.  Currently
+       unused, but any future caller would see every block as allocated. */
     return (diskheader.bitmap[n / 8] | mask[n % 8]);
 }
 typediskloafptr diskalloc(void)
@@ -83,6 +86,10 @@ void diskset(typediskloafptrdigit loafptr) {
     if (!goodblock(loafptr)) {
         gerror("Unallocated block in diskfree.\n");
     }
+    /* REVIEW(c17): possible bug: the goodblock() check above aborts unless the
+       block is ALREADY allocated, so this function can only ever clear a bit
+       that is already clear (a no-op) -- it cannot mark a free block as used.
+       The error message also says "diskfree". */
     diskheader.bitmap[loafptr / 8] = diskheader.bitmap[loafptr / 8] & ~mask[loafptr % 8];
 }
 
@@ -93,12 +100,20 @@ bool readallocinfo(INT fd) {
         perror("lseek in readallocinfo");
         gerror("lseek failed\n");
     }
+    /* REVIEW(c17): a short read of the ~50 KB header is accepted; the rest of
+       diskheader keeps whatever was there before.  The header is also raw
+       struct bytes (unsigned + char[] + int bool, host endianness and padding),
+       so it is not portable between ABIs. */
     if (read(fd, (char *)&diskheader, sizeof(diskheader)) <= 0) {
         perror("read");
         gerror("read\n");
     }
     ret = TRUE;
     if (!(ret = diskheader.hasenftops)) {
+        /* REVIEW(c17): reliability: an existing file whose header says
+           !hasenftops (e.g. after a crash before diskallocexit(), or a short read)
+           is silently re-initialized; initenffile() then overwrites its header,
+           discarding all data in enf.enf without asking. */
         fprintf(stderr, "Old enffile invalid... re-initializing\n");
         initheader();
         ret = FALSE;
@@ -132,6 +147,10 @@ void writeallocinfo(INT fd) {
         perror("lseek in writeallocinfo");
         gerror("lseek failed");
     }
+    /* REVIEW(c17): only -1 is treated as failure; a short write of this
+       ~50 KB header is accepted.  The header (bitmap + hasenftops) is rewritten
+       in place with no fsync() and no atomic swap, so a crash or full disk
+       during this write leaves a torn bitmap that the next run trusts. */
     if (write(fd, (char *)&diskheader, sizeof(diskheader)) == -1) {
         perror("write in writeallocinfo");
         gerror("write failed");
@@ -148,5 +167,8 @@ isalloced (loafptr)
 bool goodblock(typediskloafptrdigit diskptr) {
     if (diskptr == 0)
         return (FALSE);
+    /* REVIEW(c17): no range check: a negative block number (e.g. DISKPTRNULL,
+       -1 -> mask[-1]) or one >= BITMAPSIZE*8 from a corrupt disk pointer reads
+       outside bitmap[]/mask[] and may report a bogus block as allocated. */
     return (!(diskheader.bitmap[diskptr / 8] & mask[diskptr % 8]));
 }

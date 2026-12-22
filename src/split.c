@@ -33,6 +33,11 @@ bool splitcrumupwards(typecuc *father) {
 #endif
             return (TRUE);
         }
+        /* REVIEW(c17): possible: for SPAN/POOM, splitcrum peels off only ONE son
+         * (peelcrumoffnd), yet the loop then moves on to the father.  A crum that is more
+         * than one son over the limit stays overfull (compare splitcrumpminthiscrum, which
+         * loops "while (toomanysons)").  Overfull crums can later overrun fixed-size sons[]
+         * arrays (see recombine.c). */
         splitcrum(father);
         splitsomething = TRUE;
     }

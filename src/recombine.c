@@ -100,6 +100,11 @@ void eatbrossubtreeseq(typecuc *me) {
 void recombinend(typecuc *father) {
 
     typecorecrum *ptr;
+    /* REVIEW(c17): getorderedsons stores every son PLUS a NULL terminator, so a father
+     * with MAXUCINLOAF sons writes sons[MAXUCINLOAF] -- one past the end of this stack
+     * array.  Crums can also transiently hold more than MAXUCINLOAF sons (see
+     * toomanysons handling in ndcuts.c), overrunning further.  Needs MAXUCINLOAF + 1
+     * (or more) slots, or a bound check in getorderedsons. */
     typecorecrum *sons[MAXUCINLOAF];
     INT i, j, n;
 
@@ -157,6 +162,8 @@ bool ishouldbother(typecuc *dest, typecuc *src) {
 }
 
 int takeovernephewsnd(typecuc **meptr, typecuc **broptr) {
+    /* REVIEW(c17): same overrun as in recombinend: getorderedsons writes
+     * numberofsons + 1 entries, so a bro with MAXUCINLOAF sons overflows this array. */
     typecorecrum *sons[MAXUCINLOAF], *ptr;
     typecuc *me, *bro;
     INT i, n;
@@ -184,6 +191,10 @@ int takeovernephewsnd(typecuc **meptr, typecuc **broptr) {
             ret = TRUE;
         }
     }
+    /* REVIEW(c17): possible use-after-free / double free: takenephewnd() itself frees
+     * bro (disown + freecrum) once its last son is taken, after which this reads
+     * bro->numberofsons and then disowns and frees bro a second time.  (Appears hard to
+     * reach from recombinend, since ishouldbother normally routes to the eat path.) */
     if (bro->numberofsons)
         setwispupwards(bro, 0);
     else {
@@ -235,6 +246,12 @@ void takenephewnd(typecuc *me, typecuc *nephew) {
     adopt((typecorecrum *)nephew, RIGHTMOSTSON, (typecorecrum *)me);
     prologuend((typecorecrum *)nephew, &bro->cdsp, &nephewsgrasp, (typedsp *)NULL);
     /*fprintf(stderr,"in takenephewnd calling makeroomnd \n");*/
+    /* REVIEW(c17): 'offset' is never initialized (eatbrossubtreend clears its copy), so
+     * makeroomonleftnd computes me's grasp and new dsp from stack garbage.  Also the
+     * nephew has already been adopted into me, so if makeroomonleftnd expands me
+     * leftward it adds 'base' to the nephew's cdsp as well -- and that cdsp is the very
+     * 'origin' being passed in -- so the dspsub below leaves the nephew off by 'base'.
+     * eatbrossubtreend does makeroom before relinking; this order looks wrong. */
     makeroomonleftnd(me, &offset, &nephew->cdsp, &grasp);
     dspsub(&nephew->cdsp, &me->cdsp, &nephew->cdsp, me->cenftype);
     if (!bro->numberofsons) {

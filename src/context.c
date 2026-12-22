@@ -22,6 +22,11 @@ typecontext *createcontext(SINT type) {
         ++contextnum;
     }
     else {
+        /* REVIEW(c17): a 2D context is allocated with sizeof(type2dcontext), which is much
+         * smaller than typecontext (whose contextinfo union holds ~950 bytes of text), but it
+         * is returned and passed around as typecontext *.  Any access to ->contextinfo (or a
+         * moveinfo/copy of the whole typecontext) on a POOM/SPAN context reads/writes past
+         * the end of the allocation; only ->context2dinfo via a type2dcontext cast is safe. */
         ret = (typecontext *)eallocwithtag(sizeof(type2dcontext), CONTEXT2DTAG);
         clear(ret, sizeof(type2dcontext));
         ++c2dontextnum;
@@ -92,6 +97,11 @@ void incontextlistnd(typecontext **clistptr, typecontext *c, INT index) {
     else {
         for (; nextc = clist->nextcontext; clist = nextc) {
             /* in middle */
+            /* REVIEW(c17): if c's start equals nextc's start, whereoncontext(nextc) is
+             * ONMYLEFTBORDER, which fails "< ONMYLEFTBORDER"; on the next iteration clist==nextc
+             * also gives ONMYLEFTBORDER, failing "> ONMYLEFTBORDER", and so on, so c falls
+             * through and is appended at the END of the list, out of index order.  Likely
+             * should be "<= ONMYLEFTBORDER" for nextc. */
             if ((whereoncontext(clist, &grasp.dsas[index], index) > ONMYLEFTBORDER) &&
                 (whereoncontext(nextc, &grasp.dsas[index], index) < ONMYLEFTBORDER)) {
                 /*if (debug) fprintf (stderr, "middle\n"); */
@@ -312,6 +322,10 @@ void context2vtext(typecontext *context, typeispan *ispanptr, typevstuffset vstu
 #endif
         vtlength -= tumblerintdiff(&crumiend, &ispanend);
     }
+    /* REVIEW(c17): vtlength < 0 means the crum and ispan do not overlap; taking its
+     * absolute value turns that into a bogus positive length.  Also i (from
+     * tumblerintdiff) is not checked against textlength/GRANTEXTLENGTH, so the movmem
+     * below can read past textstring[] and write past string[GRANTEXTLENGTH]. */
     ((typetext *)vstuffset)->length = vtlength > 0 ? vtlength : -vtlength;
     movmem(&context->contextinfo.granbottomcruminfo.granstuff.textstuff.textstring[i],
            ((typetext *)vstuffset)->string, ((typetext *)vstuffset)->length);

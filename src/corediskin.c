@@ -182,6 +182,11 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     hgetfromloaf(&temp, loafp);
     hgetfromloaf(&temp2, loafp);
     if (/*FALSE&&*/ crumptr) {
+        /* REVIEW(c17): possible bug: crumptr is raw, uninitialized stack storage
+           (crum2 in deletefullcrumandgarbageddescendents), not a crum from
+           createcrum().  Fields not set below (age, leftson, ...) are garbage, yet
+           rejuvinate() at the end reads ->age: if it happens to equal RESERVED,
+           reservnumber is decremented or testforrejuvinate() runs on it. */
         ptr = (typecuc *)crumptr; /* ECH I DON'T LIKE THIS!!! */
     }
     else {
@@ -252,12 +257,28 @@ void hgetinfo(/*this assumes ptr crum is ok except for info*/
         if (ptr->cinfo.infotype == GRANTEXT) {
             ptr->cinfo.granstuff.textstuff.textlength = intof((humber)*loafptrptr);
             (*loafptrptr) += lengthof((humber)*loafptrptr);
+            /* REVIEW(c17): textlength comes from disk and is not checked against
+               GRANTEXTLENGTH (950); a corrupt length overflows textstring. */
             movmem((*loafptrptr), ptr->cinfo.granstuff.textstuff.textstring,
                    ptr->cinfo.granstuff.textstuff.textlength);
             (*loafptrptr) += ptr->cinfo.granstuff.textstuff.textlength;
             return;
         }
         else if (ptr->cinfo.infotype == GRANORGL) {
+            /* REVIEW(c17): likely bug: the comment that starts below was meant to end
+               after the gerror() block, but its "*" + "/" terminator has been lost (the
+               line now reads just "/"), so it swallows the real code.  Compared with
+               hputinfo() in corediskout.c, which writes diskblocknumber AND
+               insidediskblocknumber for GRANORGL and the homedoc tumbler for 2-D
+               bottom crums:
+                 - GRANORGL: *loafptrptr is never advanced and insidediskblocknumber is
+                   never read, so every following son in the loaf is decoded from the
+                   wrong offset;
+                 - the "else" below now applies to non-2-D GRANNULL crums and decodes a
+                   2-D homedoc tumbler they never wrote;
+                 - 2-D bottom crums (is2dcrum true) read nothing, so homedoc is lost.
+               Any granf/spanf/POOM loaf containing these crums is misread when it is
+               paged back in from disk. */
             ptr->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber = intof((humber)*loafptrptr);
             /*          if(temp == 0 || temp == -1){
 

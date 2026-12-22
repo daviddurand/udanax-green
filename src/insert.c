@@ -71,6 +71,11 @@ bool fillupcbcseq(typecbc *ptr, tumbler *crumboundary, typegranbottomcruminfo *i
     INT i, j;
 
     for (j = 0, i = ptr->cinfo.granstuff.textstuff.textlength;;) {
+        /* REVIEW(c17): off-by-one on both arrays.  The "crum full" test happens after the
+         * store, so the last iteration writes textstring[GRANTEXTLENGTH] (one past the end,
+         * into the following textlength field/padding).  Likewise the "info used up" test
+         * runs after the copy, so source textstring[textlength] is read -- one past the end
+         * when the source text is exactly GRANTEXTLENGTH long. */
         ptr->cinfo.granstuff.textstuff.textstring[i++] = info->granstuff.textstuff.textstring[j++];
         if (j > info->granstuff.textstuff.textlength) {
             ptr->cinfo.granstuff.textstuff.textlength = i - 1;

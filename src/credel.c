@@ -38,6 +38,9 @@ INT *eallocwithtag(unsigned nbytes, tagtype tag) {
         ret = (char *)ealloc(nbytes);
     }
     else {
+        /* REVIEW(c17): malloc() result is not checked; on failure ret becomes
+           NULL + TAGSLOTSIZE and the tag store below writes through a NULL
+           pointer.  All talloc()/fooalloc() allocations go through here. */
         ret = (char *)malloc(nbytes + TAGSLOTSIZE);
         ret += TAGSLOTSIZE;
     }
@@ -62,6 +65,10 @@ INT *ealloc(/* with tag*/
             *(tagtype *)ret = 0;
             return (INT *)(ret + TAGSLOTSIZE);
         }
+        /* REVIEW(c17): when grimreaper is NULL this grabs more core but still
+           falls through to grimlyreap(), which (non-DISTRIBUTION build) calls
+           gerror("nothing to reap!") and aborts.  A "continue" after
+           xgrabmorecore() was probably intended. */
         if (grimreaper == NULL) {
             xgrabmorecore();
             /*qerror ("Why am I out of room?\n");*/
@@ -102,6 +109,13 @@ void grimlyreap(void) {
     int eh;
 
     ingrimreaper = TRUE;
+    /* REVIEW(c17): several problems with this block.  (1) After the
+       post-increment reaplevel is >= 2 whenever the outer test is true, so the
+       "Recursive grimreaper call" message can never print.  (2) In a
+       DISTRIBUTION build the inner if disappears and "if (!grimreaper)" below
+       becomes the body of "if (reaplevel++)", so the NULL check only runs on
+       recursive calls.  (3) reaplevel is decremented only on the successful
+       reap path, so every other exit leaks a level and it grows forever. */
     if (reaplevel++)
 #ifndef DISTRIBUTION
         if (reaplevel == 1) {
@@ -654,6 +668,12 @@ void xgrabmorecore(void) {
     if (!tmp) {
         gerror("no more memory in xgrabmorecore\n");
     }
+    /* REVIEW(c17): the size is rounded UP to whole HEADER units, so if
+       incrementalallocsize (settable from the rc file) is not a multiple of
+       sizeof(HEADER) the free list claims up to sizeof(HEADER)-1 bytes past
+       the end of the malloc'd block -> heap overrun.  Should round down.
+       Also, these extra chunks lie outside zzallocbot..zzalloctop and
+       baseallocated, so checkalloc()/lookatalloc() never see them. */
     ((HEADER *)tmp)->s.size = (incrementalallocsize + sizeof(HEADER) - 1) / sizeof(HEADER);
     ffree(tmp + sizeof(HEADER));
     fprintf(stderr, "xgrabmorecore got another %" XU_PRId "\n", incrementalallocsize);

@@ -30,6 +30,9 @@ void onlinklist(typetask *taskptr, typelinkset *linksetptr, typeisa *linkisaptr)
         return;
     }
 
+    /* REVIEW(c17): the loop stops before testing the LAST element (it only compares
+     * nodes that have a successor), so a link equal to the tail -- including the only
+     * element of a one-item list -- is appended again as a duplicate. */
     for (temp = *linksetptr; nextlink = temp->next; temp = nextlink) {
         if (tumblereq(&temp->address, linkisaptr))
             return;
@@ -77,6 +80,9 @@ void intersectlinksets(typetask *taskptr, typelinkset linkset1, typelinkset link
 
     /* At least two linksets aren't null */
     /* If only two are, put them in temp1 and linkset2 */
+    /* REVIEW(c17): if all three linksets are NULL (e.g. findlinksfromtothreesp called
+     * with no from/to/three specs), the early return above is skipped and temp1 is
+     * never assigned, so the loop below walks an uninitialized pointer. */
     if (linkset1)
         temp1 = linkset1;
     if (linkset1 && !linkset2 && linkset3) {

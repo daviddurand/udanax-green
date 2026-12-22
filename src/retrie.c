@@ -209,6 +209,9 @@ typecontext *findcbcnd(typecorecrum *father, typewid *offsetptr, tumbler *addres
 
     if (father->height != 0) {
         prologuend(father, offsetptr, &grasp, (typedsp *)NULL);
+        /* REVIEW(c17): 'retr' is only assigned inside the loop condition; if findleftson
+         * returns NULL (no sons in core/on disk) the function returns an uninitialized
+         * pointer.  Initialize retr = NULL. */
         for (ptr = findleftson((typecuc *)father); ptr; ptr = getrightbro(ptr))
             if (retr = findcbcnd(ptr, &grasp, address, index))
                 break;
@@ -233,6 +236,10 @@ void findcbcinarea2d(typecorecrum *crumptr, typedsp *offsetptr, tumbler *span1st
     /*footumbler("span2start = ",span2start);*/
     /*footumbler("span2end = ",span2end);*/
     /*foodsp("offset = ",offsetptr,crumptr->cenftype);*/
+    /* REVIEW(c17): any non-NULL infoptr aborts the server here (both build modes), yet
+     * retrieverestricted() turns any non-NULL docisaptr into one.  All current callers
+     * pass NULL (sporgl.c's homedoc restriction is disabled with "FALSE &&"), but
+     * re-enabling that or adding a docisa caller turns into a hard crash. */
     if (infoptr) {
         fprintf(
             stderr,
@@ -318,6 +325,10 @@ void findcbcinspanseq(typecorecrum *crumptr, typewid *offsetptr, tumbler *spanst
             continue;
         }
         if (crumptr->height == 0) {
+            /* REVIEW(c17): uses offsetptr (offset of the FIRST sibling) instead of localoffset
+             * (offset of this crum), so every bottom crum after the first in a sibling list
+             * gets the wrong totaloffset.  Masked only because MAXBCINLOAF == 1 (one bottom
+             * crum per loaf); raising that limit would silently corrupt retrieved addresses. */
             context = makecontextfromcbc((typecbc *)crumptr, offsetptr);
             oncontextlistseq(headptr, context);
         }

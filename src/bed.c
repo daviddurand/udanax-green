@@ -58,6 +58,10 @@ int main(void) /* inside temporary */
 
     processrcfile();
 
+    /* REVIEW(c17): SIGPIPE -> crash() exits the whole daemon, so any one
+       client disconnecting while the backend is writing to it kills every
+       session without saving the enfilades.  Ignoring SIGPIPE and handling
+       EPIPE per player would be safer. */
     signal(SIGPIPE, crash);
     signal(SIGHUP, crash);
     signal(SIGXCPU, SIG_IGN);
@@ -75,6 +79,8 @@ int main(void) /* inside temporary */
     sprintf(buf, "febe%d.%d.%d:%d", local->tm_mon + 1, local->tm_mday, local->tm_hour,
             local->tm_min);
     febelog = fopen(buf, "w");
+    /* REVIEW(c17): fopen() result is unchecked; if it fails (e.g. read-only
+       cwd) setbuf(NULL, ...) crashes at startup. */
     setbuf(febelog, NULL);
 #endif
 
@@ -101,6 +107,13 @@ int main(void) /* inside temporary */
         }
         /* REVIEW(c17): INT used as an fd_set bitmask; see socketbe.c. */
         inputfds2 = inputfds;
+        /* REVIEW(c17): 'timeout' is reused across calls, but Linux select()
+           overwrites it with the time remaining; after the first timeout it
+           stays 0 and this loop busy-spins.  Re-set it before each call. */
+        /* REVIEW(c17): readiness is tested on the raw fd, but requests are
+           read through stdio (player[].inp).  If a client pipelines several
+           requests, they all land in the FILE buffer, select() reports the fd
+           idle, and the remaining requests stall until more bytes arrive. */
         if (select(nfds + 1, (fd_set *)&inputfds2, 0, 0, &timeout) < 0) {
             if (errno == EINTR) {
                 continue;
@@ -110,6 +123,9 @@ int main(void) /* inside temporary */
         }
         else {
             for (i = 0; i <= nfds; i++) {
+                /* REVIEW(c17): 1 << i is undefined for i >= 31 and fdtoplayer
+                   has only 32 entries; fds >= 32 (easily reached with 25
+                   players plus log/disk files) index out of bounds. */
                 if ((1 << i) & inputfds2) {
                     user = fdtoplayer[i];
                     task.inp = player[user].inp;
@@ -119,6 +135,9 @@ int main(void) /* inside temporary */
                         currentaccount = task.account;
                         logaccount(&task.account);
                     }
+                    /* REVIEW(c17): xanadu() reads the whole request with
+                       blocking stdio; a client that sends a partial request
+                       (or stalls mid-insert) hangs the server for all users. */
                     xanadu(&task);
                     if (quitafteruser) {
                         if (interfaceinput) {
@@ -187,6 +206,9 @@ bool establishprotocol(FILE *inp, FILE *outp) {
     metachar ch;
 
     /* This is the metaprotocol for the time being */
+    /* REVIEW(c17): no EOF check -- a client that connects and closes before
+       sending a newline makes this loop spin forever (getc keeps returning
+       EOF), hanging the whole daemon and flooding backenderror with '.'. */
     while ((ch = getc(inp)) != '\n')
         putc((ch > ' ' ? ch : '.'), stderr);
     while ((ch = getc(inp)) == '\n')
@@ -208,6 +230,10 @@ bool establishprotocol(FILE *inp, FILE *outp) {
 }
 
 void frontenddied(void) {
+    /* REVIEW(c17): frontendeof is only valid while xanadu() is active, but
+       pullc()/xuputc() also run from new_players() (getrequest/getxaccount
+       on a fresh connection).  EOF there longjmps into a returned frame (or
+       an unset jmp_buf on the first connection): undefined behavior/crash. */
     longjmp(frontendeof, 1);
 }
 

@@ -234,6 +234,9 @@ void assertspecisstring(typespecset specptr, char *string) {
      }
      fprintf(stderr,"in assertspecisstring succeded %s \n",string);
      */
+    /* REVIEW(c17): doretrievev()'s result is ignored, so vstuffset may be
+       uninitialized or NULL here; and typetext.string is not NUL-terminated,
+       so %s reads past the text. */
     fprintf(stderr, "in assertspecisstring string2 =%s %" XU_PRId "\n", vstuffset->xxxtext.string,
             vstuffset->xxxtext.length);
     tfree(&taskfoo);
@@ -466,6 +469,8 @@ void dumpinfo(typegranbottomcruminfo *infoptr, INT enftype) {
     if (enftype == GRAN) {
         switch (infoptr->infotype) {
             case GRANTEXT:
+                /* REVIEW(c17): textstring is length-counted (textlength), not
+                   NUL-terminated; %s over-reads, past the array when full. */
                 fprintf(stderr, "text:  %s\n", infoptr->granstuff.textstuff.textstring);
                 break;
             case GRANORGL:
@@ -969,6 +974,10 @@ char *enftypestring(INT type) {
             sprintf(errbuf, "bad enftype %" XU_PRId, type);
             return ((char *)errbuf);
     }
+        /* REVIEW(c17): with DISTRIBUTION defined this function (and likewise
+       checkwholesubtree, checkenftypes, checkthebleedingcrum) falls off the
+       end without a return value; using the result is undefined behavior.
+       Latent only, since the Makefile does not define DISTRIBUTION. */
 #endif
 }
 
@@ -1189,6 +1198,8 @@ void checkitem(char *msg, typeitem *ptr) {
     }
     if (((typeitemheader *)ptr)->itemid == VSPECID) {
         checkitem(msg, (typeitem *)(((typevspec *)ptr)->vspanset));
+        /* REVIEW(c17): checkitem() tolerates a NULL vspanset, but this line
+           then dereferences it -- crash on a vspec with an empty span set. */
         if (((typevspec *)ptr)->vspanset->itemid != VSPANID)
             gerror("vspanset doesn't have proper itemid.\n");
     }

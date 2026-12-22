@@ -76,6 +76,10 @@ void makecutsbackuptohere(typecuc *ptr, typewid *offset, typeknives *knives) {
             if (whereoncrum((typecorecrum *)ptr, offset, &knives->blades[i], knives->dimension) ==
                 THRUME) {
                 new = (typecuc *)createcrum((INT)ptr->height, (INT)ptr->cenftype);
+                /* REVIEW(c17): possible: the GRAN case is only half handled.  slicecbcpm treats
+                 * the crum as 2D: it never splits the text in cinfo.textstuff, and its move2dinfo
+                 * punning copies just sizeof(tumbler) bytes of the GRAN cinfo union via the
+                 * type2dcbc layout.  A GRAN text crum cut here would get wrong/duplicated text. */
                 if (ptr->cenftype == GRAN) {
                     ((typecbc *)new)->cinfo.infotype = ((typecbc *)ptr)->cinfo.infotype;
                 }
@@ -244,6 +248,12 @@ int peeloffcorrectson(typecorecrum *ptr, typeknives *knives) {
     typecorecrum *bro, *uncle;
 
     if (toomanysons((typecuc *)ptr)) {
+        /* REVIEW(c17): 'bro' is never advanced: the loop steps 'ptr' instead, so if the
+         * first brother has no room the test keeps examining the same bro while ptr walks
+         * off the end and findrightbro(NULL) dereferences NULL.  Even if that is avoided,
+         * ptr no longer refers to the crum with too many sons, so the uncle/peel below act
+         * on the wrong crum.  Probably meant "bro = findrightbro(bro)".  Also peeling the
+         * LEFTMOST son of ptr onto a RIGHT brother looks order-breaking (possible). */
         for (bro = findrightbro(ptr); bro; ptr = findrightbro(ptr)) {
             if (roomformoresons /*!toomanysons*/ ((typecuc *)bro)) {
                 newpeelcrumoffnd(findleftson((typecuc *)ptr), bro);
@@ -429,6 +439,11 @@ void slicecbcpm(typecorecrum *ptr, typewid *offset, typecorecrum *new, tumbler *
 #endif
 
     movewisp(&ptr->cwid, &newwid);
+    /* REVIEW(c17): possible: this sets the width in EVERY dimension to the cut offset
+     * measured in dimension 'index'.  That is only valid when all dimensions have equal
+     * one-story widths (POOM text, where I and V widths match); for a crum whose
+     * widths differ per dimension (e.g. SPAN ORGLRANGE vs SPANRANGE) the other
+     * dimension's width would be corrupted. */
     for (i = 0; i < widsize(enftype); i++) { /* I really don't understand this loop */
         newwid.dsas[i].mantissa[0] = localcut.mantissa[0];
         tumblerjustify(&newwid.dsas[i]);

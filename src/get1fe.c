@@ -203,6 +203,9 @@ bool getxaccount(typetask *taskptr, typeisa *accountptr) {
     if (interfaceinput)
         fprintf(interfaceinput, "%d~", XACCOUNT);
 
+    /* REVIEW(c17): the parse result is discarded and TRUE is always
+       returned, so a malformed account is installed for the player and the
+       protocol stream is left desynchronized. */
     gettumbler(taskptr, accountptr) && validaccount(taskptr, accountptr);
     player[user].account = *accountptr;
     taskptr->account = *accountptr;
@@ -241,6 +244,10 @@ int getopen(typetask *taskptr, tumbler *tp, INT *typep, INT *modep)
     gettumbler(taskptr, tp);
     getnumber(taskptr, typep);
     getnumber(taskptr, modep);
+    /* REVIEW(c17): parse failures are ignored, and a valid open with type
+       NOBERTREQUIRED is reported as a failure, so doopen()'s
+       NOBERTREQUIRED case is unreachable from the FEBE front end.  type and
+       mode are otherwise unvalidated client values (see bert.c). */
     return (*typep != NOBERTREQUIRED);
 }
 

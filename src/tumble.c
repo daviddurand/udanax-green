@@ -77,6 +77,11 @@ static INT abscmp(tumbler *aptr, tumbler *bptr) {
         a = (INT *)aptr->mantissa;
         b = (INT *)bptr->mantissa;
         for (i = NPLACES; i--;) {
+            /* REVIEW(c17): unsigned tdigits are compared by signed subtraction
+               through INT*.  If the digits differ by more than INT_MAX (e.g. a
+               digit >= 2^31 with 32-bit INT) the subtraction overflows (UB) and
+               in practice yields the wrong sign, so the order comes out wrong.
+               Compare with < / > instead of subtracting. */
             if (!(cmp = *a++ - *b++)) {
             }
             else if (cmp < 0) {
@@ -435,6 +440,11 @@ void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
     answer.varandnotfixed = 0;
     answer.sign = 0;
     ansmant = answer.mantissa;
+    /* REVIEW(c17): none of the branches below bound the exponent difference
+       "temp" by NPLACES.  If |aptr->exp - bptr->exp| >= NPLACES (exp is a short
+       and can be e.g. -rightshift from tumblerincrement), the copy loops index
+       amant/bmant/ansmant past mantissa[NPLACES-1]: out-of-bounds reads and a
+       stack buffer overflow of "answer". */
     if (aptr->exp == bptr->exp) {
         answer.exp = aptr->exp;
         ansmant[0] = amant[0] + bmant[0];
@@ -523,6 +533,10 @@ void strongsub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
         return;
     }
     answer.exp = aptr->exp;
+    /* REVIEW(c17): the bound test "i >= NPLACES" is inside the body, after
+       mantissa[i] has already been read in the loop condition.  Mantissas that
+       match in all NPLACES digits (e.g. different sign, or bptr->exp >
+       aptr->exp) read mantissa[NPLACES] out of bounds before the check fires. */
     for (i = 0; aptr->mantissa[i] == bptr->mantissa[i]; ++i) {
         --answer.exp;
         if (i >= NPLACES) {
@@ -553,6 +567,10 @@ void weaksub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
     }
     answer.exp = aptr->exp;
     expdiff = aptr->exp - bptr->exp;
+    /* REVIEW(c17): the "i >= NPLACES" check comes after the write and can only
+       trigger once i == NPLACES has already been written.  If expdiff >=
+       NPLACES this writes answer.mantissa[NPLACES] (stack overflow), and with
+       expdiff == NPLACES the store after the loop writes out of bounds too. */
     for (i = 0; i < expdiff; ++i) {
         answer.mantissa[i] = aptr->mantissa[i];
         if (i >= NPLACES) {
@@ -584,6 +602,9 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
         movetumbler(aptr, cptr);
     for (idx = NPLACES; aptr->mantissa[--idx] == 0 && idx > 0;)
         ;
+    /* REVIEW(c17): only the upper bound is checked.  A negative rightshift
+       larger than idx makes idx + rightshift negative and the += below writes
+       before the start of cptr->mantissa (corrupting exp/sign or memory). */
     if (idx + rightshift >= NPLACES) {
 #ifndef DISTRIBUTION
         dumptumbler(aptr);
@@ -665,6 +686,11 @@ void docidandvstream2tumbler(tumbler *docid, tumbler *vstream, tumbler *tumblept
             break;
         }
     }
+    /* REVIEW(c17): off-by-one buffer overflow.  The test is on i but the store
+       uses ++i, so when i == NPLACES-1 it writes mantissa[NPLACES], one tdigit
+       past the end of the tumbler.  This happens for every non-zero docid with
+       fewer than NPLACES digits; correspond.c passes &spanpair->stream1, so
+       the overflow lands in the following struct member. */
     for (j = 0; i < NPLACES && j < NPLACES;) {
         tumbleptr->mantissa[++i] = vstream->mantissa[j++];
     }

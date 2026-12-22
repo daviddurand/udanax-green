@@ -18,6 +18,11 @@ void deleteseq(typecuc *fullcrumptr, tumbler *address, INT index) {
 
     context = retrievecrums(fullcrumptr, address, index);
     ptr = (typecbc *)context->corecrum;
+    /* REVIEW(c17): passes the ADDRESS of the context's corecrum field (a pointer inside
+     * the typecrumcontext), not the crum itself, so freecrum operates on the context
+     * struct.  If it were &*ptr instead, the next lines would be use-after-free:
+     * crumcontextfree rejuvinates context->corecrum and findfather(ptr) walks the freed
+     * crum.  Either way this is broken (deleteseq appears to be unused). */
     freecrum((typecorecrum *)&context->corecrum);
     crumcontextfree(context);
     setwispupwards(findfather((typecorecrum *)ptr), 1);
@@ -131,6 +136,11 @@ void makeoffsetsfor3or4cuts(typeknives *knives, tumbler diff[]) {
 
     /* diff[0] is simply ignored */
     if (knives->nblades == 4) {
+        /* REVIEW(c17): possible wrong offset.  Swapping [c0,c1) with [c2,c3), section 1
+         * ([c0,c1)) should move to start c0+(c3-c2)+(c2-c1), i.e. diff c3-c1, but this
+         * computes c2-c0.  The two agree only when c1-c0 == c3-c2; for unequal-length
+         * swaps section 1 would overlap section 2 or leave a gap.  (Sections 2 and 3 look
+         * right.)  Verify against the intended rearrange semantics. */
         tumblersub(&knives->blades[2], &knives->blades[0], &(diff[1]));
         tumblersub(&knives->blades[1], &knives->blades[0], &a);
         tumblersub(&knives->blades[3], &knives->blades[2], &b);

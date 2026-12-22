@@ -106,6 +106,14 @@ void foofree(humber ptr) {
     efree((char *)ptr);
 }
 
+/* REVIEW(c17): the length-of-length thresholds disagree between the encoder
+   and decoders: humberput() uses 1 byte for values < 128, intlengthoflength()
+   switches to 2 bytes at 127, calculatetotallength() uses "< FIRSTCHAR - 1"
+   while intlengthoflength() uses "< FIRSTCHAR", and lengthoflength() returns
+   3 for a 130 prefix though humberput() writes a 2-byte value.  A vartumbler
+   whose body length is 126 (or 254, or >= 128 when read back) is encoded with
+   a gap byte or misparsed.  Latent today because a tumbler body is < ~60
+   bytes, but any longer humber would be corrupted. */
 UINT calculatetotallength(/* of tumbler ie adds length of exponent in length of body*/
                           UINT lengthofbody) {
     if (lengthofbody < 127) {
@@ -130,6 +138,11 @@ UINT calculatetotallength(/* of tumbler ie adds length of exponent in length of 
 humber humberput(
     /*unsigned*/
     INT i, humber humberfoo, UINT *lengthofhumberptr) {
+    /* REVIEW(c17): with XU_WORD_BITS=64 these (int) casts truncate i, so
+       values >= 2^31 can be rejected as negative and values >= 2^32 can pass
+       (e.g. 2^32+5 -> 5); the 5-byte encoding below then silently stores only
+       the low 32 bits.  Large INTs (disk block numbers, tumbler digits) are
+       corrupted on disk without any error. */
     if ((int)i == -1) {
         gerror("humberput of -1\n");
     }
@@ -242,6 +255,10 @@ UINT functionintof(humber h) {
                 return ((((h[1] << 8) + h[2]) << 8) + h[3]);
             case 5:
                 /*fprintf(stderr,"%x %x %x %x ",h[1],h[2],h[3],h[4]);*/
+                /* REVIEW(c17): h[] is promoted to (signed) int, so for h[1] >= 0x80
+                   the last << 8 overflows int (undefined behaviour).  Values
+                   >= 2^31 written by humberput() cannot be decoded portably;
+                   the shifts should be done in UINT/uint32_t. */
                 k = (((((h[1] << 8) + h[2]) << 8) + h[3]) << 8) + h[4];
                 if (k == -1) {
                     gerror("-1 in intof \n");

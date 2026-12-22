@@ -177,6 +177,9 @@ void ffree(char *ap) {
     }
 */
     p = (HEADER *)ap - 1;
+    /* REVIEW(c17): validallocthinge() is a stub that always returns 1, so this
+       check never fires.  A double free or a pointer not obtained from falloc()
+       is spliced into the free list unchecked and silently corrupts the arena. */
     if (flag) {
 
         if (!validallocthinge((char *)p))

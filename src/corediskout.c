@@ -58,6 +58,11 @@ void diskflush(void) {
 void writeenfilades(void) {
     typecbc temporgl;
 
+    /* REVIEW(c17): possible bug: temporgl is a stack crum with most fields
+       (notably age) uninitialized.  orglwritepart2() calls reserve() on it,
+       which aborts if the garbage age happens to equal RESERVED, and
+       rejuvinate() later.  granf/spanf->leftbroorfather are also left pointing
+       at this stack object after return (dangling if they outlive the call). */
     temporgl.leftbroorfather = NULL;
     temporgl.modified = TRUE;
     temporgl.cinfo.granstuff.orglstuff.orglincore = TRUE;
@@ -206,6 +211,12 @@ static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int refcount, in
         }
     }
 
+    /* REVIEW(c17): no bounds check while packing: nothing ensures the packed
+       size fits in the buffer, or in one disk block (NUMBYTESINLOAF -
+       SIZEOFUBERDISKHEADER = 1018).  typediskloaf is 1408 bytes, so loaves of
+       1019..1408 bytes pack "successfully" but are then truncated by writeloaf()
+       and make partialdiskalloc() compute a negative free space (see
+       multiloaf.c). */
     ret = (INT)((char *)loafptr - (char *)xloafptr);
     (void)humber3put(ret, (humber)xloafptr, &temp);
     return (ret);
@@ -321,6 +332,10 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
         if (orglptr->cenftype == POOM) {
             temploaf = partialdiskalloc(size, &newloaf);
             writeloaf(&loaf, temploaf, newloaf);
+            /* REVIEW(c17): possible bug: packloaf() above already stored refcount 1,
+               so this makes the new POOM orgl's refcount 2; the single
+               deletefullcrumandgarbageddescendents() on replacement only drops it to
+               1, so old orgl loaves are never freed (disk space leak). */
             changerefcount(temploaf, 1);
             infoptr->granstuff.orglstuff.diskorglptr = temploaf;
             deletefullcrumandgarbageddescendents(olddiskptr, TRUE, (typediskloaf *)NULL,
@@ -374,6 +389,14 @@ void deletefullcrumandgarbageddescendents(typediskloafptr diskptr, bool deletefu
         writeloaf(loafp, newdiskptr, FALSE);
     }
     tempcbc->cinfo.granstuff.orglstuff.orglptr->leftbroorfather = NULL;
+    /* REVIEW(c17): possible bug: this passes the height-0 placeholder
+       tempcbc, not the orgl apex just read into crum2, so the orgl's subtree
+       is never visited and its descendants' refcounts are never decremented
+       (disk leak).  Worse, if changerefcount() drops diskptr to 0,
+       deletewithgarbageddescendents() sees tempcbc as an in-core GRANORGL and
+       recurses into this function with the SAME diskptr, which was just
+       freed: it re-reads stale data from the hash cache and calls diskfree()
+       again -> gerror("Unallocated block in diskfree"). */
     deletewithgarbageddescendents(diskptr, (typecuc *)tempcbc, deletefullcrumflag);
     /*kluge SKIMP reserve and rejuvinate added 11-23-86*/
 }

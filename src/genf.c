@@ -184,6 +184,9 @@ typecorecrum *findrightmostbro(typecorecrum *leftbro) {
 
     for (; leftbro && (temp = findrightbro(leftbro)); leftbro = temp)
         ;
+    /* REVIEW(c17): the loop tolerates leftbro == NULL, but this macro then
+       dereferences it (leftbro->age).  findrightmostson() on a father with no
+       sons (findleftson() returns NULL) crashes here. */
     rejuvinateifnotRESERVED(leftbro);
     return (/*checkenftypes(*/ leftbro /*,"")*/);
 }
@@ -197,6 +200,10 @@ typecorecrum *findleftson(register typecuc *ptr) {
         if (ptr->sonorigin.diskblocknumber == DISKPTRNULL) {
             return (NULL);
         }
+        /* REVIEW(c17): possible abort: reserve() calls gerror() if the crum is
+           already RESERVED, yet the "oldage != RESERVED" test below shows that
+           case was expected.  A RESERVED father whose sons are still on disk
+           aborts here instead of being loaded. */
         reserve((typecorecrum *)ptr);
         if (ptr->sonorigin.diskblocknumber == 0) {
 #ifndef DISTRIBUTION
@@ -281,6 +288,9 @@ void transferloaf(typecuc *from, typecuc *to) {
     nsons = from->numberofsons;
     from->numberofsons = 0;
     to->numberofsons = nsons;
+    /* REVIEW(c17): findleftson() returns NULL when "from" has no sons in core
+       or on disk (sonorigin == DISKPTRNULL); this would dereference NULL.
+       Possible if levelpush() is ever called on an empty fullcrum. */
     ptr->leftbroorfather = (typecorecrum *)to;
     to->leftson = (typecorecrum *)ptr;
     from->leftson = NULL;

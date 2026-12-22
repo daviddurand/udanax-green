@@ -115,6 +115,11 @@ void copyspecset(typetask *taskptr, typespec *specptr, typespec *newptr) {
     typespec *this;
     if (specptr == NULL)
         return;
+    /* REVIEW(c17): broken (only used by commented-out debug code): each new
+       node is never linked from the previous one, so the copy's ->next still
+       points into the original list and the talloc'd nodes are orphaned.
+       copyspanset() below likewise never advances 'this', so every span
+       overwrites the same node and only the last one survives. */
     this = newptr;
     for (; specptr; specptr = (typespec *)((typeitemheader *)specptr)->next,
                     this = (typespec *)talloc(taskptr, sizeof(typespec))) {
@@ -263,6 +268,8 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
         gerror("");
 #endif
     }
+    /* REVIEW(c17): possible: docopyinternal()'s result is ignored, so a
+       failed copy still reports a successful (empty) new version. */
     docopyinternal(taskptr, newisaptr, &vspan.stream, (typespecset)&vspec);
     doclose(taskptr, newisaptr, user);
 

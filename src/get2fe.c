@@ -45,6 +45,8 @@ char pullc(typetask *taskptr) {
              diskexit (); // try to avoid screwing enf.enf //
              gerror("pullc");*/
         }
+        /* REVIEW(c17): possible -- stripping bit 7 silently corrupts any
+           8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice). */
         temp &= 0x7f;
         if (logstuff && interfaceinput && interfaceinput != nulllog) {
             if (temp == WORDELIM)
@@ -67,6 +69,9 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
     getnum(taskptr, &num);
     tumblerptr->exp = -num;
     for (i = 0; gettdigit(taskptr, &value); i++) {
+        /* REVIEW(c17): off-by-one: should be i >= NPLACES.  A client sending
+           12 tumbler digits writes mantissa[NPLACES], one past the end of
+           the tumbler (stack/heap overwrite from network input). */
         if (i > NPLACES) {
             error(taskptr, "gettumbler overflow\n");
             return (FALSE);
@@ -244,6 +249,10 @@ bool gettext(typetask *taskptr, typetext *textptr) {
     textptr->next = NULL;
 
     /*fprintf (logfile, " \"");*/
+    /* REVIEW(c17): length comes from the client and is never checked
+       against GRANTEXTLENGTH (950); a larger value overflows string[] in
+       the heap-allocated typetext -- remotely triggerable heap overflow.
+       (getnumber() also has no overflow check, so length can wrap.) */
     for (i = 0; i < textptr->length; ++i) {
         textptr->string[i] = pullc(taskptr);
         /*fprintf (logfile, "%c", textptr->string[i]);*/

@@ -124,6 +124,9 @@ void addtoopen(tumbler *tp, int connection, int created, int type) {
     conscell *consp;
     bertentry *ptr;
 #ifndef DISTRIBUTION
+    /* REVIEW(c17): 'type' is the client-supplied OPEN type and is not range
+       checked; values outside 0..2 index past bertTypeNames[] (wild read /
+       crash).  DISTRIBUTION is not defined in the build, so this is live. */
     fprintf(stderr, "addtoopen:  user = %d  type = %s  created = %d  tp = ", connection,
             bertTypeNames[type], created);
     dumptumbler(tp);
@@ -198,11 +201,21 @@ void exitbert(int connection) {
 #ifndef DISTRIBUTION
     fprintf(stderr, "exitbert:  user = %d\n", connection);
 #endif
+    /* REVIEW(c17): two bugs.  (1) oldptr is reset only once, not per bucket,
+       so a match at the head of bucket i is unlinked via a cell from an
+       earlier bucket: the wrong list is spliced and the wrong cell freed
+       (table corruption).  (2) It returns after the first match, so a
+       disconnecting user's other open documents stay in the table under a
+       connection number that is later reused by another player. */
     oldptr = NULL;
     for (i = 0; i < NUMBEROFBERTTABLE; i++) {
         for (p = berttable[i]; p && p->stuff; p = p->next) {
             bert = p->stuff;
             if (bert->connection == connection) {
+                /* REVIEW(c17): possible: removefromopen() deletes versions
+                   that are created && !modified; this deletes created &&
+                   modified ones -- inverted, would discard edited versions
+                   once deleteversion() does anything. */
                 status = bert->modified && bert->created;
                 if (status) {
                     deleteversion(&bert->documentid);
@@ -234,6 +247,11 @@ int hashoftumbler(tumbler *tp) {
     for (i = 0; i < NPLACES; i++) {
         ret += tp->mantissa[i] * primes[i];
     }
+    /* REVIEW(c17): ret can be negative (exp is <= 0 and client-controlled via
+       the FEBE tumbler prefix; large unsigned digit sums also convert to a
+       negative int), and % of a negative int is negative, so berttable[] is
+       indexed out of bounds -- addtoopen() then writes there.  Reachable
+       from an OPEN request.  Use unsigned arithmetic. */
     return ret % NUMBEROFBERTTABLE;
 }
 
@@ -258,6 +276,8 @@ int hashoftumbler(tumbler *tp) {
 bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, int connection) {
     INT openState;
 
+    /* REVIEW(c17): returns success without setting *newtp; myopen() then
+       sends the uninitialized tumbler back (reachable via xumain's getopen). */
     if (type == NOBERTREQUIRED) {
         return 1;
     }
@@ -301,6 +321,9 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
                 return 1;
             }
         default:
+            /* REVIEW(c17): 'mode' is an unvalidated client value; gerror()
+               abort()s, so one bad OPEN request kills the multi-user daemon
+               for everyone without saving state. */
             gerror("DEFAULT CASE IN DOOPEN");
             return -999;
     }

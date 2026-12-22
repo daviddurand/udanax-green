@@ -17,6 +17,9 @@ bool specset2sporglset(typetask *taskptr, typespecset specset, typesporglset *sp
     *sporglsetptr = NULL;
     for (; specset; specset = (typespecset)((typeitemheader *)specset)->next) {
         if (((typeitemheader *)specset)->itemid == ISPANID) {
+            /* REVIEW(c17): the caller's ISPANID item is spliced into the result list in place,
+             * so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL)
+             * overwrites that item's ->next and corrupts/truncates the caller's specset. */
             *sporglsetptr = (typesporglset)specset;
             sporglsetptr = (typesporglset *)&((typeitemheader *)specset)->next;
         }
@@ -100,6 +103,10 @@ bool linksporglset2specset(typetask *taskptr, typeisa *homedoc, typesporglset sp
 
     *specsetptr = NULL;
     for (; sporglset; sporglset = (typesporglset)((typeitemheader *)sporglset)->next) {
+        /* REVIEW(c17): allocates sizeof(typevspec) but the ISPANID branch writes it as a
+         * typeispan, which is larger (two tumblers vs. one tumbler + pointer: ~128 vs ~80
+         * bytes on LP64, ~112 vs ~64 on ILP32), so ->width is written past the end of the
+         * allocation (heap overrun).  Should be sizeof(typespec). */
         specset = (typespecset)taskalloc(taskptr, sizeof(typevspec));
         if (iszerotumbler(&((typesporgl *)sporglset)->sporgladdress)) {
             if (iszerotumbler(&((typesporgl *)sporglset)->sporglwidth))
@@ -147,6 +154,9 @@ void sporglset2vspanset(typetask *taskptr, typeisa *homedoc, typesporglset *spor
 
     sporglptr = (typesporgl *)*sporglsetptr;
     /*  tumblerclear (&zero); */
+    /* REVIEW(c17): findorgl's result is ignored; on failure (non-DISTRIBUTION build)
+     * it returns FALSE without setting orgl, so ispan2vspanset below runs on an
+     * uninitialized orgl pointer. */
     (void)findorgl(taskptr, granf, homedoc /*&sporglptr->sporgladdress*/, &orgl, type);
     ispan.itemid = ISPANID;
     ispan.next = NULL;
@@ -185,6 +195,9 @@ void unpacksporgl(typesporglset sporglptr, tumbler *streamptr, tumbler *widthptr
         movetumbler(&((typesporgl *)sporglptr)->sporgladdress,
                     &infoptr->homedoc /* should be sourcedoc */);
     }
+    /* REVIEW(c17): on a bad itemid nothing is stored, so *streamptr, *widthptr and
+     * infoptr->homedoc keep whatever the caller had (often uninitialized) and the
+     * iszerotumbler(widthptr) test below reads them. */
     else {
 #ifndef DISTRIBUTION
         fprintf(stderr, "unpacksporgl - bad itemid\n");

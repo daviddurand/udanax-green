@@ -131,6 +131,9 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
 
     prompt(taskptr, "\nrequest? ");
     c = getc(taskptr->inp);
+    /* REVIEW(c17): when inp already is stdin, EOF is never resolved: the
+       caller loops forever and xumain spins printing "endfile"/prompts
+       instead of exiting at end of input. */
     if ((INT)c == EOF) {
         fprintf(stderr, "endfile\n");
         taskptr->inp = stdin;
@@ -270,6 +273,9 @@ bool getcutseq(typetask *taskptr, typecutseq *cutseqptr) {
         if (!anycuts)
             break;
         prompt(taskptr, "cut address=> ");
+        /* REVIEW(c17): off-by-one: the bound is tested after the store, so a
+           5th cut writes cutsarray[MAXCUTS], past the array.  Also, if no cuts
+           are entered numberofcuts is never set (garbage for rearrangepm). */
         if (!getvsa(taskptr, &cutseqptr->cutsarray[i]))
             return (FALSE);
         if (++i > MAXCUTS)

@@ -234,6 +234,10 @@ bool retrieveendsetsfromspanf(typetask *taskptr, typespecset specset, typespecse
 
     fromsporglset = tosporglset = threesporglset = NULL;
 
+    /* REVIEW(c17): possible: only the FIRST spec's docisa is used as homedoc for every
+     * result below, so a multi-document specset reports wrong docs; and if the first
+     * item is an ISPANID typespan, "docisa" is read from the span's stream field via
+     * the typespec union pun. */
     if (!(specset2sporglset(taskptr, specset, &sporglset, NOBERTREQUIRED) &&
           retrievesporglsetinrange(taskptr, sporglset, &fromspace, &fromsporglset) &&
           linksporglset2specset(taskptr, &((typevspec *)specset)->docisa, fromsporglset, fromsetptr,
