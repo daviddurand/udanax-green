@@ -14,7 +14,6 @@
 #define RESERVED -1 /*in this file, this is used to flag calls from coredisk*/
 #endif
 
-extern bool isxumain; /* defined by each main program */
 
 bool is2dcrum(typecorecrum *ptr) {
     return (ptr->cenftype != GRAN);

@@ -18,7 +18,6 @@
 #define VSPECFLAG 'v'
 #define TEXTFLAG 't'
 
-extern bool logstuff;
 
 void pushc(typetask *taskptr, int c) {
     if (taskptr->charinbuff)

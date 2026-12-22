@@ -14,11 +14,11 @@
 
 typecorecrum *grimreaper;
 INT ingrimreaper = FALSE;
-INT reaplevel = 0;
-INT timesaroundreaper = 0;
-INT crumnumber = 0;
-INT reapnumber = 0;
-INT nreapings = 0;
+static INT reaplevel = 0;
+static INT timesaroundreaper = 0;
+static INT crumnumber = 0;
+static INT reapnumber = 0;
+static INT nreapings = 0;
 
 INT reservnumber = 0;
 
@@ -608,7 +608,7 @@ typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allo
 #include "queues.h"
 #include "alloc.h"
 #define MAXALLOCQUEUEARRAY 500
-struct queue allocqueuearray[MAXALLOCQUEUEARRAY];
+static struct queue allocqueuearray[MAXALLOCQUEUEARRAY];
 
 void initqueues(void) {
     INT i;

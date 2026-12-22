@@ -13,7 +13,6 @@
 #include "players.h"
 #include "requests.h"
 
-extern int backenddaemon;
 
 void finddocscontaining(typetask *taskptr) {
     typespecset specset;

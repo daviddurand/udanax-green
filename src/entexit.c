@@ -14,10 +14,10 @@
 /* Was a tentative definition in coredisk.h. */
 int varcrums;
 
-INT maxthingies;
-INT numbytesinloaf;
-INT numdiskblocksinloaf;
-INT numdiskloafsinheader;
+static INT maxthingies;
+static INT numbytesinloaf;
+static INT numdiskblocksinloaf;
+static INT numdiskloafsinheader;
 
 void initmagicktricks(void) {
 

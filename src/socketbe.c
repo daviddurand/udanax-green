@@ -27,10 +27,9 @@
 #define MAX_PLAYERS 25 /* max # concurrent players     */
 
 /* These two are set in rcfile.c, possibly from the .backendrc file */
-extern int portname;
 
 INT fdtoplayer[32];
-tumbler defaultaccount = {NULL, 0, 0, 0, {1, 1, 0, 14}}; /* 1.1.0.14 */
+static tumbler defaultaccount = {NULL, 0, 0, 0, {1, 1, 0, 14}}; /* 1.1.0.14 */
 
 PLAYER player[MAX_PLAYERS]; /* player information   */
 INT n_players = 0;

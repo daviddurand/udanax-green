@@ -19,11 +19,10 @@
 /* Was a tentative definition in coredisk.h. */
 struct structdiskheader diskheader;
 
-extern INT enffiledes; /* defined in disk.c */
 bool maximumsetupsizehasbeenhit = FALSE;
 INT maximumsetupsize = 0;
 
-char mask[8] = {1, 2, 4, 8, 16, 32, 64, 128};
+static char mask[8] = {1, 2, 4, 8, 16, 32, 64, 128};
 
 /*  typediskloafptr partialdiskalloc(size)
   long size;

@@ -12,7 +12,6 @@
 #include <errno.h>
 static HEADER *weresurethatthisisourmorecore(void);
 
-extern INT ingrimreaper; /* defined in credel.c */
 
 static HEADER base;
 static HEADER *allocp = NULL;

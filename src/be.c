@@ -19,12 +19,11 @@ INT user = 0;
 PLAYER player[MAX_PLAYERS];
 
 bool isxumain = FALSE;
-char outputbuffer[BUFSIZ];
-char inputbuffer[BUFSIZ];
+static char outputbuffer[BUFSIZ];
+static char inputbuffer[BUFSIZ];
 bool logstuff;
-extern bool firstputforrequest;
-typetask *taskptrx;
-tumbler defaultaccount = {NULL, 0, 0, 0, {1, 1, 0, 1}}; /* 1.1.0.1 */
+static typetask *taskptrx;
+static tumbler defaultaccount = {NULL, 0, 0, 0, {1, 1, 0, 1}}; /* 1.1.0.1 */
 
 int main(void) {
     typetask task;

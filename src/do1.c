@@ -68,9 +68,9 @@ bool docopyinternal(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, type
             /*      &&  ht stuff */);
 }
 
-typespec spec, spec2, spec3;
-typevstuffset uppervstuffset;
-tumbler fivetumbler = {NULL, 0, 0, 0, {500 /*100*/}};
+static typespec spec, spec2, spec3;
+static typevstuffset uppervstuffset;
+static tumbler fivetumbler = {NULL, 0, 0, 0, {500 /*100*/}};
 bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextset textset) {
     typehint hint;
     typespanset ispanset;

@@ -22,7 +22,7 @@ INT nolread = 0 /* number of blocks read from disk in session */;
 INT nolwrote = 0 /* same for writes */;
 
 INT enffiledes;   /* enfilade file descriptor where disk stuff is */
-bool enffileread; /* yeah another external */
+static bool enffileread; /* yeah another external */
 
 INT findnumberofdamnsons(typediskloafptr diskptr) {
     typeuberrawdiskloaf loaf;

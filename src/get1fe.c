@@ -17,7 +17,6 @@
 
 #include "xanadu.h"
 #include "requests.h"
-extern bool logstuff;
 
 bool getinsert(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetextset *textsetptr) {
     /*logfile = reallog;

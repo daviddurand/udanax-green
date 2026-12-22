@@ -10,7 +10,6 @@
 #include "xanadu.h"
 #include "players.h"
 
-extern bool isxumain;
 int backenddaemon = 0;
 
 bool findorgl(/*BERT*/

@@ -22,10 +22,8 @@ INT user = 0;
 PLAYER player[MAX_PLAYERS];
 
 bool isxumain = TRUE;
-extern bool maximumsetupsizehasbeenhit; /* defined in diskalloc.c */
-extern INT maximumsetupsize;            /* defined in diskalloc.c */
 bool logstuff;
-typetask *taskptrx;
+static typetask *taskptrx;
 
 int main(void) /* inside temporary */
 {

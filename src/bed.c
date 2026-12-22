@@ -21,21 +21,19 @@
 #include "players.h"
 #include <errno.h>
 #include <setjmp.h>       /* an easy way to deal with unexpected EOF on frontend input */
-extern int backenddaemon; /* backend version */
 
-jmp_buf frontendeof;
+static jmp_buf frontendeof;
 
 INT user = 0; /* Global current user ID */
 
 bool isxumain = FALSE;
-char outputbuffer[BUFSIZ];
-char inputbuffer[BUFSIZ];
+static char outputbuffer[BUFSIZ];
+static char inputbuffer[BUFSIZ];
 bool logstuff;
-struct timeval timeout;
-extern INT main_socket; /* defined (initialized to ERROR) in socketbe.c */
+static struct timeval timeout;
 static tumbler currentaccount;
-bool quitafteruser = FALSE;
-bool mightbeblocked = FALSE;
+static bool quitafteruser = FALSE;
+static bool mightbeblocked = FALSE;
 
 int main(void) /* inside temporary */
 {

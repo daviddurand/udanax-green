@@ -23,16 +23,16 @@ typedef struct conscell {
     bertentry *stuff;
 } conscell;
 
-int primes[] = {3,   7,   11,  17,  37,  41,  59,  71,  97,  103,
+static int primes[] = {3,   7,   11,  17,  37,  41,  59,  71,  97,  103,
                 113, 131, 151, 137, 277, 421, 433, 567, 643, 743};
 #define NUMBEROFBERTTABLE 1327
 
 static conscell *berttable[NUMBEROFBERTTABLE];
 
 #ifndef DISTRIBUTION
-char *bertModeNames[] = {"BADMODE", "ONLY", "COPYIF", "COPY"};
-char *bertTypeNames[] = {"NOBERT", "READBERT", "WRITEBERT"};
-char bertMsgBuf[256] = "";
+static char *bertModeNames[] = {"BADMODE", "ONLY", "COPYIF", "COPY"};
+static char *bertTypeNames[] = {"NOBERT", "READBERT", "WRITEBERT"};
+static char bertMsgBuf[256] = "";
 #endif
 
 /*  checkforopen

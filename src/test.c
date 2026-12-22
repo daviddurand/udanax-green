@@ -21,12 +21,9 @@
 #include "enf.h"
 #include "coredisk.h"
 
-extern typecorecrum *grimreaper;
-extern INT reservnumber;
-INT numfoo = NUMDISKBLOCKSINLOAF;
+static INT numfoo = NUMDISKBLOCKSINLOAF;
 
-extern INT nolread; /* defined in disk.c */
-INT nowread;        /* REVIEW(c17): never incremented; ioinfo() probably meant nolwrote */
+static INT nowread;        /* REVIEW(c17): never incremented; ioinfo() probably meant nolwrote */
 
 void foo(char *msg) {
 #ifndef DISTRIBUTION

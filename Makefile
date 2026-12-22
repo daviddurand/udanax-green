@@ -60,7 +60,15 @@ CSTD     := -std=c17
 OPTFLAGS ?= -O1 -g
 WARNINGS ?= -Wall -Wno-unused-variable -Wno-unused-but-set-variable \
             -Wno-unused-function -Wno-parentheses -Wno-dangling-else \
-            -Werror=implicit-function-declaration -Werror=implicit-int
+            -Werror=implicit-function-declaration -Werror=implicit-int \
+            -Wsign-compare -Wstrict-prototypes -Wshadow -Wunreachable-code
+# Extra diagnostics that only clang understands (gcc 12 rejects them).
+CLANG_WARNINGS := -Wconditional-uninitialized -Wshorten-64-to-32 \
+                  -Wmissing-variable-declarations
+IS_CLANG := $(shell $(CC) --version 2>/dev/null | grep -q clang && echo yes)
+ifeq ($(IS_CLANG),yes)
+WARNINGS += $(CLANG_WARNINGS)
+endif
 # -std=c17 is strict ISO C, so POSIX functions (fdopen, select, ...) must be
 # requested explicitly or glibc leaves them undeclared.
 CPPFLAGS += -I$(INC_DIR) -DXU_WORD_BITS=$(WORD_BITS) -D_XOPEN_SOURCE=700

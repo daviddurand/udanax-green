@@ -15,11 +15,6 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father);
 static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr);
 static void indiskexit(void);
 
-extern INT nolread;          /* defined in disk.c */
-extern INT nolwrote;         /* defined in disk.c */
-extern long noishouldbother; /* defined in recombine.c */
-extern long notakenephewnd;  /* defined in recombine.c */
-extern long noeatbrosnd;     /* defined in recombine.c */
 
 typegranf granf;
 typespanf spanf;
@@ -297,7 +292,7 @@ void orglwrite(typecbc *orglcbcptr) {
     tfree(&task);
 }
 
-typediskloaf zzzeroloaf;
+static typediskloaf zzzeroloaf;
 
 static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
     typegranbottomcruminfo *infoptr;
@@ -530,7 +525,7 @@ void checkmodifiednotthere(typecuc *father, char *string) {
 #endif
 #endif
 }
-typeuberdiskloaf zzzerouberloaf;
+static typeuberdiskloaf zzzerouberloaf;
 
 static void uniqueoutloaf(typecuc *father, int refcount) {
     typeuberdiskloaf loaf;

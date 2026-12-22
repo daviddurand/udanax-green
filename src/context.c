@@ -11,7 +11,7 @@
 
 INT contextnum = 0;
 INT c2dontextnum = 0;
-INT crumcontextnum = 0;
+static INT crumcontextnum = 0;
 
 typecontext *createcontext(SINT type) {
     typecontext *ret;

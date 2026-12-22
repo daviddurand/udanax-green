@@ -21,7 +21,7 @@ typedef struct hashfoo {
     INT blocknumber;
     typeuberrawdiskloaf urdloaf;
 } hashtable;
-hashtable xhashtable[HASHSIZE];
+static hashtable xhashtable[HASHSIZE];
 void inithash(void) {
     INT i;
     for (i = 0; i < HASHSIZE; i++) {

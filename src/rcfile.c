@@ -28,13 +28,13 @@
 #define INCREMENTALALLOCSIZENAME "incrementalallocsize"
 
 int portname = PORT;
-char hostname[256] = "localhost";
-char backenddirectoryname[256] = ".";
-char backendfilename[256] = "backenddaemon";
-char accountfilename[256] = "accountfile";
-char frontendfilename[256] = "fex";
-char backendgluefilename[256] = "intx";
-char frontendgluefilename[256] = "ints";
+static char hostname[256] = "localhost";
+static char backenddirectoryname[256] = ".";
+static char backendfilename[256] = "backenddaemon";
+static char accountfilename[256] = "accountfile";
+static char frontendfilename[256] = "fex";
+static char backendgluefilename[256] = "intx";
+static char frontendgluefilename[256] = "ints";
 
 INT incrementalallocsize = INCREMENTALALLOCSIZE;
 INT allocsize = ALLOCSIZE;
