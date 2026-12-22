@@ -65,7 +65,7 @@ bool findlinksfromtothreesp(typetask *taskptr, typespanf spanfptr, typespecset f
     typelinkset fromlinkset;
     typelinkset tolinkset;
     typelinkset threelinkset;
-    bool olddebug = debug;
+    INT olddebug = debug;
 #ifndef DISTRIBUTION
     /*debug = isxumain;*/
     if (debug) {

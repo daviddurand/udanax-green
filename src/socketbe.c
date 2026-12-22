@@ -28,15 +28,15 @@
 
 /* These two are set in rcfile.c, possibly from the .backendrc file */
 
-INT fdtoplayer[32];
+int fdtoplayer[32];
 static tumbler defaultaccount = {NULL, 0, 0, 0, {1, 1, 0, 14}}; /* 1.1.0.14 */
 
 PLAYER player[MAX_PLAYERS]; /* player information   */
 INT n_players = 0;
 INT inputfds = 0;
-INT nfds = 0;
+int nfds = 0;
 
-INT main_socket = ERROR; /* socket to accept connections on */
+int main_socket = ERROR; /* socket to accept connections on */
 
 void new_players(PLAYER players[], /* array of player info structures      */
                  INT *n_playersp,  /* number of players (incl comp)        */
@@ -44,7 +44,7 @@ void new_players(PLAYER players[], /* array of player info structures      */
  until somebody does. */
                  typetask *taskptr) {
     INT readfds;                      /* for select() call    */
-    INT s;                            /* temp holder for new socket   */
+    int s;                            /* temp holder for new socket   */
     INT rc;                           /* # ready selected sockets */
     struct sockaddr_in from;          /* connection acceptor */
     socklen_t fromlen = sizeof(from); /* was INT; accept() wants socklen_t */
@@ -87,7 +87,7 @@ void new_players(PLAYER players[], /* array of player info structures      */
             else {
                 block = FALSE;
 #ifndef DISTRIBUTION
-                fprintf(stderr, "accepted connection from %" XU_PRId " ", s);
+                fprintf(stderr, "accepted connection from %d ", s);
 #endif
                 /*read ttyname and open socket for it;*/
 
@@ -165,7 +165,7 @@ void new_players(PLAYER players[], /* array of player info structures      */
                    overflows and 1 << s is undefined for s >= 31.  With
                    MAX_PLAYERS 25 plus std streams, logs, the disk file and
                    the listening socket, fds >= 32 are reachable. */
-                fdtoplayer[s] = *n_playersp;
+                fdtoplayer[s] = (int)*n_playersp; /* a player index */
                 inputfds |= (1 << s);
                 nfds = max(s, nfds);
                 (*n_playersp)++;
@@ -205,9 +205,9 @@ void leave(PLAYER players[], INT *xn_players) {
         }
 }
 
-INT open_sock(void) /* Open the main socket. */
+int open_sock(void) /* Open the main socket. */
 {
-    INT s;
+    int s;
     struct sockaddr_in sockaddr;
     struct hostent *host;
 
@@ -225,7 +225,7 @@ INT open_sock(void) /* Open the main socket. */
     sockaddr.sin_port = htons(portname);
     sockaddr.sin_addr.s_addr = /*inetaddr*/ INADDR_ANY;
 
-    fprintf(stderr, "calling bind s = %" XU_PRId " \n", s);
+    fprintf(stderr, "calling bind s = %d \n", s);
 
     if (bind(s, (const struct sockaddr *)&sockaddr, sizeof(sockaddr)) < 0) {
         perror("bind()");
@@ -239,13 +239,13 @@ INT open_sock(void) /* Open the main socket. */
 }
 
 void crash(int sig) { /* signal handler */
-    INT i;
+    int i;
 
     (void)sig;
     /* REVIEW(c17): fprintf, close and exit are not async-signal-safe; this
        handler should only use _exit() and write(). */
 
-    fprintf(stderr, "CRASH while dealing with user %" XU_PRId "\n", user);
+    fprintf(stderr, "CRASH while dealing with user %d\n", user);
     for (i = 0; i < 32; i++)
         close(i); /* BOO HISS: too many closes */
     exit(9);

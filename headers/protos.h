@@ -157,10 +157,10 @@ INT isalloced(INT n);
 typediskloafptr diskalloc(void);
 void diskfree(typediskloafptrdigit loafptr);
 void diskset(typediskloafptrdigit loafptr);
-bool readallocinfo(INT fd);
+bool readallocinfo(int fd);
 void initheader(void);
-void diskallocexit(INT fd);
-void writeallocinfo(INT fd);
+void diskallocexit(int fd);
+void writeallocinfo(int fd);
 bool goodblock(typediskloafptrdigit diskptr);
 
 /* do1.c */
@@ -554,7 +554,7 @@ bool crumintersectsspanseq(typecorecrum *crumptr, tumbler *offsetptr, tumbler *s
                            tumbler *spanend);
 
 /* socketbe.c */
-INT open_sock(void);
+int open_sock(void);
 void crash(int sig);
 
 /* spanf1.c */

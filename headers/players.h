@@ -19,7 +19,7 @@ typedef struct _player {
     char *name;   /* Player's name        */
     INT userid;   /* player's user id number      */
     INT wantsout; /* Quit after this hand?        */
-    INT socket;   /* To communicate with player on*/
+    int socket;   /* To communicate with player on*/
     FILE *inp;
     FILE *outp;
     tumbler account; /* xanadu host and account tumbler */
@@ -29,10 +29,10 @@ extern PLAYER player[];
 
 extern INT n_players; /* current number of players (including computer) */
 
-extern INT fdtoplayer[32];
+extern int fdtoplayer[32];
 extern INT inputfds;
-extern INT nfds;
-extern INT user;
+extern int nfds;
+extern int user;
 
 /* socketbe.c */
 void new_players(PLAYER players[], INT *n_playersp, INT block, typetask *taskptr);

@@ -21,7 +21,7 @@ void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber);
 INT nolread = 0 /* number of blocks read from disk in session */;
 INT nolwrote = 0 /* same for writes */;
 
-INT enffiledes;          /* enfilade file descriptor where disk stuff is */
+int enffiledes;          /* enfilade file descriptor where disk stuff is */
 static bool enffileread; /* yeah another external */
 
 INT findnumberofdamnsons(typediskloafptr diskptr) {
@@ -357,7 +357,7 @@ void actuallywriteloaf(
 }
 
 bool initenffile(void) {
-    INT fd;
+    int fd;
     bool ret;
     static int times = 0;
 

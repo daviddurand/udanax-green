@@ -176,7 +176,7 @@ static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int refcount, in
 #endif
         }
 
-        return ((INT)((char *)loafptr - (char *)xloafptr));
+        return ((int)((char *)loafptr - (char *)xloafptr)); /* < one loaf */
     }
     for (ptr = (typecorecrum *)findleftson(father); ptr; ptr = ptr->rightbro) {
         hputwiddsp((typecuc *)ptr, (char **)&loafptr);
@@ -214,7 +214,7 @@ static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int refcount, in
        multiloaf.c). */
     ret = (INT)((char *)loafptr - (char *)xloafptr);
     (void)humber3put(ret, (humber)xloafptr, &temp);
-    return (ret);
+    return ((int)ret); /* < one loaf */
 }
 
 /*

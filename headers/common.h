@@ -40,8 +40,8 @@ typedef int bool;
 #define ERROR -1
 #define stdprint 2
 #define INTLEN 7
-#define NAMELEN 103 /* size of filename */
-#define metachar INT
+#define NAMELEN 103  /* size of filename */
+#define metachar int /* a getc() result: a char or EOF */
 
 #define BIT
 #define ESC '\033'  /* Standard ASCII 'escape' character */

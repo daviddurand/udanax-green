@@ -28,7 +28,7 @@ void pushc(typetask *taskptr, int c) {
 }
 
 char pullc(typetask *taskptr) {
-    INT temp;
+    int temp; /* a character from getc() */
 
     if (taskptr->charinbuff) {
         taskptr->charinbuff = FALSE;
@@ -37,7 +37,7 @@ char pullc(typetask *taskptr) {
     else {
         temp = getc(taskptr->inp);
         if (temp == EOF) {
-            fprintf(stderr, "EOF on user %" XU_PRId " in pullc\n", user);
+            fprintf(stderr, "EOF on user %d in pullc\n", user);
             frontenddied(); /* does longjmp in backenddaemon, exit in backend */
                             /*fprintf (stderr, "Premature end-of-file in backend\n");
              diskexit (); // try to avoid screwing enf.enf //

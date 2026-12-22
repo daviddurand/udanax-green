@@ -518,7 +518,7 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
     movmem(lp, lp + size, sizeof(typeuberrawdiskloaf) - (lp - (char *)loafp) - size);
     /*fprintf(stderr," B findandallocateinsidediskblocknumber\n");*/
     /*dumphexstuff(loafp);*/
-    return (i);
+    return ((int)i);
 }
 #ifdef UNdEfInED
 INT findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuberdiskloaf *loafp) {

@@ -115,7 +115,7 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
         adopt((typecorecrum *)ptr, RIGHTMOSTSON, (typecorecrum *)father);
         hgetwiddsp(ptr, &loafp);
         if (height != 0) {
-            ptr->isapex = isapex;
+            ptr->isapex = (bool)isapex;
             hgetfromloaf(&ptr->sonorigin.diskblocknumber, loafp);
             hgetfromloaf(&ptr->sonorigin.insidediskblocknumber, loafp);
 
@@ -172,7 +172,7 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     typecuc *ptr;
     UINT temp, temp2;
     char *loafp;
-    int size;
+    INT size;
 
     readloaf(&loaf, granorglptr->cinfo.granstuff.orglstuff.diskorglptr);
     loafp = (char *)&loaf;
@@ -254,7 +254,7 @@ void hgetinfo(/*this assumes ptr crum is ok except for info*/
         hgetfromloaf(&ptr->cinfo.infotype, *loafptrptr);
         /*  dump(ptr);*/
         if (ptr->cinfo.infotype == GRANTEXT) {
-            ptr->cinfo.granstuff.textstuff.textlength = intof((humber)*loafptrptr);
+            ptr->cinfo.granstuff.textstuff.textlength = (unsigned)intof((humber)*loafptrptr);
             (*loafptrptr) += lengthof((humber)*loafptrptr);
             /* REVIEW(c17): textlength comes from disk and is not checked against
                GRANTEXTLENGTH (950); a corrupt length overflows textstring. */

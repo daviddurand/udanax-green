@@ -78,7 +78,7 @@ bool fillupcbcseq(typecbc *ptr, tumbler *crumboundary, typegranbottomcruminfo *i
          * when the source text is exactly GRANTEXTLENGTH long. */
         ptr->cinfo.granstuff.textstuff.textstring[i++] = info->granstuff.textstuff.textstring[j++];
         if (j > (INT)info->granstuff.textstuff.textlength) {
-            ptr->cinfo.granstuff.textstuff.textlength = i - 1;
+            ptr->cinfo.granstuff.textstuff.textlength = (unsigned)(i - 1);
             return (FALSE); /* info text used up, crum not full */
         }
         if (i <= GRANTEXTLENGTH) {

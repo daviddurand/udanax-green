@@ -674,7 +674,8 @@ void xgrabmorecore(void) {
        the end of the malloc'd block -> heap overrun.  Should round down.
        Also, these extra chunks lie outside zzallocbot..zzalloctop and
        baseallocated, so checkalloc()/lookatalloc() never see them. */
-    ((HEADER *)tmp)->s.size = (incrementalallocsize + sizeof(HEADER) - 1) / sizeof(HEADER);
+    ((HEADER *)tmp)->s.size =
+        (unsigned)((incrementalallocsize + sizeof(HEADER) - 1) / sizeof(HEADER));
     ffree(tmp + sizeof(HEADER));
     fprintf(stderr, "xgrabmorecore got another %" XU_PRId "\n", incrementalallocsize);
 }

@@ -18,7 +18,7 @@
 
 #include "players.h"
 #define MAX_PLAYERS 5
-INT user = 0;
+int user = 0;
 PLAYER player[MAX_PLAYERS];
 
 bool isxumain = TRUE;
@@ -163,7 +163,8 @@ bool getmuchtext(
 
     numinstring = temp = 0;
     for (;;) {
-        if (!fgets(textptr->string + numinstring, GRANTEXTLENGTH - numinstring, taskptr->inp)) {
+        if (!fgets(textptr->string + numinstring, (int)(GRANTEXTLENGTH - numinstring),
+                   taskptr->inp)) {
             temp = 0;
             break;
         }

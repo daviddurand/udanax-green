@@ -92,7 +92,7 @@ void diskset(typediskloafptrdigit loafptr) {
     diskheader.bitmap[loafptr / 8] = diskheader.bitmap[loafptr / 8] & ~mask[loafptr % 8];
 }
 
-bool readallocinfo(INT fd) {
+bool readallocinfo(int fd) {
     bool ret;
 
     if (lseek(fd, 0L, 0) < 0) {
@@ -135,13 +135,13 @@ void initheader(void) {
     initincorealloctables();
 }
 
-void diskallocexit(INT fd) {
+void diskallocexit(int fd) {
     diskheader.hasenftops = TRUE;
     savepartialdiskalloctabletodisk();
     writeallocinfo(fd);
 }
 
-void writeallocinfo(INT fd) {
+void writeallocinfo(int fd) {
     if (lseek(fd, 0L, 0) < 0) {
         perror("lseek in writeallocinfo");
         gerror("lseek failed");

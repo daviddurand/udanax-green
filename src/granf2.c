@@ -100,7 +100,7 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     movetumbler(&lsa, &spanorigin);
     for (; textset; textset = textset->next) {
         locinfo.infotype = GRANTEXT;
-        locinfo.granstuff.textstuff.textlength = textset->length;
+        locinfo.granstuff.textstuff.textlength = (unsigned)textset->length;
         /* REVIEW(c17): textset->length is not checked against GRANTEXTLENGTH; a longer
          * length (get2fe.c gettext() reads it from the wire unchecked) overruns the
          * stack-allocated locinfo.textstring here. */

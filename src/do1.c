@@ -75,7 +75,7 @@ bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextse
     typehint hint;
     typespanset ispanset;
     /* these defs for debug*/
-    /*  typespan thisspan;*/ INT ret;
+    /*  typespan thisspan;*/ bool ret;
     /*  INT temp;*/
 
     /*if(debug){

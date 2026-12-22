@@ -37,7 +37,7 @@ extern typecorecrum *grimreaper;
 extern INT ingrimreaper;
 
 /* disk.c: the enf.enf file and I/O counters */
-extern INT enffiledes;
+extern int enffiledes;
 extern INT nolread;
 extern INT nolwrote;
 
@@ -60,6 +60,6 @@ extern long notakenephewnd;
 extern long noeatbrosnd;
 
 /* socketbe.c */
-extern INT main_socket;
+extern int main_socket;
 
 #endif /* XU_GLOBALS_H */

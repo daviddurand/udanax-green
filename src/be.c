@@ -15,7 +15,7 @@
 #include "requests.h"
 #include "players.h"
 #define MAX_PLAYERS 5
-INT user = 0;
+int user = 0;
 PLAYER player[MAX_PLAYERS];
 
 bool isxumain = FALSE;

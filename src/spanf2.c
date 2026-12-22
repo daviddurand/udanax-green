@@ -47,7 +47,7 @@ void intersectlinksets(typetask *taskptr, typelinkset linkset1, typelinkset link
     typelinkset temp1;
     typelinkset temp2;
     typelinkset temp3;
-    bool olddebug = debug;
+    INT olddebug = debug;
 #ifndef DISTRIBUTION
     if (debug) {
         fprintf(stderr, "\nINTERSECTLINKSETS\n");

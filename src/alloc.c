@@ -159,7 +159,7 @@ static HEADER *weresurethatthisisourmorecore(void) {
 #endif
     }
     baseallocated.s.ptr = (HEADER *)cp;
-    baseallocated.s.size = temp;
+    baseallocated.s.size = (unsigned)temp;
     ffree((char *)(cp + sizeof(HEADER) /*up +1*/));
     flag = 1;
     return (allocp);

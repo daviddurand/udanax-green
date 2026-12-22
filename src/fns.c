@@ -350,7 +350,8 @@ void myopen(typetask *taskptr) {
     tumbler t, newt;
     INT type, mode;
 
-    if (getopen(taskptr, &t, &type, &mode) && doopen(taskptr, &t, &newt, type, mode, user)) {
+    if (getopen(taskptr, &t, &type, &mode) &&
+        doopen(taskptr, &t, &newt, (int)type, (int)mode, user)) {
         putopen(taskptr, &newt);
     }
     else {

@@ -24,7 +24,7 @@
 
 static jmp_buf frontendeof;
 
-INT user = 0; /* Global current user ID */
+int user = 0; /* Global current user ID */
 
 bool isxumain = FALSE;
 static char outputbuffer[BUFSIZ];
