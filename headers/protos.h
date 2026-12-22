@@ -285,7 +285,7 @@ void disown(typecorecrum *crumptr);
 void disownnomodify(typecorecrum *crumptr);
 void adopt(typecorecrum *new, INT relative, typecorecrum *old);
 void ivemodified(typecorecrum *ptr);
-INT qerror(char *message);
+_Noreturn void qerror(char *message);
 void nferror(char *message);
 
 /* get1.c -- xumain front end; alternates define the same functions */
@@ -373,7 +373,7 @@ typevstuffset *ispan2vstuffset(typetask *taskptr, INT *fullcrumptr, typeispan *i
 
 /* init.c */
 void nullfun(typetask *taskptr);
-int init(bool safe);
+void init(bool safe);
 
 /* insert.c */
 void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *info);

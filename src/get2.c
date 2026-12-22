@@ -58,7 +58,7 @@ bool needchar(typetask *taskptr, int c) {
         if (c == '\n')
             fprintf(taskptr->errp, "newline\n");
         else
-            fprintf(taskptr->errp, "%c\n");
+            fprintf(taskptr->errp, "%c\n"); /* REVIEW(c17): missing argument c */
         return (FALSE);
     }
     return (TRUE);
@@ -75,7 +75,7 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
     if (eatchar(taskptr, '-'))
         tumblerptr->sign = 1;
     for (i = 0; i < NPLACES; ++i) {
-        if (!getnum(taskptr, &tumblerptr->mantissa[i]))
+        if (!getnum(taskptr, (INT *)&tumblerptr->mantissa[i])) /* tdigit is UINT, same width */
             return (FALSE);
         if (tumblerptr->mantissa[i] == 0 && i == 0) {
             --tumblerptr->exp;

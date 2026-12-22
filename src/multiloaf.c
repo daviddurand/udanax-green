@@ -190,6 +190,8 @@ void changefreediskstructures(freediskentry *diskentry, INT newsize) {
     /*fprintf(stderr,"entering changefreediskstructures-----------------\n");*/
     /*dumpfdhashtable();*/
     temp = fdhash(diskntohl(diskentry->partialdiskblocknumber));
+    /* REVIEW(c17): if no entry matches, newptr is used uninitialized after
+       this loop. */
     oldptr = 0;
     for (ptr = fdhashtable[temp]; ptr; ptr = ptr->next) {
         if (ptr->stuff->partialdiskblocknumber == diskentry->partialdiskblocknumber) {
@@ -267,6 +269,8 @@ freediskentry *findfreeenoughloafinbucket(INT size) {
     freediskconscell *ptr;
 
     for (i = size / SIZEOFFREEDISKBUCKET + 1; i < NUMBEROFFREEDISKBUCKETS; i++) {
+        /* REVIEW(c17): the loop increment is "ptr->next", not "ptr = ptr->next",
+           so if the first entry in a bucket is too small this loops forever. */
         for (ptr = fdorderedtable[i]; ptr; ptr->next) {
             if (diskntohs(ptr->stuff->freespaceinloaf) >= size) {
                 return (ptr->stuff);
@@ -346,6 +350,8 @@ void deletefromfreediskstructures(freediskentry *diskentry) {
     freediskconscell *ptr, *newptr, *oldptr;
     /* first change hash table*/
     temp = fdhash(diskntohl(diskentry->partialdiskblocknumber));
+    /* REVIEW(c17): if no entry matches, newptr is used uninitialized after
+       this loop. */
     oldptr = 0;
     for (ptr = fdhashtable[temp]; ptr; ptr = ptr->next) {
         if (ptr->stuff->partialdiskblocknumber == diskentry->partialdiskblocknumber) {
@@ -467,6 +473,8 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
     if (temp < 0) {
         dumphexstuff(lp);
         dumphexstuff((char *)loafp);
+        /* REVIEW(c17): 'n' is uninitialized here, and the format has fewer
+           conversions than arguments (size is never printed). */
         fprintf(stderr, "2temp = %d lp = %p loafp = %p i = %d  size = %d \n", temp, lp, loafp, i, n,
                 size);
         fprintf(stderr, "lp - loafp = %ld ", lp - (char *)loafp);

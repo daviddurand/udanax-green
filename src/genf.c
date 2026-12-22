@@ -102,9 +102,9 @@ bool isemptyenfilade(typecuc *ptr) {
                     iszerolock(ptr->cdsp.dsas, (unsigned)dspsize(ptr->cenftype)));
         default:
 #ifndef DISTRIBUTION
-            return (gerror("isempytenfilade - bad enftype"));
+            gerror("isempytenfilade - bad enftype");
 #else
-            return (gerror(""));
+            gerror("");
 #endif
     }
 }
@@ -513,10 +513,9 @@ void ivemodified(typecorecrum *ptr) {
     }
 }
 
-INT qerror(char *message) {
+_Noreturn void qerror(char *message) {
     fprintf(stderr, "Error: %s\n", message);
     abort();
-    return (1);
 }
 void nferror(char *message) {
     fprintf(stderr, " Non Fatal Error %s\n", message);

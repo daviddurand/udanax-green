@@ -143,9 +143,9 @@ INT whereoncontext(register typecontext *ptr, tumbler *address,
             break;
         default:
 #ifndef DISTRIBUTION
-            return (gerror("whereoncontext: bad enftype\n"));
+            gerror("whereoncontext: bad enftype\n");
 #else
-            return (gerror(""));
+            gerror("");
 #endif
     }
     return (intervalcmp(&left, &right, address));

@@ -23,7 +23,7 @@ void nullfun(typetask *taskptr) {
     putrequestfailed(taskptr);
 }
 
-int init(bool safe) {
+void init(bool safe) {
     INT i;
     /* Debugging stuff */
     long start_time;

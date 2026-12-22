@@ -29,7 +29,7 @@ FILE *interfaceinput;
 extern FILE *febelog;
 extern bool firstputforrequest;
 typetask *taskptrx;
-tumbler defaultaccount = {0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0}; /* 1.1.0.1 */
+tumbler defaultaccount = {NULL, 0, 0, 0, {1, 1, 0, 1}}; /* 1.1.0.1 */
 
 int main(void) {
     typetask task;

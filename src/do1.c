@@ -70,7 +70,7 @@ bool docopyinternal(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, type
 
 typespec spec, spec2, spec3;
 typevstuffset uppervstuffset;
-tumbler fivetumbler = {0, 0, 0, 0, 500 /*100*/, 0, 0, 0, 0, 0, 0, 0};
+tumbler fivetumbler = {NULL, 0, 0, 0, {500 /*100*/}};
 bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextset textset) {
     typehint hint;
     typespanset ispanset;

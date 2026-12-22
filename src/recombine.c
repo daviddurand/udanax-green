@@ -35,6 +35,10 @@ void recombineseq(typecuc *father) {
     if (father->height < 3 || !father->modified) {
         return;
     }
+    /* REVIEW(c17): this loop recurses on 'ptr', which is uninitialized here;
+       it almost certainly meant (typecuc *)sptr.  The next loop's condition
+       also reads ptr->rightbro before ptr is first assigned.  (Masked in
+       practice because recombineseq returns early for height < 3.) */
     for (sptr = getleftson(father); sptr; sptr = macrogetrightbro(sptr)) {
         recombineseq((typecuc *)ptr);
     }

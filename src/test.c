@@ -31,14 +31,14 @@ INT nowread;
 void foo(char *msg) {
 #ifndef DISTRIBUTION
     if (debug)
-        fprintf(stderr, msg);
+        fputs(msg, stderr);
 #endif
 }
 
 void foospan(char *msg, typespan *span) {
 #ifndef DISTRIBUTION
     if (debug) {
-        fprintf(stderr, msg);
+        fputs(msg, stderr);
         dumpspan(span);
     }
 #endif
@@ -47,7 +47,7 @@ void foospan(char *msg, typespan *span) {
 void foospanset(char *msg, typespan *spanset) {
 #ifndef DISTRIBUTION
     if (debug) {
-        fprintf(stderr, msg);
+        fputs(msg, stderr);
         if (!spanset) {
             fprintf(stderr, "null spanset\n");
         }
@@ -76,7 +76,7 @@ void dumpspanset(typespan *spanset) {
 void foocrum(char *msg, typecorecrum *crumptr) {
 #ifndef DISTRIBUTION
     if (debug) {
-        fprintf(stderr, msg);
+        fputs(msg, stderr);
         dump(crumptr);
     }
 #endif
@@ -106,7 +106,7 @@ void foodec(char *msg, INT num) {
 void foocontext(char *msg, typecontext *context) {
 #ifndef DISTRIBUTION
     if (debug) {
-        fprintf(stderr, msg);
+        fputs(msg, stderr);
         dumpcontext(context);
     }
 #endif
@@ -115,7 +115,7 @@ void foocontext(char *msg, typecontext *context) {
 void foocontextlist(char *msg, typecontext *context) {
 #ifndef DISTRIBUTION
     if (debug) {
-        fprintf(stderr, msg);
+        fputs(msg, stderr);
         dumpcontextlist(context);
     }
 #endif
@@ -124,7 +124,7 @@ void foocontextlist(char *msg, typecontext *context) {
 void fooitemset(char *msg, typeitemset iptr) {
 #ifndef DISTRIBUTION
     if (debug) {
-        fprintf(stderr, msg);
+        fputs(msg, stderr);
         dumpitemset(iptr);
     }
 #endif
@@ -133,7 +133,7 @@ void fooitemset(char *msg, typeitemset iptr) {
 void fooitem(char *msg, typeitem *iptr) {
 #ifndef DISTRIBUTION
     if (debug) {
-        fprintf(stderr, msg);
+        fputs(msg, stderr);
         dumpitem(iptr);
         fprintf(stderr, "\n");
     }
@@ -143,7 +143,7 @@ void fooitem(char *msg, typeitem *iptr) {
 void footumbler(char *msg, tumbler *tptr) {
 #ifndef DISTRIBUTION
     if (debug) {
-        fprintf(stderr, msg);
+        fputs(msg, stderr);
         if (tptr)
             puttumbler(stderr, tptr);
         else
@@ -156,7 +156,7 @@ void footumbler(char *msg, tumbler *tptr) {
 void foodsp(char *msg, typedsp *dptr, INT enftype) {
 #ifndef DISTRIBUTION
     if (debug) {
-        fprintf(stderr, msg);
+        fputs(msg, stderr);
         if (dptr)
             dumpdsp(dptr, enftype);
         else
@@ -169,7 +169,7 @@ void foodsp(char *msg, typedsp *dptr, INT enftype) {
 void foowid(char *msg, typewid *wptr, INT enftype) {
 #ifndef DISTRIBUTION
     if (debug) {
-        fprintf(stderr, msg);
+        fputs(msg, stderr);
         if (wptr)
             dumpwid(wptr, enftype);
         else
@@ -467,6 +467,7 @@ void dumpinfo(typegranbottomcruminfo *infoptr, INT enftype) {
                 fprintf(stderr, "text:  %s\n", infoptr->granstuff.textstuff.textstring);
                 break;
             case GRANORGL:
+                /* REVIEW(c17): passes a whole typediskloafptr struct to %x. */
                 fprintf(stderr, " diskorgl %x, ", infoptr->granstuff.orglstuff.diskorglptr);
                 fprintf(stderr, "orgl %p\n ", infoptr->granstuff.orglstuff.orglptr);
                 break;
@@ -738,6 +739,7 @@ void showgranwids(/* down is distance from top */
         if (((typecbc *)crum)->cinfo.granstuff.orglstuff.orglincore)
             fprintf(stderr, " orgl %p ", ((typecbc *)crum)->cinfo.granstuff.orglstuff.orglptr);
         else
+            /* REVIEW(c17): passes a whole typediskloafptr struct to %x. */
             fprintf(stderr, " diskorgl %x",
                     ((typecbc *)crum)->cinfo.granstuff.orglstuff.diskorglptr);
         movetumbler(&crum->cwid.dsas[WIDTH], retptr);
@@ -951,7 +953,7 @@ void teststack(void) {
 char *enftypestring(INT type) {
 #ifndef DISTRIBUTION
     static char errbuf[160];
-    /*  char * sprintf(); /* already defined in stdio.h 1998/04/29 ADP */
+    /*  char * sprintf();  -- already defined in stdio.h 1998/04/29 ADP */
 
     switch (type) {
         case GRAN:
@@ -1105,7 +1107,7 @@ void dumptext(typetext *textptr) {
 
 void ioinfo(typetask *taskptr) {
 #ifndef DISTRIBUTION
-    fprintf(stderr, "Total reads = %ld,  total writes = %ld\n", nolread, nowread);
+    fprintf(stderr, "Total reads = %" XU_PRId ",  total writes = %" XU_PRId "\n", nolread, nowread);
 #endif
     return;
 }
@@ -1165,18 +1167,18 @@ void checkitem(char *msg, typeitem *ptr) {
     if (!ptr)
         return;
     if (debug) {
-        fprintf(stderr, msg);
+        fputs(msg, stderr);
         dumpitem(ptr);
     }
     if (((typeitemheader *)ptr)->itemid < TEXTID || ((typeitemheader *)ptr)->itemid > SPORGLID) {
-        fprintf(stderr, msg);
+        fputs(msg, stderr);
         gerror("Bad itemtype\n");
     }
     /*checkpointer (sprintf (buf, "%s ptr->next: ", msg), ((typeitemheader *)ptr)->next);*/
     if (((typeitemheader *)ptr)->itemid == VSPANID) {
         if (((typevspan *)ptr)->stream.mantissa[0] != 1 &&
             ((typevspan *)ptr)->stream.mantissa[0] != 2) {
-            fprintf(stderr, msg);
+            fputs(msg, stderr);
             puttumbler(stderr, &((typevspan *)ptr)->stream);
             fprintf(stderr, "  ");
             gerror("Bad span stream address.\n");

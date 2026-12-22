@@ -139,7 +139,9 @@ extern long ntaskorcommand; /* defined in init.c */
 #define rejuvinateifnotRESERVED(x) (((x)->age == RESERVED) ? 0 : ((x)->age = NEW))
 
 #define rejuvinate(x)                                                                              \
-    ((x)->age == RESERVED) ? (reservnumber ? --reservnumber : testforrejuvinate((typecorecrum *)(x))) : 0,           \
+    ((x)->age == RESERVED)                                                                         \
+        ? (reservnumber ? --reservnumber : testforrejuvinate((typecorecrum *)(x)))                 \
+        : 0,                                                                                       \
         (x)->age = NEW
 /*not needed #define rejuvinate(x) funcrejuvinate(x)*/
 

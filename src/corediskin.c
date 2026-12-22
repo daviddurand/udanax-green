@@ -277,7 +277,7 @@ void hgetinfo(/*this assumes ptr crum is ok except for info*/
              }
              } else {
              if(ptr ->height) {
-             /* looks like we got this all*/
+             -- looks like we got this all*/
         }
         else {
 

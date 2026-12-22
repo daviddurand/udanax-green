@@ -104,6 +104,7 @@ int main(void) /* inside temporary */
             new_players(player, &n_players, TRUE, &task); /* wait for fe to talk to */
             mightbeblocked = FALSE;
         }
+        /* REVIEW(c17): INT used as an fd_set bitmask; see socketbe.c. */
         inputfds2 = inputfds;
         if (select(nfds + 1, (fd_set *)&inputfds2, 0, 0, &timeout) < 0) {
             if (errno == EINTR) {

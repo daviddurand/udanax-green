@@ -30,7 +30,7 @@
 extern int portname;
 
 INT fdtoplayer[32];
-tumbler defaultaccount = {0, 0, 0, 0, 1, 1, 0, 14, 0};
+tumbler defaultaccount = {NULL, 0, 0, 0, {1, 1, 0, 14}}; /* 1.1.0.14 */
 
 PLAYER player[MAX_PLAYERS]; /* player information   */
 INT n_players = 0;
@@ -44,12 +44,12 @@ void new_players(PLAYER player[], /* array of player info structures      */
                  INT block,       /* if nobody wants to join, wait on socket
  until somebody does. */
                  typetask *taskptr) {
-    INT readfds;             /* for select() call    */
-    INT s;                   /* temp holder for new socket   */
-    INT rc;                  /* # ready selected sockets */
-    struct sockaddr_in from; /* connection acceptor */
-    INT fromlen = sizeof(from);
-    struct timeval t; /* don't let select() run forever */
+    INT readfds;                      /* for select() call    */
+    INT s;                            /* temp holder for new socket   */
+    INT rc;                           /* # ready selected sockets */
+    struct sockaddr_in from;          /* connection acceptor */
+    socklen_t fromlen = sizeof(from); /* was INT; accept() wants socklen_t */
+    struct timeval t;                 /* don't let select() run forever */
     INT i;
     FILE *temp;
     char devicename[100];
@@ -64,6 +64,11 @@ void new_players(PLAYER player[], /* array of player info structures      */
     t.tv_sec = 0L;
     t.tv_usec = 0L;
     for (;;) {
+        /* REVIEW(c17): the fd set is kept as a bitmask in an integer and passed
+           to select() as an fd_set *.  This only works for descriptors below
+           the integer's width and relies on fd_set's internal layout; it
+           should use fd_set with FD_ZERO/FD_SET/FD_ISSET.  Same pattern in
+           bed.c's main loop (inputfds). */
         readfds = 1 << main_socket;
         if ((rc = select(32, (fd_set *)&readfds, 0, 0, &t)) == -1) {
             perror("select");
@@ -110,6 +115,7 @@ void new_players(PLAYER player[], /* array of player info structures      */
                 taskptr->outp = temp; /* Now make output go to right place */
 
 #ifndef DISTRIBUTION
+                /* REVIEW(c17): prints a tumbler * with %s -- garbage output. */
                 fprintf(stderr, "%s\n", &(player[*n_playersp].account));
 #endif
 

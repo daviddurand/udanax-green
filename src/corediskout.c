@@ -176,7 +176,7 @@ static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int refcount, in
 #endif
         }
 
-        return ((INT)(loafptr) - (INT)xloafptr);
+        return ((INT)((char *)loafptr - (char *)xloafptr));
     }
     for (ptr = (typecorecrum *)findleftson(father); ptr; ptr = ptr->rightbro) {
         hputwiddsp((typecuc *)ptr, (char **)&loafptr);
@@ -206,7 +206,7 @@ static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int refcount, in
         }
     }
 
-    ret = (INT)loafptr - (INT)xloafptr;
+    ret = (INT)((char *)loafptr - (char *)xloafptr);
     (void)humber3put(ret, (humber)xloafptr, &temp);
     return (ret);
 }
@@ -403,7 +403,8 @@ void deletewithgarbageddescendents(typediskloafptr diskptr, typecuc *father,
                      SPANFDISKLOCATION) {
             deletefullcrumandgarbageddescendents(
                 ((typecbc *)father)->cinfo.granstuff.orglstuff.diskorglptr, TRUE,
-                /*ECH 8-28-88ignoreddiskptr,*/ (typediskloaf *)NULL, ignoreddiskptr);
+                /*ECH 8-28-88ignoreddiskptr,*/ (typediskloaf *)NULL,
+                ignoreddiskptr); /* REVIEW(c17): ignoreddiskptr is never initialized */
         }
     }
     /*subtreefree(ptr);*/ /*12/04/86*/
