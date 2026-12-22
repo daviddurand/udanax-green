@@ -162,7 +162,6 @@ typecontext *findlastcbcseq(typecorecrum *fullcrumptr) {
 /* Model-T like retrieves */
 typecrumcontext *findcbcseqcrum(typecorecrum *ptr, typedsp *offsetptr, tumbler *address) {
 
-
     if (!ptr)
 #ifndef DISTRIBUTION
         gerror("findcbcseqcrum called with NULL ptr.");

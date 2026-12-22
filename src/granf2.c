@@ -73,7 +73,7 @@ typeorgl fetchorglgr(typetask *taskptr, typegranf fullcrumptr, typeisa *address)
     }
     else {
 #ifndef DISTRIBUTION
-        dump(context->corecrum);
+        dump((typecorecrum *)context->corecrum);
         qerror("I should have found an orgl in fetchorglgr\n");
 #else
         gerror(granf2err);
@@ -176,7 +176,8 @@ static void findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typ
 #endif
 }
 
-static void klugefindisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr) {
+static void klugefindisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr,
+                                            typeisa *isaptr) {
     /*  typeisa upperbound, lowerbound;
      INT depth, hintlength;
 

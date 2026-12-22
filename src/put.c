@@ -71,20 +71,20 @@ void putitem(typetask *taskptr, typeitem *itemptr) {
     switch (((typeitemheader *)itemptr)->itemid) {
         case ISPANID:
             fprintf(taskptr->outp, "  ispan\n");
-            putspan(taskptr, itemptr);
+            putspan(taskptr, (typespan *)itemptr);
             break;
         case VSPANID:
             fprintf(taskptr->outp, "  vspan\n");
-            putspan(taskptr, itemptr);
+            putspan(taskptr, (typespan *)itemptr);
             break;
         case VSPECID:
             fprintf(taskptr->outp, "document: ");
             putisa(taskptr, &((typevspec *)itemptr)->docisa);
             fprintf(taskptr->outp, "\nspans");
-            putitemset(taskptr, ((typevspec *)itemptr)->vspanset);
+            putitemset(taskptr, (typeitemset)(((typevspec *)itemptr)->vspanset));
             break;
         case TEXTID:
-            puttext(taskptr, itemptr);
+            puttext(taskptr, (typetext *)itemptr);
             break;
         case LINKID:
             putisa(taskptr, &((typelink *)itemptr)->/*link*/ address);
@@ -144,12 +144,12 @@ void putcreatelink(typetask *taskptr, typeisa *istreamptr) {
 
 void putfollowlink(typetask *taskptr, typespecset specset) {
     fprintf(taskptr->outp, "link endset is:\n");
-    putitemset(taskptr, specset);
+    putitemset(taskptr, (typeitemset)specset);
 }
 
 void putretrievedocvspanset(typetask *taskptr, typespanset *spansetptr) {
     fprintf(taskptr->outp, "docvspans are:\n");
-    putitemset(taskptr, *spansetptr);
+    putitemset(taskptr, (typeitemset)(*spansetptr));
 }
 
 void putretrievedocvspan(typetask *taskptr, typespan *vspanptr) {
@@ -159,12 +159,12 @@ void putretrievedocvspan(typetask *taskptr, typespan *vspanptr) {
 
 void putretrievev(typetask *taskptr, typevstuffset *vstuffsetptr) {
     fprintf(taskptr->outp, "\nvstuff is:\n");
-    putitemset(taskptr, *vstuffsetptr);
+    putitemset(taskptr, (typeitemset)(*vstuffsetptr));
 }
 
 void putfindlinksfromtothree(typetask *taskptr, typelinkset linkset) {
     fprintf(taskptr->outp, "\nlinks\n");
-    putitemset(taskptr, linkset);
+    putitemset(taskptr, (typeitemset)linkset);
 }
 
 void putfindnumoflinksfromtothree(typetask *taskptr, INT num) {
@@ -173,7 +173,7 @@ void putfindnumoflinksfromtothree(typetask *taskptr, INT num) {
 
 void putfindnextnlinksfromtothree(typetask *taskptr, INT n, typelinkset nextlinkset) {
     fprintf(taskptr->outp, "next number of links: %d\n", n);
-    putitemset(taskptr, nextlinkset);
+    putitemset(taskptr, (typeitemset)nextlinkset);
 }
 
 void putshowrelationof2versions(typetask *taskptr, typespanpairset relation) {
@@ -201,11 +201,11 @@ void putfinddocscontaining(typetask *taskptr, typeitemset addressset) {
 void putretrieveendsets(typetask *taskptr, typespecset fromset, typespecset toset,
                         typespecset threeset) {
     fprintf(taskptr->outp, "\nfromset\n");
-    putitemset(taskptr, fromset);
+    putitemset(taskptr, (typeitemset)fromset);
     fprintf(taskptr->outp, "\ntoset\n");
-    putitemset(taskptr, toset);
+    putitemset(taskptr, (typeitemset)toset);
     fprintf(taskptr->outp, "\nthreeset\n");
-    putitemset(taskptr, toset);
+    putitemset(taskptr, (typeitemset)toset);
 }
 
 void putinsert(typetask *taskptr) {

@@ -173,7 +173,7 @@ bool finddocscontainingsp(typetask *taskptr, typespanset ispanset, typelinkset *
 #ifndef DISTRIBUTION
     if (debug) {
         fprintf(stderr, "\nFINDDOCSCONTAININGsp\n");
-        fooitemset("", ispanset);
+        fooitemset("", (typeitemset)ispanset);
     }
 #endif
 
@@ -199,7 +199,7 @@ bool finddocscontainingsp(typetask *taskptr, typespanset ispanset, typelinkset *
     }
 #ifndef DISTRIBUTION
     if (debug)
-        fooitemset("", *headptr);
+        fooitemset("", (typeitemset)(*headptr));
 #endif
 
     return (TRUE);
@@ -216,7 +216,7 @@ bool retrieveendsetsfromspanf(typetask *taskptr, typespecset specset, typespecse
 #ifndef DISTRIBUTION
     if (debug) {
         fprintf(stderr, "retrieveendsetsfromspanf\n");
-        fooitemset("", specset);
+        fooitemset("", (typeitemset)specset);
     }
 #endif
 

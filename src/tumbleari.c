@@ -107,7 +107,7 @@ void foofree(humber ptr) {
 }
 
 UINT calculatetotallength(/* of tumbler ie adds length of exponent in length of body*/
-                                  UINT lengthofbody) {
+                          UINT lengthofbody) {
     if (lengthofbody < 127) {
         return (lengthofbody + 1);
     }
@@ -328,7 +328,7 @@ UINT lengthofexp(tumbler *ptr) {
 }
 
 UINT functionlengthof(/* length of humber or vartumbler */
-                              humber ptr) {
+                      humber ptr) {
     int i;
     /*typedef union{char charlongchar[sizeof(INT)];INT charlonglong;} typecharlong;
 

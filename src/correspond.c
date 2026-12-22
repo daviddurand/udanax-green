@@ -16,8 +16,8 @@ void restrictspecsetsaccordingtoispans(typetask *taskptr, typeispanset ispanset,
     typespecset s1;
     typespecset s2;
 #ifndef DISTRIBUTION
-    fooitemset("entering retrievespecsetsaccordingtoispans \n", *specset1);
-    fooitemset("\n specset2 = \n", *specset2);
+    fooitemset("entering retrievespecsetsaccordingtoispans \n", (typeitemset)(*specset1));
+    fooitemset("\n specset2 = \n", (typeitemset)(*specset2));
 #endif
     restrictvspecsetovercommonispans(taskptr, ispanset, *specset1, &s1);
     /*  removespansnotinoriginal (taskptr, *specset1, &s1); */
@@ -30,8 +30,8 @@ void restrictspecsetsaccordingtoispans(typetask *taskptr, typeispanset ispanset,
     tfreeitemset(taskptr, /**specset2*/ (typeitemset)s2);
     /*  *specset2 = s2;       */
 #ifndef DISTRIBUTION
-    fooitemset("leaving retrievespecsetsaccordingtoispans \n", *specset1);
-    fooitemset("\n specset2 = \n", *specset2);
+    fooitemset("leaving retrievespecsetsaccordingtoispans \n", (typeitemset)(*specset1));
+    fooitemset("\n specset2 = \n", (typeitemset)(*specset2));
 #endif
 }
 
@@ -41,8 +41,8 @@ void restrictvspecsetovercommonispans(typetask *taskptr, typeispanset ispanset, 
     typevspec *s1;
     typevspanset docvspanset, *ispan2vspanset();
 #ifndef DISTRIBUTION
-    fooitemset("entering restrictspecsetovercommonispans \n", ispanset);
-    fooitemset("\nspecset = \n", specset);
+    fooitemset("entering restrictspecsetovercommonispans \n", (typeitemset)ispanset);
+    fooitemset("\nspecset = \n", (typeitemset)specset);
 #endif
 
     *newspecsetptr = NULL;
@@ -67,9 +67,9 @@ void restrictvspecsetovercommonispans(typetask *taskptr, typeispanset ispanset, 
     }
     *newspecsetptr = NULL;
 #ifndef DISTRIBUTION
-    fooitemset("leaving restrictspecsetovercommonispans \n", ispanset);
-    fooitemset("\nspecset = \n", specset);
-    fooitemset("\n newspecset = \n", *newspecsetptr);
+    fooitemset("leaving restrictspecsetovercommonispans \n", (typeitemset)ispanset);
+    fooitemset("\nspecset = \n", (typeitemset)specset);
+    fooitemset("\n newspecset = \n", (typeitemset)(*newspecsetptr));
 #endif
 }
 
@@ -112,7 +112,7 @@ void removespansnotinoriginal(typetask *taskptr, typespecset original, typespecs
     *nextptr = NULL;
     *newptr = (typespecset)first;
 #ifndef DISTRIBUTION
-    fooitemset("leaving removespansnotinoriginal\n", *newptr);
+    fooitemset("leaving removespansnotinoriginal\n", (typeitemset)(*newptr));
 #endif
 }
 
@@ -145,7 +145,7 @@ bool intersectspansets(typetask *taskptr, typespanset set1, typespanset set2, ty
 #ifndef DISTRIBUTION
     foo("leaving intersectspansets");
     foo("dumping set3\n");
-    foospanset("", set3);
+    foospanset("", (typespan *)set3);
 #endif
     return (TRUE);
 }
@@ -229,9 +229,9 @@ void makespanpairset(typetask *taskptr, typeispanset ispanset, typespecset specs
     typespanpairset pairset;
 #ifndef DISTRIBUTION
     foo("entering makespanpairset");
-    fooitemset("ispanset = \n", ispanset);
-    fooitemset("specset1 = \n", specset1);
-    fooitemset("specset2 = \n", specset2);
+    fooitemset("ispanset = \n", (typeitemset)ispanset);
+    fooitemset("specset1 = \n", (typeitemset)specset1);
+    fooitemset("specset2 = \n", (typeitemset)specset2);
 #endif
     *pairsetptr = NULL;
     for (; ispanset; ispanset = ispanset->next) {
@@ -254,8 +254,8 @@ void makespanpairsforispan(typetask *taskptr, tumbler *iwidth, typespecset *spec
     INT cmp;
 #ifndef DISTRIBUTION
     foo("entering makespanpairsforispan\n");
-    fooitemset("\n*specset1ptr = \n", *specset1ptr);
-    fooitemset("\n*specset2ptr = \n", *specset2ptr);
+    fooitemset("\n*specset1ptr = \n", (typeitemset)(*specset1ptr));
+    fooitemset("\n*specset2ptr = \n", (typeitemset)(*specset2ptr));
 #endif
     *pairsetptr = NULL;
     tumblerclear(&sum);

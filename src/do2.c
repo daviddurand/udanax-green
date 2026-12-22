@@ -38,7 +38,7 @@ bool specset2ispanset(typetask *taskptr, typespec *specset, typeispanset *ispans
     }
     /*zzz   *ispansetptr = NULL;  */
 #ifndef DISTRIBUTION
-    fooitemset("specset2ispanset\nISPANSET\n", *save);
+    fooitemset("specset2ispanset\nISPANSET\n", (typeitemset)(*save));
 #endif
     return (TRUE);
 }

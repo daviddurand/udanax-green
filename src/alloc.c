@@ -40,7 +40,7 @@ INT checkalloc(char *c) {
     for (oldr = r = base.s.ptr; flag && (r != &base) && (r != (HEADER *)zzalloctop);
          r = r + r->s.size) {
         size = r->s.size;
-        validallocthinge(r);
+        validallocthinge((char *)r);
         if (r->s.size == 0 && r != (HEADER *)zzalloctop) {
             fprintf(stderr, "checkalloc glorphed with ptr = %x bottom = %x top = %x\n", r,
                     zzallocbot, zzalloctop);
@@ -55,7 +55,7 @@ INT checkalloc(char *c) {
 }
 
 void checkallocedptr(char *ptr, char *string) {
-    if (((HEADER *)(ptr - sizeof(HEADER) - sizeof(tagtype)))->s.size == 0) {
+    if (((HEADER *)(ptr - sizeof(HEADER) - TAGSLOTSIZE))->s.size == 0) {
         fprintf(stderr, "checkallocedptr %s \n", string);
         gerror("found null size\n");
     }
@@ -176,7 +176,7 @@ void ffree(char *ap) {
     p = (HEADER *)ap - 1;
     if (flag) {
 
-        if (!validallocthinge(p))
+        if (!validallocthinge((char *)p))
             gerror("wierd free in alloc\n");
     }
 

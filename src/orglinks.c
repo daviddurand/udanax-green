@@ -84,7 +84,7 @@ bool insertpm(typetask *taskptr, tumbler *orglisa, typeorgl orgl, tumbler *vsapt
         fprintf(stderr, "\nINSERTpm  vsa ");
         dumptumbler(vsaptr);
         fprintf(stderr, "\n");
-        dumpitemset(sporglset);
+        dumpitemset((typeitemset)sporglset);
     }
 #endif
     if (iszerotumbler(vsaptr)) {
@@ -424,7 +424,7 @@ typeitem *onitemlist(typetask *taskptr, typeitem *itemptr, typeitemset *itemsetp
         for (temp = *itemsetptr;
 #ifndef DISTRIBUTION
              checkitem("onitem2.5: ", temp),
-            checkitem("onitem2.75: ", ((typeitemheader *)temp)->next),
+            checkitem("onitem2.75: ", (typeitem *)(((typeitemheader *)temp)->next)),
 #endif
             temp && ((typeitemheader *)temp)->next;
              temp = (typeitem *)((typeitemheader *)temp)->next)

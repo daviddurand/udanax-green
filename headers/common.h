@@ -126,7 +126,7 @@ typedef unsigned tagtype; /* for tagging allocated things -- see credel.d*/
  * of the slot (see efree/eallocwithtag), so only the low byte is meaningful.
  */
 #define TAGSLOTSIZE                                                                                \
-    (((sizeof(tagtype) + _Alignof(max_align_t) - 1) / _Alignof(max_align_t)) *                      \
+    (((sizeof(tagtype) + _Alignof(max_align_t) - 1) / _Alignof(max_align_t)) *                     \
      _Alignof(max_align_t))
 
 extern long ntaskorcommand; /* defined in init.c */

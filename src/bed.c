@@ -105,7 +105,7 @@ int main(void) /* inside temporary */
             mightbeblocked = FALSE;
         }
         inputfds2 = inputfds;
-        if (select(nfds + 1, &inputfds2, 0, 0, &timeout) < 0) {
+        if (select(nfds + 1, (fd_set *)&inputfds2, 0, 0, &timeout) < 0) {
             if (errno == EINTR) {
                 continue;
             }

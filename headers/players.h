@@ -29,8 +29,6 @@ extern PLAYER player[];
 
 extern INT n_players; /* current number of players (including computer) */
 
-
-
 extern INT fdtoplayer[32];
 extern INT inputfds;
 extern INT nfds;

@@ -75,8 +75,8 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
     /*fprintf(stderr,"isapex = %d\n",isapex);*/
     if (isapex /*ISAPEX*/) {
 #ifndef DISTRIBUTION
-        dumphexstuff(uloafptr);
-        dumphexstuff(xloafptr);
+        dumphexstuff((char *)uloafptr);
+        dumphexstuff((char *)xloafptr);
         gerror("attempt to read apex in varumpackloaf\n");
 #else
         gerror("");
@@ -86,8 +86,8 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
 
     if (height != father->height - 1) {
 #ifndef DISTRIBUTION
-        dump(father);
-        dumphexstuff(uloafptr);
+        dump((typecorecrum *)father);
+        dumphexstuff((char *)uloafptr);
         fprintf(stderr, "next thing = %d\n", intof((humber)loafp));
         fprintf(stderr, "father height = %d %d\n", father->height, height);
         gerror("height mismatch in varunpackloaf\n");
@@ -122,8 +122,8 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
             if (ptr->sonorigin.diskblocknumber == 0) {
 #ifndef DISTRIBUTION
                 dumphexstuff(loafp);
-                dump(ptr);
-                dumphexstuff(uloafptr);
+                dump((typecorecrum *)ptr);
+                dumphexstuff((char *)uloafptr);
                 gerror("trying to read 0 block\n");
 #else
                 gerror("");
@@ -131,7 +131,7 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
             }
             if (ptr->sonorigin.diskblocknumber == DISKPTRNULL) {
 #ifndef DISTRIBUTION
-                dump(ptr);
+                dump((typecorecrum *)ptr);
                 gerror("trying to read DISKPTRNULL block\n");
 #else
                 gerror("");
@@ -200,7 +200,7 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     ptr->sonorigin.diskblocknumber = temp;
     if (ptr->sonorigin.diskblocknumber == 0) {
 #ifndef DISTRIBUTION
-        dump(ptr);
+        dump((typecorecrum *)ptr);
         gerror("trying to write 0 block\n");
 #else
         gerror("");
@@ -208,7 +208,7 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     }
     if (ptr->sonorigin.diskblocknumber == DISKPTRNULL) {
 #ifndef DISTRIBUTION
-        dump(ptr);
+        dump((typecorecrum *)ptr);
         gerror("trying to write DSKPTRNULL block\n");
 #else
         gerror("");

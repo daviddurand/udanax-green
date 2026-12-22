@@ -22,7 +22,6 @@ INT nolwrote = 0 /* same for writes */;
 INT enffiledes;   /* enfilade file descriptor where disk stuff is */
 bool enffileread; /* yeah another external */
 
-
 INT findnumberofdamnsons(typediskloafptr diskptr) {
     typeuberrawdiskloaf loaf;
     char *loafp;
@@ -174,7 +173,7 @@ void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber) {
 #ifndef DISTRIBUTION
         fprintf(stderr, "loafptr = %d\n", blocknumber);
         if (loafptr)
-            dumpsubtree(loafptr);
+            dumpsubtree((typecuc *)loafptr);
         gerror("bad readloaf call\n");
 #else
         gerror("bad call\n");

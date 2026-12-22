@@ -20,7 +20,7 @@ bool tumblereq(tumbler *a, tumbler *b) {
     register char *aptr = (char *)a; /*char * for cheating in compare loop*/
     register char *bptr = (char *)b;
     //  register INT i;
-    return (tumblercmp(aptr, bptr) == EQUAL); // old safe & slow// */
+    return (tumblercmp((tumbler *)aptr, (tumbler *)bptr) == EQUAL); // old safe & slow// */
     /* could speed up by doing comparison directly or stealing from abscmp*/
     //  i = (int)aptr+sizeof(tumbler);
     //  for (;((int)aptr)<i;){
@@ -193,11 +193,11 @@ bool tumblercheckptr(tumbler *ptr, INT *crumptr) {
 #ifndef DISTRIBUTION
         dumptumbler(ptr);
         if (crumptr) {
-            dump(crumptr);
+            dump((typecorecrum *)crumptr);
         }
         fprintf(stderr, "\n\n invalid tumbler \n\n");
         if (crumptr) {
-            dumpwholetree(crumptr);
+            dumpwholetree((typecorecrum *)crumptr);
         }
         gerror("  invalid tumbler\n");
 #else

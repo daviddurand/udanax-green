@@ -60,7 +60,7 @@ void tfree(typetask *taskptr) {
 
     for (ptr = taskptr->tempspacehead; ptr; ptr = p) {
         p = ptr->tnext;
-        checkpointer("tfree: ", ptr);
+        checkpointer("tfree: ", (char *)ptr);
         /*if (ptr > (char *) 0x1b0000)
          gerror ("tfree: ptr pointing into stack region.\n");*/
         efree((char *)ptr);

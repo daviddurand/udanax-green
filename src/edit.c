@@ -177,7 +177,7 @@ INT insertcutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives) {
         i = 1;
         cmp = whereoncrum(ptr, offset, &knives->blades[i], knives->dimension);
         if (/*FALSE&&*/ cmp == THRUME) {
-            dumpwid(&ptr->cwid.dsas[i], ptr->cenftype);
+            dumpwid((typewid *)&ptr->cwid.dsas[i], ptr->cenftype);
             return (-1);
         }
         else if (cmp <= ONMYLEFTBORDER) /* compare last to first */ {
@@ -187,7 +187,7 @@ INT insertcutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives) {
     i = 0;
     cmp = whereoncrum(ptr, offset, &knives->blades[i], knives->dimension);
     if (cmp == THRUME) {
-        dumpwid(&ptr->cwid.dsas[i], ptr->cenftype);
+        dumpwid((typewid *)&ptr->cwid.dsas[i], ptr->cenftype);
         return (-1);
     }
     else if (cmp <= ONMYLEFTBORDER) /* compare last to first */ {

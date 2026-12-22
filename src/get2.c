@@ -170,12 +170,12 @@ bool getspecset(typetask *taskptr, typespecset *specsetptr) {
             return (FALSE);
         if (type) {
             specset = (typespec *)taskalloc(taskptr, sizeof(typespan));
-            if (!getspan(taskptr, specset, ISPANID))
+            if (!getspan(taskptr, (typespan *)specset, ISPANID))
                 return (FALSE);
         }
         else {
             specset = (typespec *)taskalloc(taskptr, sizeof(typevspec));
-            if (!getvspec(taskptr, specset))
+            if (!getvspec(taskptr, (typevspec *)specset))
                 return (FALSE);
         }
         *specsetptr = specset;

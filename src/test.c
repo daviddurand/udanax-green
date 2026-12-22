@@ -21,7 +21,6 @@
 #include "enf.h"
 #include "coredisk.h"
 
-
 extern typecorecrum *grimreaper;
 extern INT reservnumber;
 INT numfoo = NUMDISKBLOCKSINLOAF;
@@ -185,14 +184,14 @@ void dumpsubtree(typecuc *father) {
     typecorecrum *ptr;
 
     if (father->cenftype == POOM) {
-        dumppoomwisps(father);
+        dumppoomwisps((typecorecrum *)father);
         return;
     }
-    dump(father);
+    dump((typecorecrum *)father);
     if (father->height <= 0)
         return;
     for (ptr = father->leftson; ptr; ptr = ptr->rightbro)
-        dumpsubtree(ptr);
+        dumpsubtree((typecuc *)ptr);
 #endif
 }
 void dumpwholesubtree(typecuc *father) {
@@ -201,14 +200,14 @@ void dumpwholesubtree(typecuc *father) {
     fprintf(stderr, "dump whole subtree");
 
     if (father->cenftype == POOM) {
-        dumppoomwisps(father);
+        dumppoomwisps((typecorecrum *)father);
         return;
     }
-    dump(father);
+    dump((typecorecrum *)father);
     if (father->height <= 0)
         return;
     for (ptr = findleftson(father); ptr; ptr = findrightbro(ptr))
-        dumpwholesubtree(ptr);
+        dumpwholesubtree((typecuc *)ptr);
 #endif
 }
 
@@ -276,7 +275,7 @@ void assertsubtreeisok(typecorecrum *ptr) {
      //gerror("foo");//
      }
      */
-    assertsonswispmatchesfather(ptr);
+    assertsonswispmatchesfather((typecuc *)ptr);
     for (son = ((typecuc *)ptr)->leftson /* findleftson//getleftson//(ptr)*/; son;
          son = son->rightbro) {
         assertsubtreeisok(son);
@@ -294,10 +293,10 @@ void assertsonswispmatchesfather(typecuc *father) {
         fprintf(stderr, "zerosons in assert\n");
         return;
     }
-    if (setwisp(father)) {
+    if (setwisp((typecorecrum *)father)) {
         fprintf(stderr, "assert wisp matched father failed \n");
-        dump(father);
-        dumpwholetree(father);
+        dump((typecorecrum *)father);
+        dumpwholetree((typecorecrum *)father);
         /*fprintf(stderr,*/ gerror(
             /**/ "father didn't match sons wid and disp\n");
     }
@@ -327,7 +326,7 @@ void dumpwholetree(typecorecrum *ptr) {
     fprintf(stderr, "dump whole tree\n");
     for (; !isfullcrum(ptr); ptr = (typecorecrum *)findfather(ptr))
         ;
-    dumpwholesubtree(ptr);
+    dumpwholesubtree((typecuc *)ptr);
 #endif
 }
 
@@ -550,10 +549,10 @@ void examine(typetask *taskptr) {
     fprintf(stderr, "\n");
     switch (c) {
         case 'i':
-            showistream(granf);
+            showistream((typecuc *)granf);
             break;
         case 's':
-            showspanf(spanf);
+            showspanf((typecuc *)spanf);
             break;
 
         case 'o':
@@ -584,7 +583,7 @@ void showorgl(typetask *taskptr) {
         fprintf(taskptr->errp, "\nnot found\n");
     }
     else {
-        showsubtree(orgl);
+        showsubtree((typecorecrum *)orgl);
     }
 #endif
 }
@@ -594,7 +593,7 @@ void showsubtree(typecorecrum *father) {
     INT temp;
     /*        temp = debug;
      debug = 5; */
-    dumpwholesubtree(father);
+    dumpwholesubtree((typecuc *)father);
     /*        debug = temp;*/
 #endif
 }
@@ -617,7 +616,7 @@ void showspanf(typecuc *spanfptr) {
     clear(&offset, sizeof(typedsp));
     enfheight = spanfptr->height;
     fprintf(stderr, "\n");
-    doshowspanf(spanfptr, &offset, enfheight);
+    doshowspanf((typecorecrum *)spanfptr, &offset, enfheight);
 #endif
 }
 
@@ -629,7 +628,7 @@ void doshowspanf(typecorecrum *crumptr, typedsp *offsetptr, INT enfheight) {
     if (crumptr->height <= 0)
         return;
     dspadd(offsetptr, &crumptr->cdsp, &loffset, crumptr->cenftype);
-    for (ptr = findleftson(crumptr); ptr; ptr = ptr->rightbro)
+    for (ptr = findleftson((typecuc *)crumptr); ptr; ptr = ptr->rightbro)
         doshowspanf(ptr, &loffset, enfheight);
 #endif
 }
@@ -683,7 +682,7 @@ void dumpgranfwids(typetask *taskptr) {
     INT fullheight;
 
     /*fullheight = ((typecorecrum *)granf)->height;*/
-    showgranwids(granf, 0, &subtreewid);
+    showgranwids((typecorecrum *)granf, 0, &subtreewid);
     if (!tumblereq(&subtreewid, &((typecorecrum *)granf)->cwid.dsas[WIDTH])) {
         fprintf(stderr, "Granfilade fullcrum wid and widded enfilade don\'t match.\n");
         fprintf(stderr, "gran fullcrum wid ");
@@ -753,7 +752,7 @@ void dumppoomwisps(typecorecrum *orgl) {
     INT fullheight;
 
     /*fullheight = orgl->height;*/
-    showpoomwisps(orgl, 0);
+    showpoomwisps((typecuc *)orgl, 0);
     fprintf(stderr, "\n");
 #endif
 }
@@ -779,7 +778,7 @@ void showpoomwisps(/* down is distance from top */
     if (crum->height != 0) {
         if (crum->leftson) {
             for (ptr = findleftson(crum); ptr; ptr = ptr->rightbro) {
-                showpoomwisps(ptr, down + 1);
+                showpoomwisps((typecuc *)ptr, down + 1);
             }
         }
         else {
@@ -805,12 +804,12 @@ void dodumpistreamgr(typecuc *crumptr, tumbler *offsetptr) {
 #ifndef DISTRIBUTION
     typecorecrum *ptr;
     if (crumptr->height == 0) {
-        dumpmoleculegr(offsetptr, crumptr);
+        dumpmoleculegr(offsetptr, (typecbc *)crumptr);
         tumbleradd(offsetptr, &crumptr->cwid.dsas[WIDTH], offsetptr);
         return;
     }
     for (ptr = findleftson(crumptr); ptr; ptr = ptr->rightbro)
-        dodumpistreamgr(ptr, offsetptr);
+        dodumpistreamgr((typecuc *)ptr, offsetptr);
 #endif
 }
 
@@ -1017,7 +1016,7 @@ void dumpcontext(typecontext *context) {
     dumpwid(&context->contextwid, context->contexttype);
     if (debug > 1) {
         fprintf(stderr, "    contextinfo ");
-        dumpinfo(&context->contextinfo, context->contexttype);
+        dumpinfo((typegranbottomcruminfo *)&context->contextinfo, context->contexttype);
     }
 #endif
 }
@@ -1045,20 +1044,20 @@ void dumpitem(typeitem *itemptr) {
     switch (((typeitemheader *)itemptr)->itemid) {
         case ISPANID:
             fprintf(stderr, "  ispan\n");
-            dumpspan(itemptr);
+            dumpspan((typespan *)itemptr);
             break;
         case VSPANID:
             fprintf(stderr, "  vspan\n");
-            dumpspan(itemptr);
+            dumpspan((typespan *)itemptr);
             break;
         case VSPECID:
             fprintf(stderr, "document: ");
             puttumbler(stderr, &((typevspec *)itemptr)->docisa);
             fprintf(stderr, "\nspans");
-            dumpitemset(((typevspec *)itemptr)->vspanset);
+            dumpitemset((typeitemset)(((typevspec *)itemptr)->vspanset));
             break;
         case TEXTID:
-            dumptext(itemptr);
+            dumptext((typetext *)itemptr);
             break;
         case LINKID:
             puttumbler(stderr, &((typelink *)itemptr)->address);
@@ -1125,10 +1124,10 @@ void showenfilades(typetask *taskptr) {
             showorgl(taskptr);
             break;
         case 'g':
-            showsubtree(granf);
+            showsubtree((typecorecrum *)granf);
             break;
         case 's':
-            showsubtree(spanf);
+            showsubtree((typecorecrum *)spanf);
             break;
         default:
             break;
@@ -1162,7 +1161,7 @@ void checkitem(char *msg, typeitem *ptr) {
 #ifndef DISTRIBUTION
     char buf[100];
 
-    checkpointer(msg, ptr);
+    checkpointer(msg, (char *)ptr);
     if (!ptr)
         return;
     if (debug) {
@@ -1184,7 +1183,7 @@ void checkitem(char *msg, typeitem *ptr) {
         }
     }
     if (((typeitemheader *)ptr)->itemid == VSPECID) {
-        checkitem(msg, ((typevspec *)ptr)->vspanset);
+        checkitem(msg, (typeitem *)(((typevspec *)ptr)->vspanset));
         if (((typevspec *)ptr)->vspanset->itemid != VSPANID)
             gerror("vspanset doesn't have proper itemid.\n");
     }

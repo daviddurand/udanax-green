@@ -55,7 +55,7 @@ bool ispanset2vstuffset(typetask *taskptr, typegranf granfptr, typeispanset ispa
 #ifndef DISTRIBUTION
     if (debug) {
         fprintf(stderr, "\n\nISPANSET2VSTUFFSET\n");
-        fooitemset("", ispanset);
+        fooitemset("", (typeitemset)ispanset);
     }
 #endif
     *vstuffsetptr = NULL;
@@ -64,7 +64,7 @@ bool ispanset2vstuffset(typetask *taskptr, typegranf granfptr, typeispanset ispa
     }
 #ifndef DISTRIBUTION
     if (debug)
-        fooitemset("", *save);
+        fooitemset("", (typeitemset)(*save));
 #endif
     return (TRUE);
 }

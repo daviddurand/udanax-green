@@ -22,7 +22,6 @@ INT nreapings = 0;
 
 INT reservnumber = 0;
 
-
 /*
  void
  etag(ptr, tag)
@@ -39,11 +38,11 @@ INT *eallocwithtag(unsigned nbytes, tagtype tag) {
         ret = (char *)ealloc(nbytes);
     }
     else {
-        ret = (char *)malloc(nbytes + sizeof(tagtype));
-        ret += sizeof(tagtype);
+        ret = (char *)malloc(nbytes + TAGSLOTSIZE);
+        ret += TAGSLOTSIZE;
     }
     /*    etag((char*)ret,tag);*/
-    *(ret - sizeof(tagtype)) = tag;
+    *(ret - TAGSLOTSIZE) = tag;
     return ((INT *)ret);
 }
 
@@ -52,16 +51,16 @@ INT *ealloc(/* with tag*/
     char *ret;
     /*fprintf(stderr,"ealloc called with %d\n",nbytes);*/
     for (;;) {
-        if (ret = allocfromqueue(nbytes + sizeof(tagtype))) {
-            ret += sizeof(tagtype);
+        if (ret = allocfromqueue(nbytes + TAGSLOTSIZE)) {
+            ret += TAGSLOTSIZE;
             return (INT *)ret;
         }
-        ret = (char *)falloc(nbytes + sizeof(tagtype));
+        ret = (char *)falloc(nbytes + TAGSLOTSIZE);
 
         if (ret) {
             /*        setmem(ret+sizeof(tagtype),nbytes,0xf9);  */
             *(tagtype *)ret = 0;
-            return (INT *)(ret + sizeof(tagtype));
+            return (INT *)(ret + TAGSLOTSIZE);
         }
         if (grimreaper == NULL) {
             xgrabmorecore();
@@ -76,22 +75,22 @@ void efree(/* with tag */
            char *ptr) {
 
     /*  ffree(ptr);   */
-    if (*(ptr - sizeof(tagtype)) == CBCTAG || *(ptr - sizeof(tagtype)) == CUCTAG) {
+    if (*(ptr - TAGSLOTSIZE) == CBCTAG || *(ptr - TAGSLOTSIZE) == CUCTAG) {
 #ifdef NEWALLOC
-        freetoqueue(ptr - sizeof(tagtype));
+        freetoqueue(ptr - TAGSLOTSIZE);
 #else
-        ffree(ptr - sizeof(tagtype));
+        ffree(ptr - TAGSLOTSIZE);
 #endif
     }
     else {
-        free(ptr - sizeof(tagtype));
+        free(ptr - TAGSLOTSIZE);
     }
 }
 /*
  void efreewithtag(ptr)
  char * ptr;
  {
- ffree(ptr - sizeof(tagtype));
+ ffree(ptr - TAGSLOTSIZE);
  }
  */
 void initgrimreaper(void) {
@@ -230,7 +229,7 @@ bool isreapable(int *fuckinap, typecorecrum *localreaper) {
         gerror("memory fouled\n");
 #endif
     }
-    father = weakfindfather(localreaper);
+    father = (typecorecrum *)(weakfindfather(localreaper));
     if (!father) {
 #ifndef DISTRIBUTION
         fprintf(stderr, "in isreapable no father !! \n");
@@ -314,7 +313,7 @@ void reap(typecorecrum *localreaper) {
 #endif
         return;
     }
-    temp = weakfindfather(localreaper);
+    temp = (typecorecrum *)(weakfindfather(localreaper));
     if (!temp)
 #ifndef DISTRIBUTION
         gerror("localreaper doesn't have a father\n");
@@ -608,16 +607,16 @@ void initqueues(void) {
     num = 0;
 #endif
     for (j = 0; j < num;
-         j += sizeof(typecuc) + sizeof(typecbc) + sizeof(type2dcbc) + 3 * sizeof(tagtype)) {
-        qpush(&allocqueuearray[(sizeof(typecuc) + sizeof(tagtype) + sizeof(HEADER) - 1) /
+         j += sizeof(typecuc) + sizeof(typecbc) + sizeof(type2dcbc) + 3 * TAGSLOTSIZE) {
+        qpush(
+            &allocqueuearray[(sizeof(typecuc) + TAGSLOTSIZE + sizeof(HEADER) - 1) / sizeof(HEADER)],
+            (struct queue *)(falloc(sizeof(typecuc) + TAGSLOTSIZE)));
+        qpush(
+            &allocqueuearray[(sizeof(typecbc) + TAGSLOTSIZE + sizeof(HEADER) - 1) / sizeof(HEADER)],
+            (struct queue *)(falloc(sizeof(typecbc) + TAGSLOTSIZE)));
+        qpush(&allocqueuearray[(sizeof(type2dcbc) + TAGSLOTSIZE + sizeof(HEADER) - 1) /
                                sizeof(HEADER)],
-              falloc(sizeof(typecuc) + sizeof(tagtype)));
-        qpush(&allocqueuearray[(sizeof(typecbc) + sizeof(tagtype) + sizeof(HEADER) - 1) /
-                               sizeof(HEADER)],
-              falloc(sizeof(typecbc) + sizeof(tagtype)));
-        qpush(&allocqueuearray[(sizeof(type2dcbc) + sizeof(tagtype) + sizeof(HEADER) - 1) /
-                               sizeof(HEADER)],
-              falloc(sizeof(type2dcbc) + sizeof(tagtype)));
+              (struct queue *)(falloc(sizeof(type2dcbc) + TAGSLOTSIZE)));
     }
 }
 void dumptable(void) {
@@ -642,7 +641,7 @@ void freetoqueue(char *ptr) {
     /*dumptable();*/
     n = ((HEADER *)(ptr - sizeof(HEADER)))->s.size - 1;
     /*fprintf(stderr,"freetoqueue called with %x n = %d\n",ptr,n);*/
-    qpush(&allocqueuearray[n], ptr);
+    qpush(&allocqueuearray[n], (struct queue *)ptr);
 
     /*dumptable();*/
 }

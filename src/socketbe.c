@@ -65,13 +65,13 @@ void new_players(PLAYER player[], /* array of player info structures      */
     t.tv_usec = 0L;
     for (;;) {
         readfds = 1 << main_socket;
-        if ((rc = select(32, &readfds, 0, 0, &t)) == -1) {
+        if ((rc = select(32, (fd_set *)&readfds, 0, 0, &t)) == -1) {
             perror("select");
             fflush(stdout);
             break;
         }
         if (rc > 0 || block) {
-            if ((s = accept(main_socket, &from, &fromlen)) < 0) {
+            if ((s = accept(main_socket, (struct sockaddr *)&from, &fromlen)) < 0) {
                 perror("accept");
                 fflush(stdout);
                 break;
@@ -191,7 +191,7 @@ INT open_sock(void) /* Open the main socket. */
 
     fprintf(stderr, "calling bind s = %d \n", s);
 
-    if (bind(s, &sockaddr, sizeof(sockaddr)) < 0) {
+    if (bind(s, (const struct sockaddr *)&sockaddr, sizeof(sockaddr)) < 0) {
         perror("bind()");
         exit(1);
     }

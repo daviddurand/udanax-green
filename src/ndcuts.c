@@ -25,7 +25,7 @@ void makecutsnd(typecuc *fullcrumptr, typeknives *knives) {
         makecutsdownnd(fullcrumptr, &offset, knives);
     }
 #ifndef DISTRIBUTION
-    asserttreeisok(fullcrumptr);
+    asserttreeisok((typecorecrum *)fullcrumptr);
 #endif
 }
 
@@ -179,7 +179,7 @@ void makeithcutonson(typecorecrum *ptr, typewid *offset, typecorecrum *son, type
                 dumpwid(offset, ptr->cenftype);
                 fprintf(stderr, "sons went away\n");
                 /*dump(ptr);*/ /*dumpwholetree(ptr);*/
-                check(ptr);
+                check((typecuc *)ptr);
 #endif
                 return;
             }
@@ -192,7 +192,7 @@ void makeithcutonson(typecorecrum *ptr, typewid *offset, typecorecrum *son, type
             dumpwid(offset, ptr->cenftype);
             fprintf(stderr, "____sons went away\n");
             dump(ptr);
-            check(ptr);
+            check((typecuc *)ptr);
             gerror("sons went away");
 #else
             gerror("");

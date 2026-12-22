@@ -182,8 +182,8 @@ void findnumoflinksfromtothree(typetask *taskptr) {
 
     if (getfindnumoflinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset,
                                      &homeset) &&
-        dofindnumoflinksfromtothree(taskptr, fromvspecset, tovspecset, threevspecset, homeset,
-                                    &numberoflinks))
+        dofindnumoflinksfromtothree(taskptr, (typespecset *)fromvspecset, (typespecset *)tovspecset,
+                                    (typespecset *)threevspecset, homeset, &numberoflinks))
         putfindnumoflinksfromtothree(taskptr, numberoflinks);
     else
         putrequestfailed(taskptr);
@@ -198,8 +198,9 @@ void findnextnlinksfromtothree(typetask *taskptr) {
 
     if (getfindnextnlinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset, &homeset,
                                      &lastlink, &n) &&
-        dofindnextnlinksfromtothree(taskptr, fromvspecset, tovspecset, threevspecset, homeset,
-                                    &lastlink, &nextlinkset, &n))
+        dofindnextnlinksfromtothree(taskptr, (typevspec *)fromvspecset, (typevspec *)tovspecset,
+                                    (typevspec *)threevspecset, homeset, &lastlink, &nextlinkset,
+                                    &n))
         putfindnextnlinksfromtothree(taskptr, n, nextlinkset);
     else
         putrequestfailed(taskptr);

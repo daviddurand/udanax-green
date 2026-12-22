@@ -157,7 +157,7 @@ typecontext *makecontextfromcbc(typecbc *crumptr, typewid *offsetptr) {
 #ifndef DISTRIBUTION
     if (debug) {
         foo("make contextfromcbc crum is ");
-        dump(crumptr);
+        dump((typecorecrum *)crumptr);
     }
 #endif
     reserve((typecorecrum *)crumptr);

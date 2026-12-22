@@ -102,7 +102,7 @@ int setwispupwards(typecuc *ptr, INT testflag) {
     }
 #ifndef DISTRIBUTION
     if (testflag) {
-        asserttreeisok(oldptr);
+        asserttreeisok((typecorecrum *)oldptr);
     }
 #endif
     return /**/ (0 != ntimeschanged) /**/;

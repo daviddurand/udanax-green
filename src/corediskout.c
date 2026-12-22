@@ -123,7 +123,7 @@ static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int refcount, in
     if (!flag) {
         if (!father || father->height == 0 || !loafptr) {
 #ifndef DISTRIBUTION
-            dump(father);
+            dump((typecorecrum *)father);
             gerror("bad packloaf call\n");
 #else
             gerror("");
@@ -348,7 +348,7 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
 }
 
 void deletefullcrumandgarbageddescendents(typediskloafptr diskptr, bool deletefullcrumflag,
-                                         typediskloaf *loafp, typediskloafptr newdiskptr) {
+                                          typediskloaf *loafp, typediskloafptr newdiskptr) {
     typecbc *tempcbc;
     typecbc crum;
     typeuberrawdiskloaf crum2;
@@ -379,7 +379,7 @@ void deletefullcrumandgarbageddescendents(typediskloafptr diskptr, bool deletefu
 }
 
 void deletewithgarbageddescendents(typediskloafptr diskptr, typecuc *father,
-                                  bool deletefullcrumflag) {
+                                   bool deletefullcrumflag) {
     typecbc *ptr;
     typediskloafptr ignoreddiskptr;
 
@@ -458,7 +458,7 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
             ptr->cinfo.infotype != GRANNULL) {
 #ifndef DISTRIBUTION
             fprintf(stderr, "bad infotypein subtreewriterecursive  = %d\n", ptr->cinfo.infotype);
-            dump(ptr);
+            dump((typecorecrum *)ptr);
             gerror("subtreewriterecurs\n");
 #else
             gerror("");

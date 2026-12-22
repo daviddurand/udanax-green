@@ -50,7 +50,7 @@ void recombineseq(typecuc *father) {
                     break;
                 }
                 else {
-                    takeovernephewsseq(ptr);
+                    takeovernephewsseq((typecorecrum *)ptr);
                     break;
                 }
             }
@@ -64,17 +64,17 @@ void takeovernephewsseq(typecorecrum *me) {
     typecuc *ptr;
     typecorecrum *next;
 
-    for (ptr = (typecuc *)getleftson(routinegetrightbro(me)); ptr && roomformoresons(me);
-         ptr = (typecuc *)next) {
-        next = (typecorecrum *)routinegetrightbro(ptr);
+    for (ptr = (typecuc *)getleftson((typecuc *)(routinegetrightbro(me)));
+         ptr && roomformoresons((typecuc *)me); ptr = (typecuc *)next) {
+        next = (typecorecrum *)routinegetrightbro((typecorecrum *)ptr);
         if (ptr->age == RESERVED)
             continue;
-        disown(ptr);
-        adopt(ptr, RIGHTMOSTSON, me);
-        ivemodified(ptr);
+        disown((typecorecrum *)ptr);
+        adopt((typecorecrum *)ptr, RIGHTMOSTSON, me);
+        ivemodified((typecorecrum *)ptr);
     }
-    setwispupwards(getrightbro(me), 0);
-    setwispupwards(me, 1);
+    setwispupwards((typecuc *)(getrightbro(me)), 0);
+    setwispupwards((typecuc *)me, 1);
 }
 
 void eatbrossubtreeseq(typecuc *me) {
@@ -86,8 +86,8 @@ void eatbrossubtreeseq(typecuc *me) {
     bro->leftson->isleftmost = FALSE;
 
     me->numberofsons += bro->numberofsons;
-    disown(bro);
-    freecrum(bro);
+    disown((typecorecrum *)bro);
+    freecrum((typecorecrum *)bro);
     setwispupwards(me, 1);
 }
 
@@ -102,15 +102,15 @@ void recombinend(typecuc *father) {
     if (father->height < 2 || !father->modified)
         return;
     for (ptr = getleftson(father); ptr; ptr = (typecorecrum *)getrightbro(ptr)) {
-        recombinend(ptr);
+        recombinend((typecuc *)ptr);
     }
 
     getorderedsons(father, sons);
     n = father->numberofsons;
     for (i = 0; i < n - 1; i++) {
         for (j = i + 1; sons[i] && j < n; j++) {
-            if (i != j && sons[j] && ishouldbother(sons[i], sons[j])) {
-                takeovernephewsnd(&sons[i], &sons[j]);
+            if (i != j && sons[j] && ishouldbother((typecuc *)sons[i], (typecuc *)sons[j])) {
+                takeovernephewsnd((typecuc **)&sons[i], (typecuc **)&sons[j]);
                 /*break;*/
                 /*break;//zzz6/16/84 reg//*/
             }
@@ -175,7 +175,7 @@ int takeovernephewsnd(typecuc **meptr, typecuc **broptr) {
         n = bro->numberofsons;
         for (i = 0; i < n && roomformoresons(me); i++) {
             ptr = sons[i];
-            takenephewnd(me, ptr);
+            takenephewnd(me, (typecuc *)ptr);
             /*fixincoresubtreewids(me);*/
             ret = TRUE;
         }
@@ -183,8 +183,8 @@ int takeovernephewsnd(typecuc **meptr, typecuc **broptr) {
     if (bro->numberofsons)
         setwispupwards(bro, 0);
     else {
-        disown(bro);
-        freecrum(bro);
+        disown((typecorecrum *)bro);
+        freecrum((typecorecrum *)bro);
         *broptr = NULL;
     }
     setwispupwards(me, 1);
@@ -197,7 +197,7 @@ void eatbrossubtreend(typecuc *me, typecuc *bro) {
     typecorecrum *son;
 
     ++noeatbrosnd;
-    reserve(bro);
+    reserve((typecorecrum *)bro);
     clear(&offset, sizeof(offset));
     /*fprintf(stderr,"in eatbrossubtreend calling makeroom onleftnd \n");*/
     makeroomonleftnd(me, &offset, &bro->cdsp, &grasp);
@@ -210,13 +210,13 @@ void eatbrossubtreend(typecuc *me, typecuc *bro) {
     for (son = findleftson(me); son; son = findrightbro(son)) {
         setwisp(son);
     }
-    oldfather = (typecuc *)findfather(bro);
+    oldfather = (typecuc *)findfather((typecorecrum *)bro);
     rejuvinate(bro);
-    disown(bro);
-    freecrum(bro);
+    disown((typecorecrum *)bro);
+    freecrum((typecorecrum *)bro);
     setwispupwards(me, 0);
     setwispupwards(oldfather, 1);
-    ivemodified(me);
+    ivemodified((typecorecrum *)me);
     /*fixincoresubtreewids(me);*/
 }
 
@@ -225,22 +225,22 @@ void takenephewnd(typecuc *me, typecuc *nephew) {
     typedsp nephewsgrasp, grasp, offset;
 
     ++notakenephewnd;
-    bro = (typecuc *)getfather(nephew);
-    disown(nephew);
+    bro = (typecuc *)getfather((typecorecrum *)nephew);
+    disown((typecorecrum *)nephew);
     dspadd(&bro->cdsp, &nephew->cdsp, &nephew->cdsp, bro->cenftype);
-    adopt(nephew, RIGHTMOSTSON, me);
-    prologuend(nephew, &bro->cdsp, &nephewsgrasp, (typedsp *)NULL);
+    adopt((typecorecrum *)nephew, RIGHTMOSTSON, (typecorecrum *)me);
+    prologuend((typecorecrum *)nephew, &bro->cdsp, &nephewsgrasp, (typedsp *)NULL);
     /*fprintf(stderr,"in takenephewnd calling makeroomnd \n");*/
     makeroomonleftnd(me, &offset, &nephew->cdsp, &grasp);
     dspsub(&nephew->cdsp, &me->cdsp, &nephew->cdsp, me->cenftype);
     if (!bro->numberofsons) {
-        disown(bro);
-        freecrum(bro);
+        disown((typecorecrum *)bro);
+        freecrum((typecorecrum *)bro);
     }
     else {
         setwispupwards(bro, 0);
     }
-    ivemodified(nephew);
+    ivemodified((typecorecrum *)nephew);
     setwispupwards(me, 1);
 }
 
@@ -307,9 +307,9 @@ void fixincoresubtreewids(typecuc *ptr) {
     if (ptr->height == 0)
         return;
     for (son = (typecorecrum *)getleftson(ptr); son; son = (typecorecrum *)getrightbro(son)) {
-        fixincoresubtreewids(son);
+        fixincoresubtreewids((typecuc *)son);
     }
-    if (setwisp(ptr)) {
+    if (setwisp((typecorecrum *)ptr)) {
 #ifndef DISTRIBUTION
         fprintf(stderr, "fixing %x \n", ptr);
 #endif

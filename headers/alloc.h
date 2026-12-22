@@ -11,7 +11,6 @@
 
 #include "xanadu.h"
 
-
 #define ALLOCSIZE                    /* 0x30000*/                                                  \
     3000000 /* 0x20000*/ /*0x62080*/ /* 0x44080 */                                                 \
         /* or0x24080*/               /* 0x10000 almost works 12/24/86 */

@@ -26,14 +26,12 @@ static freediskconscell *fdorderedtable[NUMBEROFFREEDISKBUCKETS];
 
 static freediskconscell *fdhashtable[FDHASHTABLESIZE];
 
-
 void dumpincoretables(void) {
 #ifndef DISTRIBUTION
     dumpfdorderedtable();
     dumpfdhashtable();
 #endif
 }
-
 
 void dumpfdhashtable(void) {
 #ifndef DISTRIBUTION
@@ -468,7 +466,7 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
 #ifndef DISTRIBUTION
     if (temp < 0) {
         dumphexstuff(lp);
-        dumphexstuff(loafp);
+        dumphexstuff((char *)loafp);
         fprintf(stderr, "2temp = %d lp = %x loafp = %x i = %d  size = %d \n", temp, lp, loafp, i, n,
                 size);
         fprintf(stderr, "lp - loafp = %d ", lp - (char *)loafp);

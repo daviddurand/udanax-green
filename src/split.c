@@ -29,7 +29,7 @@ bool splitcrumupwards(typecuc *father) {
             splitcrum((typecuc *)findleftson(father));
 #ifndef DISTRIBUTION
             fprintf(stderr, "splitcrumupwards split something\n");
-            asserttreeisok(father);
+            asserttreeisok((typecorecrum *)father);
 #endif
             return (TRUE);
         }
@@ -37,7 +37,7 @@ bool splitcrumupwards(typecuc *father) {
         splitsomething = TRUE;
     }
 #ifndef DISTRIBUTION
-    asserttreeisok(father);
+    asserttreeisok((typecorecrum *)father);
 #endif
     return (splitsomething);
 }

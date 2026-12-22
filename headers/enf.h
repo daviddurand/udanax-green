@@ -13,7 +13,6 @@
 
 #include "common.h"
 
-
 /* wid and dsp index for gr */
 #define WIDTH 0
 

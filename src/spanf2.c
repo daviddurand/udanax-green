@@ -48,8 +48,8 @@ void intersectlinksets(typetask *taskptr, typelinkset linkset1, typelinkset link
 #ifndef DISTRIBUTION
     if (debug) {
         fprintf(stderr, "\nINTERSECTLINKSETS\n");
-        fooitemset("", linkset1);
-        fooitemset("", linkset2);
+        fooitemset("", (typeitemset)linkset1);
+        fooitemset("", (typeitemset)linkset2);
         fprintf(stderr, "inter linkset1 = %x, linkset2 = %x, linkset3 = %x\n", linkset1, linkset2,
                 linkset3);
     }

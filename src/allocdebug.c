@@ -18,7 +18,7 @@ void lookatalloc2(/*baseallocated is statics in alloc.d*/
     p = abaseallocated->s.ptr;
     for (; p < abaseallocated->s.ptr + abaseallocated->s.size;) {
         if (!p->s.ptr) { /* allocated*/
-            analyzeanddebug(p);
+            analyzeanddebug((char *)p);
             allocated += p->s.size;
         }
         else { /*unallocated*/
@@ -43,7 +43,7 @@ void analyzeanddebug(/* ptr to thing with alloc header and tag header */
     allocptr = (HEADER *)ptr;
     tagptr = ptr + sizeof(HEADER);
     tag = *tagptr;
-    ptr = tagptr + sizeof(tagtype);
+    ptr = tagptr + TAGSLOTSIZE;
     /*  fprintf(stderr,"\n size is %d ", ((HEADER *)allocptr)->s.size * sizeof(HEADER));*/
     if (tag == TASKEDTAG) { /* undifferientated task alloced stuff*/
 
@@ -58,12 +58,12 @@ void analyzeanddebug(/* ptr to thing with alloc header and tag header */
                 break;
             case ITEMTAG:
                 fprintf(stderr, "item  in allocspace \n");
-                dumpitem(ptr);
+                dumpitem((typeitem *)ptr);
                 break;
 
             case CONTEXTTAG:
                 fprintf(stderr, "context %x in allocspace \n", ptr);
-                dumpcontext(ptr);
+                dumpcontext((typecontext *)ptr);
                 break;
             case CONTEXT2DTAG:
                 fprintf(stderr, "context2d %x in allocspace \n", ptr);
@@ -87,11 +87,11 @@ void analyzeanddebug(/* ptr to thing with alloc header and tag header */
             */
             case SPANTAG:
                 fprintf(stderr, "span  in allocspace \n");
-                dumpspan(ptr);
+                dumpspan((typespan *)ptr);
                 break;
             case TUMBLERTAG:
                 fprintf(stderr, "tumbler  in allocspace \n");
-                dumptumbler(ptr);
+                dumptumbler((tumbler *)ptr);
                 break;
 
             case ISPANTAG:

@@ -170,7 +170,7 @@ bool removefromopen(tumbler *tp, int connection) {
             if (status) {
                 deleteversion(tp);
             }
-            efree(p->stuff);
+            efree((char *)p->stuff);
             if (oldptr == NULL) {
                 temp = berttable[hash];
                 berttable[hash] = berttable[hash]->next;

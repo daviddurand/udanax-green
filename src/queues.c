@@ -27,7 +27,6 @@
 #define FALSE 0
 #define TRUE 1
 
-
 /*  QINIT  --  Initialise links for null queue  */
 
 void qinit(struct queue *qhead) {

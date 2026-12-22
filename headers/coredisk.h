@@ -183,8 +183,10 @@ typediskloaf *lookinsideloaffor(INT insidenumber, typediskloaf *uloafptr);
 void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr);
 
 /* corediskout.c */
-void deletefullcrumandgarbageddescendents(typediskloafptr diskptr, bool deletefullcrumflag, typediskloaf *loafp, typediskloafptr newdiskptr);
-void deletewithgarbageddescendents(typediskloafptr diskptr, typecuc *father, bool deletefullcrumflag);
+void deletefullcrumandgarbageddescendents(typediskloafptr diskptr, bool deletefullcrumflag,
+                                          typediskloaf *loafp, typediskloafptr newdiskptr);
+void deletewithgarbageddescendents(typediskloafptr diskptr, typecuc *father,
+                                   bool deletefullcrumflag);
 
 /* disk.c */
 INT changeunterrefcount(typediskloaf *wholeloafp, char *originalloafp, INT delta);
