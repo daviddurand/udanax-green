@@ -205,7 +205,7 @@ bool getxaccount(typetask *taskptr, typeisa *accountptr) {
     /* REVIEW(c17): the parse result is discarded and TRUE is always
        returned, so a malformed account is installed for the player and the
        protocol stream is left desynchronized. */
-    gettumbler(taskptr, accountptr) && validaccount(taskptr, accountptr);
+    (void)(gettumbler(taskptr, accountptr) && validaccount(taskptr, accountptr));
     player[user].account = *accountptr;
     taskptr->account = *accountptr;
     return (TRUE);

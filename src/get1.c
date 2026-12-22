@@ -181,7 +181,9 @@ bool getxaccount(typetask *taskptr, typeisa *accountptr) {
 
     /* prompt (taskptr, "account? ");*/
 
-    gettumbler(taskptr, accountptr) && validaccount(taskptr, accountptr);
+    /* REVIEW(c17): the parse result is discarded and TRUE is returned, so a
+       malformed account is installed and reported as success. */
+    (void)(gettumbler(taskptr, accountptr) && validaccount(taskptr, accountptr));
     taskptr->account = *accountptr;
     fprintf(stderr, "in get xaccount \n");
     return (TRUE);
