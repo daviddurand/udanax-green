@@ -246,10 +246,17 @@ bool gettext(typetask *taskptr, typetext *textptr) {
     textptr->next = NULL;
 
     /*fprintf (logfile, " \"");*/
-    /* REVIEW(c17): length comes from the client and is never checked
-       against GRANTEXTLENGTH (950); a larger value overflows string[] in
-       the heap-allocated typetext -- remotely triggerable heap overflow.
-       (getnumber() also has no overflow check, so length can wrap.) */
+    /* Fixed: the length comes from the client and was never checked against
+       GRANTEXTLENGTH (950), so a larger value overflowed string[] (a remotely
+       triggerable heap overflow).  An oversized text is now consumed, to keep
+       the request stream in step, and rejected.  (getnumber() itself still
+       has no overflow check, so a huge length can wrap negative.) */
+    if (textptr->length < 0 || textptr->length > GRANTEXTLENGTH) {
+        fprintf(taskptr->errp, "gettext: text length %" XU_PRId " out of range\n", textptr->length);
+        for (i = 0; i < textptr->length; ++i)
+            (void)pullc(taskptr);
+        return (FALSE);
+    }
     for (i = 0; i < textptr->length; ++i) {
         textptr->string[i] = pullc(taskptr);
         /*fprintf (logfile, "%c", textptr->string[i]);*/

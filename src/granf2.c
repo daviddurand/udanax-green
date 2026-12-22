@@ -99,11 +99,13 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
         return (FALSE);
     movetumbler(&lsa, &spanorigin);
     for (; textset; textset = textset->next) {
+        /* Fixed: the length was not checked against GRANTEXTLENGTH, so a longer
+         * one overran the stack-allocated locinfo.textstring.  (Both front ends
+         * now limit text items to GRANTEXTLENGTH; this is a backstop.) */
+        if (textset->length < 0 || textset->length > GRANTEXTLENGTH)
+            return (FALSE);
         locinfo.infotype = GRANTEXT;
         locinfo.granstuff.textstuff.textlength = (unsigned)textset->length;
-        /* REVIEW(c17): textset->length is not checked against GRANTEXTLENGTH; a longer
-         * length (get2fe.c gettext() reads it from the wire unchecked) overruns the
-         * stack-allocated locinfo.textstring here. */
         movmem(textset->string, locinfo.granstuff.textstuff.textstring,
                locinfo.granstuff.textstuff.textlength);
         insertseq((typecuc *)fullcrumptr, &lsa, &locinfo);
