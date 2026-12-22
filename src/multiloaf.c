@@ -288,9 +288,9 @@ freediskentry *findfreeenoughloafinbucket(INT size) {
     freediskconscell *ptr;
 
     for (i = size / SIZEOFFREEDISKBUCKET + 1; i < NUMBEROFFREEDISKBUCKETS; i++) {
-        /* REVIEW(c17): the loop increment is "ptr->next", not "ptr = ptr->next",
-           so if the first entry in a bucket is too small this loops forever. */
-        for (ptr = fdorderedtable[i]; ptr; ptr->next) {
+        /* Fixed: the increment was "ptr->next" (no assignment), so this looped
+           forever if the first entry in a bucket was too small. */
+        for (ptr = fdorderedtable[i]; ptr; ptr = ptr->next) {
             if (diskntohs(ptr->stuff->freespaceinloaf) >= size) {
                 return (ptr->stuff);
             }

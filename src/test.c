@@ -476,8 +476,10 @@ void dumpinfo(typegranbottomcruminfo *infoptr, INT enftype) {
                 fprintf(stderr, "text:  %s\n", infoptr->granstuff.textstuff.textstring);
                 break;
             case GRANORGL:
-                /* REVIEW(c17): passes a whole typediskloafptr struct to %x. */
-                fprintf(stderr, " diskorgl %x, ", infoptr->granstuff.orglstuff.diskorglptr);
+                /* Fixed: passed the whole typediskloafptr struct to %x. */
+                fprintf(stderr, " diskorgl %" XU_PRId ".%" XU_PRId ", ",
+                        infoptr->granstuff.orglstuff.diskorglptr.diskblocknumber,
+                        infoptr->granstuff.orglstuff.diskorglptr.insidediskblocknumber);
                 fprintf(stderr, "orgl %p\n ", infoptr->granstuff.orglstuff.orglptr);
                 break;
             case GRANNULL:
@@ -749,9 +751,10 @@ void showgranwids(/* down is distance from top */
         if (((typecbc *)crum)->cinfo.granstuff.orglstuff.orglincore)
             fprintf(stderr, " orgl %p ", ((typecbc *)crum)->cinfo.granstuff.orglstuff.orglptr);
         else
-            /* REVIEW(c17): passes a whole typediskloafptr struct to %x. */
-            fprintf(stderr, " diskorgl %x",
-                    ((typecbc *)crum)->cinfo.granstuff.orglstuff.diskorglptr);
+            /* Fixed: passed the whole typediskloafptr struct to %x. */
+            fprintf(stderr, " diskorgl %" XU_PRId ".%" XU_PRId,
+                    ((typecbc *)crum)->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber,
+                    ((typecbc *)crum)->cinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber);
         movetumbler(&crum->cwid.dsas[WIDTH], retptr);
     }
     else

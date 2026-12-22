@@ -58,7 +58,7 @@ bool needchar(typetask *taskptr, int c) {
         if (c == '\n')
             fprintf(taskptr->errp, "newline\n");
         else
-            fprintf(taskptr->errp, "%c\n"); /* REVIEW(c17): missing argument c */
+            fprintf(taskptr->errp, "%c\n", c); /* Fixed: the character was missing */
         return (FALSE);
     }
     return (TRUE);

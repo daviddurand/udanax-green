@@ -126,8 +126,9 @@ void new_players(PLAYER player[], /* array of player info structures      */
                 taskptr->outp = temp; /* Now make output go to right place */
 
 #ifndef DISTRIBUTION
-                /* REVIEW(c17): prints a tumbler * with %s -- garbage output. */
-                fprintf(stderr, "%s\n", &(player[*n_playersp].account));
+                /* Fixed: printed a tumbler * with %s (garbage output). */
+                puttumbler(stderr, &(player[*n_playersp].account));
+                fprintf(stderr, "\n");
 #endif
 
                 if ((len = strlen(devicename)) && devicename[len - 1] == '\n')

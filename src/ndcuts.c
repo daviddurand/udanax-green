@@ -123,7 +123,7 @@ void makecutsbackuptohere(typecuc *ptr, typewid *offset, typeknives *knives) {
         if (toomanysons(ptr)) {
             while (toomanysons(ptr)) {
 #ifndef DISTRIBUTION
-                fprintf(stderr, "setwispupwards 4\n", 1); /* REVIEW(c17): stray argument */
+                fprintf(stderr, "setwispupwards 4\n");
 #endif
                 /**/ setwispupwards(ptr, 0); /**/
 #ifndef DISTRIBUTION
