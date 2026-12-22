@@ -34,13 +34,10 @@ void nullfun(typetask *taskptr) {
 void init(bool safe) {
     INT i;
     /* Debugging stuff */
-    long start_time;
+    time_t start_time; /* Fixed: was long, passed where time_t * is expected */
     struct tm *tm;
 
-    /* REVIEW(c17): possible bug: start_time is long but time()/gmtime() take
-       time_t *; this only works where time_t is long.  On ABIs with a 64-bit
-       time_t and 32-bit long, gmtime() reads past start_time. */
-    start_time = time((long *)0);
+    start_time = time(NULL);
     tm = gmtime(&start_time);
     for (i = 0; i < NREQUESTS; ++i)
         requestfns[i] = nullfun;

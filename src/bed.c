@@ -105,9 +105,10 @@ int main(void) /* inside temporary */
         }
         /* REVIEW(c17): INT used as an fd_set bitmask; see socketbe.c. */
         inputfds2 = inputfds;
-        /* REVIEW(c17): 'timeout' is reused across calls, but Linux select()
-           overwrites it with the time remaining; after the first timeout it
-           stays 0 and this loop busy-spins.  Re-set it before each call. */
+        /* Fixed: 'timeout' was set once, but Linux select() overwrites it with
+           the time remaining, so after the first timeout the loop busy-spun. */
+        timeout.tv_sec = 2;
+        timeout.tv_usec = 0;
         /* REVIEW(c17): readiness is tested on the raw fd, but requests are
            read through stdio (player[].inp).  If a client pipelines several
            requests, they all land in the FILE buffer, select() reports the fd

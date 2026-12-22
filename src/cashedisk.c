@@ -76,7 +76,8 @@ void addtohash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
 }
 
 INT hash(INT blocknumber) {
-    /* REVIEW(c17): the multiply relies on signed-overflow wraparound, which
-       is undefined behaviour in C; it should be done in UINT. */
-    return (XU_ABS(blocknumber * HASHMULT) % HASHSIZE);
+    /* Fixed: the multiply relied on signed-overflow wraparound (undefined
+       behaviour); it is now done in UINT.  The table is in memory only, so
+       the different bucket choice has no on-disk effect. */
+    return ((INT)(((UINT)blocknumber * (UINT)HASHMULT) % HASHSIZE));
 }

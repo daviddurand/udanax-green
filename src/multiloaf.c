@@ -281,8 +281,9 @@ static freediskconscell *hashfromdiskblock(INT diskblocknumber) {
 }
 
 INT fdhash(INT diskblocknumber) {
-    /* REVIEW(c17): signed-overflow wraparound assumed, as in hash(). */
-    return (XU_ABS(diskblocknumber * FDHASHMULT) % FDHASHTABLESIZE);
+    /* Fixed: unsigned arithmetic instead of signed-overflow wraparound, as in
+       hash(); in-memory only. */
+    return ((INT)(((UINT)diskblocknumber * (UINT)FDHASHMULT) % FDHASHTABLESIZE));
 }
 #define BESTFIT
 #ifdef BESTFIT

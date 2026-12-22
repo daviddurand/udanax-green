@@ -255,15 +255,17 @@ UINT functionintof(humber h) {
                 return ((((h[1] << 8) + h[2]) << 8) + h[3]);
             case 5:
                 /*fprintf(stderr,"%x %x %x %x ",h[1],h[2],h[3],h[4]);*/
-                /* REVIEW(c17): h[] is promoted to (signed) int, so for h[1] >= 0x80
-                   the last << 8 overflows int (undefined behaviour).  Values
-                   >= 2^31 written by humberput() cannot be decoded portably;
-                   the shifts should be done in UINT/uint32_t. */
-                k = (((((h[1] << 8) + h[2]) << 8) + h[3]) << 8) + h[4];
-                if (k == -1) {
-                    gerror("-1 in intof \n");
+                /* Fixed: h[] was promoted to (signed) int, so for h[1] >= 0x80
+                   the last << 8 overflowed int (undefined behaviour).  Now
+                   assembled in uint32_t; same result where it was defined. */
+                {
+                    uint32_t v = ((uint32_t)h[1] << 24) | ((uint32_t)h[2] << 16) |
+                                 ((uint32_t)h[3] << 8) | (uint32_t)h[4];
+                    if (v == UINT32_MAX) {
+                        gerror("-1 in intof \n");
+                    }
+                    return (v);
                 }
-                return (k);
             default:
                 fprintf(stderr, "case %" XU_PRId " in intof close by bytes: ", k);
                 for (i = -8; i < 0; i++)

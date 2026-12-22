@@ -50,10 +50,8 @@ void processrcfile(void) {
     INT temp;
     if ((rcfd = fopen(RCFILENAME, "r")) != NULL) {
         while (fgets(buf, BUFSIZ, rcfd)) {
-            /* REVIEW(c17): unbounded %s into 256-byte name/line from a BUFSIZ line:
-               a long word in .backendrc overflows these static buffers.  Use
-               "%255s = %255s". */
-            if (buf[0] != '#' && sscanf(buf, "%s = %s", name, line) == 2) {
+            /* Fixed: unbounded %s into the 256-byte name/line buffers. */
+            if (buf[0] != '#' && sscanf(buf, "%255s = %255s", name, line) == 2) {
                 if (!strcmp(name, BACKENDFILEMETANAME))
                     strcpy(backendfilename, line);
                 else if (!strcmp(name, ACCOUNTFILEMETANAME))
