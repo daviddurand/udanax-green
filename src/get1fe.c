@@ -197,17 +197,20 @@ void playwithalloc(typetask *taskptr) {
 #include "players.h"
 
 bool getxaccount(typetask *taskptr, typeisa *accountptr) {
+    tumbler account;
 
     logstuff = TRUE;
     if (interfaceinput)
         fprintf(interfaceinput, "%d~", XACCOUNT);
 
-    /* REVIEW(c17): the parse result is discarded and TRUE is always
-       returned, so a malformed account is installed for the player and the
-       protocol stream is left desynchronized. */
-    (void)(gettumbler(taskptr, accountptr) && validaccount(taskptr, accountptr));
-    player[user].account = *accountptr;
-    taskptr->account = *accountptr;
+    /* Fixed: the parse result was discarded and TRUE returned, so a malformed
+       account was installed and reported as success.  This also stored into
+       player[user].account, which is the previously served player when called
+       from new_players(); callers already pass the right player's account. */
+    if (!(gettumbler(taskptr, &account) && validaccount(taskptr, &account)))
+        return (FALSE);
+    *accountptr = account;
+    taskptr->account = account;
     return (TRUE);
 }
 

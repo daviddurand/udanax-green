@@ -113,13 +113,18 @@ void new_players(PLAYER players[], /* array of player info structures      */
                 taskptr->outp = stderr; /* to get account from intx or ints */
 
                 /* REVIEW(c17): getrequest()'s result is ignored (the request
-                   need not be XACCOUNT).  getxaccount() also stores into
-                   players[user].account, where 'user' is the previously served
-                   player, not this new slot -- clobbering an existing
-                   player's account.  EOF here calls frontenddied(), which
+                   need not be XACCOUNT).  EOF here calls frontenddied(), which
                    longjmps to a stale jmp_buf (see bed.c). */
                 getrequest(taskptr, &requestinstance);
-                getxaccount(taskptr, &(players[*n_playersp].account));
+                /* Fixed: a login whose account does not parse is now refused
+                   (handled like the other connection errors above). */
+                if (!getxaccount(taskptr, &(players[*n_playersp].account))) {
+                    fprintf(stderr, "bad account from new connection\n");
+                    /* Close the connection (both FILEs share socket s). */
+                    fclose(players[*n_playersp].outp);
+                    fclose(players[*n_playersp].inp);
+                    break;
+                }
                 logaccount(&(players[*n_playersp].account));
 
                 taskptr->outp = temp; /* Now make output go to right place */

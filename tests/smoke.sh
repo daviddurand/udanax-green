@@ -74,6 +74,13 @@ if command -v nc >/dev/null 2>&1; then
     "$BUILD_DIR/backenddaemon" &
     pid=$!
     sleep 1
+    # A login whose account does not parse must be refused (disconnected)
+    # without taking the daemon down.
+    if (printf 'SOCKET\n34~x\n'; sleep 1) | with_timeout 5 nc localhost "$port" >/dev/null 2>&1; then
+        pass "backenddaemon disconnects a client with a malformed account"
+    else
+        fail "backenddaemon did not disconnect a client with a malformed account"
+    fi
     # login: device "SOCKET", XACCOUNT (34~) 1.1.0.1, then FEBE handshake,
     # create document, quit.  Requests are paced like a real front end: the
     # daemon select()s on the raw socket but reads through stdio, so requests
