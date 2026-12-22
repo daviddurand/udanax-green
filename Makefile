@@ -57,8 +57,11 @@ INC_DIR := headers
 CSTD     := -std=c17
 OPTFLAGS ?= -O1 -g
 WARNINGS ?= -Wall -Wno-unused-variable -Wno-unused-but-set-variable \
-            -Wno-unused-function -Wno-parentheses -Wno-dangling-else
-CPPFLAGS += -I$(INC_DIR) -DXU_WORD_BITS=$(WORD_BITS)
+            -Wno-unused-function -Wno-parentheses -Wno-dangling-else \
+            -Werror=implicit-function-declaration -Werror=implicit-int
+# -std=c17 is strict ISO C, so POSIX functions (fdopen, select, ...) must be
+# requested explicitly or glibc leaves them undeclared.
+CPPFLAGS += -I$(INC_DIR) -DXU_WORD_BITS=$(WORD_BITS) -D_XOPEN_SOURCE=700
 CFLAGS   += $(CSTD) -fno-common $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS)
 LDFLAGS  += $(ARCH_FLAGS)
 DEPFLAGS  = -MMD -MP
