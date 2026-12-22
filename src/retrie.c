@@ -143,6 +143,11 @@ typecontext *findlastcbcseq(typecorecrum *fullcrumptr) {
         for (; getrightbro(ptr); ptr = ptr->rightbro)
             tumbleradd(&offset, &ptr->cwid.dsas[WIDTH], &offset);
         if (ptr->height == 0) {
+            /* REVIEW(c17): offset is a single tumbler but is passed as a typewid
+               (two tumblers); makecontextfromcbc's movewisp() reads a whole
+               typewid from it, overrunning this stack variable (found by
+               AddressSanitizer on re-open).  Harmless only because the granf
+               uses just the first dimension. */
             c = makecontextfromcbc((typecbc *)ptr, (typewid *)&offset);
             return (c);
         }
