@@ -1,4 +1,4 @@
-/* Copyright � 1979-1999 Udanax.com. All rights reserved.
+/* Copyright (c) 1979-1999 Udanax.com. All rights reserved.
 
  * This code is licensed under the terms of The Udanax Open-Source License,
  * which contains precisely the terms of the X11 License.  The full text of
@@ -29,132 +29,132 @@ FILE *interfaceinput;
 extern FILE *febelog;
 extern bool firstputforrequest;
 typetask *taskptrx;
-tumbler defaultaccount = { 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0 }; /* 1.1.0.1 */
+tumbler defaultaccount = {0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0}; /* 1.1.0.1 */
 
 int main(void) {
-	typetask task;
-	void exit();
-	bool establishprotocol();
-	char buf[100];
-	FILE *fd;
-	struct tm *local;
-	long clock;
+    typetask task;
+    void exit();
+    bool establishprotocol();
+    char buf[100];
+    FILE *fd;
+    struct tm *local;
+    long clock;
 
-	taskptrx = &task;
-	febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null",
-			"a");
+    taskptrx = &task;
+    febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null", "a");
 
-	clock = time(0);
-	local = localtime(&clock);
-	sprintf(buf,
-			"ln%d.%d.%d:%d", local->tm_mon+1, local->tm_mday, local->tm_hour, local->tm_min);
-	//interfaceinput = fopen(buf, "w");
-	/*
-	 #ifndef DISTRIBUTION
-	 sprintf(buf,"febe%d.%d.%d:%d",local->tm_mon+1,local->tm_mday,local->tm_hour,local->tm_min);
-	 febelog = fopen(buf, "w");
-	 #endif
-	 */
+    clock = time(0);
+    local = localtime(&clock);
+    sprintf(buf, "ln%d.%d.%d:%d", local->tm_mon + 1, local->tm_mday, local->tm_hour, local->tm_min);
+    //interfaceinput = fopen(buf, "w");
+    /*
+     #ifndef DISTRIBUTION
+     sprintf(buf,"febe%d.%d.%d:%d",local->tm_mon+1,local->tm_mday,local->tm_hour,local->tm_min);
+     febelog = fopen(buf, "w");
+     #endif
+     */
 
-	freopen("backenderror", "w", stderr); /* CHANGE THIS ?? */
-	setbuf(stderr, NULL );
-	processrcfile();
+    freopen("backenderror", "w", stderr); /* CHANGE THIS ?? */
+    setbuf(stderr, NULL);
+    processrcfile();
 
-	setbuf(stdin, inputbuffer);
-	setbuf(stdout, outputbuffer);
+    setbuf(stdin, inputbuffer);
+    setbuf(stdout, outputbuffer);
 
-	if (!establishprotocol(stdin, stdout))
-		exit(1);
+    if (!establishprotocol(stdin, stdout))
+        exit(1);
 
-	debug = FALSE;
+    debug = FALSE;
 
-	init(1);
-	inittask(&task);
+    init(1);
+    inittask(&task);
 
-	initmagicktricks();
+    initmagicktricks();
 
-	movetumbler(&defaultaccount, &task.account);
+    movetumbler(&defaultaccount, &task.account);
 
-	for (;;) {
-		ntaskorcommand++;
-		xanadu(&task);
-		testforreservedness("main");
-		logfile = nulllog;
-	}
-	/*lookatalloc();*/
+    for (;;) {
+        ntaskorcommand++;
+        xanadu(&task);
+        testforreservedness("main");
+        logfile = nulllog;
+    }
+    /*lookatalloc();*/
 }
 
 void xanadu(typetask *taskptr) {
-	typerequest request;
+    typerequest request;
 
-	if (febelog && febelog != nulllog)
-		fprintf(febelog, "\nfe:\n");
-	firstputforrequest = TRUE;
-	logstuff = FALSE;
-	if (getrequest(taskptr, &request)) {
-		(*requestfns[request])(taskptr);
-		sendresultoutput(taskptr);
-	} else {
-		taskptr->inp = stdin;
-	}
-	tfree(taskptr);
-	/*lookatalloc();*/
-	if (interfaceinput && interfaceinput != nulllog)
-		fflush(interfaceinput);
-	logstuff = FALSE;
+    if (febelog && febelog != nulllog)
+        fprintf(febelog, "\nfe:\n");
+    firstputforrequest = TRUE;
+    logstuff = FALSE;
+    if (getrequest(taskptr, &request)) {
+        (*requestfns[request])(taskptr);
+        sendresultoutput(taskptr);
+    }
+    else {
+        taskptr->inp = stdin;
+    }
+    tfree(taskptr);
+    /*lookatalloc();*/
+    if (interfaceinput && interfaceinput != nulllog)
+        fflush(interfaceinput);
+    logstuff = FALSE;
 }
 
-bool establishprotocol(inp, outp)
-	FILE *inp, *outp; {
-	char ch;
-	typetask temptask;
+bool establishprotocol(inp, outp) FILE *inp, *outp;
+{
+    char ch;
+    typetask temptask;
 
-	if (febelog && febelog != nulllog)
-		fprintf(febelog, "fe:\n");
-	firstputforrequest = TRUE;
+    if (febelog && febelog != nulllog)
+        fprintf(febelog, "fe:\n");
+    firstputforrequest = TRUE;
 
-	/* This is the metaprotocol for the time being */
+    /* This is the metaprotocol for the time being */
 
-	temptask.inp = inp;
-	temptask.outp = outp;
-	temptask.errp = stderr;
+    temptask.inp = inp;
+    temptask.outp = outp;
+    temptask.errp = stderr;
 
-	while ((ch = pullc(&temptask)) != '\n')
-		;
-	while ((ch = pullc(&temptask)) == '\n')
-		;
-	if (ch == 'P' && pullc(&temptask) == '0' && pullc(&temptask) == '~') {
-		xuputstring("\nP0~", temptask.outp);
-		sendresultoutput(&temptask);
-		return TRUE;
-	} else {
-		xuputstring("\nP?~", temptask.outp);
-		sendresultoutput(&temptask);
-		return FALSE;
-	}
+    while ((ch = pullc(&temptask)) != '\n')
+        ;
+    while ((ch = pullc(&temptask)) == '\n')
+        ;
+    if (ch == 'P' && pullc(&temptask) == '0' && pullc(&temptask) == '~') {
+        xuputstring("\nP0~", temptask.outp);
+        sendresultoutput(&temptask);
+        return TRUE;
+    }
+    else {
+        xuputstring("\nP?~", temptask.outp);
+        sendresultoutput(&temptask);
+        return FALSE;
+    }
 }
 
 void frontenddied(void) {
-	fprintf(stderr, "The frontend apparently has died.\n");
-	diskexit();
-	gerror("The frontend died");
+    fprintf(stderr, "The frontend apparently has died.\n");
+    diskexit();
+    gerror("The frontend died");
 }
 
 /* for  linker until we get this cleaned up */
-void setmaximumsetupsize(taskptr)
-	typetask *taskptr; {
+void setmaximumsetupsize(taskptr) typetask *taskptr;
+{
 }
 
-void sourceunixcommand(taskptr)
-	typetask *taskptr; {
+void sourceunixcommand(taskptr) typetask *taskptr;
+{
 }
 
 bool decrementusers() {
-	return (FALSE);
+    return (FALSE);
 }
 
 int isthisusersdocument(tumbler *tp) {
-	bool result = tumbleraccounteq(tp, &taskptrx->account);
+    bool result = tumbleraccounteq(tp, &taskptrx->account);
 
-	return result;
+    return result;
 }

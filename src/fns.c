@@ -1,9 +1,9 @@
-/* Copyright � 1979-1999 Udanax.com. All rights reserved.
+/* Copyright (c) 1979-1999 Udanax.com. All rights reserved.
 
- * This code is licensed under the terms of The Udanax Open-Source License, 
- * which contains precisely the terms of the X11 License.  The full text of 
- * The Udanax Open-Source License can be found in the distribution in the file 
- * license.html.  If this file is absent, a copy can be found at 
+ * This code is licensed under the terms of The Udanax Open-Source License,
+ * which contains precisely the terms of the X11 License.  The full text of
+ * The Udanax Open-Source License can be found in the distribution in the file
+ * license.html.  If this file is absent, a copy can be found at
  * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
  */
 /* Fns.d -  Xanadu Back-end Top Level Functions */
@@ -18,46 +18,44 @@ extern FILE *interfaceinput;
 extern int backenddaemon;
 
 void finddocscontaining(typetask *taskptr) {
-	typespecset specset;
-	typelinkset addressset;
-	bool getfinddocscontaining(), dofinddocscontaining();
+    typespecset specset;
+    typelinkset addressset;
+    bool getfinddocscontaining(), dofinddocscontaining();
 
-	if (getfinddocscontaining(taskptr, &specset)
-			&& dofinddocscontaining(taskptr, specset, &addressset))
-		putfinddocscontaining(taskptr, (typeitemset) addressset);
-	else
-		putrequestfailed(taskptr);
+    if (getfinddocscontaining(taskptr, &specset) &&
+        dofinddocscontaining(taskptr, specset, &addressset))
+        putfinddocscontaining(taskptr, (typeitemset)addressset);
+    else
+        putrequestfailed(taskptr);
 }
 
 void copy(typetask *taskptr) {
-	typeisa docisa, vsa;
-	typespecset localspecset;
-	bool getcopy(), docopy();
+    typeisa docisa, vsa;
+    typespecset localspecset;
+    bool getcopy(), docopy();
 
-	if (getcopy(taskptr, &docisa, &vsa, &localspecset)
-			&& docopy(taskptr, &docisa, &vsa, localspecset))
-		putcopy(taskptr);
-	else
-		putrequestfailed(taskptr);
+    if (getcopy(taskptr, &docisa, &vsa, &localspecset) &&
+        docopy(taskptr, &docisa, &vsa, localspecset))
+        putcopy(taskptr);
+    else
+        putrequestfailed(taskptr);
 }
 
 #ifdef UnDEfined
-void
-copy ( /* kluged unix version for speed */
-		typetask *taskptr
-)
-{
-	typeisa docisa, vsa;
-	typespecset localspecset;
-	bool getcopy(), docopy();
+void copy(/* kluged unix version for speed */
+          typetask *taskptr) {
+    typeisa docisa, vsa;
+    typespecset localspecset;
+    bool getcopy(), docopy();
 
-	(void) getcopy (taskptr, &docisa, &vsa, &localspecset);
-	(void) putcopy (taskptr);
-	if (!docopy (taskptr, &docisa, &vsa, /*& ECH according to lint*/&localspecset))/* zzz aug 21 1999 reg ? this may cause trouble **/
+    (void)getcopy(taskptr, &docisa, &vsa, &localspecset);
+    (void)putcopy(taskptr);
+    if (!docopy(taskptr, &docisa, &vsa, /*& ECH according to lint*/
+                &localspecset))         /* zzz aug 21 1999 reg ? this may cause trouble **/
 #ifndef DISTRIBUTION
-	fprintf(stderr,"copy failed \n");
+        fprintf(stderr, "copy failed \n");
 #else
-	;
+        ;
 #endif
 }
 #endif
@@ -78,57 +76,58 @@ copy ( /* kluged unix version for speed */
  }*/
 
 void insert(/* cheating version for unix zzz */
-typetask *taskptr) {
-	typeisa docisa, vsa;
-	typetextset textset;
-	bool getinsert(), doinsert();
+            typetask *taskptr) {
+    typeisa docisa, vsa;
+    typetextset textset;
+    bool getinsert(), doinsert();
 
-	(void) getinsert(taskptr, &docisa, &vsa, &textset);
-	putinsert(taskptr);
-	if (!doinsert(taskptr, &docisa, &vsa, textset))
+    (void)getinsert(taskptr, &docisa, &vsa, &textset);
+    putinsert(taskptr);
+    if (!doinsert(taskptr, &docisa, &vsa, textset))
 #ifndef DISTRIBUTION
-		fprintf(stderr, "requestfailed in insert\n");
+        fprintf(stderr, "requestfailed in insert\n");
 #else
-	;
+        ;
 #endif
 }
 
 void createlink(typetask *taskptr) {
-	typeisa docisa, linkisa;
-	typespecset fromspecset, tospecset, threespecset;
-	bool getcreatelink(), docreatelink();
+    typeisa docisa, linkisa;
+    typespecset fromspecset, tospecset, threespecset;
+    bool getcreatelink(), docreatelink();
 
-	if (getcreatelink(taskptr, &docisa, &fromspecset, &tospecset, &threespecset)
-			&& docreatelink(taskptr, &docisa, fromspecset, tospecset,
-					threespecset, &linkisa)) {
-		putcreatelink(taskptr, &linkisa);
-	} else
-		putrequestfailed(taskptr);
+    if (getcreatelink(taskptr, &docisa, &fromspecset, &tospecset, &threespecset) &&
+        docreatelink(taskptr, &docisa, fromspecset, tospecset, threespecset, &linkisa)) {
+        putcreatelink(taskptr, &linkisa);
+    }
+    else
+        putrequestfailed(taskptr);
 }
 
 void followlink(typetask *taskptr) {
-	typeisa linkisa;
-	typespecset specset;
-	INT whichend;
-	bool getfollowlink(), dofollowlink();
+    typeisa linkisa;
+    typespecset specset;
+    INT whichend;
+    bool getfollowlink(), dofollowlink();
 
-	if (getfollowlink(taskptr, &linkisa, &whichend)
-			&& dofollowlink(taskptr, &linkisa, &specset, whichend)) {
-		putfollowlink(taskptr, specset);
-	} else
-		putrequestfailed(taskptr);
+    if (getfollowlink(taskptr, &linkisa, &whichend) &&
+        dofollowlink(taskptr, &linkisa, &specset, whichend)) {
+        putfollowlink(taskptr, specset);
+    }
+    else
+        putrequestfailed(taskptr);
 }
 
 void retrievedocvspanset(typetask *taskptr) {
-	typeisa docisa;
-	typevspanset vspanset;
-	bool getretrievedocvspanset(), doretrievedocvspanset();
+    typeisa docisa;
+    typevspanset vspanset;
+    bool getretrievedocvspanset(), doretrievedocvspanset();
 
-	if (getretrievedocvspanset(taskptr, &docisa)
-			&& doretrievedocvspanset(taskptr, &docisa, &vspanset))
-		putretrievedocvspanset(taskptr, &vspanset);
-	else
-		putrequestfailed(taskptr);
+    if (getretrievedocvspanset(taskptr, &docisa) &&
+        doretrievedocvspanset(taskptr, &docisa, &vspanset))
+        putretrievedocvspanset(taskptr, &vspanset);
+    else
+        putrequestfailed(taskptr);
 }
 
 /* void rearrange (taskptr)
@@ -147,105 +146,102 @@ void retrievedocvspanset(typetask *taskptr) {
  }
  */
 
-void rearrange( /* speed hack for unix */
-typetask *taskptr) {
-	typeisa docisa;
-	typecutseq cutseq;
-	bool getrearrange(), dorearrange();
+void rearrange(/* speed hack for unix */
+               typetask *taskptr) {
+    typeisa docisa;
+    typecutseq cutseq;
+    bool getrearrange(), dorearrange();
 
-	(void) getrearrange(taskptr, &docisa, &cutseq);
-	putrearrange(taskptr);
-	if (!dorearrange(taskptr, &docisa, &cutseq))
+    (void)getrearrange(taskptr, &docisa, &cutseq);
+    putrearrange(taskptr);
+    if (!dorearrange(taskptr, &docisa, &cutseq))
 #ifndef DISTRIBUTION
-		fprintf(stderr, "rearrange failed \n");
+        fprintf(stderr, "rearrange failed \n");
 #else
-	;
+        ;
 #endif
 }
 
 void retrievev(typetask *taskptr) {
-	typespecset specset;
-	typevstuffset vstuffset;
-	bool getretrievev(), doretrievev();
+    typespecset specset;
+    typevstuffset vstuffset;
+    bool getretrievev(), doretrievev();
 
-	if (getretrievev(taskptr, &specset)
-			&& doretrievev(taskptr, specset, &vstuffset))
-		putretrievev(taskptr, &vstuffset);
-	else
-		putrequestfailed(taskptr);
+    if (getretrievev(taskptr, &specset) && doretrievev(taskptr, specset, &vstuffset))
+        putretrievev(taskptr, &vstuffset);
+    else
+        putrequestfailed(taskptr);
 }
 
 void findlinksfromtothree(typetask *taskptr) {
-	typespecset fromvspecset, tovspecset, threevspecset;
-	typeispanset homeset;
-	typelinkset linkset;
-	bool getfindlinksfromtothree(), dofindlinksfromtothree();
+    typespecset fromvspecset, tovspecset, threevspecset;
+    typeispanset homeset;
+    typelinkset linkset;
+    bool getfindlinksfromtothree(), dofindlinksfromtothree();
 
-	if (getfindlinksfromtothree(taskptr, &fromvspecset, &tovspecset,
-			&threevspecset, &homeset)
-			&& dofindlinksfromtothree(taskptr, fromvspecset, tovspecset,
-					threevspecset, (typeispan*) NULL/*homeset*/, &linkset))
-		putfindlinksfromtothree(taskptr, linkset);
-	else
-		putrequestfailed(taskptr);
+    if (getfindlinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset, &homeset) &&
+        dofindlinksfromtothree(taskptr, fromvspecset, tovspecset, threevspecset,
+                               (typeispan *)NULL /*homeset*/, &linkset))
+        putfindlinksfromtothree(taskptr, linkset);
+    else
+        putrequestfailed(taskptr);
 }
 
 void findnumoflinksfromtothree(typetask *taskptr) {
-	typespecset fromvspecset, tovspecset, threevspecset;
-	typeispanset homeset;
-	INT numberoflinks;
-	bool getfindnumoflinksfromtothree(), dofindnumoflinksfromtothree();
+    typespecset fromvspecset, tovspecset, threevspecset;
+    typeispanset homeset;
+    INT numberoflinks;
+    bool getfindnumoflinksfromtothree(), dofindnumoflinksfromtothree();
 
-	if (getfindnumoflinksfromtothree(taskptr, &fromvspecset, &tovspecset,
-			&threevspecset, &homeset)
-			&& dofindnumoflinksfromtothree(taskptr, fromvspecset, tovspecset,
-					threevspecset, homeset, &numberoflinks))
-		putfindnumoflinksfromtothree(taskptr, numberoflinks);
-	else
-		putrequestfailed(taskptr);
+    if (getfindnumoflinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset,
+                                     &homeset) &&
+        dofindnumoflinksfromtothree(taskptr, fromvspecset, tovspecset, threevspecset, homeset,
+                                    &numberoflinks))
+        putfindnumoflinksfromtothree(taskptr, numberoflinks);
+    else
+        putrequestfailed(taskptr);
 }
 
 void findnextnlinksfromtothree(typetask *taskptr) {
-	typespecset fromvspecset, tovspecset, threevspecset;
-	typeispanset homeset;
-	typeisa lastlink;
-	typelinkset nextlinkset;
-	INT n;
-	bool getfindnextnlinksfromtothree(), dofindnextnlinksfromtothree();
+    typespecset fromvspecset, tovspecset, threevspecset;
+    typeispanset homeset;
+    typeisa lastlink;
+    typelinkset nextlinkset;
+    INT n;
+    bool getfindnextnlinksfromtothree(), dofindnextnlinksfromtothree();
 
-	if (getfindnextnlinksfromtothree(taskptr, &fromvspecset, &tovspecset,
-			&threevspecset, &homeset, &lastlink, &n)
-			&& dofindnextnlinksfromtothree(taskptr, fromvspecset, tovspecset,
-					threevspecset, homeset, &lastlink, &nextlinkset, &n))
-		putfindnextnlinksfromtothree(taskptr, n, nextlinkset);
-	else
-		putrequestfailed(taskptr);
+    if (getfindnextnlinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset, &homeset,
+                                     &lastlink, &n) &&
+        dofindnextnlinksfromtothree(taskptr, fromvspecset, tovspecset, threevspecset, homeset,
+                                    &lastlink, &nextlinkset, &n))
+        putfindnextnlinksfromtothree(taskptr, n, nextlinkset);
+    else
+        putrequestfailed(taskptr);
 }
 
 void navigateonht(typetask *taskptr) {
 #ifndef DISTRIBUTION
-	error(taskptr, "GACK !  (historical trace)\n");
+    error(taskptr, "GACK !  (historical trace)\n");
 #endif
-	/*
-	 typeisa docisa, htisa;
-	 typehtpath turninginstructions;
-	 bool getnavigateonht();
-	 if (getnavigateonht(taskptr, &docisa, &htisa, &turninginstructions))
-	 donavigateonht(taskptr, &docisa, &htisa, &turninginstructions);
-	 */
+    /*
+     typeisa docisa, htisa;
+     typehtpath turninginstructions;
+     bool getnavigateonht();
+     if (getnavigateonht(taskptr, &docisa, &htisa, &turninginstructions))
+     donavigateonht(taskptr, &docisa, &htisa, &turninginstructions);
+     */
 }
 
 void showrelationof2versions(typetask *taskptr) {
-	typespecset version1, version2;
-	typespanpairset relation;
-	bool getshowrelationof2versions(), doshowrelationof2versions();
+    typespecset version1, version2;
+    typespanpairset relation;
+    bool getshowrelationof2versions(), doshowrelationof2versions();
 
-	if (getshowrelationof2versions(taskptr, &version1, &version2)
-			&& doshowrelationof2versions(taskptr, version1, version2,
-					&relation))
-		putshowrelationof2versions(taskptr, relation);
-	else
-		putrequestfailed(taskptr);
+    if (getshowrelationof2versions(taskptr, &version1, &version2) &&
+        doshowrelationof2versions(taskptr, version1, version2, &relation))
+        putshowrelationof2versions(taskptr, relation);
+    else
+        putrequestfailed(taskptr);
 }
 
 /*
@@ -253,7 +249,7 @@ void showrelationof2versions(typetask *taskptr) {
  typetask *taskptr;
  {
  typeisa doc1, doc2;
- INT relation;	// temp //
+ INT relation;  // temp //
  bool getshowrelationof2versions(), doshowrelationof2versions();
 
  if (getshowrelationof2versions(taskptr, &doc1, &doc2))
@@ -263,38 +259,36 @@ void showrelationof2versions(typetask *taskptr) {
  */
 
 void createnewdocument(typetask *taskptr) {
-	typeisa newdocisa;
-	bool docreatenewdocument();
+    typeisa newdocisa;
+    bool docreatenewdocument();
 
-	getcreatenewdocument();
-	if (docreatenewdocument(taskptr, &newdocisa))
-		putcreatenewdocument(taskptr, &newdocisa);
-	else
-		putrequestfailed(taskptr);
+    getcreatenewdocument();
+    if (docreatenewdocument(taskptr, &newdocisa))
+        putcreatenewdocument(taskptr, &newdocisa);
+    else
+        putrequestfailed(taskptr);
 }
 
 void createnewversion(typetask *taskptr) {
-	typeisa originaldocisa, newdocisa;
-	bool getcreatenewversion(), docreatenewversion();
+    typeisa originaldocisa, newdocisa;
+    bool getcreatenewversion(), docreatenewversion();
 
-	if (getcreatenewversion(taskptr, &originaldocisa)
-			&& docreatenewversion(taskptr, &originaldocisa, &originaldocisa,
-					&newdocisa))
-		putcreatenewversion(taskptr, &newdocisa);
-	else
-		putrequestfailed(taskptr);
+    if (getcreatenewversion(taskptr, &originaldocisa) &&
+        docreatenewversion(taskptr, &originaldocisa, &originaldocisa, &newdocisa))
+        putcreatenewversion(taskptr, &newdocisa);
+    else
+        putrequestfailed(taskptr);
 }
 
 void retrievedocvspan(typetask *taskptr) {
-	typeisa docisa;
-	typevspan vspan;
-	bool getretrievedocvspan(), doretrievedocvspan();
+    typeisa docisa;
+    typevspan vspan;
+    bool getretrievedocvspan(), doretrievedocvspan();
 
-	if (getretrievedocvspan(taskptr, &docisa)
-			&& doretrievedocvspan(taskptr, &docisa, &vspan))
-		putretrievedocvspan(taskptr, &vspan);
-	else
-		putrequestfailed(taskptr);
+    if (getretrievedocvspan(taskptr, &docisa) && doretrievedocvspan(taskptr, &docisa, &vspan))
+        putretrievedocvspan(taskptr, &vspan);
+    else
+        putrequestfailed(taskptr);
 }
 
 /*
@@ -313,91 +307,94 @@ void retrievedocvspan(typetask *taskptr) {
  putrequestfailed (taskptr);
  }
  */
-void deletevspan( /* kluged unix version for speed */
-typetask *taskptr) {
-	typeisa docisa;
-	typespan vspan;
-	bool getdeletevspan(), dodeletevspan();
+void deletevspan(/* kluged unix version for speed */
+                 typetask *taskptr) {
+    typeisa docisa;
+    typespan vspan;
+    bool getdeletevspan(), dodeletevspan();
 
-	(void) getdeletevspan(taskptr, &docisa, &vspan);
-	putdeletevspan(taskptr);
-	if (!dodeletevspan(taskptr, &docisa, &vspan))
+    (void)getdeletevspan(taskptr, &docisa, &vspan);
+    putdeletevspan(taskptr);
+    if (!dodeletevspan(taskptr, &docisa, &vspan))
 #ifndef DISTRIBUTION
-		fprintf(stderr, "deletevspan failed \n");
+        fprintf(stderr, "deletevspan failed \n");
 #else
-	;
+        ;
 #endif
 }
 
 void retrieveendsets(typetask *taskptr) {
-	typespecset specset, fromset, toset, threeset;
-	bool getretrieveendsets(), doretrieveendsets();
+    typespecset specset, fromset, toset, threeset;
+    bool getretrieveendsets(), doretrieveendsets();
 
-	if (getretrieveendsets(taskptr, &specset)
-			&& doretrieveendsets(taskptr, specset, &fromset, &toset,
-					&threeset)) {
+    if (getretrieveendsets(taskptr, &specset) &&
+        doretrieveendsets(taskptr, specset, &fromset, &toset, &threeset)) {
 
-		putretrieveendsets(taskptr, fromset, toset, threeset);
-	} else
-		putrequestfailed(taskptr);
+        putretrieveendsets(taskptr, fromset, toset, threeset);
+    }
+    else
+        putrequestfailed(taskptr);
 }
 
 void xaccount(typetask *taskptr) {
-	bool getxaccount();
+    bool getxaccount();
 
-	if (getxaccount(taskptr, &(player[user].account))) {
-		putxaccount(taskptr);
-	} else {
-		putrequestfailed(taskptr);
-	}
+    if (getxaccount(taskptr, &(player[user].account))) {
+        putxaccount(taskptr);
+    }
+    else {
+        putrequestfailed(taskptr);
+    }
 }
 
 void createnode_or_account(typetask *taskptr) {
-	tumbler t;
-	bool getcreatenode_or_account(), docreatenode_or_account();
+    tumbler t;
+    bool getcreatenode_or_account(), docreatenode_or_account();
 
-	if (getcreatenode_or_account(taskptr, &t)
-			&& docreatenode_or_account(taskptr, &t)) {
-		putcreatenode_or_account(taskptr, &t);
-	} else {
-		putrequestfailed(taskptr);
-	}
+    if (getcreatenode_or_account(taskptr, &t) && docreatenode_or_account(taskptr, &t)) {
+        putcreatenode_or_account(taskptr, &t);
+    }
+    else {
+        putrequestfailed(taskptr);
+    }
 }
 
 void myopen(typetask *taskptr) {
-	tumbler t, newt;
-	int type, mode;
-	bool getopen(), doopen();
+    tumbler t, newt;
+    int type, mode;
+    bool getopen(), doopen();
 
-	if (getopen(taskptr, &t, &type, &mode)
-			&& doopen(taskptr, &t, &newt, type, mode, user)) {
-		putopen(taskptr, &newt);
-	} else {
-		putrequestfailed(taskptr);
-	}
+    if (getopen(taskptr, &t, &type, &mode) && doopen(taskptr, &t, &newt, type, mode, user)) {
+        putopen(taskptr, &newt);
+    }
+    else {
+        putrequestfailed(taskptr);
+    }
 }
 
 void myclose(typetask *taskptr) {
-	tumbler t;
-	bool getclose(), doclose();
+    tumbler t;
+    bool getclose(), doclose();
 
-	if (getclose(taskptr, &t) && doclose(taskptr, &t, user)) {
-		putclose(taskptr);
-	} else {
-		putrequestfailed(taskptr);
-	}
+    if (getclose(taskptr, &t) && doclose(taskptr, &t, user)) {
+        putclose(taskptr);
+    }
+    else {
+        putrequestfailed(taskptr);
+    }
 }
 
 void quitxanadu(typetask *taskptr) {
-	void diskexit();
+    void diskexit();
 
-	putquitxanadu(taskptr);
-	if (!backenddaemon) {
-		if (interfaceinput) {
-			fprintf(interfaceinput, "%d~\n", QUIT);
-			fclose(interfaceinput);
-		}
-		diskexit();
-	} else
-		dobertexit(user); /* Close all of the user's outstanding opens */
+    putquitxanadu(taskptr);
+    if (!backenddaemon) {
+        if (interfaceinput) {
+            fprintf(interfaceinput, "%d~\n", QUIT);
+            fclose(interfaceinput);
+        }
+        diskexit();
+    }
+    else
+        dobertexit(user); /* Close all of the user's outstanding opens */
 }

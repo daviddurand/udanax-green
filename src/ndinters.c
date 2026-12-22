@@ -1,4 +1,4 @@
-/* Copyright � 1979-1999 Udanax.com. All rights reserved.
+/* Copyright (c) 1979-1999 Udanax.com. All rights reserved.
 
  * This code is licensed under the terms of The Udanax Open-Source License,
  * which contains precisely the terms of the X11 License.  The full text of
@@ -34,10 +34,10 @@
  *ptrptr = ptr;
  // offset is already set appropriately //
  }*/
-void newfindintersectionnd(typecuc *fullcrumptr, typeknives *knives,
-		typecuc **ptrptr, typewid *offset) {
-	*ptrptr = fullcrumptr;
-	clear(offset, sizeof(*offset));
+void newfindintersectionnd(typecuc *fullcrumptr, typeknives *knives, typecuc **ptrptr,
+                           typewid *offset) {
+    *ptrptr = fullcrumptr;
+    clear(offset, sizeof(*offset));
 }
 /*  typecorecrum *
  findthecutsonnd (father, offset, knives)
@@ -73,16 +73,17 @@ void newfindintersectionnd(typecuc *fullcrumptr, typeknives *knives,
 /* is TRUE if satisfied on ANY cuts
  ** is ONLY satisfied by cuts within
  */
-bool cutinthiscrumnd(ptr, offset, knives)
-	typecorecrum *ptr;typewid *offset;typeknives *knives; {
-	INT i;
+bool cutinthiscrumnd(ptr, offset, knives) typecorecrum *ptr;
+typewid *offset;
+typeknives *knives;
+{
+    INT i;
 
-	for (i = 0; i < knives->nblades; ++i) {
-		if (whereoncrum(ptr, offset, &knives->blades[i],
-				knives->dimension) == THRUME)
-			return (TRUE);
-	}
-	return (FALSE);
+    for (i = 0; i < knives->nblades; ++i) {
+        if (whereoncrum(ptr, offset, &knives->blades[i], knives->dimension) == THRUME)
+            return (TRUE);
+    }
+    return (FALSE);
 }
 
 /* is TRUE only if satisfied on ALL cuts.
@@ -106,16 +107,18 @@ bool cutinthiscrumnd(ptr, offset, knives)
  }*/
 
 bool /* old version*/
-allcutswiththiscrumnd(ptr, offset, knives)
-	typecorecrum *ptr;typewid *offset;typeknives *knives; {
-	tumbler cut;
-	INT i, cmp;
+    allcutswiththiscrumnd(ptr, offset, knives) typecorecrum *ptr;
+typewid *offset;
+typeknives *knives;
+{
+    tumbler cut;
+    INT i, cmp;
 
-	for (i = 0; i < knives->nblades; ++i) {
-		tumblercopy(&knives->blades[i], &cut);
-		cmp = whereoncrum(ptr, offset, &cut, knives->dimension);
-		if (cmp == TOMYLEFT || cmp == TOMYRIGHT)
-			return (FALSE);
-	}
-	return (TRUE);
+    for (i = 0; i < knives->nblades; ++i) {
+        tumblercopy(&knives->blades[i], &cut);
+        cmp = whereoncrum(ptr, offset, &cut, knives->dimension);
+        if (cmp == TOMYLEFT || cmp == TOMYRIGHT)
+            return (FALSE);
+    }
+    return (TRUE);
 }

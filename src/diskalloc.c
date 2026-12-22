@@ -1,4 +1,4 @@
-/* Copyright � 1979-1999 Udanax.com. All rights reserved.
+/* Copyright (c) 1979-1999 Udanax.com. All rights reserved.
 
 * This code is licensed under the terms of The Udanax Open-Source License,
 * which contains precisely the terms of the X11 License.  The full text of
@@ -18,152 +18,136 @@ INT enffiledes;
 bool maximumsetupsizehasbeenhit = FALSE;
 INT maximumsetupsize = 0;
 
-char mask[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
+char mask[8] = {1, 2, 4, 8, 16, 32, 64, 128};
 
 /*  typediskloafptr partialdiskalloc(size)
   long size;
 {
   typediskloafptr diskalloc();
-	return(diskalloc());
+    return(diskalloc());
 }
 */
-  INT 
-isalloced (INT n)
-{
-	return (diskheader.bitmap[n/8]|mask[n%8]);
+INT isalloced(INT n) {
+    return (diskheader.bitmap[n / 8] | mask[n % 8]);
 }
-  typediskloafptr 
-diskalloc (void)
+typediskloafptr diskalloc(void)
 /*  Find an unallocated loaf on the the disk,
 *       allocate it (take it off the free list), and
 *       return something thru which I can deal with it.
 */
 {
-  INT i, j;
-  typediskloafptr ret;
+    INT i, j;
+    typediskloafptr ret;
 
-	for (i = 0; i < BITMAPSIZE && !diskheader.bitmap[i];
-		++i);
-	if (i == BITMAPSIZE)
-		gerror ("Out of diskalloc bitmap space.\n");
+    for (i = 0; i < BITMAPSIZE && !diskheader.bitmap[i]; ++i)
+        ;
+    if (i == BITMAPSIZE)
+        gerror("Out of diskalloc bitmap space.\n");
 
-	for (j = 0; j < 8; ++j) {
-		if (diskheader.bitmap[i] & mask[j]) {
-			diskheader.bitmap[i] = diskheader.bitmap[i] & ~mask[j];
-			break;
-		}
-	}
-	ret.diskblocknumber = i*8+j;
-	ret.insidediskblocknumber = 0/*1*/;
-	if (maximumsetupsize && ret.diskblocknumber >= maximumsetupsize){
-		maximumsetupsizehasbeenhit = TRUE;
-	}
-/*fprintf(stderr,"diskalloc returns %d:%d\n",ret.diskblocknumber, ret.insidediskblocknumber);*/
-	return (ret);
+    for (j = 0; j < 8; ++j) {
+        if (diskheader.bitmap[i] & mask[j]) {
+            diskheader.bitmap[i] = diskheader.bitmap[i] & ~mask[j];
+            break;
+        }
+    }
+    ret.diskblocknumber = i * 8 + j;
+    ret.insidediskblocknumber = 0 /*1*/;
+    if (maximumsetupsize && ret.diskblocknumber >= maximumsetupsize) {
+        maximumsetupsizehasbeenhit = TRUE;
+    }
+    /*fprintf(stderr,"diskalloc returns %d:%d\n",ret.diskblocknumber, ret.insidediskblocknumber);*/
+    return (ret);
 }
 
 /* Return the named piece of disk to free space,
 *       i.e. de-allocate it
 */
-void
-diskfree (typediskloafptrdigit loafptr)
-{
-  bool goodblock();
+void diskfree(typediskloafptrdigit loafptr) {
+    bool goodblock();
 
-	if (loafptr == DISKPTRNULL)
-		return;
-	if (!goodblock (loafptr)) {
-		gerror ("Unallocated block in diskfree.\n");
-	}
-	diskheader.bitmap[loafptr/8] = diskheader.bitmap[loafptr/8] | mask[loafptr%8];
+    if (loafptr == DISKPTRNULL)
+        return;
+    if (!goodblock(loafptr)) {
+        gerror("Unallocated block in diskfree.\n");
+    }
+    diskheader.bitmap[loafptr / 8] = diskheader.bitmap[loafptr / 8] | mask[loafptr % 8];
 }
 
-void
-diskset (typediskloafptrdigit loafptr)
-{
-  bool goodblock();
+void diskset(typediskloafptrdigit loafptr) {
+    bool goodblock();
 
-	if (loafptr == DISKPTRNULL)
-		return;
-	if (!goodblock (loafptr)) {
-		gerror ("Unallocated block in diskfree.\n");
-	}
-	diskheader.bitmap[loafptr/8] = diskheader.bitmap[loafptr/8] &~ mask[loafptr%8];
+    if (loafptr == DISKPTRNULL)
+        return;
+    if (!goodblock(loafptr)) {
+        gerror("Unallocated block in diskfree.\n");
+    }
+    diskheader.bitmap[loafptr / 8] = diskheader.bitmap[loafptr / 8] & ~mask[loafptr % 8];
 }
 
-  bool /* FALSE is not good enfilade file */
-readallocinfo (fd)
-  INT fd;
+bool /* FALSE is not good enfilade file */
+    readallocinfo(fd) INT fd;
 {
-  bool ret;
+    bool ret;
 
-	if (lseek (fd, 0L, 0) < 0) {
-		perror("lseek in readallocinfo");
-		gerror("lseek failed\n");
-	}
-	if (read (fd, (char *)&diskheader, sizeof(diskheader)) <= 0) {
-		perror("read");
-		gerror("read\n");
-	}
-	ret = TRUE;
-	if (!(ret = diskheader.hasenftops)) {
-		fprintf (stderr, "Old enffile invalid... re-initializing\n");
-		initheader ();
-		ret = FALSE;
-	}else{
-		enffiledes = fd;
-		readpartialdiskalloctablefromdisk();
-	}
-	return (ret);
+    if (lseek(fd, 0L, 0) < 0) {
+        perror("lseek in readallocinfo");
+        gerror("lseek failed\n");
+    }
+    if (read(fd, (char *)&diskheader, sizeof(diskheader)) <= 0) {
+        perror("read");
+        gerror("read\n");
+    }
+    ret = TRUE;
+    if (!(ret = diskheader.hasenftops)) {
+        fprintf(stderr, "Old enffile invalid... re-initializing\n");
+        initheader();
+        ret = FALSE;
+    }
+    else {
+        enffiledes = fd;
+        readpartialdiskalloctablefromdisk();
+    }
+    return (ret);
 }
 
-void
-initheader (void)
-{
-	setmem (diskheader.bitmap, sizeof (diskheader.bitmap), 0xff);   /* free all */
-	clear (diskheader.bitmap, (NUMDISKLOAFSINHEADER+3)/8+1);
-				/* unfree bitmap and granf and spanf*/
-				/* zzzz this rounds up a byte thus may reserve
-				   unused blocks  fix by clearing bits ! */
+void initheader(void) {
+    setmem(diskheader.bitmap, sizeof(diskheader.bitmap), 0xff); /* free all */
+    clear(diskheader.bitmap, (NUMDISKLOAFSINHEADER + 3) / 8 + 1);
+    /* unfree bitmap and granf and spanf*/
+    /* zzzz this rounds up a byte thus may reserve
+                   unused blocks  fix by clearing bits ! */
 
-	diskheader.hasenftops = FALSE;
-	initincorealloctables();
+    diskheader.hasenftops = FALSE;
+    initincorealloctables();
 }
 
-void
-diskallocexit (INT fd)
-{
-	diskheader.hasenftops = TRUE;
-	savepartialdiskalloctabletodisk();
-	writeallocinfo (fd);
+void diskallocexit(INT fd) {
+    diskheader.hasenftops = TRUE;
+    savepartialdiskalloctabletodisk();
+    writeallocinfo(fd);
 }
 
- void
-writeallocinfo (INT fd)
-{
-	if (lseek (fd, 0L, 0) < 0) {
-		perror("lseek in writeallocinfo");
-		gerror("lseek failed");
-	}
-	if (write (fd, (char*)&diskheader, sizeof(diskheader)) == -1) {
-		perror("write in writeallocinfo");
-		gerror("write failed");
-	}
+void writeallocinfo(INT fd) {
+    if (lseek(fd, 0L, 0) < 0) {
+        perror("lseek in writeallocinfo");
+        gerror("lseek failed");
+    }
+    if (write(fd, (char *)&diskheader, sizeof(diskheader)) == -1) {
+        perror("write in writeallocinfo");
+        gerror("write failed");
+    }
 }
 /*
   bool
 isalloced (loafptr)
   typediskloafptr loafptr;
 {
-	return (!(diskheader.bitmap[loafptr/8] & mask[loafptr%8]));
+    return (!(diskheader.bitmap[loafptr/8] & mask[loafptr%8]));
 }
 */
-  bool
-goodblock (diskptr)
-  typediskloafptrdigit diskptr;
+bool goodblock(diskptr) typediskloafptrdigit diskptr;
 {
-	if (diskptr == 0) return(FALSE);
-	return ( ! (diskheader.bitmap[diskptr/8] & mask[diskptr%8]));
+    if (diskptr == 0)
+        return (FALSE);
+    return (!(diskheader.bitmap[diskptr / 8] & mask[diskptr % 8]));
 }
-
-

@@ -1,4 +1,4 @@
-/* Copyright � 1979-1999 Udanax.com. All rights reserved.
+/* Copyright (c) 1979-1999 Udanax.com. All rights reserved.
 
  * This code is licensed under the terms of The Udanax Open-Source License,
  * which contains precisely the terms of the X11 License.  The full text of
@@ -14,303 +14,302 @@ static widdiffs(typecuc *crumptr);
 /* use with SPAN and POOM */
 
 void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origin is vsa fo crum*/
-typewid *width, /* and in deletend they're single tumblers */
-type2dbottomcruminfo *infoptr, INT index) {
-	INT bothertorecombine;
-	INT oldheight;
-	INT olddiff, newdiff;
-	tumbler oldwid;
+              typewid *width, /* and in deletend they're single tumblers */
+              type2dbottomcruminfo *infoptr, INT index) {
+    INT bothertorecombine;
+    INT oldheight;
+    INT olddiff, newdiff;
+    tumbler oldwid;
 #ifdef UndEfInEd
 #ifndef xDISTRIBUTION
-	foo("insertnd\n");
-	if((ntaskorcommand%100) == 0) { /* do only 1/n of the time */
-		fprintf(stderr,"entering insertnd\n");
-		asserttreeisok(fullcrumptr);
-	}
+    foo("insertnd\n");
+    if ((ntaskorcommand % 100) == 0) { /* do only 1/n of the time */
+        fprintf(stderr, "entering insertnd\n");
+        asserttreeisok(fullcrumptr);
+    }
 #endif
 #endif
 
-	olddiff = widdiffs(fullcrumptr);
-	oldheight = fullcrumptr->height;
-	if (iszerotumbler (&width->dsas[index]))
+    olddiff = widdiffs(fullcrumptr);
+    oldheight = fullcrumptr->height;
+    if (iszerotumbler(&width->dsas[index]))
 #ifndef DISTRIBUTION
-	gerror ("zero width in insertnd\n");
+        gerror("zero width in insertnd\n");
 #else
-	gerror("");
+        gerror("");
 #endif
-	tumblercopy(&fullcrumptr->cwid.dsas[V], &oldwid);
-	switch (fullcrumptr->cenftype) {
+    tumblercopy(&fullcrumptr->cwid.dsas[V], &oldwid);
+    switch (fullcrumptr->cenftype) {
 
-	case POOM:
-		makegappm(taskptr, fullcrumptr, origin, width);
-		checkspecandstringbefore();
-		setwispupwards(fullcrumptr, 0);
-		bothertorecombine = doinsertnd(fullcrumptr, origin, width, infoptr,
-				index);
-		setwispupwards(fullcrumptr, 1);
+        case POOM:
+            makegappm(taskptr, fullcrumptr, origin, width);
+            checkspecandstringbefore();
+            setwispupwards(fullcrumptr, 0);
+            bothertorecombine = doinsertnd(fullcrumptr, origin, width, infoptr, index);
+            setwispupwards(fullcrumptr, 1);
 
-		break;
-	case SPAN:
-		bothertorecombine = doinsertnd(fullcrumptr, origin, width, infoptr,
-				index);
-		setwispupwards(fullcrumptr, 1);
-		/*fixincoresubtreewids(fullcrumptr);// a temp kluge zzz till we find where setwisp isnt called//*/
-		break;
-	default:
+            break;
+        case SPAN:
+            bothertorecombine = doinsertnd(fullcrumptr, origin, width, infoptr, index);
+            setwispupwards(fullcrumptr, 1);
+            /*fixincoresubtreewids(fullcrumptr);// a temp kluge zzz till we find where setwisp isnt called//*/
+            break;
+        default:
 #ifndef DISTRIBUTION
-		gerror("insertnd: bad enftype\n");
+            gerror("insertnd: bad enftype\n");
 #else
-		gerror("");
+            gerror("");
 #endif
-	}
-	if (/*TRUE||*/bothertorecombine || (fullcrumptr->height != oldheight)) {
+    }
+    if (/*TRUE||*/ bothertorecombine || (fullcrumptr->height != oldheight)) {
 #ifndef DISTRIBUTION
-		if (!bothertorecombine) {
-			fprintf(stderr, "insertnd recombineing and notbothertorecombine\n");
-		}
+        if (!bothertorecombine) {
+            fprintf(stderr, "insertnd recombineing and notbothertorecombine\n");
+        }
 #endif
-		recombine(fullcrumptr);
-	}
-	newdiff = widdiffs(fullcrumptr);
+        recombine(fullcrumptr);
+    }
+    newdiff = widdiffs(fullcrumptr);
 #ifndef DISTRIBUTION
-	if (FALSE && (fullcrumptr->cenftype == POOM) && olddiff != newdiff) {
-		fprintf(stderr, "insertnd  possible error dumping widdiffs%d %d\n\r",
-				olddiff, newdiff);
-		dump/*wholesubtree*/(fullcrumptr);
-		fprintf(stderr, "insertnd not match after insert asserting \n");
-		asserttreeisok(fullcrumptr);
-	}
+    if (FALSE && (fullcrumptr->cenftype == POOM) && olddiff != newdiff) {
+        fprintf(stderr, "insertnd  possible error dumping widdiffs%d %d\n\r", olddiff, newdiff);
+        dump /*wholesubtree*/ (fullcrumptr);
+        fprintf(stderr, "insertnd not match after insert asserting \n");
+        asserttreeisok(fullcrumptr);
+    }
 #endif
 #ifndef DISTRIBUTION
-	if (FALSE && fullcrumptr->cenftype == POOM
-			&& tumblereq(&oldwid, &fullcrumptr->cwid.dsas[V])) {/* remember links this code doesnt work*/
-		fprintf(stderr, "insertnd no change after insert\n");
-		dumptumbler(&oldwid);
-		dumpwholesubtree(fullcrumptr);
-		gerror("insertnd no change after insert");
-	}
+    if (FALSE && fullcrumptr->cenftype == POOM &&
+        tumblereq(&oldwid, &fullcrumptr->cwid.dsas[V])) { /* remember links this code doesnt work*/
+        fprintf(stderr, "insertnd no change after insert\n");
+        dumptumbler(&oldwid);
+        dumpwholesubtree(fullcrumptr);
+        gerror("insertnd no change after insert");
+    }
 #endif
 }
 
 static INT widdiffs(typecuc *crumptr) {
-	INT i, v;
-	if (crumptr->cenftype != POOM)
-		return (0);
-	i = lastdigitintumbler(&crumptr->cwid.dsas[I]);
-	v = lastdigitintumbler(&crumptr->cwid.dsas[V]);
-	return (i - v);
+    INT i, v;
+    if (crumptr->cenftype != POOM)
+        return (0);
+    i = lastdigitintumbler(&crumptr->cwid.dsas[I]);
+    v = lastdigitintumbler(&crumptr->cwid.dsas[V]);
+    return (i - v);
 }
 
-void makegappm(typetask *taskptr, typecuc *fullcrumptr, typewid *origin,
-		typewid *width) {
-	typeknives knives;
-	typewid offset, grasp, reach;
-	typecuc *father;
-	typecorecrum *ptr, *findleftson();
-	typewid foffset, fgrasp;
-	INT i/*,enfheight*/;
+void makegappm(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid *width) {
+    typeknives knives;
+    typewid offset, grasp, reach;
+    typecuc *father;
+    typecorecrum *ptr, *findleftson();
+    typewid foffset, fgrasp;
+    INT i /*,enfheight*/;
 
 #ifndef DISTRIBUTION
-	foo("makegappm\n");
-	checkwholesubtree(fullcrumptr);
+    foo("makegappm\n");
+    checkwholesubtree(fullcrumptr);
 #endif
-	/*	enfheight = fullcrumptr->height;*/
-	clear(&offset, sizeof(offset));
-	/* fullcrum alway has zero offset */
-	prologuend((typecorecrum*) fullcrumptr, &offset, &grasp, &reach);
-	if (iszerotumbler (&fullcrumptr->cwid.dsas[V])|| tumblercmp (&origin->dsas[V], &grasp.dsas[V]) == LESS
-	|| tumblercmp (&origin->dsas[V], &reach.dsas[V]) != LESS)
-	return; /* this if for extensions to bc without calling cut*/
-	movetumbler(&origin->dsas[V], &knives.blades[0]);
-	findaddressofsecondcutforinsert(&origin->dsas[V], &knives.blades[1]);
-	knives.nblades = /*1*/2;
-	knives.dimension = V;
-	makecutsnd(fullcrumptr, &knives);
-	newfindintersectionnd(fullcrumptr, &knives, &father, &foffset);
-	prologuend((typecorecrum*) father, &foffset, &fgrasp, (typedsp*) NULL );
-	for (ptr = findleftson(father); ptr; ptr = findrightbro (ptr)) {
-		i = insertcutsectionnd(ptr, &fgrasp, &knives);
-		switch (i) {
-		case 0:
-		case 2:
-			break;
-		case -1: /* THRUME*/
+    /*  enfheight = fullcrumptr->height;*/
+    clear(&offset, sizeof(offset));
+    /* fullcrum alway has zero offset */
+    prologuend((typecorecrum *)fullcrumptr, &offset, &grasp, &reach);
+    if (iszerotumbler(&fullcrumptr->cwid.dsas[V]) ||
+        tumblercmp(&origin->dsas[V], &grasp.dsas[V]) == LESS ||
+        tumblercmp(&origin->dsas[V], &reach.dsas[V]) != LESS)
+        return; /* this if for extensions to bc without calling cut*/
+    movetumbler(&origin->dsas[V], &knives.blades[0]);
+    findaddressofsecondcutforinsert(&origin->dsas[V], &knives.blades[1]);
+    knives.nblades = /*1*/ 2;
+    knives.dimension = V;
+    makecutsnd(fullcrumptr, &knives);
+    newfindintersectionnd(fullcrumptr, &knives, &father, &foffset);
+    prologuend((typecorecrum *)father, &foffset, &fgrasp, (typedsp *)NULL);
+    for (ptr = findleftson(father); ptr; ptr = findrightbro(ptr)) {
+        i = insertcutsectionnd(ptr, &fgrasp, &knives);
+        switch (i) {
+            case 0:
+            case 2:
+                break;
+            case -1: /* THRUME*/
 #ifndef DISTRIBUTION
-			dump(ptr);
-			gerror("makegappm can't classify crum\n");
+                dump(ptr);
+                gerror("makegappm can't classify crum\n");
 #else
-			gerror("");
+                gerror("");
 #endif
-			break;
-		case 1:/*9-17-87 fix */
-			tumbleradd(&ptr->cdsp.dsas[V], &width->dsas[V], &ptr->cdsp.dsas[V]);
-			/*tumbleradd(&width->dsas[V],&ptr->cdsp.dsas[V],&ptr->cdsp.dsas[V]);*/
-			ivemodified(ptr);
-			break;
-		default:
+                break;
+            case 1: /*9-17-87 fix */
+                tumbleradd(&ptr->cdsp.dsas[V], &width->dsas[V], &ptr->cdsp.dsas[V]);
+                /*tumbleradd(&width->dsas[V],&ptr->cdsp.dsas[V],&ptr->cdsp.dsas[V]);*/
+                ivemodified(ptr);
+                break;
+            default:
 #ifndef DISTRIBUTION
-			gerror("unexpected cutsection\n");
+                gerror("unexpected cutsection\n");
 #else
-			gerror("");
+                gerror("");
 #endif
-			break;
-		}
-	}
-	setwidnd(father);
-	setwispupwards(findfather((typecorecrum*) father), 1);
+                break;
+        }
+    }
+    setwidnd(father);
+    setwispupwards(findfather((typecorecrum *)father), 1);
 #ifndef DISTRIBUTION
-	foo("leaving makegappm\n");
+    foo("leaving makegappm\n");
 #endif
 }
 
-void findaddressofsecondcutforinsert(tumbler *position, tumbler *secondcut) { /*needs this to give it a place to find intersectionof for text is 2.1*/
-	tumbler zero, intpart;
+void findaddressofsecondcutforinsert(
+    tumbler *position,
+    tumbler *secondcut) { /*needs this to give it a place to find intersectionof for text is 2.1*/
+    tumbler zero, intpart;
 
-	tumblerclear(&zero);
-	tumblerincrement(position, -1, 1, secondcut);
-	beheadtumbler(position, &intpart);
-	tumblerincrement(secondcut, 0, -tumblerintdiff(&intpart, &zero), secondcut);
-	tumblerincrement(secondcut, 1, 1, secondcut);
+    tumblerclear(&zero);
+    tumblerincrement(position, -1, 1, secondcut);
+    beheadtumbler(position, &intpart);
+    tumblerincrement(secondcut, 0, -tumblerintdiff(&intpart, &zero), secondcut);
+    tumblerincrement(secondcut, 1, 1, secondcut);
 }
 
-INT doinsertnd(typecuc *father, typewid *origin, typewid *width,
-		type2dbottomcruminfo *infoptr, INT index) {
-	typedsp offset;
+INT doinsertnd(typecuc *father, typewid *origin, typewid *width, type2dbottomcruminfo *infoptr,
+               INT index) {
+    typedsp offset;
 
 #ifndef DISTRIBUTION
-	foo("doinsertnd\n");
+    foo("doinsertnd\n");
 #endif
-	if (iszerotumbler (&width->dsas[index]))
+    if (iszerotumbler(&width->dsas[index]))
 #ifndef DISTRIBUTION
-	/*q*/gerror ("zero width in doinsertnd\n");
+        /*q*/ gerror("zero width in doinsertnd\n");
 #else
-	gerror("");
+        gerror("");
 #endif
-	if (isemptyenfilade(father)) {
-		firstinsertionnd(father, origin, width, infoptr);
-		return (FALSE);
-	}
-	clear(&offset, sizeof(typedsp));
-	return (insertmorend(father, &offset, origin, width, infoptr, index));
+    if (isemptyenfilade(father)) {
+        firstinsertionnd(father, origin, width, infoptr);
+        return (FALSE);
+    }
+    clear(&offset, sizeof(typedsp));
+    return (insertmorend(father, &offset, origin, width, infoptr, index));
 }
 
 void firstinsertionnd(typecuc *father, typewid *origin, typewid *width,
-		type2dbottomcruminfo *infoptr) {
-	typecorecrum *ptr;
+                      type2dbottomcruminfo *infoptr) {
+    typecorecrum *ptr;
 
-	ptr = findleftson(father);
-	movewisp(origin, &ptr->cdsp);
-	movewisp(width, &ptr->cwid);
-	move2dinfo(infoptr, &((type2dcbc *)ptr)->c2dinfo);
-	ivemodified(ptr);
-	setwisp((typecorecrum*) father);
-	return;
+    ptr = findleftson(father);
+    movewisp(origin, &ptr->cdsp);
+    movewisp(width, &ptr->cwid);
+    move2dinfo(infoptr, &((type2dcbc *)ptr)->c2dinfo);
+    ivemodified(ptr);
+    setwisp((typecorecrum *)father);
+    return;
 }
-INT insertmorend(typecuc *father, typedsp *offset, typewid *origin,
-		typewid *width, type2dbottomcruminfo *infoptr, INT index) {
+INT insertmorend(typecuc *father, typedsp *offset, typewid *origin, typewid *width,
+                 type2dbottomcruminfo *infoptr, INT index) {
 
-	typedsp grasp;
-	typecorecrum *ptr;
-	typecorecrum *findsontoinsertundernd();
-	INT temp;
+    typedsp grasp;
+    typecorecrum *ptr;
+    typecorecrum *findsontoinsertundernd();
+    INT temp;
 
-	if (iszerotumbler (&width->dsas[index]))
+    if (iszerotumbler(&width->dsas[index]))
 #ifndef DISTRIBUTION
-	gerror ("zero width in insertmorend\n");
+        gerror("zero width in insertmorend\n");
 #else
-	gerror("");
+        gerror("");
 #endif
-	makeroomonleftnd(father, offset, origin, &grasp);
-	if (father->height == 1) {
-		return (insertcbcnd(father, &grasp, origin, width, infoptr));
-	}
-	ptr = findsontoinsertundernd(father, &grasp, origin, width, index);
-	temp = insertmorend((typecuc*) ptr, &grasp, origin, width, infoptr, index);
-	/*setwispupwards(ptr,1);*//* was done in insertcbcnd*/
-	setwispupwards(father, 1);
-	ivemodified(ptr);/*zzz possibly redundant with setwispupwards*/
-	return (temp);
+    makeroomonleftnd(father, offset, origin, &grasp);
+    if (father->height == 1) {
+        return (insertcbcnd(father, &grasp, origin, width, infoptr));
+    }
+    ptr = findsontoinsertundernd(father, &grasp, origin, width, index);
+    temp = insertmorend((typecuc *)ptr, &grasp, origin, width, infoptr, index);
+    /*setwispupwards(ptr,1);*/ /* was done in insertcbcnd*/
+    setwispupwards(father, 1);
+    ivemodified(ptr); /*zzz possibly redundant with setwispupwards*/
+    return (temp);
 }
 
 /*#include "makeroom.c"*/
 
-INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin,
-		typewid *width, type2dbottomcruminfo *infoptr) {
-	typecorecrum *ptr, *new;
-	typecorecrum *createcrum();
-	bool isanextensionnd(), iszerolock();
-	bool splitsomething, splitcrumupwards();
+INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin, typewid *width,
+                type2dbottomcruminfo *infoptr) {
+    typecorecrum *ptr, *new;
+    typecorecrum *createcrum();
+    bool isanextensionnd(), iszerolock();
+    bool splitsomething, splitcrumupwards();
 
 #ifndef DISTRIBUTION
-	foo("insertcbcnd\n");
+    foo("insertcbcnd\n");
 #endif
-	for (ptr = findleftson(father); ptr; ptr = findrightbro (ptr)) {
-		if (isanextensionnd((typecbc*) ptr, grasp, origin, infoptr)) {
-			dspadd(&ptr->cwid, width, &ptr->cwid, (INT) father->cenftype);
-			ivemodified(ptr);
-			setwispupwards(father, 1);
-			if (!isfullcrum((typecorecrum*)father) ) {
-				return (setwispupwards(findfather((typecorecrum*) father), 1)); /* was ...),1); ECH ****/
-			}
-			return (FALSE);
-		}
-	}
-	new = createcrum(0, (INT) father->cenftype);
-	reserve(new);
-	adopt(new, SON, (typecorecrum*) father);
-	dspsub(origin, grasp, &new->cdsp, (INT) father->cenftype);
-	if (iszerolock((tumbler*) width, 2))
+    for (ptr = findleftson(father); ptr; ptr = findrightbro(ptr)) {
+        if (isanextensionnd((typecbc *)ptr, grasp, origin, infoptr)) {
+            dspadd(&ptr->cwid, width, &ptr->cwid, (INT)father->cenftype);
+            ivemodified(ptr);
+            setwispupwards(father, 1);
+            if (!isfullcrum((typecorecrum *)father)) {
+                return (setwispupwards(findfather((typecorecrum *)father),
+                                       1)); /* was ...),1); ECH ****/
+            }
+            return (FALSE);
+        }
+    }
+    new = createcrum(0, (INT)father->cenftype);
+    reserve(new);
+    adopt(new, SON, (typecorecrum *)father);
+    dspsub(origin, grasp, &new->cdsp, (INT)father->cenftype);
+    if (iszerolock((tumbler *)width, 2))
 #ifndef DISTRIBUTION
-		gerror("zero width in insertnd\n");
+        gerror("zero width in insertnd\n");
 #else
-	gerror("");
+        gerror("");
 #endif
-	movewisp(width, &new->cwid);
-	move2dinfo(infoptr, &((type2dcbc *)new)->c2dinfo);
-	ivemodified(new);
-	/*setwispallthewayupwards (new//father//);*/
-	setwispupwards((typecuc*) new/*father*/, 0);
-	setwispupwards(father, 1);
-	splitsomething = splitcrumupwards(father);
-	rejuvinate(new);
-	return (splitsomething);
+    movewisp(width, &new->cwid);
+    move2dinfo(infoptr, &((type2dcbc *)new)->c2dinfo);
+    ivemodified(new);
+    /*setwispallthewayupwards (new//father//);*/
+    setwispupwards((typecuc *)new /*father*/, 0);
+    setwispupwards(father, 1);
+    splitsomething = splitcrumupwards(father);
+    rejuvinate(new);
+    return (splitsomething);
 }
 
-typecorecrum *
-findsontoinsertundernd(typecuc *father, typedsp *grasp, typewid *origin,
-		typewid *width, INT index) {
-	typecorecrum *ptr, *nearestonleft;
-	tumbler spanend, sonstart;
+typecorecrum *findsontoinsertundernd(typecuc *father, typedsp *grasp, typewid *origin,
+                                     typewid *width, INT index) {
+    typecorecrum *ptr, *nearestonleft;
+    tumbler spanend, sonstart;
 
-	if (iszerotumbler (&width->dsas[index]))
+    if (iszerotumbler(&width->dsas[index]))
 #ifndef DISTRIBUTION
-	gerror ("width is zero in findsontoinsertundernd\n");
+        gerror("width is zero in findsontoinsertundernd\n");
 #else
-	gerror("");
+        gerror("");
 #endif
-	tumbleradd(&origin->dsas[index], &width->dsas[index], &spanend);
-	ptr = nearestonleft = findleftson(father);
-	for (; ptr; ptr = findrightbro(ptr)) {
-		tumbleradd(&grasp->dsas[index], &ptr->cdsp.dsas[index], &sonstart);
-		if (tumblercmp(&sonstart, &origin->dsas[index]) != GREATER
-				&& tumblercmp(&ptr->cdsp.dsas[index],
-						&nearestonleft->cdsp.dsas[index]) != LESS) {
-			nearestonleft = ptr;
-		}
-		if (whereoncrum(ptr, grasp, &origin->dsas[index], index)>=ONMYLEFTBORDER
-		&& whereoncrum (ptr, grasp, &spanend, index) <= ONMYRIGHTBORDER)return (ptr);
-	}
-	return (nearestonleft);
+    tumbleradd(&origin->dsas[index], &width->dsas[index], &spanend);
+    ptr = nearestonleft = findleftson(father);
+    for (; ptr; ptr = findrightbro(ptr)) {
+        tumbleradd(&grasp->dsas[index], &ptr->cdsp.dsas[index], &sonstart);
+        if (tumblercmp(&sonstart, &origin->dsas[index]) != GREATER &&
+            tumblercmp(&ptr->cdsp.dsas[index], &nearestonleft->cdsp.dsas[index]) != LESS) {
+            nearestonleft = ptr;
+        }
+        if (whereoncrum(ptr, grasp, &origin->dsas[index], index) >= ONMYLEFTBORDER &&
+            whereoncrum(ptr, grasp, &spanend, index) <= ONMYRIGHTBORDER)
+            return (ptr);
+    }
+    return (nearestonleft);
 }
 
-bool isanextensionnd(ptr, offsetptr, originptr, infoptr)
-	typecbc *ptr;typedsp *offsetptr, *originptr;type2dbottomcruminfo *infoptr; {
-	typedsp grasp, reach;
-	bool lockeq();
-	if (!tumblereq(&infoptr->homedoc, &((type2dcbc *) ptr)->c2dinfo.homedoc))
-		return (FALSE);
-	prologuend((typecorecrum*) ptr, offsetptr, &grasp, &reach);
-	return (lockeq(reach.dsas, originptr->dsas,
-			(unsigned) dspsize(ptr->cenftype)));
+bool isanextensionnd(ptr, offsetptr, originptr, infoptr) typecbc *ptr;
+typedsp *offsetptr, *originptr;
+type2dbottomcruminfo *infoptr;
+{
+    typedsp grasp, reach;
+    bool lockeq();
+    if (!tumblereq(&infoptr->homedoc, &((type2dcbc *)ptr)->c2dinfo.homedoc))
+        return (FALSE);
+    prologuend((typecorecrum *)ptr, offsetptr, &grasp, &reach);
+    return (lockeq(reach.dsas, originptr->dsas, (unsigned)dspsize(ptr->cenftype)));
 }
-

@@ -1,9 +1,9 @@
-/* Copyright � 1979-1999 Udanax.com. All rights reserved.
+/* Copyright (c) 1979-1999 Udanax.com. All rights reserved.
 
- * This code is licensed under the terms of The Udanax Open-Source License, 
- * which contains precisely the terms of the X11 License.  The full text of 
- * The Udanax Open-Source License can be found in the distribution in the file 
- * license.html.  If this file is absent, a copy can be found at 
+ * This code is licensed under the terms of The Udanax Open-Source License,
+ * which contains precisely the terms of the X11 License.  The full text of
+ * The Udanax Open-Source License can be found in the distribution in the file
+ * license.html.  If this file is absent, a copy can be found at
  * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
  */
 /*
@@ -24,79 +24,76 @@
 
 #include "queues.h"
 
-#define FALSE	 0
-#define TRUE	 1
+#define FALSE 0
+#define TRUE 1
 
 typedef int Boolean;
 
-/*  QINIT  --  Initialise links for null queue	*/
+/*  QINIT  --  Initialise links for null queue  */
 
-void qinit(qhead)
-	struct queue *qhead; {
-	qhead->qnext = qhead->qprev = qhead;
+void qinit(qhead) struct queue *qhead;
+{
+    qhead->qnext = qhead->qprev = qhead;
 }
 
-/*  QINSERT  --  Insert object at end of queue	*/
+/*  QINSERT  --  Insert object at end of queue  */
 
 void qinsert(struct queue *qhead, struct queue *object) {
-	assert(qhead->qprev->qnext == qhead);
-	assert(qhead->qnext->qprev == qhead);
+    assert(qhead->qprev->qnext == qhead);
+    assert(qhead->qnext->qprev == qhead);
 
-	object->qnext = qhead;
-	object->qprev = qhead->qprev;
-	qhead->qprev = object;
-	object->qprev->qnext = object;
+    object->qnext = qhead;
+    object->qprev = qhead->qprev;
+    qhead->qprev = object;
+    object->qprev->qnext = object;
 }
 
 /*  QPUSH  --  Push object at start of queue  */
 
 void qpush(struct queue *qhead, struct queue *object) {
-	assert(qhead->qprev->qnext == qhead);
-	assert(qhead->qnext->qprev == qhead);
+    assert(qhead->qprev->qnext == qhead);
+    assert(qhead->qnext->qprev == qhead);
 
-	object->qprev = qhead;
-	object->qnext = qhead->qnext;
-	qhead->qnext = object;
-	object->qnext->qprev = object;
+    object->qprev = qhead;
+    object->qnext = qhead->qnext;
+    qhead->qnext = object;
+    object->qnext->qprev = object;
 }
 
 /*  QREMOVE  --  Remove object from queue.  Returns NULL if queue empty  */
 
-struct queue *
-qremove(struct queue *qhead) {
-	struct queue *object;
+struct queue *qremove(struct queue *qhead) {
+    struct queue *object;
 
-	assert(qhead->qprev->qnext == qhead);
-	assert(qhead->qnext->qprev == qhead);
+    assert(qhead->qprev->qnext == qhead);
+    assert(qhead->qnext->qprev == qhead);
 
-	if ((object = qhead->qnext) == qhead)
-		return NULL ;
-	qhead->qnext = object->qnext;
-	object->qnext->qprev = qhead;
-	return object;
+    if ((object = qhead->qnext) == qhead)
+        return NULL;
+    qhead->qnext = object->qnext;
+    object->qnext->qprev = qhead;
+    return object;
 }
 
 /*  QNEXT  --  Get next object from queue nondestructively. Returns
  NULL at end of queue */
 
-struct queue *
-qnext(struct queue *qthis, struct queue *qhead) {
-	struct queue *object;
+struct queue *qnext(struct queue *qthis, struct queue *qhead) {
+    struct queue *object;
 
-	if ((object = qthis->qnext) == qhead)
-		object = NULL;
-	return object;
+    if ((object = qthis->qnext) == qhead)
+        object = NULL;
+    return object;
 }
 
 /*  QDCHAIN  --  Dequeue an item from the middle of a queue.  Passed
  the queue item, returns the (now dechained) queue item. */
 
-struct queue *
-qdchain(struct queue *qitem) {
-	assert(qitem->qprev->qnext == qitem);
-	assert(qitem->qnext->qprev == qitem);
+struct queue *qdchain(struct queue *qitem) {
+    assert(qitem->qprev->qnext == qitem);
+    assert(qitem->qnext->qprev == qitem);
 
-	return qremove(qitem->qprev);
+    return qremove(qitem->qprev);
 }
 
 /*  QLENGTH  --  Return number of items on queue, zero if queue empty.
@@ -107,38 +104,38 @@ qdchain(struct queue *qitem) {
  detect an empty queue much faster. */
 
 int qlength(struct queue *qhead) {
-	int l;
-	struct queue *qp;
+    int l;
+    struct queue *qp;
 
-	l = 0;
-	qp = qhead->qnext;
+    l = 0;
+    qp = qhead->qnext;
 
-	while (qp != qhead) {
-		l++;
-		qp = qp->qnext;
-	}
-	return l;
+    while (qp != qhead) {
+        l++;
+        qp = qp->qnext;
+    }
+    return l;
 }
 
-/*  QVALID  --	Validates all of the links in a queue.	Returns
+/*  QVALID  --  Validates all of the links in a queue.  Returns
  1 if all of the links are valid and 0 otherwise.
  Note that if the queue contains any bad pointers
  this routine may crash.  */
 
 Boolean qvalid(struct queue *qhead) {
-	struct queue *qp;
+    struct queue *qp;
 
-	qp = qhead;
-	if (qp == NULL )
-		return FALSE;
+    qp = qhead;
+    if (qp == NULL)
+        return FALSE;
 
-	do {
-		if ((qp->qnext == NULL )||
-		(qp->qprev == NULL) ||
-		(qp->qnext->qprev != qp) ||
-		(qp->qprev->qnext != qp))return FALSE;
-		qp = qp->qnext;
-	} while (qp != qhead);
+    do {
+        if ((qp->qnext == NULL) || (qp->qprev == NULL) || (qp->qnext->qprev != qp) ||
+            (qp->qprev->qnext != qp))
+            return FALSE;
+        qp = qp->qnext;
+    }
+    while (qp != qhead);
 
-	return TRUE;
+    return TRUE;
 }

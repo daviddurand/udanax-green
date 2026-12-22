@@ -1,0 +1,34 @@
+# Formatting for the Xanadu Green sources.
+# 4-space indents, no tabs; opening braces stay on the line of the construct,
+# closing braces always stand alone on their own line.
+BasedOnStyle: LLVM
+IndentWidth: 4
+TabWidth: 8
+UseTab: Never
+ColumnLimit: 100
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterCaseLabel: false
+  AfterControlStatement: Never
+  AfterEnum: false
+  AfterFunction: false
+  AfterStruct: false
+  AfterUnion: false
+  BeforeElse: true
+  BeforeWhile: true
+  SplitEmptyFunction: false
+  SplitEmptyRecord: false
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortFunctionsOnASingleLine: None
+AllowShortBlocksOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: false
+AlwaysBreakAfterReturnType: None
+IndentCaseLabels: true
+PointerAlignment: Right
+SortIncludes: Never
+ReflowComments: false
+AlignTrailingComments: true
+SpaceBeforeParens: ControlStatements
+IndentPPDirectives: None
+BreakStringLiterals: false

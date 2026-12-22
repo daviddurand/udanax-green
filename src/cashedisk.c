@@ -1,4 +1,4 @@
-/* Copyright � 1979-1999 Udanax.com. All rights reserved.
+/* Copyright (c) 1979-1999 Udanax.com. All rights reserved.
 
  * This code is licensed under the terms of The Udanax Open-Source License,
 
@@ -18,74 +18,62 @@
 #define HASHSIZE 301
 #define HASHMULT 754343 /* random prime */
 typedef struct hashfoo {
-	INT blocknumber;
-	typeuberrawdiskloaf urdloaf;
-}hashtable;
+    INT blocknumber;
+    typeuberrawdiskloaf urdloaf;
+} hashtable;
 hashtable xhashtable[HASHSIZE];
-void
-inithash (void)
-{
-	INT i;
-	for(i =0;i<HASHSIZE;i++) {
-		xhashtable[i].blocknumber = -1;
-	}
+void inithash(void) {
+    INT i;
+    for (i = 0; i < HASHSIZE; i++) {
+        xhashtable[i].blocknumber = -1;
+    }
 }
 
-void actuallyreadrawloaffromhash ( typeuberrawdiskloaf *loafptr, INT blocknumber)
-{
-	INT temp;
-	void addtohash(), actuallyreadrawloaf();
-	/*fprintf(stderr,"actuallyreadrawloaffromhash %d \n",blocknumber);*/
-	if(temp = blockisinhash(blocknumber)) {
-		*loafptr = xhashtable[temp].urdloaf;
-		return;
-	}
-	actuallyreadrawloaf(loafptr,blocknumber);
-	addtohash(loafptr,blocknumber);
-
+void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
+    INT temp;
+    void addtohash(), actuallyreadrawloaf();
+    /*fprintf(stderr,"actuallyreadrawloaffromhash %d \n",blocknumber);*/
+    if (temp = blockisinhash(blocknumber)) {
+        *loafptr = xhashtable[temp].urdloaf;
+        return;
+    }
+    actuallyreadrawloaf(loafptr, blocknumber);
+    addtohash(loafptr, blocknumber);
 }
 
-void 
-writethruhash (typeuberrawdiskloaf *loafptr, INT blocknumber)
-{
-	INT temp;
-	void addtohash();
+void writethruhash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
+    INT temp;
+    void addtohash();
 
-	if(temp = blockisinhash(blocknumber)) {
-		xhashtable[temp].urdloaf = *loafptr;
-	} else {
-		addtohash(loafptr,blocknumber);
-	}
+    if (temp = blockisinhash(blocknumber)) {
+        xhashtable[temp].urdloaf = *loafptr;
+    }
+    else {
+        addtohash(loafptr, blocknumber);
+    }
 }
-void
-hashcasheclash (void)
-{
+void hashcasheclash(void) {
 }
-INT 
-blockisinhash (INT blocknumber)
-{
-	INT temp;
-	temp = hash(blocknumber);
-	if(xhashtable[temp].blocknumber == blocknumber) {
-		return temp;
-	} else {
-		return 0;
-	}
+INT blockisinhash(INT blocknumber) {
+    INT temp;
+    temp = hash(blocknumber);
+    if (xhashtable[temp].blocknumber == blocknumber) {
+        return temp;
+    }
+    else {
+        return 0;
+    }
 }
-void 
-addtohash (typeuberrawdiskloaf *loafptr, INT blocknumber)
-{
-	INT temp;
-	temp = hash(blocknumber);
-	if(xhashtable[temp].blocknumber != -1) {
-		hashcasheclash();
-	}
-	xhashtable[temp].blocknumber = blocknumber;
-	xhashtable[temp].urdloaf = *loafptr;
+void addtohash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
+    INT temp;
+    temp = hash(blocknumber);
+    if (xhashtable[temp].blocknumber != -1) {
+        hashcasheclash();
+    }
+    xhashtable[temp].blocknumber = blocknumber;
+    xhashtable[temp].urdloaf = *loafptr;
 }
 
-INT 
-hash (INT blocknumber)
-{
-	return(abs(blocknumber*HASHMULT)%HASHSIZE);
+INT hash(INT blocknumber) {
+    return (abs(blocknumber * HASHMULT) % HASHSIZE);
 }

@@ -1,4 +1,4 @@
-/* Copyright � 1979-1999 Udanax.com. All rights reserved.
+/* Copyright (c) 1979-1999 Udanax.com. All rights reserved.
 
  * This code is licensed under the terms of The Udanax Open-Source License,
  * which contains precisely the terms of the X11 License.  The full text of
@@ -10,98 +10,95 @@
 
 #include "xanadu.h"
 
-INT *
-talloc(typetask *taskptr, INT nbytes);
+INT *talloc(typetask *taskptr, INT nbytes);
 
 void inittask(typetask *taskptr) {
-	FILE /**fd,*/*fopen();
+    FILE /**fd,*/ *fopen();
 
-	taskptr->inp = stdin;
-	taskptr->outp = stdout;
-	taskptr->errp = stderr;
-	taskptr->tempspacehead = NULL;
-	taskptr->tempspacetail = NULL;
-	/*	tumblerclear(&taskptr->account);*/
+    taskptr->inp = stdin;
+    taskptr->outp = stdout;
+    taskptr->errp = stderr;
+    taskptr->tempspacehead = NULL;
+    taskptr->tempspacetail = NULL;
+    /*  tumblerclear(&taskptr->account);*/
 }
 
-bool getaccount(taskptr, accountptr)
-	typetask *taskptr;typeisa *accountptr; {
-	bool validaccount();
-	tumblerclear(accountptr);
-	return (TRUE);
+bool getaccount(taskptr, accountptr) typetask *taskptr;
+typeisa *accountptr;
+{
+    bool validaccount();
+    tumblerclear(accountptr);
+    return (TRUE);
 
-	/* prompt (taskptr, "account? ");*/
+    /* prompt (taskptr, "account? ");*/
 
-	/*           gettumbler (taskptr, accountptr)
-	 && validaccount(taskptr, accountptr);
-	 fprintf(stderr,"in get account \n");
-	 return(TRUE); */
+    /*           gettumbler (taskptr, accountptr)
+     && validaccount(taskptr, accountptr);
+     fprintf(stderr,"in get account \n");
+     return(TRUE); */
 }
 
-INT *
-taskalloc(typetask *taskptr, INT nbytes) {
-	return (talloc(taskptr, nbytes));
+INT *taskalloc(typetask *taskptr, INT nbytes) {
+    return (talloc(taskptr, nbytes));
 }
 
-/* lint will go crazy */INT *
-talloc(typetask *taskptr, INT nbytes) {
-	typetthingheader *this, *head;
-	INT *ealloc();
+/* lint will go crazy */ INT *talloc(typetask *taskptr, INT nbytes) {
+    typetthingheader *this, *head;
+    INT *ealloc();
 
-	head = taskptr->tempspacehead;
-	this = (typetthingheader *) eallocwithtag(
-			(unsigned) (sizeof(typetthingheader) + nbytes), TASKEDTAG);
-	this->tnext = head;
-	this->tlast = NULL;
-	if (head)
-		head->tlast = this;
-	taskptr->tempspacehead = this;
-	++this;
-	return ((INT *) this);
+    head = taskptr->tempspacehead;
+    this =
+        (typetthingheader *)eallocwithtag((unsigned)(sizeof(typetthingheader) + nbytes), TASKEDTAG);
+    this->tnext = head;
+    this->tlast = NULL;
+    if (head)
+        head->tlast = this;
+    taskptr->tempspacehead = this;
+    ++this;
+    return ((INT *)this);
 }
 
 void tfree(typetask *taskptr) {
-	typetthingheader *ptr;
-	typetthingheader *p;
+    typetthingheader *ptr;
+    typetthingheader *p;
 
-	for (ptr = taskptr->tempspacehead; ptr; ptr = p) {
-		p = ptr->tnext;
-		checkpointer("tfree: ", ptr);
-		/*if (ptr > (char *) 0x1b0000)
-		 gerror ("tfree: ptr pointing into stack region.\n");*/
-		efree((char*) ptr);
-	}
-	taskptr->tempspacehead = NULL;
+    for (ptr = taskptr->tempspacehead; ptr; ptr = p) {
+        p = ptr->tnext;
+        checkpointer("tfree: ", ptr);
+        /*if (ptr > (char *) 0x1b0000)
+         gerror ("tfree: ptr pointing into stack region.\n");*/
+        efree((char *)ptr);
+    }
+    taskptr->tempspacehead = NULL;
 }
 
 void tfreeexplicit(typetask *taskptr, char *ptr) {
-	typetthingheader *header;
+    typetthingheader *header;
 
-	checkpointer("tfreeexplicit: ", ptr);
-	/*return;*/
+    checkpointer("tfreeexplicit: ", ptr);
+    /*return;*/
 
-	header = (typetthingheader *) ptr;
-	--header;
-	if (header->tnext)
-		header->tnext->tlast = header->tlast;
-	if (header->tlast)
-		header->tlast->tnext = header->tnext;
+    header = (typetthingheader *)ptr;
+    --header;
+    if (header->tnext)
+        header->tnext->tlast = header->tlast;
+    if (header->tlast)
+        header->tlast->tnext = header->tnext;
 
-	if (header == taskptr->tempspacehead)
-		taskptr->tempspacehead = header->tnext;
+    if (header == taskptr->tempspacehead)
+        taskptr->tempspacehead = header->tnext;
 
-	efree((char*) header);
+    efree((char *)header);
 }
 
 void tfreeitemset(typetask *taskptr, typeitemset itemset) {
-	typeitem *nextitem;
+    typeitem *nextitem;
 
-	for (; itemset; itemset = nextitem) {
-		checkitem("tfreeitemset: ", itemset);
-		nextitem = (typeitem *) ((typeitemheader *) itemset)->next;
-		if (((typeitemheader *) itemset)->itemid == VSPECID)
-			tfreeitemset(taskptr,
-					(typeitemset) ((typevspec *) itemset)->vspanset);
-		tfreeexplicit(taskptr, (char*) itemset);
-	}
+    for (; itemset; itemset = nextitem) {
+        checkitem("tfreeitemset: ", itemset);
+        nextitem = (typeitem *)((typeitemheader *)itemset)->next;
+        if (((typeitemheader *)itemset)->itemid == VSPECID)
+            tfreeitemset(taskptr, (typeitemset)((typevspec *)itemset)->vspanset);
+        tfreeexplicit(taskptr, (char *)itemset);
+    }
 }
