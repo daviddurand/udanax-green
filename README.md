@@ -11,6 +11,7 @@ Requires GNU Make and a C17 compiler (clang or gcc).
     make                 # build all programs (32-bit INT, native pointers)
     make check           # build, then smoke-test that each program starts
     make WORD_BITS=64    # 64-bit INT
+    make check32         # 32-bit-address builds + smoke tests in Docker
     make ADDRESS_BITS=32 # add -m32 (needs a platform that can link 32-bit)
     make clean
 
@@ -57,18 +58,14 @@ current directory.
 
 ## Tested configurations
 
-| Compiler / platform              | WORD_BITS | Address | `make check`                    |
-|----------------------------------|-----------|---------|---------------------------------|
-| Apple clang 21, macOS arm64      | 32        | 64      | pass                            |
-| Apple clang 21, macOS arm64      | 64        | 64      | pass                            |
-| gcc 12, Debian i386 (container)  | 32        | 32      | backend aborts at quit (see below) |
-| gcc 12, Debian i386 (container)  | 64        | 32      | pass                            |
+| Compiler / platform              | WORD_BITS | Address | Run with         |
+|----------------------------------|-----------|---------|------------------|
+| Apple clang 21, macOS arm64      | 32, 64    | 64      | `make check`     |
+| gcc 12, Debian i386 (container)  | 32, 64    | 32      | `make check32`   |
 
-The i386 `backend` failure is an original bug: `writeenfilades()` in
-`corediskout.c` passes a partly uninitialized stack crum to the disk writer,
-and on that platform the garbage `age` byte equals `RESERVED`, tripping an
-internal assertion.  Re-opening an existing `enf.enf` also fails on every
-platform (see the REVIEW note in `hgetinfo()` in `corediskin.c`).
+`make check32` needs Docker; it builds an i386 Debian image from
+`tests/Dockerfile.i386` (cached after the first run), copies the working tree
+into a container and runs the smoke tests for both word sizes.
 
 ## Known problems
 

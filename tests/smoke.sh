@@ -45,6 +45,17 @@ else
     echo "$out" | sed 's/^/    /'
 fi
 
+# --- xumain again: re-open the enf.enf written above -------------------------
+# retrieve text (5): one vspec on document 0.0.1, span 1.1 width 0.13.
+out=$(printf '5\ny\nn\n0.0.1\ny\n1.1\n0.13\nn\nn\n16\n' |
+    with_timeout 10 "$BUILD_DIR/xumain" 2>&1)
+if echo "$out" | grep -q 'hello, world'; then
+    pass "xumain re-opens enf.enf and retrieves the saved text"
+else
+    fail "xumain re-open"
+    echo "$out" | sed 's/^/    /'
+fi
+
 # --- backend: FEBE protocol on stdin/stdout ---------------------------------
 # handshake (P0~), create document (11~), quit (16~)
 mkdir "$TMP/backend" && cd "$TMP/backend" || exit 1

@@ -17,6 +17,8 @@
 # Targets:
 #   all (default)  build all three programs
 #   check          build, then smoke-test that each program starts up
+#   check32        build and smoke-test 32-bit-address versions (both word
+#                  sizes) with gcc in an i386 Linux container; needs Docker
 #   format         reformat sources with clang-format
 #   clean          remove build/ entirely
 #
@@ -91,7 +93,7 @@ PROGRAMS := $(BUILD_DIR)/backend $(BUILD_DIR)/backenddaemon $(BUILD_DIR)/xumain
 # Rules
 # ---------------------------------------------------------------------------
 
-.PHONY: all check format clean
+.PHONY: all check check32 format clean
 .DELETE_ON_ERROR:
 
 all: $(PROGRAMS)
@@ -113,6 +115,22 @@ $(OBJ_DIR):
 
 check: all
 	./tests/smoke.sh $(BUILD_DIR)
+
+# 32-bit addresses cannot be linked on current macOS, so check32 builds the
+# current working tree inside an i386 Linux container (image built from
+# tests/Dockerfile.i386 and cached by Docker) and runs the smoke tests for
+# WORD_BITS=32 and WORD_BITS=64.
+DOCKER     ?= docker
+I386_IMAGE ?= xanadu-green-i386
+
+check32:
+	$(DOCKER) build -q --platform linux/386 -t $(I386_IMAGE) -f tests/Dockerfile.i386 tests
+	$(DOCKER) run --rm --platform linux/386 -v "$(CURDIR)":/src:ro $(I386_IMAGE) sh -c '\
+	    cp -R /src /xu && cd /xu && rm -rf build && status=0; \
+	    for w in 32 64; do \
+	        echo "=== gcc, i386, WORD_BITS=$$w ADDRESS_BITS=32"; \
+	        make -s CC=gcc WORD_BITS=$$w ADDRESS_BITS=32 check || status=1; \
+	    done; exit $$status'
 
 format:
 	clang-format -i $(SRC_DIR)/*.c $(INC_DIR)/*.h
