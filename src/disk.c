@@ -306,8 +306,7 @@ void actuallywriteloaf(
     /*   return (TRUE);*/
 }
 
-bool /* return FALSE if new file */
-initenffile() {
+bool initenffile(void) {
     INT fd, creat();
     bool ret, readallocinfo();
     static times = 0;

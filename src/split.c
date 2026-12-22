@@ -13,8 +13,7 @@
 /* Should be called whenever a crum may have too many sons
  **  if it does, it is split, and its father is checked, etc...
  */
-bool splitcrumupwards(father) typecuc *father;
-{
+bool splitcrumupwards(typecuc *father) {
     bool splitsomething;
 
     splitsomething = FALSE;

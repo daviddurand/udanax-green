@@ -31,8 +31,7 @@ typedef int Boolean;
 
 /*  QINIT  --  Initialise links for null queue  */
 
-void qinit(qhead) struct queue *qhead;
-{
+void qinit(struct queue *qhead) {
     qhead->qnext = qhead->qprev = qhead;
 }
 

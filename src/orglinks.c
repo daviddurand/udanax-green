@@ -16,10 +16,7 @@
 
 INT *taskalloc(typetask *taskptr, INT nbytes);
 
-bool appendpm(taskptr, docisaptr, textset) typetask *taskptr;
-typeisa *docisaptr;
-typetextset textset;
-{
+bool appendpm(typetask *taskptr, typeisa *docisaptr, typetextset textset) {
     typeorgl orglptr;
     tumbler vsa;
     bool findorgl(), doinsert();
@@ -75,12 +72,8 @@ void findnextaddressinvspace(typecorecrum *crumptr, typewid *offsetptr, tumbler 
     movetumbler(&maxt, vsaptr);
 }
 
-bool insertpm(taskptr, orglisa, orgl, vsaptr, sporglset) typetask *taskptr;
-tumbler *orglisa;
-typeorgl orgl;
-tumbler *vsaptr;
-typesporglset sporglset;
-{
+bool insertpm(typetask *taskptr, tumbler *orglisa, typeorgl orgl, tumbler *vsaptr,
+              typesporglset sporglset) {
     tumbler lstream, lwidth;
     type2dbottomcruminfo linfo;
     typewid crumorigin, crumwidth;
@@ -150,21 +143,13 @@ typesporglset sporglset;
     return (TRUE);
 }
 
-bool rearrangepm(taskptr, docisaptr, docorgl, cutseqptr) typetask *taskptr;
-tumbler *docisaptr;
-typeorgl docorgl;
-typecutseq *cutseqptr;
-{
+bool rearrangepm(typetask *taskptr, tumbler *docisaptr, typeorgl docorgl, typecutseq *cutseqptr) {
     rearrangend((typecuc *)docorgl, cutseqptr, V);
     logbertmodified(docisaptr, user);
     return (TRUE);
 }
 
-bool deletevspanpm(taskptr, docisaptr, docorgl, vspanptr) typetask *taskptr;
-tumbler *docisaptr;
-typeorgl docorgl;
-typevspan *vspanptr;
-{
+bool deletevspanpm(typetask *taskptr, tumbler *docisaptr, typeorgl docorgl, typevspan *vspanptr) {
     if (iszerotumbler(&vspanptr->width))
         return (FALSE);
     deletend((typecuc *)docorgl, &vspanptr->stream, &vspanptr->width, V);
@@ -172,10 +157,8 @@ typevspan *vspanptr;
     return (TRUE);
 }
 
-bool retrievedocumentpartofvspanpm(taskptr, orgl, vspanptr) typetask *taskptr;
-typeorgl orgl;
-typevspan *vspanptr;
-{ /* this is a kluge*/
+bool retrievedocumentpartofvspanpm(typetask *taskptr, typeorgl orgl,
+                                   typevspan *vspanptr) { /* this is a kluge*/
     vspanptr->next = NULL;
     vspanptr->itemid = VSPANID;
     movetumbler(&((typecuc *)orgl)->cdsp.dsas[V], &vspanptr->stream);
@@ -183,10 +166,7 @@ typevspan *vspanptr;
     return (TRUE);
 }
 
-bool retrievevspanpm(taskptr, orgl, vspanptr) typetask *taskptr;
-typeorgl orgl;
-typevspan *vspanptr;
-{
+bool retrievevspanpm(typetask *taskptr, typeorgl orgl, typevspan *vspanptr) {
     vspanptr->next = NULL;
     vspanptr->itemid = VSPANID;
     movetumbler(&((typecuc *)orgl)->cdsp.dsas[V], &vspanptr->stream);
@@ -194,10 +174,7 @@ typevspan *vspanptr;
     return (TRUE);
 }
 
-bool retrievevspansetpm(taskptr, orgl, vspansetptr) typetask *taskptr;
-typeorgl orgl;
-typevspanset *vspansetptr;
-{
+bool retrievevspansetpm(typetask *taskptr, typeorgl orgl, typevspanset *vspansetptr) {
     tumbler voffset;
 
     tumblerclear(&voffset);
@@ -472,8 +449,7 @@ typeitem *onitemlist(typetask *taskptr, typeitem *itemptr, typeitemset *itemsetp
     return (newitem);
 }
 
-bool isemptyorgl(fullcrumptr) typeorgl fullcrumptr;
-{
+bool isemptyorgl(typeorgl fullcrumptr) {
     return (iszerolock((tumbler *)&((typecuc *)fullcrumptr)->cwid, widsize(POOM)) &&
             iszerolock((tumbler *)&((typecuc *)fullcrumptr)->cdsp, dspsize(POOM)));
 }

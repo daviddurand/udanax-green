@@ -78,8 +78,7 @@ void xanadu(typetask *taskptr) {
     tfree(taskptr);
 }
 
-bool setmaximumsetupsize(taskptr) typetask *taskptr;
-{
+bool setmaximumsetupsize(typetask *taskptr) {
     char buff[100];
 
     fprintf(taskptr->outp, "maximumsetupsize = ? ");
@@ -87,8 +86,7 @@ bool setmaximumsetupsize(taskptr) typetask *taskptr;
     return (TRUE);
 }
 
-bool sourceunixcommand(taskptr) typetask *taskptr;
-{
+bool sourceunixcommand(typetask *taskptr) {
     char unixcommand[132];
     char file[64];
     typeisa docisa;
@@ -153,14 +151,12 @@ bool sourceunixcommand(taskptr) typetask *taskptr;
     return (TRUE);
 }
 
-bool getmuchtext(taskptr, textptr)
+bool getmuchtext(
     /*
      this code stolen from get2.d which could use some improvement
      but be careful
      */
-    typetask *taskptr;
-typetext *textptr;
-{
+    typetask *taskptr, typetext *textptr) {
     INT numinstring = 0;
     INT temp;
 
@@ -191,7 +187,7 @@ typetext *textptr;
     return (TRUE);
 }
 
-bool decrementusers() {
+bool decrementusers(void) {
     return (FALSE);
 }
 

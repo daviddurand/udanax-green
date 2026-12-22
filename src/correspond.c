@@ -120,12 +120,8 @@ void removespansnotinoriginal(typetask *taskptr, typespecset original, typespecs
 #endif
 }
 
-bool intersectspansets(taskptr, set1, set2, set3, spantype) typetask *taskptr;
-typespanset set1;
-typespanset set2;
-typespanset *set3;
-INT spantype;
-{
+bool intersectspansets(typetask *taskptr, typespanset set1, typespanset set2, typespanset *set3,
+                       INT spantype) {
     typespan *p;
     bool comparespans();
 #ifndef DISTRIBUTION
@@ -159,12 +155,8 @@ INT spantype;
     return (TRUE);
 }
 
-bool comparespans(taskptr, span1, span2, span3, spantype) typetask *taskptr;
-typespan *span1;
-typespan *span2;
-typespan **span3;
-INT spantype;
-{
+bool comparespans(typetask *taskptr, typespan *span1, typespan *span2, typespan **span3,
+                  INT spantype) {
     INT *taskalloc();
     bool spanintersection();
 
@@ -182,8 +174,7 @@ INT spantype;
     }
 }
 
-bool spanintersection(aptr, bptr, cptr) typespan *aptr, *bptr, *cptr;
-{
+bool spanintersection(typespan *aptr, typespan *bptr, typespan *cptr) {
     tumbler aend, bend;
 
     tumblerclear(&cptr->stream);

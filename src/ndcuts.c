@@ -236,11 +236,7 @@ void peelsoncorrectly(typecorecrum *ptr, typewid *offset, typecorecrum *son, typ
     newpeelcrumoffnd((typecorecrum *)son, (typecorecrum *)uncle);
 }
 
-bool crumleftofithcut(ptr, offset, knives, i) typecorecrum *ptr;
-typewid *offset;
-typeknives *knives;
-INT i;
-{
+bool crumleftofithcut(typecorecrum *ptr, typewid *offset, typeknives *knives, INT i) {
     if (whereoncrum(ptr, offset, &knives->blades[i], knives->dimension) > THRUME) {
         return (FALSE);
     }
@@ -341,10 +337,7 @@ void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle) {
     /*fixincoresubtreewids(findfullcrum(ptr));*/
 }
 
-bool crumiscut(ptr, offset, knives) typecuc *ptr;
-typewid *offset;
-typeknives *knives;
-{
+bool crumiscut(typecuc *ptr, typewid *offset, typeknives *knives) {
     INT i;
 
     for (i = 0; i < knives->nblades; ++i) {
@@ -356,21 +349,14 @@ typeknives *knives;
     return (FALSE);
 }
 
-bool crumiscutbyithknife(ptr, offset, knives, i) typecuc *ptr;
-typewid *offset;
-typeknives *knives;
-INT i;
-{
+bool crumiscutbyithknife(typecuc *ptr, typewid *offset, typeknives *knives, INT i) {
     if (whereoncrum((typecorecrum *)ptr, offset, &knives->blades[i], knives->dimension) == THRUME) {
         return (TRUE);
     }
     return (FALSE);
 }
 
-bool sonsarecut(ptr, offset, knives) typecuc *ptr;
-typewid *offset;
-typeknives *knives;
-{
+bool sonsarecut(typecuc *ptr, typewid *offset, typeknives *knives) {
     typecuc *son;
     bool crumiscut();
     typewid grasp;

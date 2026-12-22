@@ -73,10 +73,7 @@ void newfindintersectionnd(typecuc *fullcrumptr, typeknives *knives, typecuc **p
 /* is TRUE if satisfied on ANY cuts
  ** is ONLY satisfied by cuts within
  */
-bool cutinthiscrumnd(ptr, offset, knives) typecorecrum *ptr;
-typewid *offset;
-typeknives *knives;
-{
+bool cutinthiscrumnd(typecorecrum *ptr, typewid *offset, typeknives *knives) {
     INT i;
 
     for (i = 0; i < knives->nblades; ++i) {
@@ -106,11 +103,7 @@ typeknives *knives;
  return (TRUE);
  }*/
 
-bool /* old version*/
-    allcutswiththiscrumnd(ptr, offset, knives) typecorecrum *ptr;
-typewid *offset;
-typeknives *knives;
-{
+bool allcutswiththiscrumnd(typecorecrum *ptr, typewid *offset, typeknives *knives) {
     tumbler cut;
     INT i, cmp;
 

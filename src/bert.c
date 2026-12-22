@@ -147,9 +147,7 @@ void addtoopen(tumbler *tp, int connection, int created, int type) {
     berttable[hash] = consp;
 }
 
-bool removefromopen(tp, connection) tumbler *tp;
-int /* typeuser */ connection;
-{
+bool removefromopen(tumbler *tp, int connection) {
     int hash;
     conscell *p, *oldptr;
     conscell *temp;
@@ -258,12 +256,7 @@ int hashoftumbler(tumbler *tp) {
         write     -1    |  -1   #  -1   |  -1   #  -1   |   -1
 
 */
-bool doopen(taskptr, tp, newtp, type, mode, connection) typetask *taskptr;
-tumbler *tp, *newtp;
-int type;
-int mode;
-int /* typeuser */ connection;
-{
+bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, int connection) {
     INT openState;
     bool docreatenewversion();
 
@@ -315,10 +308,7 @@ int /* typeuser */ connection;
     }
 }
 
-bool doclose(taskptr, tp, connection) typetask *taskptr;
-tumbler *tp;
-int /* typeuser */ connection;
-{
+bool doclose(typetask *taskptr, tumbler *tp, int connection) {
 #ifndef DISTRIBUTION
     fprintf(stderr, "doclose: user = %d  tp = ", connection);
     dumptumbler(tp);

@@ -120,8 +120,7 @@ void recombinend(typecuc *father) {
     if (father->isapex)
         levelpull(father);
 }
-bool randomness(probability) float probability;
-{
+bool randomness(double probability) {
     static float i = 0;
     return (TRUE);
     /*
@@ -137,8 +136,7 @@ bool randomness(probability) float probability;
      */
 }
 
-bool ishouldbother(dest, src) typecuc *dest, *src;
-{
+bool ishouldbother(typecuc *dest, typecuc *src) {
     ++noishouldbother;
     if (src->numberofsons == 0) {
         if (src->sonorigin.diskblocknumber == DISKPTRNULL) {

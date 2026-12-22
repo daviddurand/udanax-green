@@ -10,12 +10,8 @@
 
 #include "xanadu.h"
 #include "enf.h"
-bool insertspanf(taskptr, spanfptr, isaptr, sporglset, spantype) typetask *taskptr;
-typespanf spanfptr;
-typeisa *isaptr;
-typesporglset sporglset;
-INT spantype;
-{
+bool insertspanf(typetask *taskptr, typespanf spanfptr, typeisa *isaptr, typesporglset sporglset,
+                 INT spantype) {
     typedsp crumorigin;
     typewid crumwidth;
     tumbler lstream, lwidth;
@@ -58,15 +54,9 @@ INT spantype;
     return (TRUE);
 }
 
-bool findlinksfromtothreesp(taskptr, spanfptr, fromvspecset, tovspecset, threevspecset, orglrange,
-                            linksetptr) typetask *taskptr;
-typespanf spanfptr;
-typespecset fromvspecset;
-typespecset tovspecset;
-typespecset threevspecset;
-typeispan *orglrange;
-typelinkset *linksetptr;
-{
+bool findlinksfromtothreesp(typetask *taskptr, typespanf spanfptr, typespecset fromvspecset,
+                            typespecset tovspecset, typespecset threevspecset, typeispan *orglrange,
+                            typelinkset *linksetptr) {
     typesporglset fromsporglset;
     typesporglset tosporglset;
     typesporglset threesporglset;
@@ -120,15 +110,9 @@ typelinkset *linksetptr;
     return (TRUE);
 }
 
-bool findnumoflinksfromtothreesp(taskptr, spanfptr, fromvspecset, tovspecset, threevspecset,
-                                 orglrange, numptr) typetask *taskptr;
-typespanf spanfptr;
-typespecset fromvspecset;
-typespecset tovspecset;
-typespecset threevspecset;
-typeispan *orglrange;
-INT *numptr;
-{
+bool findnumoflinksfromtothreesp(typetask *taskptr, typespanf spanfptr, typespecset fromvspecset,
+                                 typespecset tovspecset, typespecset threevspecset,
+                                 typeispan *orglrange, INT *numptr) {
     typelinkset linkset;
     INT n;
 
@@ -141,16 +125,10 @@ INT *numptr;
     return (TRUE);
 }
 
-bool findnextnlinksfromtothreesp(taskptr, fromvspecset, tovspecset, threevspecset, orglrangeptr,
-                                 lastlinkisaptr, nextlinksetptr, nptr) typetask *taskptr;
-typespecset fromvspecset;
-typespecset tovspecset;
-typespecset threevspecset;
-typeispan *orglrangeptr;
-typeisa *lastlinkisaptr;
-typelinkset *nextlinksetptr;
-INT *nptr;
-{
+bool findnextnlinksfromtothreesp(typetask *taskptr, typespecset fromvspecset,
+                                 typespecset tovspecset, typespecset threevspecset,
+                                 typeispan *orglrangeptr, typeisa *lastlinkisaptr,
+                                 typelinkset *nextlinksetptr, INT *nptr) {
     INT n;
     typelinkset linkset;
 
@@ -185,10 +163,7 @@ INT *nptr;
     return (TRUE);
 }
 
-bool finddocscontainingsp(taskptr, ispanset, addresssetptr) typetask *taskptr;
-typespanset ispanset;
-typelinkset *addresssetptr;
-{
+bool finddocscontainingsp(typetask *taskptr, typespanset ispanset, typelinkset *addresssetptr) {
     tumbler docid;
     typecontext *context, *c;
     typecontext *retrieverestricted();
@@ -232,13 +207,8 @@ typelinkset *addresssetptr;
     return (TRUE);
 }
 
-bool retrieveendsetsfromspanf(taskptr, specset, fromsetptr, tosetptr,
-                              threesetptr) typetask *taskptr;
-typespecset specset;
-typespecset *fromsetptr;
-typespecset *tosetptr;
-typespecset *threesetptr;
-{
+bool retrieveendsetsfromspanf(typetask *taskptr, typespecset specset, typespecset *fromsetptr,
+                              typespecset *tosetptr, typespecset *threesetptr) {
     typespan fromspace, tospace, threespace;
     typesporglset sporglset;
     typesporglset fromsporglset;
@@ -286,11 +256,8 @@ typespecset *threesetptr;
     return (TRUE);
 }
 
-bool retrievesporglsetinrange(taskptr, sporglptr, whichspace, sporglsetptr) typetask *taskptr;
-typesporglset sporglptr;
-typespan *whichspace;
-typesporglset *sporglsetptr;
-{
+bool retrievesporglsetinrange(typetask *taskptr, typesporglset sporglptr, typespan *whichspace,
+                              typesporglset *sporglsetptr) {
     typecontext *context, *c, *tmp;
     typecontext *retrieverestricted();
     typesporgl *sporglset;

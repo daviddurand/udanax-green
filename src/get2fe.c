@@ -65,9 +65,7 @@ char pullc(typetask *taskptr) {
     }
 }
 
-bool gettumbler(taskptr, tumblerptr) typetask *taskptr;
-tumbler *tumblerptr;
-{
+bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
     char c;
     bool gettdigit();
     bool getnum();
@@ -87,9 +85,7 @@ tumbler *tumblerptr;
     return ((c = pullc(taskptr)) == WORDELIM || c == '\n');
 }
 
-bool gettdigit(taskptr, valueptr) typetask *taskptr;
-INT *valueptr;
-{
+bool gettdigit(typetask *taskptr, INT *valueptr) {
     char c;
     if ((c = pullc(taskptr)) != TUMDELIM) {
         pushc(taskptr, c);
@@ -98,9 +94,7 @@ INT *valueptr;
     return (getnum(taskptr, valueptr));
 }
 
-bool getnum(taskptr, numptr) typetask *taskptr;
-INT *numptr;
-{
+bool getnum(typetask *taskptr, INT *numptr) {
     char c;
     INT num;
     bool flag;
@@ -117,9 +111,7 @@ INT *numptr;
     return (flag);
 }
 
-bool getnumber(taskptr, numptr) typetask *taskptr;
-INT *numptr;
-{
+bool getnumber(typetask *taskptr, INT *numptr) {
     char c;
     INT num;
     bool flag;
@@ -134,9 +126,7 @@ INT *numptr;
     return (flag && (c == WORDELIM || c == '\n'));
 }
 
-bool eatchar(taskptr, c) typetask *taskptr;
-char c;
-{
+bool eatchar(typetask *taskptr, int c) {
     metachar m;
 
     if ((m = pullc(taskptr)) != c) {
@@ -148,9 +138,7 @@ char c;
     }
 }
 
-bool getspecset(taskptr, specsetptr) typetask *taskptr;
-typespecset *specsetptr;
-{
+bool getspecset(typetask *taskptr, typespecset *specsetptr) {
     INT num;
     char c, c1;
     typespecset specset;
@@ -186,9 +174,7 @@ typespecset *specsetptr;
     return (TRUE);
 }
 
-bool getvspec(taskptr, vspecptr) typetask *taskptr;
-typevspec *vspecptr;
-{
+bool getvspec(typetask *taskptr, typevspec *vspecptr) {
     bool getspanset();
     /*fprintf (logfile, " vspec"); fprintf (taskptr->errp, "X getvspec\n"); */
     vspecptr->itemid = VSPECID;
@@ -197,10 +183,7 @@ typevspec *vspecptr;
             getspanset(taskptr, &vspecptr->vspanset, VSPANID));
 }
 
-bool getspanset(taskptr, spansetptr, id) typetask *taskptr;
-typespanset *spansetptr;
-char id;
-{
+bool getspanset(typetask *taskptr, typespanset *spansetptr, int id) {
     typespanset spanset;
     INT num;
     /*fprintf (logfile, " spanset"); fprintf (taskptr->errp, "X getspanset\n"); */
@@ -219,19 +202,14 @@ char id;
     return (TRUE);
 }
 
-bool getspan(taskptr, spanptr, id) typetask *taskptr;
-typespan *spanptr;
-char id;
-{
+bool getspan(typetask *taskptr, typespan *spanptr, int id) {
     /*fprintf (logfile, " span"); fprintf (taskptr->errp, "X getspan\n"); */
     spanptr->itemid = id;
     spanptr->next = NULL;
     return (gettumbler(taskptr, &spanptr->stream) && gettumbler(taskptr, &spanptr->width));
 }
 
-bool getcutseq(taskptr, cutseqptr) typetask *taskptr;
-typecutseq *cutseqptr;
-{
+bool getcutseq(typetask *taskptr, typecutseq *cutseqptr) {
     INT ncuts, i;
     tumbler cutaddress;
     /*fprintf (logfile, " cutseq"); */
@@ -247,9 +225,7 @@ typecutseq *cutseqptr;
     return (TRUE);
 }
 
-bool gettextset(taskptr, textsetptr) typetask *taskptr;
-typetextset *textsetptr;
-{
+bool gettextset(typetask *taskptr, typetextset *textsetptr) {
     typetextset textset;
     INT num;
     bool gettext();
@@ -269,9 +245,7 @@ typetextset *textsetptr;
     return (TRUE);
 }
 
-bool gettext(taskptr, textptr) typetask *taskptr;
-typetext *textptr;
-{
+bool gettext(typetask *taskptr, typetext *textptr) {
     INT i;
     /* fprintf (taskptr->errp, "X gettext\n"); */
     if (!(eatchar(taskptr, TEXTFLAG) && getnumber(taskptr, &textptr->length))) {
@@ -300,9 +274,7 @@ typetext *textptr;
     return (i != -1 && i != 0);
 }
 
-bool getrequest(taskptr, requestptr) typetask *taskptr;
-typerequest *requestptr;
-{
+bool getrequest(typetask *taskptr, typerequest *requestptr) {
     bool validrequest();
     char c;
     INT num;
@@ -328,9 +300,7 @@ typerequest *requestptr;
     return (flag && (c == WORDELIM || c == '\n') && validrequest(taskptr, *requestptr));
 }
 
-bool validrequest(taskptr, request) typetask *taskptr;
-typerequest request;
-{
+bool validrequest(typetask *taskptr, typerequest request) {
     if (request >= 0 && request < NREQUESTS && requestfns[request] != NULL)
         return (TRUE);
     else {
@@ -339,8 +309,6 @@ typerequest request;
     }
 }
 
-bool validaccount(taskptr, accountptr) typetask *taskptr;
-typeisa *accountptr;
-{
+bool validaccount(typetask *taskptr, typeisa *accountptr) {
     return (TRUE);
 }

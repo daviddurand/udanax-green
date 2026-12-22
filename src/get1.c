@@ -11,16 +11,11 @@
 
 #include "xanadu.h"
 
-bool getfinddocscontaining(taskptr, specsetptr) typetask *taskptr;
-typespecset *specsetptr;
-{
+bool getfinddocscontaining(typetask *taskptr, typespecset *specsetptr) {
     return (getspecset(taskptr, specsetptr));
 }
 
-bool getcopy(taskptr, docisaptr, vsaptr, localspecsetptr) typetask *taskptr;
-typeisa *docisaptr, *vsaptr;
-typespecset *localspecsetptr;
-{
+bool getcopy(typetask *taskptr, typeisa *docisaptr, typeisa *vsaptr, typespecset *localspecsetptr) {
     prompt(taskptr, "copy to this document=> ");
     if (!getisa(taskptr, docisaptr))
         return (FALSE);
@@ -30,10 +25,7 @@ typespecset *localspecsetptr;
     return (TRUE);
 }
 
-bool getinsert(taskptr, docisaptr, vsaptr, textsetptr) typetask *taskptr;
-tumbler *docisaptr, *vsaptr;
-typetextset *textsetptr;
-{
+bool getinsert(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetextset *textsetptr) {
     prompt(taskptr, "text=>\n\n");
     if (!gettextset(taskptr, textsetptr))
         return (FALSE);
@@ -46,13 +38,8 @@ typetextset *textsetptr;
     return (TRUE);
 }
 
-bool getcreatelink(taskptr, docisaptr, fromspecsetptr, tospecsetptr,
-                   threespecsetptr) typetask *taskptr;
-typeisa *docisaptr;
-typespecset *fromspecsetptr;
-typespecset *tospecsetptr;
-typespecset *threespecsetptr;
-{
+bool getcreatelink(typetask *taskptr, typeisa *docisaptr, typespecset *fromspecsetptr,
+                   typespecset *tospecsetptr, typespecset *threespecsetptr) {
     prompt(taskptr, "home document=> ");
     if (!getisa(taskptr, docisaptr))
         return (FALSE);
@@ -68,10 +55,7 @@ typespecset *threespecsetptr;
     return (TRUE);
 }
 
-bool getfollowlink(taskptr, linkisaptr, whichendptr) typetask *taskptr;
-typeisa *linkisaptr;
-INT *whichendptr;
-{
+bool getfollowlink(typetask *taskptr, typeisa *linkisaptr, INT *whichendptr) {
     prompt(taskptr, "enter link=> ");
     if (!getisa(taskptr, linkisaptr))
         return (FALSE);
@@ -82,31 +66,22 @@ INT *whichendptr;
     return (TRUE);
 }
 
-bool getcreatenewversion(taskptr, docisaptr) typetask *taskptr;
-typeisa *docisaptr;
-{
+bool getcreatenewversion(typetask *taskptr, typeisa *docisaptr) {
     prompt(taskptr, "enter document=> ");
     return (getisa(taskptr, docisaptr));
 }
 
-bool getretrievedocvspanset(taskptr, docisaptr) typetask *taskptr;
-typeisa *docisaptr;
-{
+bool getretrievedocvspanset(typetask *taskptr, typeisa *docisaptr) {
     prompt(taskptr, "enter document=> ");
     return (getisa(taskptr, docisaptr));
 }
 
-bool getretrievedocvspan(taskptr, docisaptr) typetask *taskptr;
-typeisa *docisaptr;
-{
+bool getretrievedocvspan(typetask *taskptr, typeisa *docisaptr) {
     prompt(taskptr, "enter document=> ");
     return (getisa(taskptr, docisaptr));
 }
 
-bool getrearrange(taskptr, docisaptr, cutseqptr) typetask *taskptr;
-typeisa *docisaptr;
-typecutseq *cutseqptr;
-{
+bool getrearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr) {
     prompt(taskptr, "enter document=> ");
     if (!getisa(taskptr, docisaptr))
         return (FALSE);
@@ -116,19 +91,13 @@ typecutseq *cutseqptr;
     return (TRUE);
 }
 
-bool getretrievev(taskptr, specsetptr) typetask *taskptr;
-typespecset *specsetptr;
-{
+bool getretrievev(typetask *taskptr, typespecset *specsetptr) {
     return getspecset(taskptr, specsetptr);
 }
 
-bool getfindlinksfromtothree(taskptr, fromvspecsetptr, tovspecsetptr, threevspecsetptr,
-                             homesetptr) typetask *taskptr;
-typespecset *fromvspecsetptr;
-typespecset *tovspecsetptr;
-typespecset *threevspecsetptr;
-typeispanset *homesetptr;
-{
+bool getfindlinksfromtothree(typetask *taskptr, typespecset *fromvspecsetptr,
+                             typespecset *tovspecsetptr, typespecset *threevspecsetptr,
+                             typeispanset *homesetptr) {
     prompt(taskptr, "fromset\n");
     if (!getspecset(taskptr, fromvspecsetptr))
         return (FALSE);
@@ -144,26 +113,16 @@ typeispanset *homesetptr;
     return (TRUE);
 }
 
-bool getfindnumoflinksfromtothree(taskptr, fromvspecsetptr, tovspecsetptr, threevspecsetptr,
-                                  homesetptr) typetask *taskptr;
-typespecset *fromvspecsetptr;
-typespecset *tovspecsetptr;
-typespecset *threevspecsetptr;
-typeispanset *homesetptr;
-{
+bool getfindnumoflinksfromtothree(typetask *taskptr, typespecset *fromvspecsetptr,
+                                  typespecset *tovspecsetptr, typespecset *threevspecsetptr,
+                                  typeispanset *homesetptr) {
     return (getfindlinksfromtothree(taskptr, fromvspecsetptr, tovspecsetptr, threevspecsetptr,
                                     homesetptr));
 }
 
-bool getfindnextnlinksfromtothree(taskptr, fromvspecsetptr, tovspecsetptr, threevspecsetptr,
-                                  homesetptr, lastlinkptr, nptr) typetask *taskptr;
-typespecset *fromvspecsetptr;
-typespecset *tovspecsetptr;
-typespecset *threevspecsetptr;
-typeispanset *homesetptr;
-typeisa *lastlinkptr;
-INT *nptr;
-{
+bool getfindnextnlinksfromtothree(typetask *taskptr, typespecset *fromvspecsetptr,
+                                  typespecset *tovspecsetptr, typespecset *threevspecsetptr,
+                                  typeispanset *homesetptr, typeisa *lastlinkptr, INT *nptr) {
     if (!getfindlinksfromtothree(taskptr, fromvspecsetptr, tovspecsetptr, threevspecsetptr,
                                  homesetptr))
         return (FALSE);
@@ -178,10 +137,8 @@ INT *nptr;
 
 /* getnavigateonht */
 
-bool getshowrelationof2versions(taskptr, version1ptr, version2ptr) typetask *taskptr;
-typespecset *version1ptr;
-typespecset *version2ptr;
-{
+bool getshowrelationof2versions(typetask *taskptr, typespecset *version1ptr,
+                                typespecset *version2ptr) {
     prompt(taskptr, "version1\n");
     if (!getspecset(taskptr, version1ptr))
         return (FALSE);
@@ -193,10 +150,7 @@ typespecset *version2ptr;
 void getcreatenewdocument(void) {
 }
 
-bool getdeletevspan(taskptr, docisaptr, vspanptr) typetask *taskptr;
-typeisa *docisaptr;
-typevspan *vspanptr;
-{
+bool getdeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
     prompt(taskptr, "document=> ");
     if (!getisa(taskptr, docisaptr))
         return (FALSE);
@@ -216,15 +170,11 @@ void playwithalloc(typetask *taskptr) {
     lookatalloc();
 }
 
-bool getretrieveendsets(taskptr, specsetptr) typetask *taskptr;
-typespecset *specsetptr;
-{
+bool getretrieveendsets(typetask *taskptr, typespecset *specsetptr) {
     return (getspecset(taskptr, specsetptr));
 }
 
-bool getxaccount(taskptr, accountptr) typetask *taskptr;
-typeisa *accountptr;
-{
+bool getxaccount(typetask *taskptr, typeisa *accountptr) {
     bool validaccount();
     /*tumblerclear (accountptr);
      return (TRUE);

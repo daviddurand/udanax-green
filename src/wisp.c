@@ -117,9 +117,7 @@ void setwispsofsons(typecuc *ptr) {
 }
 
 /* the widditive operation in general */
-bool /* return whether wisp of ptr has changed */
-    setwisp(ptr) typecorecrum *ptr;
-{
+bool setwisp(typecorecrum *ptr) {
     bool setwidseq(), setwispnd();
     if (ptr->height == 0)
         return (FALSE);
@@ -148,8 +146,7 @@ bool /* return whether wisp of ptr has changed */
  }*/
 #define widopseq(a, b, c) lockadd((a)->dsas, (b)->dsas, (c)->dsas, widsize(GRAN))
 /* the widditive operation in sequential enfilades */
-bool setwidseq(father) typecuc *father;
-{
+bool setwidseq(typecuc *father) {
     typecorecrum *ptr;
     typewid sum;
     bool lockeq();
@@ -169,8 +166,7 @@ bool setwidseq(father) typecuc *father;
 }
 
 /* the widditive operation for nd */
-bool setwispnd(father) typecuc *father;
-{
+bool setwispnd(typecuc *father) {
     typecorecrum *ptr;
     typedsp newdsp, mindsp;
     typewid newwid, tempwid;
@@ -260,18 +256,14 @@ void setwidnd(typecuc *father) {
 /* --------- lock routines deal with full lock ------------- */
 /* a lock is an array of loxize tumblers */
 
-bool iszerolock(lock, loxize) tumbler *lock;
-unsigned loxize;
-{
+bool iszerolock(tumbler *lock, unsigned loxize) {
     while (loxize--)
         if (!iszerotumbler(lock++))
             return (FALSE);
     return (TRUE);
 }
 
-bool lockeq(lock1, lock2, loxize) tumbler *lock1, *lock2;
-register unsigned loxize;
-{
+bool lockeq(tumbler *lock1, tumbler *lock2, register unsigned loxize) {
     while (loxize--)
         if (!tumblereq(lock1++, lock2++))
             return (FALSE);
@@ -309,9 +301,7 @@ void lockmax(tumbler *lock1, tumbler *lock2, tumbler *lock3, unsigned loxize) {
 }
 
 /* Returns whether ALL the lock is 1 story */
-bool lockis1story(lock, loxize) tumbler *lock;
-unsigned loxize;
-{
+bool lockis1story(tumbler *lock, unsigned loxize) {
     while (loxize--)
         if (!is1story(lock++))
             return (FALSE);

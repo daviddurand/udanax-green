@@ -16,8 +16,7 @@
 
 bool isxumain;
 
-bool is2dcrum(ptr) typecorecrum *ptr;
-{
+bool is2dcrum(typecorecrum *ptr) {
     return (ptr->cenftype != GRAN);
 }
 
@@ -91,8 +90,7 @@ typecuc *findfullcrum(typecorecrum *descendant) {
     return (ptr);
 }
 
-bool isemptyenfilade(ptr) typecuc *ptr;
-{
+bool isemptyenfilade(typecuc *ptr) {
     if (!isfullcrum((typecorecrum *)ptr))
         return (FALSE);
     switch (ptr->cenftype) {
@@ -221,8 +219,7 @@ typecorecrum *findrightmostson(typecuc *ptr) {
     return (findrightmostbro(findleftson(ptr)));
 }
 
-bool toomanysons(ptr) typecuc *ptr;
-{
+bool toomanysons(typecuc *ptr) {
     if (ptr->height) {
         findleftson(ptr);
     }
@@ -231,8 +228,7 @@ bool toomanysons(ptr) typecuc *ptr;
                              : (is2dcrum((typecorecrum *)ptr) ? MAX2DBCINLOAF : MAXBCINLOAF)));
 }
 
-bool roomformoresons(ptr) typecuc *ptr;
-{
+bool roomformoresons(typecuc *ptr) {
     if (ptr->height) {
         findleftson(ptr);
     }

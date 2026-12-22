@@ -247,11 +247,8 @@ INT index2itemid(INT index, typecontext *context) {
     }
 }
 
-bool context2vstuff(taskptr, context, ispanptr, vstuffsetptr) typetask *taskptr;
-typecontext *context;
-typeispan *ispanptr;
-typevstuffset *vstuffsetptr;
-{
+bool context2vstuff(typetask *taskptr, typecontext *context, typeispan *ispanptr,
+                    typevstuffset *vstuffsetptr) {
     typevstuffset vstuffset;
     INT contextinfotype;
     INT *taskalloc();

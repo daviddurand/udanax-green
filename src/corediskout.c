@@ -349,12 +349,8 @@ static orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
     }
 }
 
-deletefullcrumandgarbageddescendents(diskptr, deletefullcrumflag, loafp,
-                                     newdiskptr) typediskloafptr diskptr;
-bool deletefullcrumflag;
-typediskloaf *loafp;
-typediskloafptr newdiskptr;
-{
+int deletefullcrumandgarbageddescendents(typediskloafptr diskptr, bool deletefullcrumflag,
+                                         typediskloaf *loafp, typediskloafptr newdiskptr) {
     typecbc *tempcbc;
     typecbc crum;
     typeuberrawdiskloaf crum2;
@@ -384,10 +380,8 @@ typediskloafptr newdiskptr;
     /*kluge SKIMP reserve and rejuvinate added 11-23-86*/
 }
 
-deletewithgarbageddescendents(diskptr, father, deletefullcrumflag) typediskloafptr diskptr;
-typecuc *father;
-bool deletefullcrumflag;
-{
+int deletewithgarbageddescendents(typedisk typediskloafptr diskptr, typecuc *father,
+                                  bool deletefullcrumflag) {
     typecbc *ptr;
     typediskloafptr ignoreddiskptr;
 

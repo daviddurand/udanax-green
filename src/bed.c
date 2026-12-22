@@ -184,8 +184,7 @@ void flagquitting(void) {
         quitafteruser = TRUE; /* Flag to stop backend after current request */
 }
 
-bool establishprotocol(inp, outp) FILE *inp, *outp;
-{
+bool establishprotocol(FILE *inp, FILE *outp) {
     metachar ch;
 
     /* This is the metaprotocol for the time being */
@@ -214,15 +213,13 @@ void frontenddied(void) {
 }
 
 /* for  linker until we get this cleaned up */
-void setmaximumsetupsize(taskptr) typetask *taskptr;
-{
+void setmaximumsetupsize(typetask *taskptr) {
 }
 
-void sourceunixcommand(taskptr) typetask *taskptr;
-{
+void sourceunixcommand(typetask *taskptr) {
 }
 
-bool decrementusers() {
+bool decrementusers(void) {
     if (n_players > 1) {
         player[user].wantsout = 1;
     }

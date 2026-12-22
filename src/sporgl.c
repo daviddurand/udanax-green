@@ -11,11 +11,8 @@
 #include "xanadu.h"
 #include "enf.h"
 
-bool specset2sporglset(taskptr, specset, sporglsetptr, type) typetask *taskptr;
-typespecset specset;
-typesporglset *sporglsetptr;
-int type;
-{
+bool specset2sporglset(typetask *taskptr, typespecset specset, typesporglset *sporglsetptr,
+                       int type) {
     typesporglset *vspanset2sporglset();
 
     *sporglsetptr = NULL;
@@ -70,12 +67,8 @@ typesporglset *vspanset2sporglset(typetask *taskptr, typeisa *docisa, typevspans
     return (sporglsetptr);
 }
 
-bool link2sporglset(taskptr, linkisa, sporglsetptr, whichend, type) typetask *taskptr;
-typeisa *linkisa;
-typesporglset *sporglsetptr;
-INT whichend;
-int type;
-{
+bool link2sporglset(typetask *taskptr, typeisa *linkisa, typesporglset *sporglsetptr, INT whichend,
+                    int type) {
     typeorgl orgl;
     tumbler zero;
     typevspan vspan;
@@ -106,12 +99,8 @@ int type;
     }
 }
 
-bool linksporglset2specset(taskptr, homedoc, sporglset, specsetptr, type) typetask *taskptr;
-typeisa *homedoc;
-typesporglset sporglset;
-typespecset *specsetptr;
-int type;
-{
+bool linksporglset2specset(typetask *taskptr, typeisa *homedoc, typesporglset sporglset,
+                           typespecset *specsetptr, int type) {
     typespecset specset;
     INT *taskalloc();
 

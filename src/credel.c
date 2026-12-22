@@ -160,9 +160,7 @@ void grimlyreap(void) {
     ingrimreaper = FALSE;
 }
 
-bool isreapable(fuckinap, localreaper) int *fuckinap;
-typecorecrum *localreaper;
-{
+bool isreapable(int *fuckinap, typecorecrum *localreaper) {
     register typecorecrum *p;
     typecuc *father;
 

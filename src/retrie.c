@@ -274,15 +274,10 @@ void findcbcinarea2d(typecorecrum *crumptr, typedsp *offsetptr, tumbler *span1st
     /*foo("leaving findcbcinarea2d\n");*/
 }
 
-bool /* 6-28-84 old code*/
-    crumqualifies2d(crumptr, offset, span1start, span1end, index1, span2start, span2end, index2,
-                    infoptr) /* NOTE in retrieves this is ---40% -- of cpu*/
-    typecorecrum *crumptr;
-typedsp *offset;
-tumbler *span1start, *span1end, *span2start, *span2end;
-type2dbottomcruminfo *infoptr;
-INT index1, index2;
-{
+bool crumqualifies2d(/* NOTE in retrieves this is ---40% -- of cpu*/
+                     typecorecrum *crumptr, typedsp *offset, tumbler *span1start, tumbler *span1end,
+                     INT index1, tumbler *span2start, tumbler *span2end, INT index2,
+                     type2dbottomcruminfo *infoptr) {
     INT startcmp, endcmp;
     /*foocrum("entering crumqualifies2d\n",crumptr);*/
     if ((crumptr->height == 0) && infoptr &&
@@ -451,9 +446,8 @@ intervalcmp (left, right, address)
 
 */
 
-bool crumintersectsspanseq(crumptr, offsetptr, spanstart, spanend) typecorecrum *crumptr;
-tumbler *offsetptr, *spanstart, *spanend;
-{
+bool crumintersectsspanseq(typecorecrum *crumptr, tumbler *offsetptr, tumbler *spanstart,
+                           tumbler *spanend) {
     if (iszerotumbler(&crumptr->cwid.dsas[WIDTH])) {
         return (FALSE);
     }

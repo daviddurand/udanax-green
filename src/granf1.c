@@ -13,13 +13,8 @@
 extern bool isxumain;
 int backenddaemon = 0;
 
-bool findorgl(taskptr, granfptr, isaptr, orglptr, type) /*BERT*/
-    typetask *taskptr;
-typegranf granfptr;
-typeisa *isaptr;
-typeorgl *orglptr;
-int type;
-{
+bool findorgl(/*BERT*/
+              typetask *taskptr, typegranf granfptr, typeisa *isaptr, typeorgl *orglptr, int type) {
     typeorgl fetchorglgr();
     int temp;
 
@@ -44,31 +39,20 @@ int type;
     return (*orglptr ? TRUE : FALSE);
 }
 
-bool inserttextingranf(taskptr, granfptr, hintptr, textset, ispansetptr) typetask *taskptr;
-typegranf granfptr;
-typehint *hintptr;
-typetextset textset;
-typeispanset *ispansetptr;
-{
+bool inserttextingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr,
+                       typetextset textset, typeispanset *ispansetptr) {
     bool inserttextgr();
     return (inserttextgr(taskptr, granfptr, hintptr, textset, ispansetptr));
 }
 
-bool createorglingranf(taskptr, granfptr, hintptr, isaptr) typetask *taskptr;
-typegranf granfptr;
-typehint *hintptr;
-typeisa *isaptr;
-{
+bool createorglingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr, typeisa *isaptr) {
     bool createorglgr();
 
     return (createorglgr(taskptr, /*GRR not defd (typecuc*)*/ granfptr, hintptr, isaptr));
 }
 
-bool ispanset2vstuffset(taskptr, granfptr, ispanset, vstuffsetptr) typetask *taskptr;
-typegranf granfptr;
-typeispanset ispanset;
-typevstuffset *vstuffsetptr;
-{
+bool ispanset2vstuffset(typetask *taskptr, typegranf granfptr, typeispanset ispanset,
+                        typevstuffset *vstuffsetptr) {
     typevstuffset *save;
     typevstuffset *ispan2vstuffset();
     save = vstuffsetptr;

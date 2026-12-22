@@ -84,9 +84,7 @@ void diskset(typediskloafptrdigit loafptr) {
     diskheader.bitmap[loafptr / 8] = diskheader.bitmap[loafptr / 8] & ~mask[loafptr % 8];
 }
 
-bool /* FALSE is not good enfilade file */
-    readallocinfo(fd) INT fd;
-{
+bool readallocinfo(INT fd) {
     bool ret;
 
     if (lseek(fd, 0L, 0) < 0) {
@@ -145,8 +143,7 @@ isalloced (loafptr)
     return (!(diskheader.bitmap[loafptr/8] & mask[loafptr%8]));
 }
 */
-bool goodblock(diskptr) typediskloafptrdigit diskptr;
-{
+bool goodblock(typediskloafptrdigit diskptr) {
     if (diskptr == 0)
         return (FALSE);
     return (!(diskheader.bitmap[diskptr / 8] & mask[diskptr % 8]));

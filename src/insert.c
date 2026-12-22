@@ -67,10 +67,7 @@ void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *i
     }
 }
 
-bool fillupcbcseq(ptr, crumboundary, info) typecbc *ptr;
-tumbler *crumboundary;
-typegranbottomcruminfo *info;
-{
+bool fillupcbcseq(typecbc *ptr, tumbler *crumboundary, typegranbottomcruminfo *info) {
     char temp[GRANTEXTLENGTH];
     INT i, j;
 

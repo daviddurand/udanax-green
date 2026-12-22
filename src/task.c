@@ -23,9 +23,7 @@ void inittask(typetask *taskptr) {
     /*  tumblerclear(&taskptr->account);*/
 }
 
-bool getaccount(taskptr, accountptr) typetask *taskptr;
-typeisa *accountptr;
-{
+bool getaccount(typetask *taskptr, typeisa *accountptr) {
     bool validaccount();
     tumblerclear(accountptr);
     return (TRUE);

@@ -209,8 +209,7 @@ void crash(void) {
     exit(9);
 }
 
-bool isthisusersdocument(tp) tumbler *tp;
-{
+bool isthisusersdocument(tumbler *tp) {
     /* was &(player[n_players].account)  !!!!!! GRRRR ECH */
     return tumbleraccounteq(tp, &(player[user].account));
 }

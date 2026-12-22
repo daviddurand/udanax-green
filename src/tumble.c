@@ -16,8 +16,7 @@ static INT abscmp(tumbler *aptr, tumbler *bptr);
 
 /* ---------------- Routines to test tumblers -------------- */
 
-bool tumblereq(a, b) tumbler *a, *b;
-{
+bool tumblereq(tumbler *a, tumbler *b) {
     register char *aptr = (char *)a; /*char * for cheating in compare loop*/
     register char *bptr = (char *)b;
     //  register INT i;
@@ -31,8 +30,7 @@ bool tumblereq(a, b) tumbler *a, *b;
     //  return (TRUE);
 }
 
-bool tumbleraccounteq(aptr, bptr) tumbler *aptr, *bptr;
-{
+bool tumbleraccounteq(tumbler *aptr, tumbler *bptr) {
     INT i, j;
 
     if (aptr->exp != bptr->exp || aptr->sign != bptr->sign) {
@@ -151,9 +149,7 @@ INT intervalcmp(tumbler *left, tumbler *right, tumbler *address) {
  return(!(tumblerptr -> mantissa[0]));
  } */
 
-bool tumblercheckptr(ptr, crumptr) tumbler *ptr;
-INT /*typecrum*/ *crumptr;
-{
+bool tumblercheckptr(tumbler *ptr, INT *crumptr) {
     bool wrong;
     INT i;
     wrong = FALSE;
@@ -212,16 +208,14 @@ INT /*typecrum*/ *crumptr;
     return (TRUE);
 }
 
-bool tumblercheck(ptr) tumbler *ptr;
-{
+bool tumblercheck(tumbler *ptr) {
     return (tumblercheckptr(ptr, (INT *)NULL));
 }
 
 /* says whether there is no more than a single non-zero
  **  digit in mantissa
  */
-bool is1story(tumblerptr) tumbler *tumblerptr;
-{
+bool is1story(tumbler *tumblerptr) {
     INT i;
 
     /*  if (!tumblercheck (tumblerptr))

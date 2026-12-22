@@ -84,12 +84,8 @@ typeorgl fetchorglgr(typetask *taskptr, typegranf fullcrumptr, typeisa *address)
     return ((typeorgl)ret);
 }
 
-bool inserttextgr(taskptr, fullcrumptr, hintptr, textset, ispansetptr) typetask *taskptr;
-typegranf fullcrumptr;
-typehint *hintptr;
-typetextset textset;
-typeispanset *ispansetptr;
-{
+bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, typetextset textset,
+                  typeispanset *ispansetptr) {
     tumbler lsa, spanorigin;
     typegranbottomcruminfo locinfo;
     typeispan *ispanptr;
@@ -116,11 +112,7 @@ typeispanset *ispansetptr;
     return (TRUE);
 }
 
-bool createorglgr(taskptr, fullcrumptr, hintptr, isaptr) typetask *taskptr;
-typegranf fullcrumptr;
-typehint *hintptr;
-typeisa *isaptr;
-{
+bool createorglgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, typeisa *isaptr) {
     typegranbottomcruminfo locinfo;
     bool findisatoinsertgr();
     typecuc *createenf();
@@ -138,10 +130,7 @@ typeisa *isaptr;
     return (TRUE);
 }
 
-bool findisatoinsertgr(fullcrumptr, hintptr, isaptr) typecuc *fullcrumptr;
-typehint *hintptr;
-typeisa *isaptr;
-{
+bool findisatoinsertgr(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr) {
     bool isaexistsgr();
 
     /*  isaexistsgr (fullcrumptr, &hintptr->hintisa);*/
@@ -230,9 +219,7 @@ static findisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr, typei
     tumblerincrement(isaptr, tumblerlength(isaptr) == hintlength ? depth : 0, 1, isaptr);
 }
 
-bool isaexistsgr(crumptr, isaptr) typecuc *crumptr;
-typeisa *isaptr;
-{
+bool isaexistsgr(typecuc *crumptr, typeisa *isaptr) {
     typecontext *context, *retrieve();
     bool ret;
 

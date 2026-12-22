@@ -18,8 +18,7 @@ void nullfun(typetask *taskptr) {
     putrequestfailed(taskptr);
 }
 
-init(safe) bool safe;
-{
+int init(bool safe) {
     INT i;
     void copy(), insert(), makelink(), retrievedocvspanset(), rearrange(), retrievev(),
         navigateonht(), showrelationof2versions(), createnewdocument(), deletevspan(),

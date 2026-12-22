@@ -11,11 +11,9 @@
 
 #include "xanadu.h"
 
-bool getnum(taskptr, numptr)
+bool getnum(
     /* inside temporary */
-    typetask *taskptr;
-INT *numptr;
-{
+    typetask *taskptr, INT *numptr) {
     metachar c;
     INT num;
     bool flag;
@@ -43,9 +41,7 @@ INT *numptr;
     return (flag);
 }
 
-bool eatchar(taskptr, c) typetask *taskptr;
-char c;
-{
+bool eatchar(typetask *taskptr, int c) {
     metachar m;
 
     if ((m = getc(taskptr->inp)) != c) {
@@ -56,9 +52,7 @@ char c;
         return (TRUE);
 }
 
-bool needchar(taskptr, c) typetask *taskptr;
-char c;
-{
+bool needchar(typetask *taskptr, int c) {
     if (!eatchar(taskptr, c)) {
         fprintf(taskptr->errp, "needed a ");
         if (c == '\n')
@@ -70,15 +64,11 @@ char c;
     return (TRUE);
 }
 
-bool getnumber(taskptr, numptr) typetask *taskptr;
-INT *numptr;
-{
+bool getnumber(typetask *taskptr, INT *numptr) {
     return (getnum(taskptr, numptr) && needchar(taskptr, '\n'));
 }
 
-bool gettumbler(taskptr, tumblerptr) typetask *taskptr;
-tumbler *tumblerptr;
-{
+bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
     INT i;
 
     tumblerclear(tumblerptr);
@@ -106,9 +96,7 @@ tumbler *tumblerptr;
     return (needchar(taskptr, '\n'));
 }
 
-bool getbool(taskptr, boolptr) typetask *taskptr;
-bool *boolptr;
-{
+bool getbool(typetask *taskptr, bool *boolptr) {
     int c;
 
     prompt(taskptr, "(y/n) ");
@@ -130,21 +118,15 @@ bool *boolptr;
     }
 }
 
-bool getisa(taskptr, isaptr) typetask *taskptr;
-typeisa *isaptr;
-{
+bool getisa(typetask *taskptr, typeisa *isaptr) {
     return (gettumbler(taskptr, isaptr));
 }
 
-bool getvsa(taskptr, vsaptr) typetask *taskptr;
-tumbler *vsaptr;
-{
+bool getvsa(typetask *taskptr, tumbler *vsaptr) {
     return (gettumbler(taskptr, vsaptr));
 }
 
-bool getrequest(taskptr, requestptr) typetask *taskptr;
-typerequest *requestptr;
-{
+bool getrequest(typetask *taskptr, typerequest *requestptr) {
     bool validrequest();
     int c;
 
@@ -161,24 +143,18 @@ typerequest *requestptr;
     return (getnumber(taskptr, requestptr) && validrequest(taskptr, *requestptr));
 }
 
-bool validrequest(taskptr, request) typetask *taskptr;
-typerequest request;
-{
+bool validrequest(typetask *taskptr, typerequest request) {
     if (request >= 0 && request < NREQUESTS && requestfns[request] != NULL)
         return (TRUE);
     fprintf(taskptr->errp, "invalid request: %d\n", request);
     return (FALSE);
 }
 
-bool validaccount(taskptr, accountptr) typetask *taskptr;
-typeisa *accountptr;
-{
+bool validaccount(typetask *taskptr, typeisa *accountptr) {
     return (TRUE);
 }
 
-bool getspecset(taskptr, specsetptr) typetask *taskptr;
-typespecset *specsetptr;
-{
+bool getspecset(typetask *taskptr, typespecset *specsetptr) {
     bool any, type;
     bool getvspec(), getbool(), getspan(), gettext();
     typespec *specset;
@@ -211,9 +187,7 @@ typespecset *specsetptr;
     return FALSE;
 }
 
-bool getvspec(taskptr, vspecptr) typetask *taskptr;
-typevspec *vspecptr;
-{
+bool getvspec(typetask *taskptr, typevspec *vspecptr) {
     bool getspanset();
     vspecptr->itemid = VSPECID;
     vspecptr->next = NULL;
@@ -223,10 +197,7 @@ typevspec *vspecptr;
     return (TRUE);
 }
 
-bool getspanset(taskptr, spansetptr, id) typetask *taskptr;
-typespanset *spansetptr;
-char id;
-{
+bool getspanset(typetask *taskptr, typespanset *spansetptr, int id) {
     bool any;
     typespan *spanset;
     INT *taskalloc();
@@ -248,10 +219,7 @@ char id;
     return (FALSE);
 }
 
-bool getspan(taskptr, spanptr, id) typetask *taskptr;
-typespan *spanptr;
-char id;
-{
+bool getspan(typetask *taskptr, typespan *spanptr, int id) {
     prompt(taskptr, "enter span\n       start=> ");
     if (!getisa(taskptr, &spanptr->stream))
         return (FALSE);
@@ -262,9 +230,7 @@ char id;
     return (TRUE);
 }
 
-bool gettextset(taskptr, textsetptr) typetask *taskptr;
-typetextset *textsetptr;
-{
+bool gettextset(typetask *taskptr, typetextset *textsetptr) {
     typetext *textset;
     INT *taskalloc();
 
@@ -280,9 +246,7 @@ typetextset *textsetptr;
     return (TRUE);
 }
 
-bool gettext(taskptr, textptr) typetask *taskptr;
-typetext *textptr;
-{
+bool gettext(typetask *taskptr, typetext *textptr) {
     if (!fgets(textptr->string, GRANTEXTLENGTH, taskptr->inp)) {
         textptr->length = 0;
         return (FALSE);
@@ -299,9 +263,7 @@ typetext *textptr;
     return (TRUE);
 }
 
-bool getcutseq(taskptr, cutseqptr) typetask *taskptr;
-typecutseq *cutseqptr;
-{
+bool getcutseq(typetask *taskptr, typecutseq *cutseqptr) {
     INT i;
     bool anycuts;
     tumbler cutaddress;
@@ -323,9 +285,7 @@ typecutseq *cutseqptr;
     return (TRUE);
 }
 
-bool getboolset(taskptr, boolsetptr) typetask *taskptr;
-typeboolsetnode **boolsetptr;
-{
+bool getboolset(typetask *taskptr, typeboolsetnode **boolsetptr) {
     bool disjunct;
     typeboolsetnode *boolset;
     INT *taskalloc();

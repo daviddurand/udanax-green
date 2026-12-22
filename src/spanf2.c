@@ -12,9 +12,7 @@
 #include "xanadu.h"
 #include "enf.h"
 
-bool isinlinklist(linkset, linkisaptr) typelinkset linkset;
-typeisa *linkisaptr;
-{
+bool isinlinklist(typelinkset linkset, typeisa *linkisaptr) {
     for (; linkset; linkset = linkset->next) {
         if (tumblereq(&linkset->address, linkisaptr))
             return (TRUE);
@@ -22,10 +20,7 @@ typeisa *linkisaptr;
     return (FALSE);
 }
 
-void onlinklist(taskptr, linksetptr, linkisaptr) typetask *taskptr;
-typelinkset *linksetptr;
-typeisa *linkisaptr;
-{
+void onlinklist(typetask *taskptr, typelinkset *linksetptr, typeisa *linkisaptr) {
     typelink *linkset, *temp, *nextlink;
     typelink *makelinkitem();
 

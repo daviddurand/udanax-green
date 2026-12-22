@@ -103,8 +103,7 @@ void xanadu(typetask *taskptr) {
     logstuff = FALSE;
 }
 
-bool establishprotocol(inp, outp) FILE *inp, *outp;
-{
+bool establishprotocol(FILE *inp, FILE *outp) {
     char ch;
     typetask temptask;
 
@@ -141,15 +140,13 @@ void frontenddied(void) {
 }
 
 /* for  linker until we get this cleaned up */
-void setmaximumsetupsize(taskptr) typetask *taskptr;
-{
+void setmaximumsetupsize(typetask *taskptr) {
 }
 
-void sourceunixcommand(taskptr) typetask *taskptr;
-{
+void sourceunixcommand(typetask *taskptr) {
 }
 
-bool decrementusers() {
+bool decrementusers(void) {
     return (FALSE);
 }
 

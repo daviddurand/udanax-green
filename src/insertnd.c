@@ -302,10 +302,8 @@ typecorecrum *findsontoinsertundernd(typecuc *father, typedsp *grasp, typewid *o
     return (nearestonleft);
 }
 
-bool isanextensionnd(ptr, offsetptr, originptr, infoptr) typecbc *ptr;
-typedsp *offsetptr, *originptr;
-type2dbottomcruminfo *infoptr;
-{
+bool isanextensionnd(typecbc *ptr, typedsp *offsetptr, typedsp *originptr,
+                     type2dbottomcruminfo *infoptr) {
     typedsp grasp, reach;
     bool lockeq();
     if (!tumblereq(&infoptr->homedoc, &((type2dcbc *)ptr)->c2dinfo.homedoc))

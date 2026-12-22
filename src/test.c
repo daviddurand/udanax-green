@@ -235,8 +235,7 @@ void assertspecisstring(typespecset specptr, char *string) {
 #endif
 }
 
-bool asserttreeisok(ptr) typecorecrum *ptr;
-{
+bool asserttreeisok(typecorecrum *ptr) {
     return (TRUE);
     /*fprintf(stderr,"entering asserttreeisok\n");*/
     /*        for(;!isfullcrum(ptr);ptr=(typecorecrum *)findfather(ptr))
@@ -671,8 +670,7 @@ void dumpmem(char *loc, unsigned count) {
 #endif
 }
 
-bool dumpgranfwids(taskptr) typetask *taskptr;
-{
+bool dumpgranfwids(typetask *taskptr) {
 #ifndef DISTRIBUTION
     tumbler subtreewid;
     INT fullheight;
@@ -1101,16 +1099,14 @@ void dumptext(typetext *textptr) {
 #endif
 }
 
-bool ioinfo(taskptr) typetask *taskptr;
-{
+bool ioinfo(typetask *taskptr) {
 #ifndef DISTRIBUTION
     fprintf(stderr, "Total reads = %ld,  total writes = %ld\n", nolread, nowread);
 #endif
     return (TRUE);
 }
 
-void showenfilades(taskptr) typetask *taskptr;
-{
+void showenfilades(typetask *taskptr) {
 #ifndef DISTRIBUTION
     char c;
 

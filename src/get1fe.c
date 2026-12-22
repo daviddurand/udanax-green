@@ -23,10 +23,7 @@ FILE *reallog;
 extern bool logstuff;
 FILE *interfaceinput;
 
-bool getinsert(taskptr, docisaptr, vsaptr, textsetptr) typetask *taskptr;
-tumbler *docisaptr, *vsaptr;
-typetextset *textsetptr;
-{
+bool getinsert(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetextset *textsetptr) {
     /*logfile = reallog;
 
      printf (logfile, "\nINSERT\n");
@@ -65,17 +62,12 @@ typetextset *textsetptr;
      */
 }
 
-bool getretrievedocvspanset(taskptr, docisaptr) typetask *taskptr;
-typeisa *docisaptr;
-{
+bool getretrievedocvspanset(typetask *taskptr, typeisa *docisaptr) {
     /*fprintf (logfile, "\nRETRIEVEDOCVSPANSET\n"); */
     return (gettumbler(taskptr, docisaptr));
 }
 
-bool getcopy(taskptr, docisaptr, vsaptr, localspecsetptr) typetask *taskptr;
-typeisa *docisaptr, *vsaptr;
-typespecset *localspecsetptr;
-{
+bool getcopy(typetask *taskptr, typeisa *docisaptr, typeisa *vsaptr, typespecset *localspecsetptr) {
     /*logfile = reallog; fprintf (logfile, "\nCOPY\n"); */
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", COPY);
@@ -83,32 +75,22 @@ typespecset *localspecsetptr;
             getspecset(taskptr, localspecsetptr));
 }
 
-bool getrearrange(taskptr, docisaptr, cutseqptr) typetask *taskptr;
-typeisa *docisaptr;
-typecutseq *cutseqptr;
-{
+bool getrearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr) {
     /*logfile = reallog; fprintf (logfile, "\nREARRANGE\n"); */
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", REARRANGE);
     return (gettumbler(taskptr, docisaptr) && getcutseq(taskptr, cutseqptr));
 }
 
-bool getcreatelink(taskptr, docisaptr, fromspecsetptr, tospecsetptr,
-                   threespecsetptr) typetask *taskptr;
-typeisa *docisaptr;
-typespecset *fromspecsetptr;
-typespecset *tospecsetptr;
-typespecset *threespecsetptr;
-{
+bool getcreatelink(typetask *taskptr, typeisa *docisaptr, typespecset *fromspecsetptr,
+                   typespecset *tospecsetptr, typespecset *threespecsetptr) {
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", CREATELINK);
     return (gettumbler(taskptr, docisaptr) && getspecset(taskptr, fromspecsetptr) &&
             getspecset(taskptr, tospecsetptr) && getspecset(taskptr, threespecsetptr));
 }
 
-bool getretrievev(taskptr, specsetptr) typetask *taskptr;
-typespecset *specsetptr;
-{
+bool getretrievev(typetask *taskptr, typespecset *specsetptr) {
     /*fprintf (logfile, "\nRETRIEVEV\n"); */
 
     if (getspecset(taskptr, specsetptr)) {
@@ -119,26 +101,18 @@ typespecset *specsetptr;
     }
 }
 
-bool getfindnumoflinksfromtothree(taskptr, fromvspecsetptr, tovspecsetptr, threevspecsetptr,
-                                  homesetptr) typetask *taskptr;
-typespecset *fromvspecsetptr;
-typespecset *tovspecsetptr;
-typespecset *threevspecsetptr;
-typeispanset *homesetptr;
-{
+bool getfindnumoflinksfromtothree(typetask *taskptr, typespecset *fromvspecsetptr,
+                                  typespecset *tovspecsetptr, typespecset *threevspecsetptr,
+                                  typeispanset *homesetptr) {
     bool getfindlinksfromtothree();
 
     return (getfindlinksfromtothree(taskptr, fromvspecsetptr, tovspecsetptr, threevspecsetptr,
                                     homesetptr));
 }
 
-bool getfindlinksfromtothree(taskptr, fromvspecsetptr, tovspecsetptr, threevspecsetptr,
-                             homesetptr) typetask *taskptr;
-typespecset *fromvspecsetptr;
-typespecset *tovspecsetptr;
-typespecset *threevspecsetptr;
-typeispanset *homesetptr;
-{
+bool getfindlinksfromtothree(typetask *taskptr, typespecset *fromvspecsetptr,
+                             typespecset *tovspecsetptr, typespecset *threevspecsetptr,
+                             typeispanset *homesetptr) {
     bool kluge();
 
     return (getspecset(taskptr, fromvspecsetptr) && getspecset(taskptr, tovspecsetptr) &&
@@ -146,24 +120,16 @@ typeispanset *homesetptr;
             kluge());
 }
 
-bool getfindnextnlinksfromtothree(taskptr, fromvspecsetptr, tovspecsetptr, threevspecsetptr,
-                                  homesetptr, lastlinkptr, nptr) typetask *taskptr;
-typespecset *fromvspecsetptr;
-typespecset *tovspecsetptr;
-typespecset *threevspecsetptr;
-typeispanset *homesetptr;
-typeisa *lastlinkptr;
-INT *nptr;
-{
+bool getfindnextnlinksfromtothree(typetask *taskptr, typespecset *fromvspecsetptr,
+                                  typespecset *tovspecsetptr, typespecset *threevspecsetptr,
+                                  typeispanset *homesetptr, typeisa *lastlinkptr, INT *nptr) {
     return getfindlinksfromtothree(taskptr, fromvspecsetptr, tovspecsetptr, threevspecsetptr,
                                    homesetptr) &&
            gettumbler(taskptr, lastlinkptr) && getnumber(taskptr, nptr);
 }
 
-bool getshowrelationof2versions(taskptr, version1ptr, version2ptr) typetask *taskptr;
-typespecset *version1ptr;
-typespecset *version2ptr;
-{
+bool getshowrelationof2versions(typetask *taskptr, typespecset *version1ptr,
+                                typespecset *version2ptr) {
     return (getspecset(taskptr, version1ptr) && getspecset(taskptr, version2ptr));
 }
 
@@ -173,34 +139,26 @@ void getcreatenewdocument(void) {
     fprintf(interfaceinput, "%d~", CREATENEWDOCUMENT);
 }
 
-bool getdeletevspan(taskptr, docisaptr, vspanptr) typetask *taskptr;
-typeisa *docisaptr;
-typevspan *vspanptr;
-{
+bool getdeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
     /*logfile = reallog; fprintf (logfile, "\nDELETEVSPAN\n"); */
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", DELETEVSPAN);
     return (gettumbler(taskptr, docisaptr) && getspan(taskptr, vspanptr, VSPANID));
 }
 
-bool getcreatenewversion(taskptr, docisaptr) typetask *taskptr;
-typeisa *docisaptr;
-{
+bool getcreatenewversion(typetask *taskptr, typeisa *docisaptr) {
     /*logfile = reallog; fprintf (logfile, "\nCREATENEWVERSION\n"); */
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", CREATENEWVERSION);
     return (gettumbler(taskptr, docisaptr));
 }
 
-bool getretrievedocvspan(taskptr, docisaptr) typetask *taskptr;
-typeisa *docisaptr;
-{
+bool getretrievedocvspan(typetask *taskptr, typeisa *docisaptr) {
     /*fprintf (logfile, "\nRETRIEVEDOCVSPAN\n"); */
     return (gettumbler(taskptr, docisaptr));
 }
 
-bool setdebug(taskptr) typetask *taskptr;
-{
+bool setdebug(typetask *taskptr) {
     return (getnumber(taskptr, &debug));
 }
 
@@ -208,10 +166,7 @@ bool setdebug(taskptr) typetask *taskptr;
 
 /* show enfilades */
 
-bool getfollowlink(taskptr, linkisaptr, whichendptr) typetask *taskptr;
-typeisa *linkisaptr;
-INT *whichendptr;
-{
+bool getfollowlink(typetask *taskptr, typeisa *linkisaptr, INT *whichendptr) {
     /*fprintf (logfile, "\nFOLLOWLINK\n"); */
     return (getnumber(taskptr, whichendptr) && gettumbler(taskptr, linkisaptr));
 }
@@ -220,21 +175,17 @@ INT *whichendptr;
 
 /* source unix command */
 
-bool getfinddocscontaining(taskptr, specsetptr) typetask *taskptr;
-typespecset *specsetptr;
-{
+bool getfinddocscontaining(typetask *taskptr, typespecset *specsetptr) {
     /*fprintf (logfile, "\nFINDDOCSCONTAINING\n"); */
     return (getspecset(taskptr, specsetptr));
 }
 
-bool getretrieveendsets(taskptr, specsetptr) typetask *taskptr;
-typespecset *specsetptr;
-{
+bool getretrieveendsets(typetask *taskptr, typespecset *specsetptr) {
     /*fprintf (logfile, "\nRETRIEVEENDSETS\n"); */
     return (getspecset(taskptr, specsetptr));
 }
 
-bool kluge() {
+bool kluge(void) {
     /*  fclose (reallog);
 
      reallog = fopen("xueditlog","a");
