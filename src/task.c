@@ -13,7 +13,6 @@
 INT *talloc(typetask *taskptr, INT nbytes);
 
 void inittask(typetask *taskptr) {
-    FILE /**fd,*/ *fopen();
 
     taskptr->inp = stdin;
     taskptr->outp = stdout;

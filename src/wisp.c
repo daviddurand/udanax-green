@@ -81,7 +81,7 @@ void dspsub(typedsp *a, typewisp *b, typedsp *c, INT enftype) {
  **   be recalculated by looking at its son.
  */
 int setwispupwards(typecuc *ptr, INT testflag) {
-    typecuc *father, *findfather(), *oldptr;
+    typecuc *father, *oldptr;
     bool changed;
     INT ntimeschanged;
     ntimeschanged = 0;

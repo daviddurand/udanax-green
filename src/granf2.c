@@ -19,7 +19,7 @@ static void klugefindisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hint
 static void findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr);
 static void findisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr);
 typeorgl fetchorglgr(typetask *taskptr, typegranf fullcrumptr, typeisa *address) {
-    typecrumcontext *context, *retrievecrums();
+    typecrumcontext *context;
     typecuc *ret;
 
 #ifndef DISTRIBUTION
@@ -216,7 +216,7 @@ static void findisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr, 
 }
 
 bool isaexistsgr(typecuc *crumptr, typeisa *isaptr) {
-    typecontext *context, *retrieve();
+    typecontext *context;
     bool ret;
 
     context = retrieve(crumptr, isaptr, WIDTH);
@@ -227,7 +227,7 @@ bool isaexistsgr(typecuc *crumptr, typeisa *isaptr) {
 
 void findpreviousisagr(typecorecrum *crumptr, typeisa *upperbound, typeisa *offset) {
     RECURSIVE /* findpreviousisagr*/ INT tmp;
-    typecorecrum *ptr, *findleftson();
+    typecorecrum *ptr;
 
     /*zzz?      if (!offset)
      tumblerclear (offset);

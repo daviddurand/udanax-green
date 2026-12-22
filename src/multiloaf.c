@@ -467,9 +467,9 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
     if (temp < 0) {
         dumphexstuff(lp);
         dumphexstuff((char *)loafp);
-        fprintf(stderr, "2temp = %d lp = %x loafp = %x i = %d  size = %d \n", temp, lp, loafp, i, n,
+        fprintf(stderr, "2temp = %d lp = %p loafp = %p i = %d  size = %d \n", temp, lp, loafp, i, n,
                 size);
-        fprintf(stderr, "lp - loafp = %d ", lp - (char *)loafp);
+        fprintf(stderr, "lp - loafp = %ld ", lp - (char *)loafp);
         fprintf(stderr, "expression = %d diskblocknumber = %d number = %d\n", temp, diskblocknumber,
                 number);
         dumpincoretables();

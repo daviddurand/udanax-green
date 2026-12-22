@@ -47,7 +47,7 @@ void makeroomonleftnd(typecuc *father, typedsp *offset, typewid *origin, typedsp
 }
 
 void expandcrumleftward(typecorecrum *crumptr, tumbler *newdsp, tumbler *base, INT index) {
-    typecorecrum *ptr, *findleftson();
+    typecorecrum *ptr;
 #ifndef DISTRIBUTION
     foo("entering expandcrum leftward \n");
 #endif

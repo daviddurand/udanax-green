@@ -229,7 +229,7 @@ bool isreapable(int *fuckinap, typecorecrum *localreaper) {
         gerror("memory fouled\n");
 #endif
     }
-    father = (typecorecrum *)(weakfindfather(localreaper));
+    father = weakfindfather(localreaper);
     if (!father) {
 #ifndef DISTRIBUTION
         fprintf(stderr, "in isreapable no father !! \n");
@@ -313,7 +313,7 @@ void reap(typecorecrum *localreaper) {
 #endif
         return;
     }
-    temp = (typecorecrum *)(weakfindfather(localreaper));
+    temp = weakfindfather(localreaper);
     if (!temp)
 #ifndef DISTRIBUTION
         gerror("localreaper doesn't have a father\n");
@@ -510,7 +510,7 @@ typecuc *createenf(INT enftype) {
 }
 
 typecorecrum *createcrum(INT crumheight, INT enftype) {
-    typecorecrum *createcruminternal(), *ptr;
+    typecorecrum *ptr;
 
     ptr = createcruminternal(crumheight, enftype, (typecorecrum *)NULL);
     if (grimreaper) {

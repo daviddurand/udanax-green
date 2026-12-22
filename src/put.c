@@ -102,7 +102,7 @@ void putitem(typetask *taskptr, typeitem *itemptr) {
 #endif
         default:
             error(taskptr, "illegal item id for putitem ");
-            fprintf(taskptr->outp, "%x  %d\nd", itemptr, ((typeitemheader *)itemptr)->itemid);
+            fprintf(taskptr->outp, "%p  %d\nd", itemptr, ((typeitemheader *)itemptr)->itemid);
             return;
     }
 }

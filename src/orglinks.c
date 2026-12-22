@@ -185,7 +185,7 @@ bool retrievevspansetpm(typetask *taskptr, typeorgl orgl, typevspanset *vspanset
 
 void walkorglonvpm(typetask *taskptr, typecorecrum *crumptr, tumbler *voffset,
                    typevspanset *vspansetptr) {
-    typecorecrum *ptr, *findleftson();
+    typecorecrum *ptr;
     typevspan vspan;
     tumbler localvoffset;
 
@@ -231,7 +231,7 @@ void cleanupvspanlist(typetask *taskptr, typevspanset *vspansetptr) {
 }
 
 void putvspaninlist(typetask *taskptr, typevspan *spanptr, typevspanset *spansetptr) {
-    typevspan *ptr, *last, *makevspan();
+    typevspan *ptr, *last;
     tumbler newspanend, oldspanend;
     INT startcmp, endcmp, spancmp;
 
@@ -327,7 +327,7 @@ typespanset *permute(typetask *taskptr, typeorgl orgl, typespanset restrictionsp
 
 typespanset *span2spanset(typetask *taskptr, typeorgl orgl, typespanset restrictionspanptr,
                           INT restrictionindex, typespanset *targspansetptr, INT targindex) {
-    typecontext *context, *c, *retrieverestricted();
+    typecontext *context, *c;
     typespan foundspan;
     typespan *nextptr;
 #ifndef DISTRIBUTION

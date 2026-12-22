@@ -42,7 +42,7 @@ INT checkalloc(char *c) {
         size = r->s.size;
         validallocthinge((char *)r);
         if (r->s.size == 0 && r != (HEADER *)zzalloctop) {
-            fprintf(stderr, "checkalloc glorphed with ptr = %x bottom = %x top = %x\n", r,
+            fprintf(stderr, "checkalloc glorphed with ptr = %p bottom = %p top = %p\n", r,
                     zzallocbot, zzalloctop);
             statusofalloc("");
             gerror("found zero size in alloced stuff");

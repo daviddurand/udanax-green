@@ -139,11 +139,11 @@ extern long ntaskorcommand; /* defined in init.c */
 #define rejuvinateifnotRESERVED(x) (((x)->age == RESERVED) ? 0 : ((x)->age = NEW))
 
 #define rejuvinate(x)                                                                              \
-    ((x)->age == RESERVED) ? (reservnumber ? --reservnumber : testforrejuvinate(x)) : 0,           \
+    ((x)->age == RESERVED) ? (reservnumber ? --reservnumber : testforrejuvinate((typecorecrum *)(x))) : 0,           \
         (x)->age = NEW
 /*not needed #define rejuvinate(x) funcrejuvinate(x)*/
 
-#define getrightbro(x) routinegetrightbro(x)
+#define getrightbro(x) routinegetrightbro((typecorecrum *)(x))
 
 #define macrogetrightbro(x)                                                                        \
     ((rejuvinateifnotRESERVED(x)), (x) = (x)->rightbro, ((x) ? (rejuvinateifnotRESERVED(x)) : 0),  \
@@ -192,9 +192,9 @@ extern INT reservnumber;
 /*
 #define lengthof(x) functionlengthof(x)*/
 #define weakfindfather(x)                                                                          \
-    ((typecuc *)((!(((typecuc *)(x))->isapex) && (((typecuc *)(x))->isleftmost))                   \
-                     ? (((typecuc *)(x))->leftbroorfather)                                         \
-                     : (typecuc *)functionweakfindfather((typecuc *)(x))))
+    ((!(((typecuc *)(x))->isapex) && (((typecuc *)(x))->isleftmost))                               \
+         ? (typecuc *)(((typecuc *)(x))->leftbroorfather)                                          \
+         : functionweakfindfather((typecorecrum *)(x)))
 /*#define tumbleradd(x,y,z) if(iszerotumbler(y)){movetumbler(x,z);}else{functiontumbleradd(x,y,z);}*/
 #define tumbleradd(x, y, z) functiontumbleradd(x, y, z)
 

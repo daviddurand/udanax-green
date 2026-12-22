@@ -67,7 +67,7 @@ bool findlinksfromtothreesp(typetask *taskptr, typespanf spanfptr, typespecset f
 #ifndef DISTRIBUTION
     /*debug = isxumain;*/
     if (debug) {
-        fprintf(stderr, "findlinksfromtothreesp fromset = %x, toset = %x, threeset = %x\n",
+        fprintf(stderr, "findlinksfromtothreesp fromset = %p, toset = %p, threeset = %p\n",
                 fromvspecset, tovspecset, threevspecset);
     }
 #endif
@@ -169,7 +169,6 @@ bool finddocscontainingsp(typetask *taskptr, typespanset ispanset, typelinkset *
     typelinkset *headptr;
     typelink document;
     typespan docspace;
-    typeitem /*typelinkset*/ *onitemlist();
 #ifndef DISTRIBUTION
     if (debug) {
         fprintf(stderr, "\nFINDDOCSCONTAININGsp\n");

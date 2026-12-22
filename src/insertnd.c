@@ -102,7 +102,7 @@ void makegappm(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid
     typeknives knives;
     typewid offset, grasp, reach;
     typecuc *father;
-    typecorecrum *ptr, *findleftson();
+    typecorecrum *ptr;
     typewid foffset, fgrasp;
     INT i /*,enfheight*/;
 
@@ -235,7 +235,7 @@ INT insertmorend(typecuc *father, typedsp *offset, typewid *origin, typewid *wid
 INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin, typewid *width,
                 type2dbottomcruminfo *infoptr) {
     typecorecrum *ptr, *new;
-    bool splitsomething, splitcrumupwards();
+    bool splitsomething;
 
 #ifndef DISTRIBUTION
     foo("insertcbcnd\n");

@@ -38,7 +38,7 @@ typesporglset *vspanset2sporglset(typetask *taskptr, typeisa *docisa, typevspans
                                   typesporglset *sporglsetptr, int type) {
     typeorgl orgl;
     typesporgl *sporglset;
-    typeispanset ispanset, *vspanset2ispanset();
+    typeispanset ispanset;
 
     ispanset = NULL;
     if (!findorgl(taskptr, granf, docisa, &orgl, type)) {
@@ -69,7 +69,7 @@ bool link2sporglset(typetask *taskptr, typeisa *linkisa, typesporglset *sporglse
     typeorgl orgl;
     tumbler zero;
     typevspan vspan;
-    typecontext *context, *c, *retrieverestricted();
+    typecontext *context, *c;
     typesporgl *sporglptr;
 
     if (!findorgl(taskptr, granf, linkisa, &orgl, type)) {

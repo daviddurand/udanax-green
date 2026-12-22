@@ -306,7 +306,7 @@ void actuallywriteloaf(
 
 bool initenffile(void) {
     INT fd;
-    bool ret, readallocinfo();
+    bool ret;
     static int times = 0;
 
     if (times)

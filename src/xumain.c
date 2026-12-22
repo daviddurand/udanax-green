@@ -92,7 +92,7 @@ void sourceunixcommand(typetask *taskptr) {
     typeisa docisa;
     typetext *textsetptr;
     /*char *ealloc();*/
-    FILE *infile, *fopen();
+    FILE *infile;
     INT count, lines, bugger;
     INT status;
 

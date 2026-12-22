@@ -135,8 +135,8 @@ typecontext *retrieveinspan(typecuc *fullcrumptr, tumbler *spanstart, tumbler *s
 }
 
 typecontext *findlastcbcseq(typecorecrum *fullcrumptr) {
-    typecorecrum *ptr, *findleftson();
-    typecontext *c, *makecontextfromcbc();
+    typecorecrum *ptr;
+    typecontext *c;
     tumbler offset;
     tumblerclear(&offset);
     for (ptr = fullcrumptr; ptr; ptr = findleftson((typecuc *)ptr)) {
@@ -200,9 +200,9 @@ typecontext *findcbcseq(typecorecrum *ptr, typedsp *offsetptr, tumbler *address)
 
 typecontext *findcbcnd(typecorecrum *father, typewid *offsetptr, tumbler *address, INT index) {
 
-    typecorecrum *ptr, *findleftson();
+    typecorecrum *ptr;
     typewid grasp;
-    typecontext *retr, *makecontextfromcbc();
+    typecontext *retr;
     INT cmp;
     if ((cmp = whereoncrum(father, offsetptr, address, index)) < ONMYLEFTBORDER || cmp > THRUME)
         return (NULL);
@@ -224,7 +224,7 @@ void findcbcinarea2d(typecorecrum *crumptr, typedsp *offsetptr, tumbler *span1st
                      INT index2, typecontext **headptr, typebottomcruminfo *infoptr) {
 
     typedsp localoffset;
-    typecontext *context, *makecontextfromcbc();
+    typecontext *context;
 
 #ifndef DISTRIBUTION
     /*foo(" entering findcbcinarea2d\n");*/
@@ -308,7 +308,7 @@ void findcbcinspanseq(typecorecrum *crumptr, typewid *offsetptr, tumbler *spanst
                       tumbler *spanend, typecontext **headptr) {
 
     typewid localoffset;
-    typecontext *context, *makecontextfromcbc();
+    typecontext *context;
 
     movewisp(offsetptr, &localoffset);
     for (; crumptr; crumptr = getrightbro(crumptr)) {

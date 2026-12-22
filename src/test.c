@@ -377,7 +377,7 @@ void dump(typecorecrum *ptr) {
     fprintf(stderr, "\n");
     dumphedr(ptr);
     if (ptr->height) {
-        fprintf(stderr, "sonorigin = %x insideloaf %x  leftson = %x  #sons = %x\n",
+        fprintf(stderr, "sonorigin = %x insideloaf %x  leftson = %p  #sons = %x\n",
                 ((typecuc *)ptr)->sonorigin.diskblocknumber,
                 ((typecuc *)ptr)->sonorigin.insidediskblocknumber, ((typecuc *)ptr)->leftson,
                 ((typecuc *)ptr)->numberofsons);
@@ -416,11 +416,11 @@ void dumphedr(typecorecrumhedr *ptr) {
             break;
     }
     full = (ptr->isapex ? "full" : "");
-    fprintf(stderr, "%s %scrum core location = %x\n", temp, full, ptr);
-    fprintf(stderr, "height = %x nextcrum = %x  modified = %x\n", ptr->height, ptr->nextcrum,
+    fprintf(stderr, "%s %scrum core location = %p\n", temp, full, ptr);
+    fprintf(stderr, "height = %x nextcrum = %p  modified = %x\n", ptr->height, ptr->nextcrum,
             ptr->modified);
     fprintf(stderr, " age = %x ", ptr->age);
-    fprintf(stderr, "isleftmost = %x leftbro = %x rightbro = %x\n", ptr->isleftmost,
+    fprintf(stderr, "isleftmost = %x leftbro = %p rightbro = %p\n", ptr->isleftmost,
             ptr->leftbroorfather, ptr->rightbro);
     dumpdsp(&ptr->cdsp, ptr->cenftype);
     dumpwid(&ptr->cwid, ptr->cenftype);
@@ -468,7 +468,7 @@ void dumpinfo(typegranbottomcruminfo *infoptr, INT enftype) {
                 break;
             case GRANORGL:
                 fprintf(stderr, " diskorgl %x, ", infoptr->granstuff.orglstuff.diskorglptr);
-                fprintf(stderr, "orgl %x\n ", infoptr->granstuff.orglstuff.orglptr);
+                fprintf(stderr, "orgl %p\n ", infoptr->granstuff.orglstuff.orglptr);
                 break;
             case GRANNULL:
                 fprintf(stderr, "GRANNULL info\n");
@@ -663,7 +663,7 @@ void dumpmem(char *loc, unsigned count) {
 #ifndef DISTRIBUTION
     INT i;
 
-    fprintf(stderr, " loc = %x\n", loc);
+    fprintf(stderr, " loc = %p\n", loc);
     for (i = 0; count--; ++loc, (i + 1 < 64 ? ++i : (i = 0))) {
         if ((*loc & 0x7f) < ' ')
             fprintf(stderr, "%c", '.');
@@ -709,7 +709,7 @@ void showgranwids(/* down is distance from top */
     clear(retptr, sizeof(*retptr));
     for (i = 0; i < down; ++i)
         fprintf(stderr, "        ");
-    fprintf(stderr, "%x (%d%c) < ", crum, crum->height, (crum->modified ? 'M' : '-'));
+    fprintf(stderr, "%p (%d%c) < ", crum, crum->height, (crum->modified ? 'M' : '-'));
     puttumbler(stderr, &crum->cwid.dsas[WIDTH]);
     fprintf(stderr, " >");
     if (crum->height != 0) {
@@ -736,7 +736,7 @@ void showgranwids(/* down is distance from top */
     }
     else if (((typecbc *)crum)->cinfo.infotype == GRANORGL) {
         if (((typecbc *)crum)->cinfo.granstuff.orglstuff.orglincore)
-            fprintf(stderr, " orgl %x ", ((typecbc *)crum)->cinfo.granstuff.orglstuff.orglptr);
+            fprintf(stderr, " orgl %p ", ((typecbc *)crum)->cinfo.granstuff.orglstuff.orglptr);
         else
             fprintf(stderr, " diskorgl %x",
                     ((typecbc *)crum)->cinfo.granstuff.orglstuff.diskorglptr);
@@ -766,7 +766,7 @@ void showpoomwisps(/* down is distance from top */
     fprintf(stderr, "\n");
     for (i = 0; i < down; ++i)
         fprintf(stderr, "   ");
-    fprintf(stderr, "%x (%d%c) < ", crum, crum->height, (crum->modified ? 'M' : '-'));
+    fprintf(stderr, "%p (%d%c) < ", crum, crum->height, (crum->modified ? 'M' : '-'));
     puttumbler(stderr, &crum->cdsp.dsas[I]);
     fprintf(stderr, ", ");
     puttumbler(stderr, &crum->cdsp.dsas[V]);
@@ -1004,7 +1004,7 @@ void dumpcontextlist(typecontext *context) {
 void dumpcontext(typecontext *context) {
 #ifndef DISTRIBUTION
 
-    fprintf(stderr, "  context %x:\n", context);
+    fprintf(stderr, "  context %p:\n", context);
     if (context == NULL) {
         fprintf(stderr, "NULL context\n");
         return;
@@ -1040,7 +1040,7 @@ void dumpitem(typeitem *itemptr) {
 
     debug = 0;
     /*checkitem ("dumpitem: ", itemptr);*/
-    fprintf(stderr, "%x ->%x:", itemptr, ((typeitemheader *)itemptr)->next);
+    fprintf(stderr, "%p ->%p:", itemptr, ((typeitemheader *)itemptr)->next);
     switch (((typeitemheader *)itemptr)->itemid) {
         case ISPANID:
             fprintf(stderr, "  ispan\n");
@@ -1074,7 +1074,7 @@ void dumpitem(typeitem *itemptr) {
 
         default:
             fprintf(stderr, "illegal item id for dumpitem ");
-            fprintf(stderr, "%x  %d\nd", itemptr, ((typeitemheader *)itemptr)->itemid);
+            fprintf(stderr, "%p  %d\nd", itemptr, ((typeitemheader *)itemptr)->itemid);
             gerror("Illegal item in dumpitem!\n");
             break;
     }

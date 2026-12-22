@@ -39,7 +39,7 @@ void restrictvspecsetovercommonispans(typetask *taskptr, typeispanset ispanset, 
                                       typespecset *newspecsetptr) {
     typeorgl versionorgl;
     typevspec *s1;
-    typevspanset docvspanset, *ispan2vspanset();
+    typevspanset docvspanset;
 #ifndef DISTRIBUTION
     fooitemset("entering restrictspecsetovercommonispans \n", (typeitemset)ispanset);
     fooitemset("\nspecset = \n", (typeitemset)specset);

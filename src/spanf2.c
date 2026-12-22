@@ -50,7 +50,7 @@ void intersectlinksets(typetask *taskptr, typelinkset linkset1, typelinkset link
         fprintf(stderr, "\nINTERSECTLINKSETS\n");
         fooitemset("", (typeitemset)linkset1);
         fooitemset("", (typeitemset)linkset2);
-        fprintf(stderr, "inter linkset1 = %x, linkset2 = %x, linkset3 = %x\n", linkset1, linkset2,
+        fprintf(stderr, "inter linkset1 = %p, linkset2 = %p, linkset3 = %p\n", linkset1, linkset2,
                 linkset3);
     }
 #endif
@@ -68,7 +68,7 @@ void intersectlinksets(typetask *taskptr, typelinkset linkset1, typelinkset link
     if (*linkset4ptr) {
 #ifndef DISTRIBUTION
         if (debug) {
-            fprintf(stderr, "*linkset4ptr = %x\n", *linkset4ptr);
+            fprintf(stderr, "*linkset4ptr = %p\n", *linkset4ptr);
         }
 #endif
         debug = olddebug;
@@ -89,7 +89,7 @@ void intersectlinksets(typetask *taskptr, typelinkset linkset1, typelinkset link
     }
 #ifndef DISTRIBUTION
     if (debug) {
-        fprintf(stderr, "temp1 = %x, linkset2 = %x, linkset3 = %x\n", temp1, linkset2, linkset3);
+        fprintf(stderr, "temp1 = %p, linkset2 = %p, linkset3 = %p\n", temp1, linkset2, linkset3);
     }
 #endif
     if (!linkset3) {

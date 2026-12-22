@@ -35,7 +35,7 @@ void recombineseq(typecuc *father) {
     if (father->height < 3 || !father->modified) {
         return;
     }
-    for (sptr = getleftson(father); sptr; sptr = (typecuc *)macrogetrightbro(sptr)) {
+    for (sptr = getleftson(father); sptr; sptr = macrogetrightbro(sptr)) {
         recombineseq((typecuc *)ptr);
     }
     for (sptr = getleftson(father); sptr && ptr->rightbro; sptr = macrogetrightbro(sptr)) {
@@ -256,7 +256,7 @@ void fixdspsofbroschildren(typecuc *me, typecuc *bro) {
 
 void getorderedsons(typecuc *father, typecorecrum *sons[]) {
     typecorecrum *ptr;
-    INT i, comparecrumsdiagonally();
+    INT i;
 
     sons[0] = NULL;
     for (ptr = getleftson(father), i = 0; ptr; ptr = (typecorecrum *)getrightbro(ptr))
@@ -311,7 +311,7 @@ void fixincoresubtreewids(typecuc *ptr) {
     }
     if (setwisp((typecorecrum *)ptr)) {
 #ifndef DISTRIBUTION
-        fprintf(stderr, "fixing %x \n", ptr);
+        fprintf(stderr, "fixing %p \n", ptr);
 #endif
     }
 }

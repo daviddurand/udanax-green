@@ -143,7 +143,7 @@ void makecutsbackuptohere(typecuc *ptr, typewid *offset, typeknives *knives) {
 
 void cutsons(typecuc *ptr, typewid *offset, typeknives *knives) {
     typewid grasp;
-    typecorecrum *son, *nextson, *findleftson();
+    typecorecrum *son, *nextson;
 
     while (sonsarecut(ptr, offset, knives)) {
         /**/ setwispupwards(ptr, 1); /**/
@@ -241,7 +241,7 @@ bool crumleftofithcut(typecorecrum *ptr, typewid *offset, typeknives *knives, IN
 }
 
 int peeloffcorrectson(typecorecrum *ptr, typeknives *knives) {
-    typecorecrum *bro, *uncle, *createcrum(), *findleftson();
+    typecorecrum *bro, *uncle;
 
     if (toomanysons((typecuc *)ptr)) {
         for (bro = findrightbro(ptr); bro; ptr = findrightbro(ptr)) {

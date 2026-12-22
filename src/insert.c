@@ -13,12 +13,12 @@
 /* use with GRAN */
 
 void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *info) {
-    typecrumcontext *context, *retrievecrums();
-    typecorecrum *new, *createcrum();
+    typecrumcontext *context;
+    typecorecrum *new;
     typecbc *ptr;
     typedsp offset, reach;
     tumbler nextaddress;
-    bool splitsomething, splitcrumupwards();
+    bool splitsomething;
 
     movetumbler(address, &nextaddress);
     context = retrievecrums(fullcrumptr, address, WIDTH);

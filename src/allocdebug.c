@@ -28,7 +28,7 @@ void lookatalloc2(/*baseallocated is statics in alloc.d*/
         /* step past current one */
         p = p + p->s.size;
     }
-    fprintf(stderr, " allocated = %d unallocated = %d maxunallocatedblock = %d\n",
+    fprintf(stderr, " allocated = %zu unallocated = %zu maxunallocatedblock = %zu\n",
             allocated * sizeof(HEADER), unallocated * sizeof(HEADER),
             maxunallocatedblock * sizeof(HEADER));
 #endif
@@ -62,11 +62,11 @@ void analyzeanddebug(/* ptr to thing with alloc header and tag header */
                 break;
 
             case CONTEXTTAG:
-                fprintf(stderr, "context %x in allocspace \n", ptr);
+                fprintf(stderr, "context %p in allocspace \n", ptr);
                 dumpcontext((typecontext *)ptr);
                 break;
             case CONTEXT2DTAG:
-                fprintf(stderr, "context2d %x in allocspace \n", ptr);
+                fprintf(stderr, "context2d %p in allocspace \n", ptr);
 
                 break;
             case CRUMCONTEXTTAG:

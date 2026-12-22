@@ -128,7 +128,7 @@ bool insertendsetsinorgl(typetask *taskptr, tumbler *linkisaptr, typeorgl link, 
     else {
 #ifndef DISTRIBUTION
         fprintf(stderr, "leaving INSERTENDSETSINORGL 4\n");
-        fprintf(stderr, " threevsa ptr= %x threesporglset ptr = %x threesvsa = \n", threevsa,
+        fprintf(stderr, " threevsa ptr= %p threesporglset ptr = %p threesvsa = \n", threevsa,
                 threesporglset);
         dumptumbler(threevsa);
 #endif

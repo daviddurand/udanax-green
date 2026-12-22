@@ -130,7 +130,7 @@ typecuc *functionweakfindfather(typecorecrum *ptr) {
     }
 }
 typecuc *findfather(typecorecrum *son) {
-    typecuc *ptr = (typecorecrum *)(weakfindfather(son));
+    typecuc *ptr = weakfindfather(son);
 
     if (ptr)
         rejuvinateifnotRESERVED((typecorecrum *)ptr);
@@ -329,7 +329,7 @@ void disown(typecorecrum *crumptr) {
         gerror("");
 #endif
     }
-    if (!(father = (typecorecrum *)(weakfindfather(crumptr)))) {
+    if (!(father = weakfindfather(crumptr))) {
 #ifndef DISTRIBUTION
         dump(crumptr);
         gerror("disownnomodify called without a father.\n");
@@ -353,7 +353,7 @@ void disownnomodify(typecorecrum *crumptr) {
         gerror("");
 #endif
     }
-    if (!(father = (typecorecrum *)(weakfindfather((typecorecrum *)crumptr)))) {
+    if (!(father = weakfindfather((typecorecrum *)crumptr))) {
 #ifndef DISTRIBUTION
         dump((typecorecrum *)crumptr);
         gerror("disownnomodify called without a father.\n");
