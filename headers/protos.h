@@ -318,7 +318,7 @@ void playwithalloc(typetask *taskptr);
 bool getretrieveendsets(typetask *taskptr, typespecset *specsetptr);
 bool getxaccount(typetask *taskptr, typeisa *accountptr);
 bool getcreatenode_or_account(typetask *taskptr, tumbler *tp);
-int getopen(typetask *taskptr, tumbler *tp, int *typep, int *modep);
+int getopen(typetask *taskptr, tumbler *tp, INT *typep, INT *modep);
 int getclose(typetask *taskptr, tumbler *tp);
 
 /* get1fe.c -- FEBE front end; alternates define the same functions */

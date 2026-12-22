@@ -192,7 +192,7 @@ humber humber3put(
         *(humberfoo + 2) = i & 0xff;
     }
     else {
-        fprintf(stderr, "in humber3put i = %d\n", i);
+        fprintf(stderr, "in humber3put i = %" XU_PRId "\n", i);
         gerror("humber3put called with too larg a value\n");
     }
     /*
@@ -226,7 +226,7 @@ UINT functionintof(humber h) {
         k = h[0] - 128;
         switch (k) {
             case 0: /* reserved for chge or wierd stuff */
-                fprintf(stderr, "case %d in intof first 6 bytes: ", k);
+                fprintf(stderr, "case %" XU_PRId " in intof first 6 bytes: ", k);
                 for (i = 0; i < 6; i++)
                     fprintf(stderr, "%x ", h[i]);
                 gerror("weird length 0 in intof \n");
@@ -248,7 +248,7 @@ UINT functionintof(humber h) {
                 }
                 return (k);
             default:
-                fprintf(stderr, "case %d in intof close by bytes: ", k);
+                fprintf(stderr, "case %" XU_PRId " in intof close by bytes: ", k);
                 for (i = -8; i < 0; i++)
                     fprintf(stderr, "%x ", h[i]);
                 fprintf(stderr, ": ");

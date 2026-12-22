@@ -39,6 +39,8 @@
  *
  *   XU_PRId, XU_PRIu, XU_PRIx    e.g. printf("%" XU_PRId "\n", someINT)
  *   XU_SCNd                      e.g. sscanf(s, "%" XU_SCNd, &someINT)
+ *
+ * and XU_ABS(x), an absolute value that works for INT of either width.
  */
 #ifndef XU_CONFIG_H
 #define XU_CONFIG_H
@@ -107,6 +109,9 @@ typedef uint64_t xu_uint;
  */
 #define INT xu_int
 #define UINT xu_uint
+
+/* Absolute value for INT regardless of its width (abs() takes an int). */
+#define XU_ABS(x) ((x) < 0 ? -(x) : (x))
 
 /* Small packed integer used in crum and loaf headers (heights, enf types). */
 #define SINT unsigned char

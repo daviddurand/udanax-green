@@ -26,7 +26,7 @@ extern INT reservnumber;
 INT numfoo = NUMDISKBLOCKSINLOAF;
 
 extern INT nolread; /* defined in disk.c */
-INT nowread; /* REVIEW(c17): never incremented; ioinfo() probably meant nolwrote */
+INT nowread;        /* REVIEW(c17): never incremented; ioinfo() probably meant nolwrote */
 
 void foo(char *msg) {
 #ifndef DISTRIBUTION
@@ -92,14 +92,14 @@ void foopointer(char *msg, const void *ptr) {
 void foohex(char *msg, INT num) {
 #ifndef DISTRIBUTION
     if (debug)
-        fprintf(stderr, "%s %x\n", msg, num);
+        fprintf(stderr, "%s %" XU_PRIx "\n", msg, num);
 #endif
 }
 
 void foodec(char *msg, INT num) {
 #ifndef DISTRIBUTION
     if (debug)
-        fprintf(stderr, "%s %d\n", msg, num);
+        fprintf(stderr, "%s %" XU_PRId "\n", msg, num);
 #endif
 }
 
@@ -234,7 +234,7 @@ void assertspecisstring(typespecset specptr, char *string) {
      }
      fprintf(stderr,"in assertspecisstring succeded %s \n",string);
      */
-    fprintf(stderr, "in assertspecisstring string2 =%s %d\n", vstuffset->xxxtext.string,
+    fprintf(stderr, "in assertspecisstring string2 =%s %" XU_PRId "\n", vstuffset->xxxtext.string,
             vstuffset->xxxtext.length);
     tfree(&taskfoo);
     debug = savedebug;
@@ -377,7 +377,9 @@ void dump(typecorecrum *ptr) {
     fprintf(stderr, "\n");
     dumphedr(ptr);
     if (ptr->height) {
-        fprintf(stderr, "sonorigin = %x insideloaf %x  leftson = %p  #sons = %x\n",
+        fprintf(stderr,
+                "sonorigin = %" XU_PRIx " insideloaf %" XU_PRIx "  leftson = %p  #sons = %" XU_PRIx
+                "\n",
                 ((typecuc *)ptr)->sonorigin.diskblocknumber,
                 ((typecuc *)ptr)->sonorigin.insidediskblocknumber, ((typecuc *)ptr)->leftson,
                 ((typecuc *)ptr)->numberofsons);
@@ -475,7 +477,7 @@ void dumpinfo(typegranbottomcruminfo *infoptr, INT enftype) {
                 fprintf(stderr, "GRANNULL info\n");
                 break;
             default:
-                fprintf(stderr, "empty infotype: %d\n", infoptr->infotype);
+                fprintf(stderr, "empty infotype: %" XU_PRId "\n", infoptr->infotype);
                 gerror("bad in dumpinfo \n");
                 break;
         }
@@ -502,7 +504,7 @@ void dumptumbler(tumbler *tumblerptr) {
         fprintf(stderr, " %d | ", tumblerptr->sign);
         fprintf(stderr, "%d | ", tumblerptr->exp);
         for (i = 0; i < NPLACES; ++i)
-            fprintf(stderr, "%d ", tumblerptr->mantissa[i]);
+            fprintf(stderr, "%" XU_PRId " ", tumblerptr->mantissa[i]);
         if (tumblerptr->exp > 0) {
             fprintf(stderr,
                     "in dumptumbler exponent positive i.e. negative number of leading zeros!\n");
@@ -516,7 +518,7 @@ void displaycutspm(typeknives *knivesptr) {
 #ifndef DISTRIBUTION
     INT i;
 
-    fprintf(stderr, "%x cuts:", knivesptr->nblades);
+    fprintf(stderr, "%" XU_PRIx " cuts:", knivesptr->nblades);
     for (i = 0; i < knivesptr->nblades; ++i) {
         fprintf(stderr, "\n       ");
         puttumbler(stderr, &knivesptr->blades[i]);
@@ -528,9 +530,9 @@ void displaycutspm(typeknives *knivesptr) {
 void dumphint(typehint *hintptr) {
 #ifndef DISTRIBUTION
     fprintf(stderr, "\nHINT\n");
-    fprintf(stderr, "  supertype: %d\n", hintptr->supertype);
-    fprintf(stderr, "  subtype:   %d\n", hintptr->subtype);
-    fprintf(stderr, "  atomtype:  %d\n", hintptr->atomtype);
+    fprintf(stderr, "  supertype: %" XU_PRId "\n", hintptr->supertype);
+    fprintf(stderr, "  subtype:   %" XU_PRId "\n", hintptr->subtype);
+    fprintf(stderr, "  atomtype:  %" XU_PRId "\n", hintptr->atomtype);
     fprintf(stderr, "  isa:       ");
     puttumbler(stderr, &hintptr->hintisa);
     fprintf(stderr, "\n");
@@ -730,7 +732,8 @@ void showgranwids(/* down is distance from top */
             }
         }
         else {
-            fprintf(stderr, " disksonloaf = %x ", ((typecuc *)crum)->sonorigin.diskblocknumber);
+            fprintf(stderr, " disksonloaf = %" XU_PRIx " ",
+                    ((typecuc *)crum)->sonorigin.diskblocknumber);
             movetumbler(&crum->cwid.dsas[WIDTH], retptr);
             /* so that lacking incore sons will not cause error */
         }
@@ -784,7 +787,7 @@ void showpoomwisps(/* down is distance from top */
             }
         }
         else {
-            fprintf(stderr, " disksonloaf = %x ", crum->sonorigin.diskblocknumber);
+            fprintf(stderr, " disksonloaf = %" XU_PRIx " ", crum->sonorigin.diskblocknumber);
         }
     }
 #endif
@@ -963,7 +966,7 @@ char *enftypestring(INT type) {
         case SPAN:
             return ("SPAN");
         default:
-            sprintf(errbuf, "bad enftype %d", type);
+            sprintf(errbuf, "bad enftype %" XU_PRId, type);
             return ((char *)errbuf);
     }
 #endif
@@ -1264,7 +1267,7 @@ void checknumofsons(typecuc *ptr) {
         ;
     if (i != ptr->numberofsons) {
         dumpsubtree(ptr);
-        fprintf(stderr, "i = %d numberofsons = %d\n", i, ptr->numberofsons);
+        fprintf(stderr, "i = %d numberofsons = %" XU_PRId "\n", i, ptr->numberofsons);
         for (np = (typecuc *)ptr->leftson; np; np = (typecuc *)np->rightbro, i++) {
             /*  dump(np)*/;
         }
@@ -1284,7 +1287,7 @@ void nchecknumofsons(typecuc *ptr) {
         ;
     if (i != ptr->numberofsons) {
         dumpsubtree(ptr);
-        fprintf(stderr, "i = %d numberofsons = %d\n", i, ptr->numberofsons);
+        fprintf(stderr, "i = %d numberofsons = %" XU_PRId "\n", i, ptr->numberofsons);
         for (np = (typecuc *)ptr->leftson; np; np = (typecuc *)np->rightbro, i++) {
             /*  dump(np)*/;
         }

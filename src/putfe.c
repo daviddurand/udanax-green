@@ -13,7 +13,6 @@
 #include "xanadu.h"
 #include "requests.h"
 
-
 bool firstputforrequest;
 
 #define WORDELIM '~'

@@ -73,5 +73,7 @@ void addtohash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
 }
 
 INT hash(INT blocknumber) {
-    return (abs(blocknumber * HASHMULT) % HASHSIZE);
+    /* REVIEW(c17): the multiply relies on signed-overflow wraparound, which
+       is undefined behaviour in C; it should be done in UINT. */
+    return (XU_ABS(blocknumber * HASHMULT) % HASHSIZE);
 }

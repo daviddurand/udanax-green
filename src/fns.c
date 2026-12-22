@@ -13,7 +13,6 @@
 #include "players.h"
 #include "requests.h"
 
-
 extern int backenddaemon;
 
 void finddocscontaining(typetask *taskptr) {
@@ -336,7 +335,7 @@ void createnode_or_account(typetask *taskptr) {
 
 void myopen(typetask *taskptr) {
     tumbler t, newt;
-    int type, mode;
+    INT type, mode;
 
     if (getopen(taskptr, &t, &type, &mode) && doopen(taskptr, &t, &newt, type, mode, user)) {
         putopen(taskptr, &newt);

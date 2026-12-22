@@ -78,7 +78,7 @@ void processrcfile(void) {
                        incrementalallocsize instead of allocsize.  %d is also
                        wrong for INT when XU_WORD_BITS == 64. */
                     temp = allocsize;
-                    sscanf(line, "%d", allocsize);
+                    sscanf(line, "%" XU_PRId "", allocsize);
                     if (allocsize < 100000 || allocsize > 300000000) { /*minimal sanity checking*/
                         incrementalallocsize = temp;
                     }
@@ -87,7 +87,7 @@ void processrcfile(void) {
                     /* REVIEW(c17): same bug as ALLOCSIZE above: value passed
                        to sscanf instead of &incrementalallocsize. */
                     temp = incrementalallocsize;
-                    sscanf(line, "%d", incrementalallocsize);
+                    sscanf(line, "%" XU_PRId "", incrementalallocsize);
                     if (incrementalallocsize < 10000 || incrementalallocsize > 100000000) {
                         incrementalallocsize = temp;
                     }

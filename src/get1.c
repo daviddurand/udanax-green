@@ -192,7 +192,7 @@ int getcreatenode_or_account(typetask *taskptr, tumbler *tp) {
     return (TRUE);
 }
 
-int getopen(typetask *taskptr, tumbler *tp, int *typep, int *modep)
+int getopen(typetask *taskptr, tumbler *tp, INT *typep, INT *modep)
 
 {
 

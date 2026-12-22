@@ -15,11 +15,11 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father);
 static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr);
 static void indiskexit(void);
 
-extern INT nolread; /* defined in disk.c */
-extern INT nolwrote; /* defined in disk.c */
+extern INT nolread;          /* defined in disk.c */
+extern INT nolwrote;         /* defined in disk.c */
 extern long noishouldbother; /* defined in recombine.c */
-extern long notakenephewnd; /* defined in recombine.c */
-extern long noeatbrosnd; /* defined in recombine.c */
+extern long notakenephewnd;  /* defined in recombine.c */
+extern long noeatbrosnd;     /* defined in recombine.c */
 
 typegranf granf;
 typespanf spanf;
@@ -131,7 +131,7 @@ static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int refcount, in
         }
         if (father->leftson && toomanysons(father)) {
 #ifndef DISTRIBUTION
-            fprintf(stderr, "PANIC:  %s(%d), %d sons\n", enftypestring(father->cenftype),
+            fprintf(stderr, "PANIC:  %s(%d), %" XU_PRId " sons\n", enftypestring(father->cenftype),
                     father->height, father->numberofsons);
             qerror("Too many sons in packloaf\n");
 #else
@@ -247,7 +247,7 @@ void hputinfo(typecbc *ptr, char **loafptrptr) {
         }
         else {
 #ifndef DISTRIBUTION
-            fprintf(stderr, "weird infotype in hputinfo %d \n", ptr->cinfo.infotype);
+            fprintf(stderr, "weird infotype in hputinfo %" XU_PRId " \n", ptr->cinfo.infotype);
             gerror("weird infotype in hputinfo\n");
 #else
             gerror("");
@@ -458,7 +458,8 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
             ptr->cinfo.infotype != GRANORGL && ptr->cinfo.infotype != GRANORGL &&
             ptr->cinfo.infotype != GRANNULL) {
 #ifndef DISTRIBUTION
-            fprintf(stderr, "bad infotypein subtreewriterecursive  = %d\n", ptr->cinfo.infotype);
+            fprintf(stderr, "bad infotypein subtreewriterecursive  = %" XU_PRId "\n",
+                    ptr->cinfo.infotype);
             dump((typecorecrum *)ptr);
             gerror("subtreewriterecurs\n");
 #else

@@ -72,7 +72,8 @@ void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
     newdiff = widdiffs(fullcrumptr);
 #ifndef DISTRIBUTION
     if (FALSE && (fullcrumptr->cenftype == POOM) && olddiff != newdiff) {
-        fprintf(stderr, "insertnd  possible error dumping widdiffs%d %d\n\r", olddiff, newdiff);
+        fprintf(stderr, "insertnd  possible error dumping widdiffs%" XU_PRId " %" XU_PRId "\n\r",
+                olddiff, newdiff);
         dump /*wholesubtree*/ ((typecorecrum *)fullcrumptr);
         fprintf(stderr, "insertnd not match after insert asserting \n");
         asserttreeisok((typecorecrum *)fullcrumptr);

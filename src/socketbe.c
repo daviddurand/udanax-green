@@ -88,7 +88,7 @@ void new_players(PLAYER player[], /* array of player info structures      */
             else {
                 block = FALSE;
 #ifndef DISTRIBUTION
-                fprintf(stderr, "accepted connection from %d ", s);
+                fprintf(stderr, "accepted connection from %" XU_PRId " ", s);
 #endif
                 /*read ttyname and open socket for it;*/
 
@@ -164,7 +164,7 @@ void leave(PLAYER player[], INT *xn_players) {
         if (player[i].wantsout) {
             inputfds ^= (1 << (player[i].socket));
             if (close(player[i].socket) != 0) {
-                fprintf(stderr, "user %d: ", i);
+                fprintf(stderr, "user %" XU_PRId ": ", i);
                 perror("close player.socket");
             }
             if (*xn_players > 1) {
@@ -195,7 +195,7 @@ INT open_sock(void) /* Open the main socket. */
     sockaddr.sin_port = htons(portname);
     sockaddr.sin_addr.s_addr = /*inetaddr*/ INADDR_ANY;
 
-    fprintf(stderr, "calling bind s = %d \n", s);
+    fprintf(stderr, "calling bind s = %" XU_PRId " \n", s);
 
     if (bind(s, (const struct sockaddr *)&sockaddr, sizeof(sockaddr)) < 0) {
         perror("bind()");
@@ -215,7 +215,7 @@ void crash(int sig) { /* signal handler */
     /* REVIEW(c17): fprintf, close and exit are not async-signal-safe; this
        handler should only use _exit() and write(). */
 
-    fprintf(stderr, "CRASH while dealing with user %d\n", user);
+    fprintf(stderr, "CRASH while dealing with user %" XU_PRId "\n", user);
     for (i = 0; i < 32; i++)
         close(i); /* BOO HISS: too many closes */
     exit(9);

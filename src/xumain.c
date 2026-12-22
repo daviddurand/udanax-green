@@ -23,7 +23,7 @@ PLAYER player[MAX_PLAYERS];
 
 bool isxumain = TRUE;
 extern bool maximumsetupsizehasbeenhit; /* defined in diskalloc.c */
-extern INT maximumsetupsize; /* defined in diskalloc.c */
+extern INT maximumsetupsize;            /* defined in diskalloc.c */
 bool logstuff;
 typetask *taskptrx;
 
@@ -106,7 +106,7 @@ void sourceunixcommand(typetask *taskptr) {
     strcat(unixcommand, " >");
     strcat(unixcommand, file);
     if (status = system(unixcommand)) {
-        fprintf(stderr, "Exit status = %d\n", status);
+        fprintf(stderr, "Exit status = %" XU_PRId "\n", status);
         perror("Xanadu(system call 0)");
         /*        return (FALSE);       */
     }
@@ -130,7 +130,7 @@ void sourceunixcommand(typetask *taskptr) {
     while ((textsetptr = (typetext *)taskalloc(taskptr, sizeof(typetext))) &&
            (getmuchtext(taskptr, textsetptr) || (textsetptr->length > 0))) {
         if (debug)
-            fprintf(stderr, "line # %d\n", lines);
+            fprintf(stderr, "line # %" XU_PRId "\n", lines);
         textsetptr->next = NULL;
         textsetptr->itemid = TEXTID;
         textsetptr->length = strlen(textsetptr->string);

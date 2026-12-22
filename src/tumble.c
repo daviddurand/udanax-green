@@ -587,7 +587,7 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
     if (idx + rightshift >= NPLACES) {
 #ifndef DISTRIBUTION
         dumptumbler(aptr);
-        fprintf(stderr, " idx = %d  rightshift = %d\n", idx, rightshift);
+        fprintf(stderr, " idx = %" XU_PRId "  rightshift = %" XU_PRId "\n", idx, rightshift);
         gerror("tumblerincrement overflow\n");
 #else
         gerror("");

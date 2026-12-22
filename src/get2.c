@@ -145,7 +145,7 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
 bool validrequest(typetask *taskptr, typerequest request) {
     if (request >= 0 && request < NREQUESTS && requestfns[request] != NULL)
         return (TRUE);
-    fprintf(taskptr->errp, "invalid request: %d\n", request);
+    fprintf(taskptr->errp, "invalid request: %" XU_PRId "\n", request);
     return (FALSE);
 }
 

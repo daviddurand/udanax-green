@@ -88,8 +88,8 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
 #ifndef DISTRIBUTION
         dump((typecorecrum *)father);
         dumphexstuff((char *)uloafptr);
-        fprintf(stderr, "next thing = %d\n", intof((humber)loafp));
-        fprintf(stderr, "father height = %d %d\n", father->height, height);
+        fprintf(stderr, "next thing = %" XU_PRId "\n", intof((humber)loafp));
+        fprintf(stderr, "father height = %d %" XU_PRId "\n", father->height, height);
         gerror("height mismatch in varunpackloaf\n");
 #else
         gerror("");

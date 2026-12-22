@@ -47,7 +47,7 @@ void puttumbler(FILE *outfile, tumbler *tumblerptr) {
 }
 
 void putnum(FILE *outfile, INT num) {
-    fprintf(outfile, "%d", num);
+    fprintf(outfile, "%" XU_PRId "", num);
 }
 
 void putisa(typetask *taskptr, typeisa *isaptr) {
@@ -168,11 +168,11 @@ void putfindlinksfromtothree(typetask *taskptr, typelinkset linkset) {
 }
 
 void putfindnumoflinksfromtothree(typetask *taskptr, INT num) {
-    fprintf(taskptr->outp, "\nnumber of links: %d\n", num);
+    fprintf(taskptr->outp, "\nnumber of links: %" XU_PRId "\n", num);
 }
 
 void putfindnextnlinksfromtothree(typetask *taskptr, INT n, typelinkset nextlinkset) {
-    fprintf(taskptr->outp, "next number of links: %d\n", n);
+    fprintf(taskptr->outp, "next number of links: %" XU_PRId "\n", n);
     putitemset(taskptr, (typeitemset)nextlinkset);
 }
 

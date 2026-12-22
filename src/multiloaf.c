@@ -40,7 +40,7 @@ void dumpfdhashtable(void) {
     fprintf(stderr, "dumping fdhashtable\n");
     for (i = 0; i < FDHASHTABLESIZE; i++) {
         if (fdhashtable[i]) {
-            fprintf(stderr, "hashtable[%d]\n ", i);
+            fprintf(stderr, "hashtable[%" XU_PRId "]\n ", i);
             for (ptr = fdhashtable[i]; ptr; ptr = ptr->next) {
                 dumpfreediskentry(ptr->stuff);
             }
@@ -57,7 +57,8 @@ void dumpfdorderedtable(void) {
     fprintf(stderr, "dumping fdorderedtable\n");
     for (i = 0; i < NUMBEROFFREEDISKBUCKETS; i++) {
         if (fdorderedtable[i]) {
-            fprintf(stderr, "fdorderedtable[%d] s = %d\n", i, (i + 1) * SIZEOFFREEDISKBUCKET);
+            fprintf(stderr, "fdorderedtable[%" XU_PRId "] s = %" XU_PRId "\n", i,
+                    (i + 1) * SIZEOFFREEDISKBUCKET);
             for (ptr = fdorderedtable[i]; ptr; ptr = ptr->next) {
                 dumpfreediskentry(ptr->stuff);
             }
@@ -69,7 +70,7 @@ void dumpfdorderedtable(void) {
 
 void dumpfreediskentry(freediskentry *ptr) {
 #ifndef DISTRIBUTION
-    fprintf(stderr, "partialdiskblocknumber = %d freespaceinloaf = %d\n",
+    fprintf(stderr, "partialdiskblocknumber = %" XU_PRId " freespaceinloaf = %d\n",
             diskntohl(ptr->partialdiskblocknumber), diskntohs(ptr->freespaceinloaf));
 #endif
 }
@@ -260,7 +261,8 @@ static freediskconscell *hashfromdiskblock(INT diskblocknumber) {
 }
 
 INT fdhash(INT diskblocknumber) {
-    return (abs(diskblocknumber * FDHASHMULT) % FDHASHTABLESIZE);
+    /* REVIEW(c17): signed-overflow wraparound assumed, as in hash(). */
+    return (XU_ABS(diskblocknumber * FDHASHMULT) % FDHASHTABLESIZE);
 }
 #define BESTFIT
 #ifdef BESTFIT
@@ -300,7 +302,7 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
 
 #ifndef DISTRIBUTION
     if (size != 1010 && size > 990) {
-        fprintf(stderr, "partialdiskalloc size = %d\n", size);
+        fprintf(stderr, "partialdiskalloc size = %" XU_PRId "\n", size);
     }
 #endif
     freeentry = findfreeenoughloafinbucket(size);
@@ -319,7 +321,7 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
         if (size >= diskntohs(freeentry->freespaceinloaf)) {
             dumpincoretables();
 #ifndef DISTRIBUTION
-            fprintf(stderr, "size = %d number = %d\n ", size,
+            fprintf(stderr, "size = %" XU_PRId " number = %" XU_PRId "\n ", size,
                     diskntohl(freeentry->partialdiskblocknumber));
             gerror("partialdiskalloc  found loaf too small\n");
 #else
@@ -475,11 +477,13 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
         dumphexstuff((char *)loafp);
         /* REVIEW(c17): 'n' is uninitialized here, and the format has fewer
            conversions than arguments (size is never printed). */
-        fprintf(stderr, "2temp = %d lp = %p loafp = %p i = %d  size = %d \n", temp, lp, loafp, i, n,
-                size);
+        fprintf(stderr,
+                "2temp = %" XU_PRId " lp = %p loafp = %p i = %" XU_PRId "  size = %" XU_PRId " \n",
+                temp, lp, loafp, i, n, size);
         fprintf(stderr, "lp - loafp = %ld ", lp - (char *)loafp);
-        fprintf(stderr, "expression = %d diskblocknumber = %d number = %d\n", temp, diskblocknumber,
-                number);
+        fprintf(stderr,
+                "expression = %" XU_PRId " diskblocknumber = %" XU_PRId " number = %" XU_PRId "\n",
+                temp, diskblocknumber, number);
         dumpincoretables();
         gerror("expression negative in findandallocateinsidediskblocknumber");
         fprintf(stderr, "expression negative in findandallocateinsidediskblocknumber");

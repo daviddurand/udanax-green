@@ -388,7 +388,9 @@ void testforreservedness(char *msg) {
 
     if (numreserved) {
 #ifndef DISTRIBUTION
-        fprintf(stderr, "numreserved = %s:  There are %d reserved crums. (reservnumber = %d)\n",
+        fprintf(stderr,
+                "numreserved = %s:  There are %" XU_PRId
+                " reserved crums. (reservnumber = %" XU_PRId ")\n",
                 msg, numreserved, reservnumber);
         gerror("This isn't supposed to be the case.\n");
 #else
@@ -397,7 +399,7 @@ void testforreservedness(char *msg) {
     }
     if (reservnumber) {
 #ifndef DISTRIBUTION
-        fprintf(stderr, "reservnumber = %d\n", reservnumber);
+        fprintf(stderr, "reservnumber = %" XU_PRId "\n", reservnumber);
         gerror("reservnumber is incorrect.\n");
 #else
         gerror("arg!\n");
@@ -545,7 +547,7 @@ typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allo
                 break;
             default:
 #ifndef DISTRIBUTION
-                fprintf(stderr, " enftype = %d\n", enftype);
+                fprintf(stderr, " enftype = %" XU_PRId "\n", enftype);
                 gerror("createcrum illegal enftype");
 #else
                 gerror("bad type\n");
@@ -625,7 +627,7 @@ void dumptable(void) {
     fprintf(stderr, "dumptable\n");
     for (i = 0; i < MAXALLOCQUEUEARRAY; i++) {
         if (tmp = qlength(&allocqueuearray[i])) {
-            fprintf(stderr, "len of %d = %d\n", i, tmp);
+            fprintf(stderr, "len of %" XU_PRId " = %" XU_PRId "\n", i, tmp);
         }
     }
 }
@@ -654,5 +656,5 @@ void xgrabmorecore(void) {
     }
     ((HEADER *)tmp)->s.size = (incrementalallocsize + sizeof(HEADER) - 1) / sizeof(HEADER);
     ffree(tmp + sizeof(HEADER));
-    fprintf(stderr, "xgrabmorecore got another %d\n", incrementalallocsize);
+    fprintf(stderr, "xgrabmorecore got another %" XU_PRId "\n", incrementalallocsize);
 }

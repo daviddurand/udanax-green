@@ -18,7 +18,6 @@
 #define VSPECFLAG 'v'
 #define TEXTFLAG 't'
 
-
 extern bool logstuff;
 
 void pushc(typetask *taskptr, int c) {
@@ -40,7 +39,7 @@ char pullc(typetask *taskptr) {
     else {
         temp = getc(taskptr->inp);
         if (temp == EOF) {
-            fprintf(stderr, "EOF on user %d in pullc\n", user);
+            fprintf(stderr, "EOF on user %" XU_PRId " in pullc\n", user);
             frontenddied(); /* does longjmp in backenddaemon, exit in backend */
                             /*fprintf (stderr, "Premature end-of-file in backend\n");
              diskexit (); // try to avoid screwing enf.enf //
@@ -292,7 +291,7 @@ bool validrequest(typetask *taskptr, typerequest request) {
     if (request >= 0 && request < NREQUESTS && requestfns[request] != NULL)
         return (TRUE);
     else {
-        fprintf(taskptr->errp, "invalid request: %d\n", request);
+        fprintf(taskptr->errp, "invalid request: %" XU_PRId "\n", request);
         return (FALSE);
     }
 }

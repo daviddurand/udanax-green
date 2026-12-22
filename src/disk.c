@@ -171,7 +171,7 @@ void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber) {
     /*fprintf(stderr,"entering actuallyreadloaf diskblocknumber = %d\n",blocknumber);*/
     if (!loafptr || blocknumber == DISKPTRNULL) {
 #ifndef DISTRIBUTION
-        fprintf(stderr, "loafptr = %d\n", blocknumber);
+        fprintf(stderr, "loafptr = %" XU_PRId "\n", blocknumber);
         if (loafptr)
             dumpsubtree((typecuc *)loafptr);
         gerror("bad readloaf call\n");
@@ -194,7 +194,7 @@ void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber) {
     }
     if (!goodblock(blocknumber)) {
 #ifndef DISTRIBUTION
-        fprintf(stderr, "loaf = %x\n", blocknumber);
+        fprintf(stderr, "loaf = %" XU_PRIx "\n", blocknumber);
         fprintf(stderr, "unallocated block in readloaf.\n");
 #endif
         abort();

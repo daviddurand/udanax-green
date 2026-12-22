@@ -464,7 +464,7 @@ void adopt(typecorecrum *new, INT relative, typecorecrum *old) {
         dump(new);
         fprintf(stderr, "\nold =\n");
         dump(old);
-        fprintf(stderr, "relative = %d\n", relative);
+        fprintf(stderr, "relative = %" XU_PRId "\n", relative);
         qerror("height mismatch in adopt\n");
 #else
         gerror("");
