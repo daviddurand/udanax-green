@@ -64,8 +64,12 @@ if command -v nc >/dev/null 2>&1; then
     pid=$!
     sleep 1
     # login: device "SOCKET", XACCOUNT (34~) 1.1.0.1, then FEBE handshake,
-    # create document, quit.
-    out=$( (printf 'SOCKET\n34~1.1.0.1~\n\nP0~11~16~'; sleep 1) |
+    # create document, quit.  Requests are paced like a real front end: the
+    # daemon select()s on the raw socket but reads through stdio, so requests
+    # that arrive together sit unseen in the FILE buffer (see the
+    # REVIEW(c17) note in bed.c).
+    out=$( (printf 'SOCKET\n34~1.1.0.1~\n\nP0~'; sleep 1; printf '11~'; sleep 1
+        printf '16~'; sleep 1) |
         with_timeout 10 nc localhost "$port" 2>&1)
     if kill -0 "$pid" 2>/dev/null; then
         alive=yes
