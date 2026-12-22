@@ -38,10 +38,11 @@ INT *eallocwithtag(unsigned nbytes, tagtype tag) {
         ret = (char *)ealloc(nbytes);
     }
     else {
-        /* REVIEW(c17): malloc() result is not checked; on failure ret becomes
-           NULL + TAGSLOTSIZE and the tag store below writes through a NULL
-           pointer.  All talloc()/fooalloc() allocations go through here. */
+        /* Fixed: the malloc() result was not checked (a NULL + TAGSLOTSIZE
+           pointer was then written through). */
         ret = (char *)malloc(nbytes + TAGSLOTSIZE);
+        if (ret == NULL)
+            gerror("eallocwithtag: out of memory\n");
         ret += TAGSLOTSIZE;
     }
     /*    etag((char*)ret,tag);*/

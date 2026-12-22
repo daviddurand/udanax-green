@@ -160,10 +160,11 @@ void addtofreediskstructures(freediskentry *diskentry) {
 
     /*fprintf(stderr,"entering addtofreediskstructures\n");*/
     /*dumpincoretables();*/
-    /* REVIEW(c17): the three malloc() results in this function are not
-       checked; out of memory -> NULL dereference. */
+    /* Fixed: the malloc() results were not checked. */
     newde = (freediskentry *)malloc(sizeof(freediskentry));
     newcons = (freediskconscell *)malloc(sizeof(freediskconscell));
+    if (newde == NULL || newcons == NULL)
+        gerror("addtofreediskstructures: out of memory\n");
     newcons->stuff = newde;
     *newde = *diskentry;
     /* REVIEW(c17): no range check on i.  diskntohs() sign-extends, so a free
@@ -176,6 +177,8 @@ void addtofreediskstructures(freediskentry *diskentry) {
     fdorderedtable[i] = newcons;
 
     newcons = (freediskconscell *)malloc(sizeof(freediskconscell));
+    if (newcons == NULL)
+        gerror("addtofreediskstructures: out of memory\n");
     newcons->stuff = newde;
     i = fdhash(diskntohl(diskentry->partialdiskblocknumber));
     /*fprintf(stderr,"hashtable i = %d\n",i);*/

@@ -111,10 +111,9 @@ void removespansnotinoriginal(typetask *taskptr, typespecset original, typespecs
             }
         }
     }
-    /* REVIEW(c17): if no spec in *newptr intersects 'original', nextptr is still NULL
-     * and "*nextptr = NULL" below dereferences NULL. */
     tfreeitemset(taskptr, (typeitemset)*newptr);
-    *nextptr = NULL;
+    if (nextptr) /* Fixed: NULL when no spec intersected 'original' */
+        *nextptr = NULL;
     *newptr = (typespecset)first;
 #ifndef DISTRIBUTION
     fooitemset("leaving removespansnotinoriginal\n", (typeitemset)(*newptr));

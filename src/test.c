@@ -1199,9 +1199,8 @@ void checkitem(char *msg, typeitem *ptr) {
     }
     if (((typeitemheader *)ptr)->itemid == VSPECID) {
         checkitem(msg, (typeitem *)(((typevspec *)ptr)->vspanset));
-        /* REVIEW(c17): checkitem() tolerates a NULL vspanset, but this line
-           then dereferences it -- crash on a vspec with an empty span set. */
-        if (((typevspec *)ptr)->vspanset->itemid != VSPANID)
+        /* Fixed: dereferenced a NULL (empty) vspanset. */
+        if (((typevspec *)ptr)->vspanset && ((typevspec *)ptr)->vspanset->itemid != VSPANID)
             gerror("vspanset doesn't have proper itemid.\n");
     }
 #endif

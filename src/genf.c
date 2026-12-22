@@ -182,10 +182,10 @@ typecorecrum *findrightmostbro(typecorecrum *leftbro) {
 
     for (; leftbro && (temp = findrightbro(leftbro)); leftbro = temp)
         ;
-    /* REVIEW(c17): the loop tolerates leftbro == NULL, but this macro then
-       dereferences it (leftbro->age).  findrightmostson() on a father with no
-       sons (findleftson() returns NULL) crashes here. */
-    rejuvinateifnotRESERVED(leftbro);
+    /* Fixed: the loop tolerates leftbro == NULL (a father with no sons), but
+       this macro then dereferenced it. */
+    if (leftbro)
+        rejuvinateifnotRESERVED(leftbro);
     return (/*checkenftypes(*/ leftbro /*,"")*/);
 }
 
@@ -286,10 +286,10 @@ void transferloaf(typecuc *from, typecuc *to) {
     nsons = from->numberofsons;
     from->numberofsons = 0;
     to->numberofsons = nsons;
-    /* REVIEW(c17): findleftson() returns NULL when "from" has no sons in core
-       or on disk (sonorigin == DISKPTRNULL); this would dereference NULL.
-       Possible if levelpush() is ever called on an empty fullcrum. */
-    ptr->leftbroorfather = (typecorecrum *)to;
+    /* Fixed: findleftson() returns NULL when "from" has no sons, which was
+       then dereferenced (e.g. levelpush() on an empty fullcrum). */
+    if (ptr)
+        ptr->leftbroorfather = (typecorecrum *)to;
     to->leftson = (typecorecrum *)ptr;
     from->leftson = NULL;
 /*  to->sonorigin = from->sonorigin;

@@ -77,8 +77,8 @@ int main(void) /* inside temporary */
     sprintf(buf, "febe%d.%d.%d:%d", local->tm_mon + 1, local->tm_mday, local->tm_hour,
             local->tm_min);
     febelog = fopen(buf, "w");
-    /* REVIEW(c17): fopen() result is unchecked; if it fails (e.g. read-only
-       cwd) setbuf(NULL, ...) crashes at startup. */
+    if (febelog == NULL) /* Fixed: was unchecked; setbuf(NULL, ...) crashed */
+        febelog = nulllog;
     setbuf(febelog, NULL);
 #endif
 

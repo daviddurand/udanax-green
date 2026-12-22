@@ -140,10 +140,9 @@ static HEADER *weresurethatthisisourmorecore(void) {
     cp = malloc((long)allocsize);
     zzalloctop = (char *)cp + allocsize;
     zzallocbot = (char *)cp;
-    /* REVIEW(c17): leftover from sbrk(), which returns (char *)-1 on failure;
-       malloc() returns NULL, which is never checked here.  (The original
-       compared (INT)cp, which also truncated the pointer on 64-bit.) */
-    if (cp == (char *)-1) {
+    /* Fixed: tested only for (char *)-1, sbrk()'s failure value; malloc()
+       returns NULL. */
+    if (cp == NULL || cp == (char *)-1) {
         flag = 1;
         return (NULL);
     }
