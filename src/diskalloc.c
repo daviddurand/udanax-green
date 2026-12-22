@@ -31,10 +31,9 @@ static char mask[8] = {1, 2, 4, 8, 16, 32, 64, 128};
 }
 */
 INT isalloced(INT n) {
-    /* REVIEW(c17): bug: "|" should be "&" (and the sense inverted, since a set
-       bit means FREE); as written this always returns nonzero.  Currently
-       unused, but any future caller would see every block as allocated. */
-    return (diskheader.bitmap[n / 8] | mask[n % 8]);
+    /* Fixed: used "|" (always nonzero) and the wrong sense; a set bit in the
+       bitmap means the block is FREE.  (Currently unused.) */
+    return (!(diskheader.bitmap[n / 8] & mask[n % 8]));
 }
 typediskloafptr diskalloc(void)
 /*  Find an unallocated loaf on the the disk,

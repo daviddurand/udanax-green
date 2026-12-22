@@ -23,8 +23,6 @@
 
 static INT numfoo = NUMDISKBLOCKSINLOAF;
 
-static INT nowread; /* REVIEW(c17): never incremented; ioinfo() probably meant nolwrote */
-
 void foo(char *msg) {
 #ifndef DISTRIBUTION
     if (debug)
@@ -1121,7 +1119,8 @@ void dumptext(typetext *textptr) {
 
 void ioinfo(typetask *taskptr) {
 #ifndef DISTRIBUTION
-    fprintf(stderr, "Total reads = %" XU_PRId ",  total writes = %" XU_PRId "\n", nolread, nowread);
+    fprintf(stderr, "Total reads = %" XU_PRId ",  total writes = %" XU_PRId "\n", nolread,
+            nolwrote); /* Fixed: printed 'nowread', which was never incremented */
 #endif
     return;
 }

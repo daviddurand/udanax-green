@@ -611,11 +611,9 @@ char *findinsideloaf(typeuberdiskloaf *loafp, INT ninsideloaf) {
     number = diskntohs(loafp->numberofunterloafs);
     /*fprintf(stderr,"findinsideloaf number = %x \n",number);*/
     for (i = 0; i < (INT)number; i++) {
-        /* REVIEW(c17): wrong variable: should be lengthof((humber)lp), as fixed
-           in numberofliveunterloafs() ("ECH 8-29-88").  This reads the first byte
-           of the block's version number, which happens to give n == 1 for version
-           1 on either byte order, so it is latent. */
-        n = lengthof((humber)loafp);
+        /* Fixed: was lengthof((humber)loafp) (the block's version byte), the
+           bug fixed in numberofliveunterloafs() by "ECH 8-29-88". */
+        n = lengthof((humber)lp);
         /*fprintf(stderr,"findinsideloaf n = %x \n",n);*/
         if (i == ninsideloaf) {
             /*fprintf(stderr,"findinsideloaf returning lp = %x \n",lp);*/

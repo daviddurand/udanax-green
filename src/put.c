@@ -208,8 +208,7 @@ void putretrieveendsets(typetask *taskptr, typespecset fromset, typespecset tose
     fprintf(taskptr->outp, "\ntoset\n");
     putitemset(taskptr, (typeitemset)toset);
     fprintf(taskptr->outp, "\nthreeset\n");
-    /* REVIEW(c17): wrong variable -- prints toset again; threeset is never shown. */
-    putitemset(taskptr, (typeitemset)toset);
+    putitemset(taskptr, (typeitemset)threeset); /* Fixed: printed toset again */
 }
 
 void putinsert(typetask *taskptr) {
