@@ -93,7 +93,7 @@ void savepartialdiskalloctabletodisk(void) {
     INT blocknumber, i;
     INT bucket;
     freediskconscell *ptr;
-    typediskloafptr diskalloc(), dl;
+    typediskloafptr dl;
 
     bucket = 0;
     ptr = fdorderedtable[bucket];
@@ -111,7 +111,7 @@ void savepartialdiskalloctabletodisk(void) {
             ptr = fdorderedtable[bucket];
         }
         loaf.freeentryarray[i] = *(ptr->stuff);
-        if (i >= NFREEENTRYS - 1) {
+        if (i >= (INT)NFREEENTRYS - 1) {
             dl = diskalloc();
             loaf.nextdiskblocknumber = diskhtonl(dl.diskblocknumber);
             loaf.numberofentrysinthisblock = diskhtonl(NFREEENTRYS);
@@ -141,7 +141,7 @@ void readpartialdiskalloctablefromdisk(void) {
             diskfree(blocknumber);
         }
         first = FALSE;
-        if (diskntohl(loaf.numberofentrysinthisblock) > NFREEENTRYS)
+        if (diskntohl(loaf.numberofentrysinthisblock) > (INT)NFREEENTRYS)
 #ifndef DISTRIBUTION
             gerror("numberofentrysinthisblock too big!\n");
 #else
@@ -451,7 +451,7 @@ INT deallocateinloaf(typeuberdiskloaf *loafp, INT insidediskblocknumber) {
     /*lp = (char *)&loafp->fakepartialuberloaf;*/ lp = (char *)loafp + 6;
 
     number = diskntohs(loafp->numberofunterloafs);
-    for (i = 0; i < number; i++) {
+    for (i = 0; i < (INT)number; i++) {
         n = lengthof((humber)lp);
         temp = intof((humber)lp);
         if (i == insidediskblocknumber) {
@@ -488,7 +488,7 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
     /*fprintf(stderr,"entering findandallocateinsidediskblocknumber\n");*/
     lp = /*(char *)&loafp->fakepartialuberloaf;*/ (char *)loafp + 6;
     number = diskntohs(loafp->numberofunterloafs);
-    for (i = 0; i < number; i++) {
+    for (i = 0; i < (INT)number; i++) {
         temp = intof((humber)lp);
         lp += temp;
     }
@@ -497,7 +497,7 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
      */
     loaftemp = diskntohs(loafp->numberofunterloafs) + 1;
     loafp->numberofunterloafs = diskhtons(loaftemp);
-    temp = sizeof(typeuberrawdiskloaf) - (lp - (char *)loafp) - size;
+    temp = (INT)sizeof(typeuberrawdiskloaf) - (INT)(lp - (char *)loafp) - size;
 #ifndef DISTRIBUTION
     if (temp < 0) {
         dumphexstuff(lp);
@@ -512,7 +512,6 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
                 temp, diskblocknumber, number);
         dumpincoretables();
         gerror("expression negative in findandallocateinsidediskblocknumber");
-        fprintf(stderr, "expression negative in findandallocateinsidediskblocknumber");
         return (i);
     }
 #endif
@@ -547,7 +546,7 @@ INT findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
     fprintf(stderr, "(lp - loafp) = %d ", lp - (char *)loafp);
     loaftemp = diskntohs(loafp->numberofunterloafs) + 1;
     loafp->numberofunterloafs = diskhtons(loaftemp);
-    temp = sizeof(typeuberrawdiskloaf) - (lp - (char *)loafp) - size;
+    temp = (INT)sizeof(typeuberrawdiskloaf) - (INT)(lp - (char *)loafp) - size;
     fprintf(stderr, "3temp = %d\n", temp);
 #ifndef DISTRIBUTION
     if (temp < 0) {
@@ -559,7 +558,6 @@ INT findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
                 number);
         dumpincoretables();
         gerror("expression negative in findandallocateinsidediskblocknumber");
-        fprintf(stderr, "expression negative in findandallocateinsidediskblocknumber");
         return (insideblocknumber);
     }
 #endif
@@ -583,7 +581,7 @@ INT numberofliveunterloafs(typeuberdiskloaf *loafp) {
     ret = 0;
     lp = /*(char *)&loafp->fakepartialuberloaf;*/ (char *)loafp + 6;
     number = diskntohs(loafp->numberofunterloafs);
-    for (i = 0; i < number; i++) {
+    for (i = 0; i < (INT)number; i++) {
         n = lengthof((humber) /*loafp*/ lp); /* ECH 8-29-88 */
         temp = intof((humber)lp);
         if (n >= temp) {
@@ -612,7 +610,7 @@ char *findinsideloaf(typeuberdiskloaf *loafp, INT ninsideloaf) {
 
     number = diskntohs(loafp->numberofunterloafs);
     /*fprintf(stderr,"findinsideloaf number = %x \n",number);*/
-    for (i = 0; i < number; i++) {
+    for (i = 0; i < (INT)number; i++) {
         /* REVIEW(c17): wrong variable: should be lengthof((humber)lp), as fixed
            in numberofliveunterloafs() ("ECH 8-29-88").  This reads the first byte
            of the block's version number, which happens to give n == 1 for version

@@ -23,7 +23,7 @@
 
 static INT numfoo = NUMDISKBLOCKSINLOAF;
 
-static INT nowread;        /* REVIEW(c17): never incremented; ioinfo() probably meant nolwrote */
+static INT nowread; /* REVIEW(c17): never incremented; ioinfo() probably meant nolwrote */
 
 void foo(char *msg) {
 #ifndef DISTRIBUTION
@@ -584,7 +584,7 @@ void examine(typetask *taskptr) {
 
 void showorgl(typetask *taskptr) {
 #ifndef DISTRIBUTION
-    typeorgl orgl;
+    typeorgl orgl = NULL;
     typeisa orglisa;
 
     prompt(taskptr, "orgl isa => ");

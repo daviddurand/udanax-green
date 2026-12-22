@@ -13,7 +13,6 @@
 #include "players.h"
 #include "requests.h"
 
-
 void finddocscontaining(typetask *taskptr) {
     typespecset specset;
     typelinkset addressset;

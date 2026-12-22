@@ -12,7 +12,6 @@
 #include <errno.h>
 static HEADER *weresurethatthisisourmorecore(void);
 
-
 static HEADER base;
 static HEADER *allocp = NULL;
 static HEADER baseallocated;

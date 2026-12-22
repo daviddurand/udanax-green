@@ -24,7 +24,7 @@ typedef struct conscell {
 } conscell;
 
 static int primes[] = {3,   7,   11,  17,  37,  41,  59,  71,  97,  103,
-                113, 131, 151, 137, 277, 421, 433, 567, 643, 743};
+                       113, 131, 151, 137, 277, 421, 433, 567, 643, 743};
 #define NUMBEROFBERTTABLE 1327
 
 static conscell *berttable[NUMBEROFBERTTABLE];

@@ -57,9 +57,11 @@ bool insertspanf(typetask *taskptr, typespanf spanfptr, typeisa *isaptr, typespo
 bool findlinksfromtothreesp(typetask *taskptr, typespanf spanfptr, typespecset fromvspecset,
                             typespecset tovspecset, typespecset threevspecset, typeispan *orglrange,
                             typelinkset *linksetptr) {
-    typesporglset fromsporglset;
-    typesporglset tosporglset;
-    typesporglset threesporglset;
+    /* Initialized only to silence a false positive: each is read only when
+       the matching specset is non-NULL, which is when it was set. */
+    typesporglset fromsporglset = NULL;
+    typesporglset tosporglset = NULL;
+    typesporglset threesporglset = NULL;
     typelinkset fromlinkset;
     typelinkset tolinkset;
     typelinkset threelinkset;

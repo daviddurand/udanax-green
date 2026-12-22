@@ -15,7 +15,6 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father);
 static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr);
 static void indiskexit(void);
 
-
 typegranf granf;
 typespanf spanf;
 
@@ -25,7 +24,7 @@ void diskexit(void) {
 
 /* make sure file is up to date when exitting program */
 static void indiskexit(void) {
-    /*  FILE *record;*/ bool decrementusers();
+    /*  FILE *record;*/
 
     if (decrementusers()) {
         return;

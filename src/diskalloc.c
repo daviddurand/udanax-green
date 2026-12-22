@@ -45,7 +45,7 @@ typediskloafptr diskalloc(void)
     INT i, j;
     typediskloafptr ret;
 
-    for (i = 0; i < BITMAPSIZE && !diskheader.bitmap[i]; ++i)
+    for (i = 0; i < (INT)BITMAPSIZE && !diskheader.bitmap[i]; ++i)
         ;
     if (i == BITMAPSIZE)
         gerror("Out of diskalloc bitmap space.\n");

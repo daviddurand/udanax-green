@@ -333,7 +333,7 @@ typespanset *span2spanset(typetask *taskptr, typeorgl orgl, typespanset restrict
                           INT restrictionindex, typespanset *targspansetptr, INT targindex) {
     typecontext *context, *c;
     typespan foundspan;
-    typespan *nextptr;
+    typespan *nextptr = NULL; /* set whenever context != NULL */
 #ifndef DISTRIBUTION
     foo("entering span2spanset\n");
 #endif

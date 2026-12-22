@@ -248,7 +248,7 @@ bool gettext(typetask *taskptr, typetext *textptr) {
         textptr->length = 0;
         return (FALSE);
     }
-    textptr->length = strlen(textptr->string);
+    textptr->length = (INT)strlen(textptr->string);
     if (textptr->length <= 1)
         return (FALSE);
     /* remove newlines */

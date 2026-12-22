@@ -18,7 +18,6 @@
 #define VSPECFLAG 'v'
 #define TEXTFLAG 't'
 
-
 void pushc(typetask *taskptr, int c) {
     if (taskptr->charinbuff)
         error(taskptr, "charbuff occupied\n");

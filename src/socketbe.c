@@ -38,9 +38,9 @@ INT nfds = 0;
 
 INT main_socket = ERROR; /* socket to accept connections on */
 
-void new_players(PLAYER player[], /* array of player info structures      */
-                 INT *n_playersp, /* number of players (incl comp)        */
-                 INT block,       /* if nobody wants to join, wait on socket
+void new_players(PLAYER players[], /* array of player info structures      */
+                 INT *n_playersp,  /* number of players (incl comp)        */
+                 INT block,        /* if nobody wants to join, wait on socket
  until somebody does. */
                  typetask *taskptr) {
     INT readfds;                      /* for select() call    */
@@ -93,44 +93,44 @@ void new_players(PLAYER player[], /* array of player info structures      */
 
                 /* REVIEW(c17): every 'break' error path below leaks the
                    accepted socket and any FILEs already fdopen'd for it. */
-                player[*n_playersp].socket = s;
-                if ((player[*n_playersp].inp = fdopen(s, "r")) == NULL) {
+                players[*n_playersp].socket = s;
+                if ((players[*n_playersp].inp = fdopen(s, "r")) == NULL) {
                     perror("fdopen(r)");
                     break;
                 }
-                if ((temp = player[*n_playersp].outp = fdopen(s, "w")) == NULL) {
+                if ((temp = players[*n_playersp].outp = fdopen(s, "w")) == NULL) {
                     perror("fdopen(w)");
                     break;
                 }
                 /* REVIEW(c17): blocking read from an unauthenticated new
                    connection inside the single-threaded server; a client that
                    connects and sends nothing hangs every other user. */
-                if (fgets(devicename, 100, player[*n_playersp].inp) == NULL) {
+                if (fgets(devicename, 100, players[*n_playersp].inp) == NULL) {
                     perror("fgets(devicename)");
                     break;
                 }
-                taskptr->inp = player[*n_playersp].inp;
+                taskptr->inp = players[*n_playersp].inp;
                 taskptr->outp = stderr; /* to get account from intx or ints */
 
                 /* REVIEW(c17): getrequest()'s result is ignored (the request
                    need not be XACCOUNT).  getxaccount() also stores into
-                   player[user].account, where 'user' is the previously served
+                   players[user].account, where 'user' is the previously served
                    player, not this new slot -- clobbering an existing
                    player's account.  EOF here calls frontenddied(), which
                    longjmps to a stale jmp_buf (see bed.c). */
                 getrequest(taskptr, &requestinstance);
-                getxaccount(taskptr, &(player[*n_playersp].account));
-                logaccount(&(player[*n_playersp].account));
+                getxaccount(taskptr, &(players[*n_playersp].account));
+                logaccount(&(players[*n_playersp].account));
 
                 taskptr->outp = temp; /* Now make output go to right place */
 
 #ifndef DISTRIBUTION
                 /* Fixed: printed a tumbler * with %s (garbage output). */
-                puttumbler(stderr, &(player[*n_playersp].account));
+                puttumbler(stderr, &(players[*n_playersp].account));
                 fprintf(stderr, "\n");
 #endif
 
-                if ((len = strlen(devicename)) && devicename[len - 1] == '\n')
+                if ((len = (int)strlen(devicename)) && devicename[len - 1] == '\n')
                     devicename[len - 1] = '\0';
 
                 /* REVIEW(c17): devicename comes straight from the remote
@@ -139,11 +139,12 @@ void new_players(PLAYER player[], /* array of player info structures      */
                    truncate) an arbitrary file the daemon can access. */
                 if (strcmp(devicename, "SOCKET")) {
                     /*not socket */
-                    if ((taskptr->inp = player[*n_playersp].inp = fopen(devicename, "r")) == NULL) {
+                    if ((taskptr->inp = players[*n_playersp].inp = fopen(devicename, "r")) ==
+                        NULL) {
                         perror("fopen(devicename, r)");
                         break;
                     }
-                    if ((taskptr->outp = player[*n_playersp].outp = fopen(devicename, "w")) ==
+                    if ((taskptr->outp = players[*n_playersp].outp = fopen(devicename, "w")) ==
                         NULL) {
                         perror("fopen(devicename, w)");
                         break;
@@ -152,13 +153,13 @@ void new_players(PLAYER player[], /* array of player info structures      */
                         perror("close(s)");
                         break;
                     }
-                    s = fileno(player[*n_playersp].inp);
-                    player[*n_playersp].socket = s;
+                    s = fileno(players[*n_playersp].inp);
+                    players[*n_playersp].socket = s;
                 }
                 if (!establishprotocol(taskptr->inp, taskptr->outp)) {
                     break;
                 }
-                player[*n_playersp].wantsout = FALSE;
+                players[*n_playersp].wantsout = FALSE;
 
                 /* REVIEW(c17): s is not checked against 32: fdtoplayer[s]
                    overflows and 1 << s is undefined for s >= 31.  With
@@ -176,28 +177,28 @@ void new_players(PLAYER player[], /* array of player info structures      */
     }
 }
 
-void leave(PLAYER player[], INT *xn_players) {
+void leave(PLAYER players[], INT *xn_players) {
     register INT i;
 
     for (i = 0; i < *xn_players; i++)
-        if (player[i].wantsout) {
-            inputfds ^= (1 << (player[i].socket));
+        if (players[i].wantsout) {
+            inputfds ^= (1 << (players[i].socket));
             /* REVIEW(c17): only the fd is closed; the two FILEs from fdopen()
                (or fopen() for the devicename case, whose output fd is never
                closed at all) are never fclose'd, leaking memory and fds on
                every disconnect. */
-            if (close(player[i].socket) != 0) {
+            if (close(players[i].socket) != 0) {
                 fprintf(stderr, "user %" XU_PRId ": ", i);
                 perror("close player.socket");
             }
             /* REVIEW(c17): moving the last player into slot i without
-               updating fdtoplayer[player[i].socket] leaves that fd mapped to
+               updating fdtoplayer[players[i].socket] leaves that fd mapped to
                the old (now free) index.  When a new player later takes that
                index, two fds share one slot and requests are read from / run
                as the wrong player.  Bert open-state is also keyed by this
                index (connection = user), so it is misattributed too. */
             if (*xn_players > 1) {
-                player[i] = player[*xn_players - 1];
+                players[i] = players[*xn_players - 1];
             }
             (*xn_players)--;
             --i; /* since this entry is new, test again */

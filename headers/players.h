@@ -35,7 +35,7 @@ extern INT nfds;
 extern INT user;
 
 /* socketbe.c */
-void new_players(PLAYER player[], INT *n_playersp, INT block, typetask *taskptr);
-void leave(PLAYER player[], INT *xn_players);
+void new_players(PLAYER players[], INT *n_playersp, INT block, typetask *taskptr);
+void leave(PLAYER players[], INT *xn_players);
 
 #endif /* XU_PLAYERS_H */

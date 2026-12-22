@@ -21,7 +21,7 @@ void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber);
 INT nolread = 0 /* number of blocks read from disk in session */;
 INT nolwrote = 0 /* same for writes */;
 
-INT enffiledes;   /* enfilade file descriptor where disk stuff is */
+INT enffiledes;          /* enfilade file descriptor where disk stuff is */
 static bool enffileread; /* yeah another external */
 
 INT findnumberofdamnsons(typediskloafptr diskptr) {
@@ -110,7 +110,7 @@ INT changeunterrefcount(typediskloaf *wholeloafp, char *originalloafp, INT delta
     hgetfromloaf(&numberofsons, loafp);
     refcountloafp = loafp;
     hgetfromloaf(&refcount, loafp);
-    foo = loafp - (char *)wholeloafp;
+    foo = (INT)(loafp - (char *)wholeloafp);
 
     oldlength = intlengthoflength(refcount);
     refcount += delta;
@@ -299,7 +299,7 @@ void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
            limited to the loaf's own length (intof(loafptr)).  In the else-branch
            (rewriting an existing, non-last unterloaf) copying s bytes at temp
            overwrites every unterloaf that follows it in the block. */
-        s = sizeof(typeuberrawdiskloaf) - (end - (char *)&loaf) - SIZEOFUBERDISKHEADER;
+        s = (INT)sizeof(typeuberrawdiskloaf) - (INT)(end - (char *)&loaf) - SIZEOFUBERDISKHEADER;
         /*fprintf(stderr,"s = %d\n",s);*/
         movmem(loafptr, /*((char*)&loaf)+6*/ temp, s);
         loaf.xuberdiskloaf.versiondisknumber = 1;

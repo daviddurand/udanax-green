@@ -20,7 +20,7 @@
 #include "requests.h"
 #include "players.h"
 #include <errno.h>
-#include <setjmp.h>       /* an easy way to deal with unexpected EOF on frontend input */
+#include <setjmp.h> /* an easy way to deal with unexpected EOF on frontend input */
 
 static jmp_buf frontendeof;
 

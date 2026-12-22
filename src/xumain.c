@@ -139,7 +139,7 @@ void sourceunixcommand(typetask *taskptr) {
             fprintf(stderr, "line # %" XU_PRId "\n", lines);
         textsetptr->next = NULL;
         textsetptr->itemid = TEXTID;
-        textsetptr->length = strlen(textsetptr->string);
+        textsetptr->length = (INT)strlen(textsetptr->string);
         doappend(taskptr, &docisa, textsetptr);
         /*testforreservedness ("eatunixcommand loop");*/
         ++lines;
@@ -167,7 +167,7 @@ bool getmuchtext(
             temp = 0;
             break;
         }
-        temp = strlen(textptr->string + numinstring);
+        temp = (INT)strlen(textptr->string + numinstring);
         if (temp < 1) {
             break;
         }

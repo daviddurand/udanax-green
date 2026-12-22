@@ -286,6 +286,11 @@ bool context2vstuff(typetask *taskptr, typecontext *context, typeispan *ispanptr
 #endif
             ((typeitemheader *)vstuffset)->itemid = ADDRESSID;
             movetumbler(&context->totaloffset.dsas[WIDTH], &((typelink *)vstuffset)->address);
+            break;
+        default:
+            /* Fixed: any other infotype (e.g. GRANNULL) left vstuffset
+               uninitialized and returned it as a success. */
+            return (FALSE);
     }
     *vstuffsetptr = vstuffset;
     return (TRUE);

@@ -14,7 +14,6 @@
 #define RESERVED -1 /*in this file, this is used to flag calls from coredisk*/
 #endif
 
-
 bool is2dcrum(typecorecrum *ptr) {
     return (ptr->cenftype != GRAN);
 }
