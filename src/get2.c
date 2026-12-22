@@ -274,13 +274,17 @@ bool getcutseq(typetask *taskptr, typecutseq *cutseqptr) {
         if (!anycuts)
             break;
         prompt(taskptr, "cut address=> ");
-        /* REVIEW(c17): off-by-one: the bound is tested after the store, so a
-           5th cut writes cutsarray[MAXCUTS], past the array. */
+        /* Fixed: the bound was tested after the store, so a 5th cut was written
+           to cutsarray[MAXCUTS], past the array.  As before, a cut beyond
+           MAXCUTS is read (to keep the input in step) and ignored. */
+        if (i >= MAXCUTS) {
+            if (!getvsa(taskptr, &cutaddress))
+                return (FALSE);
+            break;
+        }
         if (!getvsa(taskptr, &cutseqptr->cutsarray[i]))
             return (FALSE);
-        if (++i > MAXCUTS)
-            break;
-        cutseqptr->numberofcuts = i;
+        cutseqptr->numberofcuts = ++i;
     }
     return (TRUE);
 }

@@ -686,12 +686,11 @@ void docidandvstream2tumbler(tumbler *docid, tumbler *vstream, tumbler *tumblept
             break;
         }
     }
-    /* REVIEW(c17): off-by-one buffer overflow.  The test is on i but the store
-       uses ++i, so when i == NPLACES-1 it writes mantissa[NPLACES], one tdigit
-       past the end of the tumbler.  This happens for every non-zero docid with
-       fewer than NPLACES digits; correspond.c passes &spanpair->stream1, so
-       the overflow lands in the following struct member. */
-    for (j = 0; i < NPLACES && j < NPLACES;) {
+    /* Fixed: the test was "i < NPLACES" but the store uses ++i, so it wrote
+       mantissa[NPLACES], one past the end of the tumbler, for every non-zero
+       docid shorter than NPLACES digits.  (mantissa[i] stays 0 as the
+       separator between the docid and the vstream.) */
+    for (j = 0; i + 1 < NPLACES && j < NPLACES;) {
         tumbleptr->mantissa[++i] = vstream->mantissa[j++];
     }
 }

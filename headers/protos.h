@@ -522,7 +522,7 @@ int takeovernephewsnd(typecuc **meptr, typecuc **broptr);
 void eatbrossubtreend(typecuc *me, typecuc *bro);
 void takenephewnd(typecuc *me, typecuc *nephew);
 void fixdspsofbroschildren(typecuc *me, typecuc *bro);
-void getorderedsons(typecuc *father, typecorecrum *sons[]);
+void getorderedsons(typecuc *father, typecorecrum *sons[], INT maxsons);
 void shellsort(typecorecrum *v[], INT n);
 INT comparecrumsdiagonally(typecorecrum *a, typecorecrum *b);
 void fixincoresubtreewids(typecuc *ptr);

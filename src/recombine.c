@@ -96,15 +96,15 @@ void eatbrossubtreeseq(typecuc *me) {
 
 /* 2d recombine */
 
+/* Room for the sons of a (possibly transiently over-full) crum plus a NULL. */
+#define MAXORDEREDSONS (2 * MAXUCINLOAF + 1)
+
 void recombinend(typecuc *father) {
 
     typecorecrum *ptr;
-    /* REVIEW(c17): getorderedsons stores every son PLUS a NULL terminator, so a father
-     * with MAXUCINLOAF sons writes sons[MAXUCINLOAF] -- one past the end of this stack
-     * array.  Crums can also transiently hold more than MAXUCINLOAF sons (see
-     * toomanysons handling in ndcuts.c), overrunning further.  Needs MAXUCINLOAF + 1
-     * (or more) slots, or a bound check in getorderedsons. */
-    typecorecrum *sons[MAXUCINLOAF];
+    /* Fixed: sons[MAXUCINLOAF] had no room for the NULL terminator, nor for a
+     * crum that is transiently over-full; getorderedsons() now also checks. */
+    typecorecrum *sons[MAXORDEREDSONS];
     INT i, j, n;
 
     if (father->height < 2 || !father->modified)
@@ -113,7 +113,7 @@ void recombinend(typecuc *father) {
         recombinend((typecuc *)ptr);
     }
 
-    getorderedsons(father, sons);
+    getorderedsons(father, sons, MAXORDEREDSONS);
     n = father->numberofsons;
     for (i = 0; i < n - 1; i++) {
         for (j = i + 1; sons[i] && j < n; j++) {
@@ -161,9 +161,8 @@ bool ishouldbother(typecuc *dest, typecuc *src) {
 }
 
 int takeovernephewsnd(typecuc **meptr, typecuc **broptr) {
-    /* REVIEW(c17): same overrun as in recombinend: getorderedsons writes
-     * numberofsons + 1 entries, so a bro with MAXUCINLOAF sons overflows this array. */
-    typecorecrum *sons[MAXUCINLOAF], *ptr;
+    /* Fixed: same overrun as in recombinend. */
+    typecorecrum *sons[MAXORDEREDSONS], *ptr;
     typecuc *me, *bro;
     INT i, n;
     bool ret;
@@ -180,7 +179,7 @@ int takeovernephewsnd(typecuc **meptr, typecuc **broptr) {
         return (TRUE);
     }
     else {
-        getorderedsons(bro, sons);
+        getorderedsons(bro, sons, MAXORDEREDSONS);
         findleftson(bro); /* to make sure its in core zzzz*/
         n = bro->numberofsons;
         for (i = 0; i < n && roomformoresons(me); i++) {
@@ -276,13 +275,17 @@ void fixdspsofbroschildren(typecuc *me, typecuc *bro) {
     }
 }
 
-void getorderedsons(typecuc *father, typecorecrum *sons[]) {
+/* sons[] has room for maxsons entries, including the NULL terminator. */
+void getorderedsons(typecuc *father, typecorecrum *sons[], INT maxsons) {
     typecorecrum *ptr;
     INT i;
 
     sons[0] = NULL;
-    for (ptr = getleftson(father), i = 0; ptr; ptr = (typecorecrum *)getrightbro(ptr))
+    for (ptr = getleftson(father), i = 0; ptr; ptr = (typecorecrum *)getrightbro(ptr)) {
+        if (i >= maxsons - 1)
+            gerror("getorderedsons: too many sons\n");
         sons[i++] = ptr;
+    }
     sons[i] = NULL;
     shellsort(sons, i);
 }

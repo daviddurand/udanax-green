@@ -67,10 +67,9 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
     getnum(taskptr, &num);
     tumblerptr->exp = -num;
     for (i = 0; gettdigit(taskptr, &value); i++) {
-        /* REVIEW(c17): off-by-one: should be i >= NPLACES.  A client sending
-           12 tumbler digits writes mantissa[NPLACES], one past the end of
-           the tumbler (stack/heap overwrite from network input). */
-        if (i > NPLACES) {
+        /* Fixed: was "i > NPLACES", so a client sending NPLACES+1 digits wrote
+           mantissa[NPLACES], one past the end of the tumbler. */
+        if (i >= NPLACES) {
             error(taskptr, "gettumbler overflow\n");
             return (FALSE);
         }

@@ -70,26 +70,23 @@ bool fillupcbcseq(typecbc *ptr, tumbler *crumboundary, typegranbottomcruminfo *i
     char temp[GRANTEXTLENGTH];
     INT i, j;
 
+    /* Fixed: both tests used to run after copying a character, so the loop
+       wrote textstring[GRANTEXTLENGTH] (one past the end) and read one past the
+       end of the source text, then backed j off by one.  Testing first gives
+       the same lengths and boundary without touching memory out of range. */
     for (j = 0, i = ptr->cinfo.granstuff.textstuff.textlength;;) {
-        /* REVIEW(c17): off-by-one on both arrays.  The "crum full" test happens after the
-         * store, so the last iteration writes textstring[GRANTEXTLENGTH] (one past the end,
-         * into the following textlength field/padding).  Likewise the "info used up" test
-         * runs after the copy, so source textstring[textlength] is read -- one past the end
-         * when the source text is exactly GRANTEXTLENGTH long. */
-        ptr->cinfo.granstuff.textstuff.textstring[i++] = info->granstuff.textstuff.textstring[j++];
-        if (j > (INT)info->granstuff.textstuff.textlength) {
-            ptr->cinfo.granstuff.textstuff.textlength = (unsigned)(i - 1);
+        if (j >= (INT)info->granstuff.textstuff.textlength) {
+            ptr->cinfo.granstuff.textstuff.textlength = (unsigned)i;
             return (FALSE); /* info text used up, crum not full */
         }
-        if (i <= GRANTEXTLENGTH) {
-            tumblerincrement(crumboundary, 0, 1, crumboundary);
-        }
-        else {
+        if (i >= GRANTEXTLENGTH) {
             ptr->cinfo.granstuff.textstuff.textlength = GRANTEXTLENGTH;
             break; /* crum is full */
         }
+        ptr->cinfo.granstuff.textstuff.textstring[i++] = info->granstuff.textstuff.textstring[j++];
+        tumblerincrement(crumboundary, 0, 1, crumboundary);
     }
-    info->granstuff.textstuff.textlength -= --j;
+    info->granstuff.textstuff.textlength -= j;
     movmem(&info->granstuff.textstuff.textstring[j], temp, info->granstuff.textstuff.textlength);
     clear(info->granstuff.textstuff.textstring, GRANTEXTLENGTH);
     movmem(temp, info->granstuff.textstuff.textstring, info->granstuff.textstuff.textlength);

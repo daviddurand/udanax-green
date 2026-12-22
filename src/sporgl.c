@@ -103,11 +103,9 @@ bool linksporglset2specset(typetask *taskptr, typeisa *homedoc, typesporglset sp
 
     *specsetptr = NULL;
     for (; sporglset; sporglset = (typesporglset)((typeitemheader *)sporglset)->next) {
-        /* REVIEW(c17): allocates sizeof(typevspec) but the ISPANID branch writes it as a
-         * typeispan, which is larger (two tumblers vs. one tumbler + pointer: ~128 vs ~80
-         * bytes on LP64, ~112 vs ~64 on ILP32), so ->width is written past the end of the
-         * allocation (heap overrun).  Should be sizeof(typespec). */
-        specset = (typespecset)taskalloc(taskptr, sizeof(typevspec));
+        /* Fixed: allocated sizeof(typevspec), but the ISPANID branch writes a
+         * (larger) typeispan, overrunning the allocation.  typespec is the union. */
+        specset = (typespecset)taskalloc(taskptr, sizeof(typespec));
         if (iszerotumbler(&((typesporgl *)sporglset)->sporgladdress)) {
             if (iszerotumbler(&((typesporgl *)sporglset)->sporglwidth))
 #ifndef DISTRIBUTION
