@@ -13,11 +13,7 @@
 #include "xanadu.h"
 #include "requests.h"
 
-FILE *logfile;
-FILE *nulllog;
-FILE *reallog;
 
-FILE *febelog = NULL;
 bool firstputforrequest;
 
 #define WORDELIM '~'

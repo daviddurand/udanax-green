@@ -26,6 +26,13 @@ extern typerequestfn requestfns[NREQUESTS];
 
 typedef tumbler typeisa;
 
+/* Log streams (defined in init.c). */
+extern FILE *logfile;
+extern FILE *nulllog;
+extern FILE *reallog;
+extern FILE *interfaceinput;
+extern FILE *febelog;
+
 #define typeitemid char
 #define TEXTID 0
 #define ISPANID 1

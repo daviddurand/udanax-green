@@ -18,16 +18,14 @@
 
 #include "players.h"
 #define MAX_PLAYERS 5
-int user = 0;
+INT user = 0;
 PLAYER player[MAX_PLAYERS];
 
-FILE *febelog = NULL;
 bool isxumain = TRUE;
-bool maximumsetupsizehasbeenhit;
-INT maximumsetupsize;
+extern bool maximumsetupsizehasbeenhit; /* defined in diskalloc.c */
+extern INT maximumsetupsize; /* defined in diskalloc.c */
 bool logstuff;
 typetask *taskptrx;
-FILE *interfaceinput = NULL;
 
 int main(void) /* inside temporary */
 {

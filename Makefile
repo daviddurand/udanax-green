@@ -59,7 +59,7 @@ OPTFLAGS ?= -O1 -g
 WARNINGS ?= -Wall -Wno-unused-variable -Wno-unused-but-set-variable \
             -Wno-unused-function -Wno-parentheses -Wno-dangling-else
 CPPFLAGS += -I$(INC_DIR) -DXU_WORD_BITS=$(WORD_BITS)
-CFLAGS   += $(CSTD) $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS)
+CFLAGS   += $(CSTD) -fno-common $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS)
 LDFLAGS  += $(ARCH_FLAGS)
 DEPFLAGS  = -MMD -MP
 

@@ -15,11 +15,11 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father);
 static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr);
 static void indiskexit(void);
 
-INT nolread;
-INT nolwrote;
-INT noishouldbother;
-INT notakenephewnd;
-INT noeatbrosnd;
+extern INT nolread; /* defined in disk.c */
+extern INT nolwrote; /* defined in disk.c */
+extern long noishouldbother; /* defined in recombine.c */
+extern long notakenephewnd; /* defined in recombine.c */
+extern long noeatbrosnd; /* defined in recombine.c */
 
 typegranf granf;
 typespanf spanf;

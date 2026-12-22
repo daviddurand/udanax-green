@@ -25,8 +25,8 @@ extern typecorecrum *grimreaper;
 extern INT reservnumber;
 INT numfoo = NUMDISKBLOCKSINLOAF;
 
-INT nolread;
-INT nowread;
+extern INT nolread; /* defined in disk.c */
+INT nowread; /* REVIEW(c17): never incremented; ioinfo() probably meant nolwrote */
 
 void foo(char *msg) {
 #ifndef DISTRIBUTION

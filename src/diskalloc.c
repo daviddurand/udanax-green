@@ -19,7 +19,7 @@
 /* Was a tentative definition in coredisk.h. */
 struct structdiskheader diskheader;
 
-INT enffiledes;
+extern INT enffiledes; /* defined in disk.c */
 bool maximumsetupsizehasbeenhit = FALSE;
 INT maximumsetupsize = 0;
 

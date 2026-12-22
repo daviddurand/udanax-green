@@ -18,13 +18,8 @@
 #define VSPECFLAG 'v'
 #define TEXTFLAG 't'
 
-FILE *logfile;
-FILE *nulllog;
-FILE *reallog;
 
 extern bool logstuff;
-FILE *interfaceinput;
-FILE *febelog;
 
 void pushc(typetask *taskptr, int c) {
     if (taskptr->charinbuff)

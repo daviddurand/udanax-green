@@ -19,6 +19,14 @@ typerequestfn requestfns[NREQUESTS];
 INT debug;
 long ntaskorcommand;
 
+/* Log streams used by the front ends.  These were defined (as tentative
+   definitions) in up to five files each; now defined once, here. */
+FILE *logfile;
+FILE *nulllog;
+FILE *reallog;
+FILE *interfaceinput;
+FILE *febelog;
+
 void nullfun(typetask *taskptr) {
     putrequestfailed(taskptr);
 }

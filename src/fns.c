@@ -13,7 +13,6 @@
 #include "players.h"
 #include "requests.h"
 
-extern FILE *interfaceinput;
 
 extern int backenddaemon;
 

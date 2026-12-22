@@ -25,19 +25,14 @@ extern int backenddaemon; /* backend version */
 
 jmp_buf frontendeof;
 
-int user = 0; /* Global current user ID */
+INT user = 0; /* Global current user ID */
 
-FILE *logfile;
-FILE *nulllog;
-FILE *reallog;
 bool isxumain = FALSE;
 char outputbuffer[BUFSIZ];
 char inputbuffer[BUFSIZ];
 bool logstuff;
-extern FILE *interfaceinput;
-extern FILE *febelog;
 struct timeval timeout;
-INT main_socket;
+extern INT main_socket; /* defined (initialized to ERROR) in socketbe.c */
 static tumbler currentaccount;
 bool quitafteruser = FALSE;
 bool mightbeblocked = FALSE;

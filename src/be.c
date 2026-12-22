@@ -15,18 +15,13 @@
 #include "requests.h"
 #include "players.h"
 #define MAX_PLAYERS 5
-int user = 0;
+INT user = 0;
 PLAYER player[MAX_PLAYERS];
 
-FILE *logfile;
-FILE *nulllog;
-FILE *reallog;
 bool isxumain = FALSE;
 char outputbuffer[BUFSIZ];
 char inputbuffer[BUFSIZ];
 bool logstuff;
-FILE *interfaceinput;
-extern FILE *febelog;
 extern bool firstputforrequest;
 typetask *taskptrx;
 tumbler defaultaccount = {NULL, 0, 0, 0, {1, 1, 0, 1}}; /* 1.1.0.1 */
