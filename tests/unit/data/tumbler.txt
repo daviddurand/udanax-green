@@ -98,14 +98,18 @@ cmp 4294967295 4294967294 GREATER
 cmp 1000000 999999 GREATER
 w64 cmp 3000000000 1 GREATER
 w64 cmp 1 3000000000 LESS
-# Digits that differ by more than INT_MAX: the signed subtraction overflows.
-w32 xfail tumble.c:80 cmp 3000000000 1 GREATER
-w32 xfail tumble.c:80 cmp 1 3000000000 LESS
-w32 xfail tumble.c:80 cmp 1.4294967295 1.1 GREATER
-# (2147483648 vs 2147483647 is left out: INT_MIN - INT_MAX is undefined, and
-# clang and gcc give different answers.)
-w64 xfail tumble.c:80 cmp 10000000000000000000 1 GREATER
-w64 xfail tumble.c:80 cmp 1 10000000000000000000 LESS
+# Digits that differ by more than INT_MAX (the digits used to be compared by
+# signed subtraction, which overflowed).
+w32 cmp 3000000000 1 GREATER
+w32 cmp 1 3000000000 LESS
+w32 cmp 1.4294967295 1.1 GREATER
+w32 cmp 2147483648 2147483647 GREATER
+w32 cmp 4294967295 4294967295 EQUAL
+w32 cmp 4294967295.1 4294967295.2 LESS
+w64 cmp 9223372036854775808 9223372036854775807 GREATER
+w64 cmp 18446744073709551615.1 18446744073709551615.2 LESS
+w64 cmp 10000000000000000000 1 GREATER
+w64 cmp 1 10000000000000000000 LESS
 
 # ---------------------------------------------------------------- tumblereq
 eq 0 0 true
@@ -186,11 +190,12 @@ add -1 1 0
 add 1 -1 0
 add 1.5 -1.2 0.3
 add1 -1.5 1.2 -0.3
-# With the result stored over a negative first operand the sign is lost:
-# functiontumbleradd() sets cptr->sign = aptr->sign AFTER absadd()/strongsub()
-# have overwritten *aptr (== cptr).  No REVIEW note.
-xfail NEW-tumble.c:functiontumbleradd-alias add -1.1 -0.1 -1.2
-xfail NEW-tumble.c:functiontumbleradd-alias add -1.5 1.2 -0.3
+# The result stored over a negative operand keeps the right sign (the sign
+# used to be read after the operand had been overwritten).
+add -1.1 -0.1 -1.2
+add -1.5 1.2 -0.3
+add -1.5 -1.5 -2.5
+add 1.5 -1.2 0.3
 # The opposite order goes through weaksub(), which only subtracts B's first
 # digit and drops the rest, so 1.2 + -1.5 comes out as 0 instead of -0.3
 # (functiontumbleradd is not symmetric for mixed signs).  No REVIEW note.
@@ -211,11 +216,11 @@ sub 1.5.2 1.5 0.0.2
 sub 1.1.0.1.0.5 1.1.0.1.0.2 0.0.0.0.0.3
 sub 1.5 0.3 1.5                     # 0.3 + 1.5 = 1.5
 w64 sub 3000000000.1 1.1 2999999999.1   # 1.1 + 2999999999.1
-# with 32-bit INT, abscmp() orders 3000000000 below 1 (negative as INT)
-w32 xfail tumble.c:80 sub 3000000000.1 1.1 2999999999.1
+w32 sub 3000000000.1 1.1 2999999999.1
 sub 1.2.3.4.5.6.7.8.9.10.12 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.1
 sub1 -1.5 -1.2 -0.3
-xfail NEW-tumble.c:functiontumbleradd-alias sub -1.5 -1.2 -0.3
+sub -1.5 -1.2 -0.3
+sub -1.5 1.2 -2.2
 # -1.2 - -1.5 = -1.2 + 1.5 goes through weaksub() (see add above)
 xfail NEW-tumble.c:weaksub sub -1.2 -1.5 0.3
 
@@ -241,13 +246,20 @@ weaksub 1.1 1.1 0
 absadd @-11:5 1 1
 absadd @-40:7 1.2.3 1.2.3
 add @-11:5 1 1
-# A result that needs more than NPLACES digits cannot be represented; it is
-# currently cut to NPLACES digits without any error (silent truncation).
-# The operation should detect the overflow instead ("abort" stands for that
-# until there is a way to return an error).
-xfail NEW-tumble.c:overflow absadd 1 @-11:5 abort
-xfail NEW-tumble.c:overflow absadd 1.2.3 @-40:7 abort
-xfail NEW-tumble.c:overflow add 1 @-11:5 abort
+# A result that needs more than NPLACES digits cannot be represented: it is
+# an overflow (xu_fail(XU_EOVERFLOW), which aborts outside a request; it
+# used to be cut to NPLACES digits silently).  Likewise a digit sum that
+# does not fit.
+absadd 1 @-11:5 abort
+absadd 1.2.3 @-40:7 abort
+add 1 @-11:5 abort
+add 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.0.1 abort
+add 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.1.1 abort
+add 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.1 1.2.3.4.5.6.7.8.9.10.12
+w32 add 4294967295 1 abort
+w32 add 1.4294967295 0.1 abort
+w32 add 4294967294 1 4294967295
+w64 add 18446744073709551615 1 abort
 xfail NEW-tumble.c:overflow weaksub 1 @-11:5 abort
 xfail NEW-tumble.c:overflow weaksub 1.2 @-40:3 abort
 # All NPLACES digits equal but not the same tumbler (sign or exponent
@@ -274,6 +286,11 @@ incr 1.1 10 1 abort                 # would need a 12th place
 incr 1.2.3.4.5.6.7.8.9.10.11 1 1 abort
 incr 127 0 1 128
 incr 4294967294 0 1 4294967295
+# A digit that would wrap around is an overflow (it used to wrap silently).
+w32 incr 4294967295 0 1 abort
+w64 incr 18446744073709551615 0 1 abort
+incr 1.1 0 -2 abort
+incr 1.3 0 -3 1
 # A negative shift moves the increment to a higher level, as long as that
 # place exists (makegappm() steps from one V subspace to the next this
 # way); one past the first place is rejected (it used to write in front of
@@ -349,10 +366,11 @@ prefix 1.2 3 3.1.2
 prefix 0 3 3
 prefix 0.5 3 3.0.5
 prefix 1.2.3.4.5.6.7.8.9.10 1 1.1.2.3.4.5.6.7.8.9.10
-# The span key of a link in a version of a version needs 12 digits; the
-# last digit is dropped, so links ...0.2.5 and ...0.2.6 get the same key.
-xfail NEW-tumble.c:prefixtumbler-overflow prefix 1.1.0.1.0.1.1.1.0.2.5 1 abort
-xfail NEW-tumble.c:prefixtumbler-overflow prefix 1.1.0.1.0.1.1.1.0.2.6 1 abort
+# The span key of a link in a version of a version needs 12 digits: an
+# overflow (it used to drop the last digit, so links ...0.2.5 and ...0.2.6
+# got the same key).
+prefix 1.1.0.1.0.1.1.1.0.2.5 1 abort
+prefix 1.1.0.1.0.1.1.1.0.2.6 1 abort
 behead 1.2.3 2.3
 behead 1 0
 behead 1.0.3 0.3
@@ -365,10 +383,12 @@ docvstream 1.1.0.1.0.1 1.1 1.1.0.1.0.1.0.1.1
 docvstream 1.1.0.1.0.1 2.5 1.1.0.1.0.1.0.2.5
 docvstream 1 1 1.0.1
 docvstream 1.2.3.4.5.6.7.8.9 7 1.2.3.4.5.6.7.8.9.0.7
-# A V address that does not fit after doc.0 is currently cut off at NPLACES
-# places without an error (silent truncation); it should fail.
-xfail NEW-tumble.c:overflow docvstream 1.1.0.1.0.1.0.1 1.2.3 abort
-xfail NEW-tumble.c:overflow docvstream 1.2.3.4.5.6.7.8.9.10 5 abort
+# A V address that does not fit after doc.0 is an overflow (it used to be
+# cut off silently).  ("abort": xu_fail() outside a request.)
+docvstream 1.1.0.1.0.1.0.1 1.2.3 abort
+docvstream 1.2.3.4.5.6.7.8.9.10 5 abort
+docvstream 1.2.3.4.5.6.7.8 1.2 1.2.3.4.5.6.7.8.0.1.2
+docvstream 1.2.3.4.5.6.7.8 1.2.3 abort
 
 # ------------------------------------------------------- tumblercheck
 check 0 true
@@ -406,8 +426,8 @@ humberput -5 abort
 w64 humberput 2147483648 abort      # humbers hold at most 31 bits (README)
 w64 humberput 4294967295 abort
 # With 64-bit INT the (int) casts let 2^32 + k through as k.
-w64 xfail tumbleari.c:141 humberput 4294967296 abort
-w64 xfail tumbleari.c:141 humberput 4294967301 abort
+w64 humberput 4294967296 abort
+w64 humberput 4294967301 abort
 
 humber3put 0 830000
 humber3put 5 830005
@@ -475,20 +495,20 @@ lengthof 86 abort
 # ---------------------------------------------- length-of-length helpers
 # lengthoflength() reads the length field of a vartumbler, which
 # tumblerfixedtoptr() writes with humberput(); it should give that humber's
-# length.  For multi-byte fields it is one too large.
+# length.
 lengthoflength 05 1
 lengthoflength 7f 1
-xfail tumbleari.c:109 lengthoflength 8280 2
-xfail tumbleari.c:109 lengthoflength 830100 3
-xfail tumbleari.c:109 lengthoflength 84010000 4
-xfail tumbleari.c:109 lengthoflength 8501000000 5
+lengthoflength 8280 2
+lengthoflength 830100 3
+lengthoflength 84010000 4
+lengthoflength 8501000000 5
 lengthoflength 80 abort
 lengthoflength 86 abort
 
 intlengthoflength 0 1
 intlengthoflength 1 1
 intlengthoflength 126 1
-xfail tumbleari.c:109 intlengthoflength 127 1   # humberput writes 127 in 1 byte
+intlengthoflength 127 1   # humberput writes 127 in 1 byte
 intlengthoflength 128 2
 intlengthoflength 255 2
 intlengthoflength 256 3
@@ -508,15 +528,15 @@ totallength 126 127
 totallength 127 129
 totallength 128 130
 totallength 253 255
-xfail tumbleari.c:109 totallength 254 257       # 256 needs a 3-byte humber
+totallength 254 257       # 256 needs a 3-byte humber
 totallength 255 258
 totallength 1000 1003
 totallength 65532 65535
-xfail tumbleari.c:109 totallength 65533 65537   # 65536 needs 4 bytes
-xfail tumbleari.c:109 totallength 65534 65538
+totallength 65533 65537   # 65536 needs 4 bytes
+totallength 65534 65538
 totallength 65535 65539
 totallength 16777211 16777215
-xfail tumbleari.c:109 totallength 16777212 16777217
+totallength 16777212 16777217
 totallength 16777215 16777220
 
 # ----------------------------------------------------- vartumbler encoding

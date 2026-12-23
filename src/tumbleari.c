@@ -61,9 +61,9 @@ INT tumblerptrtofixed(humber p, tumbler *tptr) {
     else {
         mantissadigitptr = p + functionlengthof(p);
     }
-    /* REVIEW(c17): silent truncation: a stored tumbler with more than NPLACES
-       digits (written by a build with a larger NPLACES, or corrupt data) is
-       read as its first NPLACES digits, with no error. */
+    /* Fixed: a stored tumbler with more than NPLACES digits (written by a
+       build with a larger NPLACES, or corrupt data) was silently read as its
+       first NPLACES digits; it is now treated as corrupt (below). */
     for (i = 0; i < NPLACES && mantissadigitptr < humberEnd; i++) {
         if (mantissadigitptr[0] <= 127) { /* see intof*/
             tptr->mantissa[i] = mantissadigitptr[0];
@@ -74,6 +74,8 @@ INT tumblerptrtofixed(humber p, tumbler *tptr) {
             mantissadigitptr += functionlengthof(mantissadigitptr);
         }
     }
+    if (mantissadigitptr < humberEnd)
+        gerror("tumblerptrtofixed: stored tumbler has more than NPLACES digits\n");
     return (temp);
 }
 
@@ -128,50 +130,36 @@ void foofree(humber ptr) {
  * calculatetotallength(body) -- length of a vartumbler whose body (exponent
  * and digits) is body bytes, including the humber that holds this total.
  */
-/* REVIEW(c17): the length-of-length thresholds disagree between the encoder
-   and decoders: humberput() uses 1 byte for values < 128, intlengthoflength()
-   switches to 2 bytes at 127, calculatetotallength() uses "< FIRSTCHAR - 1"
-   while intlengthoflength() uses "< FIRSTCHAR", and lengthoflength() returns
-   3 for a 130 prefix though humberput() writes a 2-byte value.  A vartumbler
-   whose body length is 126 (or 254, or >= 128 when read back) is encoded with
-   a gap byte or misparsed.  Latent today because a tumbler body is < ~60
-   bytes, but any longer humber would be corrupted. */
+/* Fixed: the length-of-length thresholds disagreed between the encoder and
+   the decoders (humberput() uses 1 byte for values < 128, intlengthoflength()
+   switched to 2 bytes at 127, this function used "< FIRSTCHAR - 1" etc., and
+   lengthoflength() returned one too many for multi-byte fields), so a
+   vartumbler whose body length was 126, 254, ... was encoded with a gap byte
+   or misparsed.  All of them now follow humberput(). */
 UINT calculatetotallength(/* of tumbler ie adds length of exponent in length of body*/
                           UINT lengthofbody) {
-    if (lengthofbody < 127) {
-        return (lengthofbody + 1);
+    UINT n;
+
+    /* the smallest n such that the total, lengthofbody + n, fits in n bytes */
+    for (n = 1; n <= 5; ++n) {
+        if (lengthofbody <= FOURTHCHAR - 1 - n && intlengthoflength(lengthofbody + n) == n)
+            return (lengthofbody + n);
     }
-    else if (lengthofbody < FIRSTCHAR - 1) {
-        return (lengthofbody + 2);
-    }
-    else if (lengthofbody < SECONDCHAR - 1 /*?*/) {
-        return (lengthofbody + 3);
-    }
-    else if (lengthofbody < THIRDCHAR - 1) {
-        return (lengthofbody + 4);
-    }
-    else if (lengthofbody < FOURTHCHAR /* - 1*/) {
-        return (lengthofbody + 5);
-    }
-    else
-        gerror("difficultly large length");
-    return (333333);
+    gerror("difficultly large length");
 }
 humber humberput(
     /*unsigned*/
     INT i, humber humberfoo, UINT *lengthofhumberptr) {
-    /* REVIEW(c17): with XU_WORD_BITS=64 these (int) casts truncate i, so
-       values >= 2^31 can be rejected as negative and values >= 2^32 can pass
-       (e.g. 2^32+5 -> 5); the 5-byte encoding below then silently stores only
-       the low 32 bits.  Large INTs (disk block numbers, tumbler digits) are
-       corrupted on disk without any error. */
-    if ((int)i == -1) {
-        gerror("humberput of -1\n");
-    }
-    if ((int)i < 0) {
-        fprintf(stderr, "humberput of %d\n", (int)i);
+    /* Fixed: the checks cast i to int, which with XU_WORD_BITS=64 truncated
+       it: values >= 2^32 could pass (2^32+5 was stored as 5).  Humbers hold
+       0 .. 2^31-1 (README); a larger value -- e.g. a tumbler digit a client
+       sent -- is refused instead of being stored wrongly. */
+    if (i < 0) {
+        fprintf(stderr, "humberput of %" XU_PRId "\n", i);
         gerror("humberput of negative number\n");
     }
+    if (i > INT32_MAX)
+        xu_fail(XU_ELIMIT, "humberput: %" XU_PRId " does not fit in a humber", i);
     if (i < 128) {
         *lengthofhumberptr = 1;
         *humberfoo = i;
@@ -218,11 +206,8 @@ humber humberput(
 humber humber3put(
     /*unsigned*/
     INT i, humber humberfoo, UINT *lengthofhumberptr) {
-    if ((int)i == -1) {
-        gerror("humber3put of -1\n");
-    }
-    if ((int)i < 0) {
-        fprintf(stderr, "humberput of %d\n", (int)i);
+    if (i < 0) {
+        fprintf(stderr, "humber3put of %" XU_PRId "\n", i);
         gerror("humber3put of negative number\n");
     }
     if (i < SECONDCHAR) {
@@ -302,11 +287,10 @@ UINT functionintof(humber h) {
 }
 
 /*
- * intlengthoflength(n) -- bytes humberput() would use for n (see the REVIEW
- * note above calculatetotallength about the thresholds).
+ * intlengthoflength(n) -- bytes humberput() would use for n.
  */
 UINT intlengthoflength(UINT i) {
-    if (i < 127) {
+    if (i < 128) {
         return (1);
     }
     else if (i < FIRSTCHAR) {
@@ -340,13 +324,13 @@ UINT lengthoflength(humber ptr) { /* YUCK */
         case 129:
             return (1 + lengthoflength(ptr + 1));
         case 130:
-            return (3);
+            return (2);
         case 131:
-            return (4);
+            return (3);
         case 132:
-            return (5);
+            return (4);
         case 133:
-            return (6);
+            return (5);
         default:
             fprintf(stderr, "case %d in lengthoflength close by bytes:\n\t", ptr[-1]);
             for (i = -6; i < 0; i++)

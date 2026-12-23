@@ -24,27 +24,22 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Overflow / silent truncation | 5 |
-| Logic errors | 28 |
+| Overflow / silent truncation | 1 |
+| Logic errors | 26 |
 | Server robustness / security | 12 |
 | Error handling / crash consistency | 13 |
 | Use-after-free / leaks / stale data | 5 |
-| Portability | 2 |
-| Undefined arithmetic | 1 |
+| Portability | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **68** |
+| **Total** | **60** |
 
-## Overflow / silent truncation (5)
+## Overflow / silent truncation (1)
 
 Results that need more digits than a tumbler holds (NPLACES = 11) are cut short without an error, so different values can collide.
 
-- `src/tumble.c:495` -- silent truncation. A result that needs more than NPLACES digits (b's first digit at or beyond a's last place, or b's lower digits running past it below) is cut to NPLACES digits with no error, so two different results...
-- `src/tumble.c:595` -- silent truncation when the result needs more than NPLACES digits, as in absadd().
-- `src/tumble.c:705` -- silent truncation.  n.t needs one digit more than t, and when t already has NPLACES digits the addition below drops t's last digit: links 1.1.0.1.0.1.1.1.0.2.5 and ...0.2.6 (in a version of a version) both get the spa...
-- `src/tumble.c:754` -- silent truncation: vstream digits that do not fit after doc.0 are dropped, so different V positions can give the same key (xfail NEW-tumble.c:overflow in tests/unit/data/tumbler.txt).
-- `src/tumbleari.c:64` -- silent truncation: a stored tumbler with more than NPLACES digits (written by a build with a larger NPLACES, or corrupt data) is read as its first NPLACES digits, with no error.
+- `src/tumble.c:597` -- silent truncation when the result needs more than NPLACES digits, as in absadd().
 
-## Logic errors (28)
+## Logic errors (26)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
@@ -73,9 +68,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/spanf2.c:33` -- the loop stops before testing the LAST element (it only compares nodes that have a successor), so a link equal to the tail -- including the only element of a one-item list -- is appended again as a duplicate.
 - `src/split.c:34` -- for SPAN/POOM, splitcrum peels off only ONE son (peelcrumoffnd), yet the loop then moves on to the father.
 - `src/sporgl.c:20` -- the caller's ISPANID item is spliced into the result list in place, so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL) overwrites that item's ->next and corrupts/truncates the caller's spe...
-- `src/tumble.c:399` -- when cptr == aptr (an in-place add), absadd()/strongsub() have already overwritten *aptr, so the "cptr->sign = aptr->sign" that follows them copies the new sign, not the original: the sign of a negative first operand ...
-- `src/tumble.c:575` -- weaksub() subtracts only b's first digit and drops the rest, so functiontumbleradd()'s |a| <= |b| mixed-sign case is wrong: 1.2 + -1.5 gives 0 (while -1.5 + 1.2 correctly gives -0.3), and -1.2 - -1.5 gives 0 instead o...
-- `src/tumbleari.c:131` -- the length-of-length thresholds disagree between the encoder and decoders: humberput() uses 1 byte for values < 128, intlengthoflength() switches to 2 bytes at 127, calculatetotallength() uses "< FIRSTCHAR - 1" while ...
+- `src/tumble.c:577` -- weaksub() subtracts only b's first digit and drops the rest, so functiontumbleradd()'s |a| <= |b| mixed-sign case is wrong: 1.2 + -1.5 gives 0 (while -1.5 + 1.2 correctly gives -0.3), and -1.2 - -1.5 gives 0 instead o...
 
 ## Server robustness / security (12)
 
@@ -91,7 +84,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/socketbe.c:154` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
 - `src/socketbe.c:255` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
 - `src/socketbe.c:298` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
-- `src/tumble.c:654` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
+- `src/tumble.c:656` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:89` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
 ## Error handling / crash consistency (13)
@@ -122,18 +115,11 @@ Lifetime errors: freed or dangling memory, resource leaks, stale caches.
 - `src/multiloaf.c:223` -- the hash-table cell unlinked here is never freed (only the ordered-table cell is freed below): one cell leaks per partial allocation in a long-running backend.
 - `src/recombine.c:179` -- use-after-free / double free: takenephewnd() itself frees bro (disown + freecrum) once its last son is taken, after which this reads bro->numberofsons and then disowns and frees bro a second time.
 
-## Portability (2)
+## Portability (1)
 
 Code that depends on word size, ABI or platform details.
 
 - `src/bert.c:26` -- hashoftumbler() indexes primes[] by digit position up to NPLACES, so this table must have at least NPLACES entries (20 today); it would read past the end if NPLACES were raised above 20.
-- `src/tumbleari.c:163` -- with XU_WORD_BITS=64 these (int) casts truncate i, so values >= 2^31 can be rejected as negative and values >= 2^32 can pass (e.g. 2^32+5 -> 5); the 5-byte encoding below then silently stores only the low 32 bits.
-
-## Undefined arithmetic (1)
-
-Signed overflow or invalid shifts.
-
-- `src/tumble.c:116` -- unsigned tdigits are compared by signed subtraction through INT*.
 
 ## Informational (not bugs) (2)
 

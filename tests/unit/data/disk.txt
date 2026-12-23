@@ -689,19 +689,18 @@ scenario refcount-humber-shrinks
     xfail disk.c:134 get A
 end
 
-# 126 -> 127 does not change humberput()'s length (1 byte), but
-# intlengthoflength() thinks it does.
+# 126 -> 127 does not change humberput()'s length (1 byte); the length
+# helpers used to disagree about that.
 scenario refcount-126-to-127
     open new
     put A 100 126 56.0 new
     refcount A 1 127
     getref A 127
-    xfail tumbleari.c:109 get A
+    get A
 end
 
-# 127 -> 128 grows the humber from 1 to 2 bytes; intlengthoflength() says 2
-# for both, so the new humber overwrites the first payload byte.  (With
-# tumbleari.c:109 fixed, the disk.c:144 size bug still applies.)
+# 127 -> 128 grows the humber from 1 to 2 bytes (the disk.c:144 size bug
+# applies).
 scenario refcount-127-to-128
     open new
     put A 100 127 56.0 new

@@ -98,8 +98,7 @@ INT tumblercmp(register tumbler *aptr, register tumbler *bptr) {
  * abscmp(a, b) -- compare magnitudes, ignoring sign (internal).
  */
 static INT abscmp(tumbler *aptr, tumbler *bptr) {
-    register INT *a, *b;
-    register INT i, cmp;
+    INT i;
 
     if (aptr->exp != bptr->exp) {
         if (aptr->exp < bptr->exp) {
@@ -109,23 +108,16 @@ static INT abscmp(tumbler *aptr, tumbler *bptr) {
             return (GREATER);
         }
     }
-    else {
-        a = (INT *)aptr->mantissa;
-        b = (INT *)bptr->mantissa;
-        for (i = NPLACES; i--;) {
-            /* REVIEW(c17): unsigned tdigits are compared by signed subtraction
-               through INT*.  If the digits differ by more than INT_MAX (e.g. a
-               digit >= 2^31 with 32-bit INT) the subtraction overflows (UB) and
-               in practice yields the wrong sign, so the order comes out wrong.
-               Compare with < / > instead of subtracting. */
-            if (!(cmp = *a++ - *b++)) {
-            }
-            else if (cmp < 0) {
-                return (LESS); /* a < b */
-            }
-            else { /* if (cmp > 0) */
-                return (GREATER);
-            }
+    /* Fixed: the digits (unsigned tdigits) were compared by signed
+       subtraction through INT *, which overflowed (undefined behaviour, and
+       the wrong order in practice) for digits that differ by more than
+       INT_MAX, e.g. a digit >= 2^31 with 32-bit INT. */
+    for (i = 0; i < NPLACES; ++i) {
+        if (aptr->mantissa[i] < bptr->mantissa[i]) {
+            return (LESS);
+        }
+        if (aptr->mantissa[i] > bptr->mantissa[i]) {
+            return (GREATER);
         }
     }
     return (EQUAL);
@@ -381,12 +373,14 @@ void tumblermax(register tumbler *aptr, register tumbler *bptr, register tumbler
  * is added at L, and the digits below L come from d (a's lower digits are
  * dropped).  Not commutative: 1.1 + 0.13 = 1.14, 1.5 + 1.1 = 2.1,
  * 1.5 + 1 = 2.  Zero is the identity on either side.  Signed: mixed signs go
- * to strongsub()/weaksub().  c may alias a or d (but see the REVIEW note on
- * aliasing below).  Result normalized; digits beyond NPLACES are dropped.
+ * to strongsub()/weaksub().  c may alias a or d.  Result normalized; a result
+ * that does not fit is xu_fail(XU_EOVERFLOW).
  */
 void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
                         /*tightened somewhat */
                         register tumbler *aptr, register tumbler *bptr, register tumbler *cptr) {
+    unsigned asign, bsign;
+
     if (iszerotumbler(bptr)) {
         movetumbler(aptr, cptr);
         return;
@@ -395,27 +389,28 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
         movetumbler(bptr, cptr);
         return;
     }
-    else if (aptr->sign == bptr->sign) {
-        /* REVIEW(c17): when cptr == aptr (an in-place add), absadd()/strongsub()
-           have already overwritten *aptr, so the "cptr->sign = aptr->sign" that
-           follows them copies the new sign, not the original: the sign of a
-           negative first operand is lost (e.g. -1.1 + -0.1 gives 1.2).  Found by
-           tests/unit (xfail NEW-tumble.c:functiontumbleradd-alias). */
+    /* Fixed: the result's sign was copied from aptr / bptr after
+       absadd() / strongsub() / weaksub() had written cptr, so when cptr
+       aliased that operand (an in-place add) the new sign was copied, not
+       the original: -1.1 + -0.1 gave 1.2.  The signs are now read first. */
+    asign = aptr->sign;
+    bsign = bptr->sign;
+    if (asign == bsign) {
         absadd(aptr, bptr, cptr);
-        cptr->sign = aptr->sign;
+        cptr->sign = asign;
         /*absadd returns justified result so no need to justify*/
         /* I'm not so sure of the subtracts, they aren't used much*/
     }
     else if (abscmp(aptr, bptr) == GREATER) {
         strongsub(aptr, bptr, cptr);
-        cptr->sign = aptr->sign;
+        cptr->sign = asign;
         if (cptr->mantissa[0] == 0) {
             partialtumblerjustify(cptr);
         }
     }
     else {
         weaksub(bptr, aptr, cptr);
-        cptr->sign = bptr->sign;
+        cptr->sign = bsign;
         if (cptr->mantissa[0] == 0) {
             partialtumblerjustify(cptr);
         }
@@ -456,10 +451,18 @@ void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler
     /*  tumblercheck (cptr);*/
 }
 
+/* x + y for two digits; xu_fail(XU_EOVERFLOW) if the sum does not fit. */
+static tdigit digitsum(tdigit x, tdigit y) {
+    if (x > (tdigit)-1 - y)
+        xu_fail(XU_EOVERFLOW, "tumbler digit overflow");
+    return (x + y);
+}
+
 /*
  * absadd(a, d, c) -- |a| moved by |d| (internal; the unsigned core of
  * tumbleradd).  Same digit rule as tumbleradd; result positive and
- * normalized; digits beyond NPLACES are dropped.
+ * normalized.  A result that needs more than NPLACES digits, or a digit
+ * that does not fit, is xu_fail(XU_EOVERFLOW).
  */
 void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
     register INT i, j;
@@ -484,32 +487,31 @@ void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
        digits that do not fit are dropped below; if b is at a higher level
        than a, the result is b (the old loop copied b's digits 0..temp, then
        the rest of b). */
+    /* Fixed: a result that needs more than NPLACES digits (b's first digit
+       at or beyond a's last place, or b's lower digits running past it) was
+       silently cut to NPLACES digits, so different results could compare
+       equal, and a digit sum beyond the largest tdigit wrapped around.  Both
+       are now xu_fail(XU_EOVERFLOW).  (This also covers prefixtumbler(),
+       which is built on tumbleradd().) */
     if (aptr->exp == bptr->exp) {
         answer.exp = aptr->exp;
-        ansmant[0] = amant[0] + bmant[0];
+        ansmant[0] = digitsum(amant[0], bmant[0]);
         i = j = 1;
     }
     else if (aptr->exp > bptr->exp) {
         answer.exp = aptr->exp;
         temp = aptr->exp - bptr->exp;
-        /* REVIEW(c17): silent truncation.  A result that needs more than
-           NPLACES digits (b's first digit at or beyond a's last place, or b's
-           lower digits running past it below) is cut to NPLACES digits with no
-           error, so two different results can compare equal.  Overflow should
-           be detected and the operation fail (see docs/TUMBLERS.md and the
-           xfail cases "NEW-tumble.c:overflow" in tests/unit/data/tumbler.txt).
-           Same in weaksub(), prefixtumbler(), docidandvstream2tumbler() and
-           tumblerptrtofixed(). */
-        if (temp >= NPLACES) {
-            for (j = 0; j < NPLACES; ++j)
-                ansmant[j] = amant[j];
-            movetumbler(&answer, cptr);
-            return;
+        if (temp >= NPLACES)
+            xu_fail(XU_EOVERFLOW, "tumbleradd: displacement starts beyond %d digits", NPLACES);
+        for (i = NPLACES - temp; i < NPLACES; ++i) {
+            if (bmant[i] != 0)
+                xu_fail(XU_EOVERFLOW, "tumbleradd: result needs more than %d digits", NPLACES);
         }
+        i = 0;
         while (i < temp) {
             ansmant[j++] = amant[i++];
         }
-        ansmant[j++] = amant[i++] + bmant[0];
+        ansmant[j++] = digitsum(amant[i++], bmant[0]);
         i = 1;
     }
     else {
@@ -666,6 +668,10 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
         xu_fail(XU_EOVERFLOW, "tumblerincrement: level %" XU_PRId " beyond %d digits",
                 idx + rightshift, NPLACES);
     }
+    /* Fixed: the digit could wrap around (n is signed). */
+    if (bint >= 0 ? cptr->mantissa[idx + rightshift] > (tdigit)-1 - (tdigit)bint
+                  : cptr->mantissa[idx + rightshift] < (tdigit)-bint)
+        xu_fail(XU_EOVERFLOW, "tumblerincrement: digit out of range");
     cptr->mantissa[idx + rightshift] += bint;
     tumblerjustify(cptr);
 }
@@ -702,12 +708,11 @@ void tumblertruncate(tumbler *aptr, INT bint, tumbler *cptr) {
 void prefixtumbler(tumbler *aptr, INT bint, tumbler *cptr) {
     tumbler temp1, temp2;
 
-    /* REVIEW(c17): silent truncation.  n.t needs one digit more than t, and
-       when t already has NPLACES digits the addition below drops t's last
-       digit: links 1.1.0.1.0.1.1.1.0.2.5 and ...0.2.6 (in a version of a
-       version) both get the span key 1.1.1.0.1.0.1.1.1.0.2, so the
-       spanfilade confuses their endsets.  Should fail on overflow (xfail
-       NEW-tumble.c:prefixtumbler-overflow in tests/unit/data/tumbler.txt). */
+    /* Fixed: n.t needs one digit more than t, and when t already had
+       NPLACES digits the addition below silently dropped t's last digit:
+       links 1.1.0.1.0.1.1.1.0.2.5 and ...0.2.6 (in a version of a version)
+       both got the span key 1.1.1.0.1.0.1.1.1.0.2, so the spanfilade
+       confused their endsets.  tumbleradd() now fails with XU_EOVERFLOW. */
     tumblerclear(&temp1);
     temp1.mantissa[0] = bint;
     movetumbler(aptr, &temp2);
@@ -734,8 +739,8 @@ void beheadtumbler(tumbler *aptr, tumbler *bptr) {
 
 /*
  * docidandvstream2tumbler(doc, vp, c) -- c = doc.0.vp.
- * Kinds: IA, VP -> DK (correspond.c).  Digits of vp that do not fit in
- * NPLACES are dropped.
+ * Kinds: IA, VP -> DK (correspond.c).  xu_fail(XU_EOVERFLOW) if doc.0.vp
+ * needs more than NPLACES digits.
  */
 void docidandvstream2tumbler(tumbler *docid, tumbler *vstream, tumbler *tumbleptr) {
     INT i, j;
@@ -751,9 +756,11 @@ void docidandvstream2tumbler(tumbler *docid, tumbler *vstream, tumbler *tumblept
        mantissa[NPLACES], one past the end of the tumbler, for every non-zero
        docid shorter than NPLACES digits.  (mantissa[i] stays 0 as the
        separator between the docid and the vstream.) */
-    /* REVIEW(c17): silent truncation: vstream digits that do not fit after
-       doc.0 are dropped, so different V positions can give the same key
-       (xfail NEW-tumble.c:overflow in tests/unit/data/tumbler.txt). */
+    /* Fixed: vstream digits that did not fit after doc.0 were silently
+       dropped, so different V positions could give the same key. */
+    if (i + 1 + nstories(vstream) > NPLACES)
+        xu_fail(XU_EOVERFLOW, "docidandvstream2tumbler: doc.0.vstream needs more than %d digits",
+                NPLACES);
     for (j = 0; i + 1 < NPLACES && j < NPLACES;) {
         tumbleptr->mantissa[++i] = vstream->mantissa[j++];
     }
