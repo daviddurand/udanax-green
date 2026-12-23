@@ -223,6 +223,10 @@ sub -1.5 -1.2 -0.3
 sub -1.5 1.2 -2.2
 # -1.2 - -1.5 = -1.2 + 1.5 goes through weaksub() (see add above)
 xfail NEW-tumble.c:weaksub sub -1.2 -1.5 0.3
+# A - B for A < B is -(B - A), also through weaksub()
+xfail NEW-tumble.c:weaksub sub 1.2 1.5 -0.3
+xfail NEW-tumble.c:weaksub sub 1.7 2.3 -1.3
+xfail NEW-tumble.c:weaksub sub 1.2.4 1.5 -0.3
 
 # ------------------------------------------------- absadd/strongsub/weaksub
 absadd 1.1 0.1 1.2
