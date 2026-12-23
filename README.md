@@ -96,6 +96,17 @@ is accepted only if it is exactly the `-d DEVICE` given at startup; anything
 else is refused and the client disconnected.  (Originally the daemon opened
 whatever path the client sent.)
 
+FEBE requests (protocol 1): after the handshake -- the front end sends a
+newline and `P1~`, the backend answers `\nP1~` -- every request is sent as
+its length in bytes, a colon and the request itself: `3:11~` creates a
+document.  Newlines between requests are ignored.  The backend reads a whole
+request before parsing it and discards whatever the request's handler does
+not read, so a malformed request (or one with extra arguments) fails without
+affecting the next.  A request without a length prefix, or longer than 1 MB
+(`MAXREQUESTSIZE` in `headers/common.h`), ends the connection.  Replies are
+not framed.  The daemon's login (`XACCOUNT`, `34~`) is a framed request
+too.
+
 All other files in `src/` are the engine proper and are linked into every
 program.  Each program reads and writes `enf.enf` (and some log files) in the
 current directory.
