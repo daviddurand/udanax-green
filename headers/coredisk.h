@@ -170,6 +170,9 @@ extern int varcrums; /* defined in entexit.c (was a tentative definition here) *
 
 /* Size of the block header described above typeuberdiskloaf. */
 #define SIZEOFUBERDISKHEADER 6
+/* The most a block can hold of packed loaves (1018 bytes): the largest loaf
+   that can be stored. */
+#define MAXUNTERLOAFSPACE ((INT)(NUMBYTESINLOAF - SIZEOFUBERDISKHEADER))
 _Static_assert(offsetof(typeuberdiskloaffake, numberofunterloafs) == 4 &&
                    offsetof(typeuberdiskloaffake, numberofunterloafs) +
                            sizeof(((typeuberdiskloaffake *)0)->numberofunterloafs) ==
@@ -192,6 +195,7 @@ _Static_assert(offsetof(typeuberdiskloaffake, numberofunterloafs) == 4 &&
 /* cashedisk.c */
 void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber);
 void writethruhash(typeuberrawdiskloaf *loafptr, INT blocknumber);
+void removefromhash(INT blocknumber);
 void addtohash(typeuberrawdiskloaf *loafptr, INT blocknumber);
 
 /* corediskin.c */
@@ -221,5 +225,9 @@ INT deallocateinloaf(typeuberdiskloaf *loafp, INT insidediskblocknumber);
 int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuberdiskloaf *loafp);
 INT numberofliveunterloafs(typeuberdiskloaf *loafp);
 char *findinsideloaf(typeuberdiskloaf *loafp, INT ninsideloaf);
+char *findendofunterloafs(typeuberdiskloaf *loafp);
+UINT unterloafsize(char *lp, char *end);
+void removefromfreediskstructures(INT diskblocknumber);
+void adjustfreespaceinblock(INT diskblocknumber, INT delta);
 
 #endif /* XU_COREDISK_H */

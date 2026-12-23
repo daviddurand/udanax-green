@@ -14,6 +14,7 @@ static void uniqueoutloaf(typecuc *father, int refcount);
 static void subtreewriterecurs(typetask *taskptr, typecuc *father);
 static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr);
 static void indiskexit(void);
+static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int refcount, int flag);
 
 typegranf granf;
 typespanf spanf;
@@ -113,13 +114,50 @@ static void hputwiddsp(typecuc *ptr, char **loafptrptr) {
  }
  */
 
+/*
+ * Bounds for packing (see varpackloaf()): a humber takes at most 5 bytes, a
+ * packed tumbler at most its length, exponent and NPLACES digits, and one
+ * son at most 2 * MAXLOXIZE tumblers (wid and dsp), two humbers (its son's
+ * disk pointer, or infotype and text length), a home-document tumbler and
+ * GRANTEXTLENGTH bytes of text.
+ */
+#define MAXPACKEDHUMBER 5
+#define MAXPACKEDTUMBLER ((2 + NPLACES) * MAXPACKEDHUMBER)
+#define MAXPACKEDSON ((2 * MAXLOXIZE + 1) * MAXPACKEDTUMBLER + 2 * MAXPACKEDHUMBER + GRANTEXTLENGTH)
+
+/*
+ * Fixed: nothing ensured that the packed loaf fits in the caller's buffer
+ * (typediskloaf, 1408 bytes) or in one disk block (MAXUNTERLOAFSPACE, 1018
+ * bytes); a bigger loaf packed "successfully" and was then truncated on
+ * disk.  The loaf is now packed into a scratch buffer with room for one more
+ * son beyond a full block, packing stops as soon as a block is exceeded,
+ * and such a loaf is refused (gerror) instead of being written truncated.
+ * REVIEW(c17): refusing is only the safe minimum: a crum whose sons do not
+ * fit in one block (possible only with very long tumblers, or text crums
+ * near GRANTEXTLENGTH with long addresses) cannot be written at all; that
+ * would need splitting such crums before they are written.
+ */
 static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int refcount, int flag) {
+    int size = varpackloafinto(father, xloafptr, refcount, flag);
+
+    if (size > MAXUNTERLOAFSPACE) {
+#ifndef DISTRIBUTION
+        fprintf(stderr, "packloaf: %s loaf of height %d needs more than %d bytes\n",
+                enftypestring(father->cenftype), father->height, size);
+#endif
+        gerror("packloaf: loaf does not fit in a disk block\n");
+    }
+    return size;
+}
+
+static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int refcount, int flag) {
+    _Alignas(max_align_t) char scratch[MAXUNTERLOAFSPACE + MAXPACKEDSON];
     typecorecrum *ptr;
     INT ret;
     char *loafptr; /*,*tempptr;*/
     UINT temp;
 
-    loafptr = (char *)xloafptr;
+    loafptr = scratch;
     if (!flag) {
         if (!father || father->height == 0 || !loafptr) {
 #ifndef DISTRIBUTION
@@ -158,6 +196,8 @@ static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int refcount, in
         hputwiddsp(father, &loafptr);
         hputinloaf(father->sonorigin.diskblocknumber, loafptr, &temp);
         hputinloaf(father->sonorigin.insidediskblocknumber, loafptr, &temp);
+        ret = (INT)(loafptr - scratch);
+        movmem(scratch, xloafptr, ret);
 
         if (father->sonorigin.diskblocknumber == 0) {
 #ifndef DISTRIBUTION
@@ -176,9 +216,11 @@ static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int refcount, in
 #endif
         }
 
-        return ((int)((char *)loafptr - (char *)xloafptr)); /* < one loaf */
+        return ((int)ret); /* < one loaf */
     }
     for (ptr = (typecorecrum *)findleftson(father); ptr; ptr = ptr->rightbro) {
+        if (loafptr - scratch > MAXUNTERLOAFSPACE)
+            return ((int)(loafptr - scratch)); /* too big already */
         hputwiddsp((typecuc *)ptr, (char **)&loafptr);
         if (ptr->height != 0) {
             hputinloaf(((typecuc *)ptr)->sonorigin.diskblocknumber, loafptr, &temp);
@@ -206,14 +248,11 @@ static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int refcount, in
         }
     }
 
-    /* REVIEW(c17): no bounds check while packing: nothing ensures the packed
-       size fits in the buffer, or in one disk block (NUMBYTESINLOAF -
-       SIZEOFUBERDISKHEADER = 1018).  typediskloaf is 1408 bytes, so loaves of
-       1019..1408 bytes pack "successfully" but are then truncated by writeloaf()
-       and make partialdiskalloc() compute a negative free space (see
-       multiloaf.c). */
-    ret = (INT)((char *)loafptr - (char *)xloafptr);
-    (void)humber3put(ret, (humber)xloafptr, &temp);
+    ret = (INT)(loafptr - scratch);
+    if (ret > MAXUNTERLOAFSPACE)
+        return ((int)ret); /* the caller refuses it */
+    (void)humber3put(ret, (humber)scratch, &temp);
+    movmem(scratch, xloafptr, ret);
     return ((int)ret); /* < one loaf */
 }
 
@@ -228,6 +267,10 @@ void hputinfo(typecbc *ptr, char **loafptrptr) {
         (void)humberput(ptr->cinfo.infotype, (humber)*loafptrptr, &temp);
         *loafptrptr += temp;
         if (ptr->cinfo.infotype == GRANTEXT) {
+            /* Fixed: the length was trusted; varpackloaf()'s bound assumes at
+               most GRANTEXTLENGTH bytes. */
+            if ((UINT)ptr->cinfo.granstuff.textstuff.textlength > GRANTEXTLENGTH)
+                gerror("hputinfo: text crum too long\n");
             (void)humberput((INT)ptr->cinfo.granstuff.textstuff.textlength, (humber)*loafptrptr,
                             &temp);
             *loafptrptr += temp;

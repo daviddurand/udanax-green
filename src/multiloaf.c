@@ -26,6 +26,12 @@ static freediskconscell *fdorderedtable[NUMBEROFFREEDISKBUCKETS];
 
 static freediskconscell *fdhashtable[FDHASHTABLESIZE];
 
+/* The free space recorded in a table entry, as stored (an unsigned short;
+   diskntohs() sign-extends). */
+static INT freespaceof(const freediskentry *e) {
+    return (INT)(unsigned short)diskntohs(e->freespaceinloaf);
+}
+
 void dumpincoretables(void) {
 #ifndef DISTRIBUTION
     dumpfdorderedtable();
@@ -116,12 +122,12 @@ void savepartialdiskalloctabletodisk(void) {
             loaf.nextdiskblocknumber = diskhtonl((int32_t)dl.diskblocknumber);
             loaf.numberofentrysinthisblock = diskhtonl(NFREEENTRYS);
             actuallywriteloaf((typeuberrawdiskloaf *)&loaf, blocknumber);
-            /* REVIEW(c17): off-by-one: the loop's "i++" runs after this, so the
-               next block starts filling at index 1; slot 0 still holds the previous
-               block's entry 0 and is written (and later read back) as a duplicate
-               free-space entry.  Should be i = -1.  Only hit with > NFREEENTRYS
-               partially-free blocks. */
-            i = 0;
+            /* Fixed: this was "i = 0", but the loop's "i++" runs after it, so
+               the next block started filling at index 1 and its slot 0 still
+               held the previous block's entry 0: a duplicate free-space entry
+               (one block offered twice, overflowing it -> abort).  Only hit
+               with NFREEENTRYS or more partially free blocks. */
+            i = -1;
             blocknumber = dl.diskblocknumber;
         }
     }
@@ -167,11 +173,21 @@ void addtofreediskstructures(freediskentry *diskentry) {
         gerror("addtofreediskstructures: out of memory\n");
     newcons->stuff = newde;
     *newde = *diskentry;
-    /* REVIEW(c17): no range check on i.  diskntohs() sign-extends, so a free
-       space that underflowed (loaf size > 1018, see partialdiskalloc()) gives
-       a negative i, and any value > 1049 gives i >= NUMBEROFFREEDISKBUCKETS;
-       either way fdorderedtable[] is written out of bounds. */
-    i = diskntohs(diskentry->freespaceinloaf) / SIZEOFFREEDISKBUCKET;
+    /* Fixed: there was no range check on i.  diskntohs() sign-extends, so a
+       free space that had underflowed (a loaf over 1018 bytes, see
+       partialdiskalloc()) gave a negative i, and a value over 1049 gave i >=
+       NUMBEROFFREEDISKBUCKETS: fdorderedtable[] was written out of bounds.
+       The free space is now read unsigned, and an entry that cannot be right
+       (more than a block can hold, e.g. a corrupt table on disk) is dropped:
+       its block is just not offered for partial allocation. */
+    if (freespaceof(diskentry) > MAXUNTERLOAFSPACE) {
+        fprintf(stderr, "dropping bad free-space entry: block %" XU_PRId ", %" XU_PRId " bytes\n",
+                (INT)diskntohl(diskentry->partialdiskblocknumber), freespaceof(diskentry));
+        free(newde);
+        free(newcons);
+        return;
+    }
+    i = freespaceof(diskentry) / SIZEOFFREEDISKBUCKET;
     /*fprintf(stderr,"orderedtable i = %d\n",i);*/
     newcons->next = fdorderedtable[i];
     fdorderedtable[i] = newcons;
@@ -238,7 +254,7 @@ void changefreediskstructures(freediskentry *diskentry, INT newsize) {
     /*dumpfdhashtable();*/
     /*fprintf(stderr," I changefreediskstructures---------------\n");*/
     /*dumpfdorderedtable();*/
-    temp = diskntohs(diskentry->freespaceinloaf) / SIZEOFFREEDISKBUCKET;
+    temp = freespaceof(diskentry) / SIZEOFFREEDISKBUCKET;
     oldptr = 0;
     for (ptr = fdorderedtable[temp]; ptr; ptr = ptr->next) {
         if (ptr->stuff->partialdiskblocknumber == diskentry->partialdiskblocknumber) {
@@ -261,6 +277,43 @@ void changefreediskstructures(freediskentry *diskentry, INT newsize) {
     free((char *)newptr);
     /*dumpfdorderedtable();*/
     /*fprintf(stderr," X changefreediskstructures++++++++++++++++++++\n");*/
+}
+
+/* The free-table entry for a block, or NULL if the block has none. */
+static freediskentry *findfreediskentry(INT diskblocknumber) {
+    freediskconscell *ptr;
+
+    for (ptr = fdhashtable[fdhash(diskblocknumber)]; ptr; ptr = ptr->next) {
+        if (diskntohl(ptr->stuff->partialdiskblocknumber) == diskblocknumber) {
+            return (ptr->stuff);
+        }
+    }
+    return NULL;
+}
+
+/* A block has been freed: forget its free-space entry, if any, so that
+   partialdiskalloc() no longer offers it. */
+void removefromfreediskstructures(INT diskblocknumber) {
+    freediskentry *e = findfreediskentry(diskblocknumber);
+
+    if (e)
+        deletefromfreediskstructures(e);
+}
+
+/* The free space in a block changed by delta bytes (outside
+   partialdiskalloc()): update its entry, if it has one. */
+void adjustfreespaceinblock(INT diskblocknumber, INT delta) {
+    freediskentry *e = findfreediskentry(diskblocknumber);
+    INT newsize;
+
+    if (!e || delta == 0)
+        return;
+    newsize = freespaceof(e) + delta;
+    if (newsize < 0)
+        newsize = 0;
+    if (newsize > MAXUNTERLOAFSPACE)
+        newsize = MAXUNTERLOAFSPACE;
+    changefreediskstructures(e, newsize);
 }
 
 static freediskconscell *hashfromdiskblock(INT diskblocknumber) {
@@ -295,7 +348,7 @@ freediskentry *findfreeenoughloafinbucket(INT size) {
         /* Fixed: the increment was "ptr->next" (no assignment), so this looped
            forever if the first entry in a bucket was too small. */
         for (ptr = fdorderedtable[i]; ptr; ptr = ptr->next) {
-            if (diskntohs(ptr->stuff->freespaceinloaf) >= size) {
+            if (freespaceof(ptr->stuff) >= size) {
                 return (ptr->stuff);
             }
         }
@@ -326,17 +379,23 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
         fprintf(stderr, "partialdiskalloc size = %" XU_PRId "\n", size);
     }
 #endif
+    /* Fixed: size was not checked against the space in a block
+       (MAXUNTERLOAFSPACE, 1018 bytes); a larger loaf made the new block's free
+       space negative, which wrapped in the unsigned short and indexed
+       fdorderedtable[] out of bounds, and writeloaf() then truncated the loaf
+       to fit.  Such a loaf cannot be stored: refuse it. */
+    if (size <= 0 || size > MAXUNTERLOAFSPACE) {
+#ifndef DISTRIBUTION
+        fprintf(stderr, "partialdiskalloc: loaf of %" XU_PRId " bytes\n", size);
+#endif
+        gerror("partialdiskalloc: loaf does not fit in a block\n");
+    }
     freeentry = findfreeenoughloafinbucket(size);
     /*fprintf(stderr,"partialdiskalloc freeentry = %x\n",freeentry);*/
     if (!freeentry) {
         dlp = diskalloc();
         dlp.insidediskblocknumber = 0 /*1*/;
         diskentry.partialdiskblocknumber = diskhtonl((int32_t)dlp.diskblocknumber);
-        /* REVIEW(c17): size is not checked against NUMBYTESINLOAF -
-           SIZEOFUBERDISKHEADER (1018); the diagnostic above only prints.  A larger
-           loaf makes this negative, which wraps in the unsigned short and then
-           indexes fdorderedtable[] out of bounds in addtofreediskstructures(), and
-           writeloaf() silently truncates the loaf to fit the block. */
         diskentry.freespaceinloaf = diskhtons(NUMBYTESINLOAF - size - SIZEOFUBERDISKHEADER);
         addtofreediskstructures(&diskentry);
         /*fprintf(stderr,"partialdiskblock returning TRUE with diskblocknumber = %d\n",dlp.diskblocknumber);*/
@@ -344,7 +403,7 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
         return (dlp);
     }
     else {
-        if (size >= diskntohs(freeentry->freespaceinloaf)) {
+        if (size >= freespaceof(freeentry)) {
             dumpincoretables();
 #ifndef DISTRIBUTION
             fprintf(stderr, "size = %" XU_PRId " number = %" XU_PRId "\n ", size,
@@ -366,7 +425,7 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
             gerror("");
 #endif
         }
-        changefreediskstructures(freeentry, (INT)(diskntohs(freeentry->freespaceinloaf) - size));
+        changefreediskstructures(freeentry, freespaceof(freeentry) - size);
         *newloafp = FALSE;
         /*fprintf(stderr,"leaving partialdiskalloc o\n");*/
         return (dlp);
@@ -403,7 +462,7 @@ void deletefromfreediskstructures(freediskentry *diskentry) {
         oldptr->next = newptr->next;
     }
     /* next change ordered table */
-    temp = diskntohs(diskentry->freespaceinloaf) / SIZEOFFREEDISKBUCKET;
+    temp = freespaceof(diskentry) / SIZEOFFREEDISKBUCKET;
     oldptr = 0;
     for (ptr = fdorderedtable[temp]; ptr; ptr = ptr->next) {
         if (ptr->stuff->partialdiskblocknumber == diskentry->partialdiskblocknumber) {
@@ -452,27 +511,18 @@ INT deallocateinloaf(typeuberdiskloaf *loafp, INT insidediskblocknumber) {
     INT i;
     UINT temp;
 
-    /*lp = (char *)&loafp->fakepartialuberloaf;*/ lp = (char *)loafp + 6;
-
-    number = diskntohs(loafp->numberofunterloafs);
-    for (i = 0; i < (INT)number; i++) {
-        n = lengthof((humber)lp);
-        temp = intof((humber)lp);
-        if (i == insidediskblocknumber) {
-            /* REVIEW(c17): wrong length: copying from lp + temp needs
-               sizeof - (lp - loafp) - temp bytes; this reads temp - 1 bytes past the
-               end of the 1024-byte block and shifts that garbage into it.  (Only
-               reachable from the #ifdef'd-out newpartialdiskfree().) */
-            movmem(lp + temp, lp + 1, sizeof(typeuberrawdiskloaf) - (lp - (char *)loafp) - 1);
-            *lp = 1;
-            return (temp - 1);
-        }
-        if (n >= temp) {
-            lp += n;
-        }
-        else {
-            lp += temp;
-        }
+    lp = findinsideloaf(loafp, insidediskblocknumber);
+    if (lp && (temp = unterloafsize(lp, (char *)loafp + sizeof(typeuberrawdiskloaf))) > 1) {
+        /* Fixed: the length was sizeof - (lp - loafp) - 1, but copying from
+           lp + temp leaves only sizeof - (lp - loafp) - temp bytes in the
+           block, so this read temp - 1 bytes past the end of the 1024-byte
+           block and shifted that garbage into it.  (Only reachable from the
+           #ifdef'd-out newpartialdiskfree().)  A dead loaf (1-byte
+           tombstone) or a bad index is now an error. */
+        movmem(lp + temp, lp + 1,
+               sizeof(typeuberrawdiskloaf) - (size_t)(lp - (char *)loafp) - temp);
+        *lp = 1;
+        return (temp - 1);
     }
 #ifndef DISTRIBUTION
     gerror("in deallocateinloaf couldnt deallocate\n");
@@ -490,20 +540,23 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
     short loaftemp;
 
     /*fprintf(stderr,"entering findandallocateinsidediskblocknumber\n");*/
-    lp = /*(char *)&loafp->fakepartialuberloaf;*/ (char *)loafp + 6;
-    number = diskntohs(loafp->numberofunterloafs);
-    for (i = 0; i < (INT)number; i++) {
-        temp = intof((humber)lp);
-        lp += temp;
-    }
+    /* Fixed: the loaves were skipped with "lp += intof(lp)", which is not
+       bounded by the block (and is 0 for a zero byte); a corrupt count or
+       length walked off the buffer. */
+    number = (INT)(unsigned short)diskntohs(loafp->numberofunterloafs);
+    i = number;
+    if (!(lp = findendofunterloafs(loafp)))
+        gerror("findandallocateinsidediskblocknumber: corrupt block\n");
     /*fprintf(stderr,"2temp = %d lp = %x loafp = %x i = %d n = %d size = %d \n",temp,lp,loafp,i,n,size);
      fprintf(stderr,"lp - loafp = %d ",lp-(char*)loafp);
      */
     loaftemp = diskntohs(loafp->numberofunterloafs) + 1;
     loafp->numberofunterloafs = diskhtons(loaftemp);
     temp = (INT)sizeof(typeuberrawdiskloaf) - (INT)(lp - (char *)loafp) - size;
-#ifndef DISTRIBUTION
+    /* Fixed: this test was only compiled without DISTRIBUTION; with it, a
+       negative temp went on to the movmem() below as a huge size. */
     if (temp < 0) {
+#ifndef DISTRIBUTION
         dumphexstuff(lp);
         dumphexstuff((char *)loafp);
         /* Fixed: printed the uninitialized 'n' (and never printed size). */
@@ -515,10 +568,10 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
                 "expression = %" XU_PRId " diskblocknumber = %" XU_PRId " number = %" XU_PRId "\n",
                 temp, diskblocknumber, number);
         dumpincoretables();
+#endif
         gerror("expression negative in findandallocateinsidediskblocknumber");
         return (i);
     }
-#endif
     movmem(lp, lp + size, sizeof(typeuberrawdiskloaf) - (lp - (char *)loafp) - size);
     /*fprintf(stderr," B findandallocateinsidediskblocknumber\n");*/
     /*dumphexstuff(loafp);*/
@@ -575,67 +628,95 @@ INT findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
     return insideblocknumber;
 }
 #endif
+/*
+ * The number of bytes the unterloaf at lp occupies: a live loaf starts with
+ * its size (a 3-byte humber), a dead one is the 1-byte tombstone humber 1
+ * (lengthof == intof).  Returns 0 if the loaf would extend past end (a
+ * corrupt block).
+ */
+UINT unterloafsize(char *lp, char *end) {
+    UINT n, temp;
+
+    if (lp >= end)
+        return 0;
+    n = lengthof((humber)lp);
+    if (n > (UINT)(end - lp))
+        return 0;
+    temp = intof((humber)lp);
+    if (temp < n)
+        temp = n;
+    return temp > (UINT)(end - lp) ? 0 : temp;
+}
+
+/* Fixed: the walkers below did not bound lp by the end of the block, so a
+   corrupt count or length read past the buffer.  A corrupt block now counts
+   no further loaves (findinsideloaf()/findendofunterloafs() give NULL). */
 INT numberofliveunterloafs(typeuberdiskloaf *loafp) {
-    char *lp;
+    char *lp, *end = (char *)loafp + sizeof(typeuberrawdiskloaf);
     UINT number, n;
     INT i;
     INT ret;
     UINT temp;
 
     ret = 0;
-    lp = /*(char *)&loafp->fakepartialuberloaf;*/ (char *)loafp + 6;
-    number = diskntohs(loafp->numberofunterloafs);
+    lp = /*(char *)&loafp->fakepartialuberloaf;*/ (char *)loafp + SIZEOFUBERDISKHEADER;
+    number = (unsigned short)diskntohs(loafp->numberofunterloafs);
     for (i = 0; i < (INT)number; i++) {
+        if (!(temp = unterloafsize(lp, end)))
+            break;
         n = lengthof((humber) /*loafp*/ lp); /* ECH 8-29-88 */
-        temp = intof((humber)lp);
-        if (n >= temp) {
-            lp += n;
-        }
-        else {
-            lp += temp;
-        }
-        if (n != temp) {
+        if (n != intof((humber)lp)) {
             ret++;
         }
+        lp += temp;
     }
     return (ret);
 }
 
+/* The byte after the last unterloaf of the block (where the next one is
+   appended), or NULL if the block is corrupt. */
+char *findendofunterloafs(typeuberdiskloaf *loafp) {
+    char *lp, *end = (char *)loafp + sizeof(typeuberrawdiskloaf);
+    UINT number, temp;
+    INT i;
+
+    lp = (char *)loafp + SIZEOFUBERDISKHEADER;
+    number = (unsigned short)diskntohs(loafp->numberofunterloafs);
+    for (i = 0; i < (INT)number; i++) {
+        if (!(temp = unterloafsize(lp, end)))
+            return NULL;
+        lp += temp;
+    }
+    return lp;
+}
+
 char *findinsideloaf(typeuberdiskloaf *loafp, INT ninsideloaf) {
-    char *lp;
-    UINT number, n;
+    char *lp, *end = (char *)loafp + sizeof(typeuberrawdiskloaf);
+    UINT number;
     INT i;
     UINT temp;
 
     /*fprintf(stderr,"findinsideloaf ninsideloaf = %x \n",ninsideloaf);*/
     /*fprintf(stderr,"findinsideloaf loafp = %x \n",loafp);*/
     /*fprintf(stderr,"findinsideloaf lp = %x \n",lp);*/
-    lp = /*(char *)&loafp->fakepartialuberloaf;*/ (char *)loafp + 6;
+    lp = /*(char *)&loafp->fakepartialuberloaf;*/ (char *)loafp + SIZEOFUBERDISKHEADER;
 
-    number = diskntohs(loafp->numberofunterloafs);
+    number = (unsigned short)diskntohs(loafp->numberofunterloafs);
     /*fprintf(stderr,"findinsideloaf number = %x \n",number);*/
     for (i = 0; i < (INT)number; i++) {
         /* Fixed: was lengthof((humber)loafp) (the block's version byte), the
            bug fixed in numberofliveunterloafs() by "ECH 8-29-88". */
-        n = lengthof((humber)lp);
-        /*fprintf(stderr,"findinsideloaf n = %x \n",n);*/
+        if (!(temp = unterloafsize(lp, end)))
+            return NULL; /* corrupt block */
         if (i == ninsideloaf) {
             /*fprintf(stderr,"findinsideloaf returning lp = %x \n",lp);*/
             return (lp);
         }
-        temp = intof((humber)lp);
-        if (n >= temp) {
-            lp += n;
-        }
-        else {
-            lp += temp;
-        }
+        lp += temp;
     }
-    /* REVIEW(c17): when ninsideloaf >= number this returns a pointer into the
-       free space after the last loaf rather than NULL, so callers'
-       NULL checks (readloaf) never fire and garbage is decoded as a loaf.  No
-       walker here bounds lp against the 1024-byte block either, so a corrupt
-       count/length reads past the buffer. */
-    /*fprintf(stderr,"findinsideloaf returningNULL substitute\n");*/
-    return lp;
+    /* Fixed: when ninsideloaf >= number this returned a pointer into the free
+       space after the last loaf rather than NULL, so the callers' NULL checks
+       never fired and garbage was decoded as a loaf.  Callers that want the
+       place after the last loaf use findendofunterloafs(). */
+    return NULL;
 }

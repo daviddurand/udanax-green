@@ -24,6 +24,26 @@ INT nolwrote = 0 /* same for writes */;
 int enffiledes;          /* enfilade file descriptor where disk stuff is */
 static bool enffileread; /* yeah another external */
 
+/*
+ * The live unterloaf that diskptr names inside the block read into loaf.
+ * Fixed: callers used findinsideloaf()'s result unchecked (it used to return
+ * a pointer into free space for a bad index instead of NULL), so a bad disk
+ * pointer decoded free space or garbage as a loaf.  A missing or dead
+ * (tombstoned) loaf is now an error.
+ */
+static char *findliveloaf(typeuberrawdiskloaf *loaf, typediskloafptr diskptr, const char *who) {
+    char *lp = findinsideloaf((typeuberdiskloaf *)loaf, diskptr.insidediskblocknumber);
+
+    if (!lp || unterloafsize(lp, (char *)loaf + sizeof(*loaf)) <= 1) {
+#ifndef DISTRIBUTION
+        fprintf(stderr, "%s: no live loaf %" XU_PRId ".%" XU_PRId "\n", who,
+                diskptr.diskblocknumber, diskptr.insidediskblocknumber);
+#endif
+        gerror("no such loaf\n");
+    }
+    return lp;
+}
+
 INT findnumberofdamnsons(typediskloafptr diskptr) {
     typeuberrawdiskloaf loaf;
     char *loafp;
@@ -41,7 +61,7 @@ INT findnumberofdamnsons(typediskloafptr diskptr) {
         gerror("bad diskptr");
 #endif
     actuallyreadrawloaffromhash(&loaf, diskptr.diskblocknumber);
-    loafp = findinsideloaf((typeuberdiskloaf *)&loaf, diskptr.insidediskblocknumber);
+    loafp = findliveloaf(&loaf, diskptr, "findnumberofdamnsons");
     hgetfromloaf(&size, loafp);
     hgetfromloaf(&isapex, loafp);
     hgetfromloaf(&height, loafp);
@@ -55,6 +75,7 @@ INT changerefcount(typediskloafptr diskptr, INT delta) {
     char *loafp;
     INT refcount;
     INT numberofunterloafs;
+    INT size;
 
     if (diskptr.diskblocknumber == DISKPTRNULL)
 #ifndef DISTRIBUTION
@@ -63,20 +84,23 @@ INT changerefcount(typediskloafptr diskptr, INT delta) {
         gerror("bad diskptr");
 #endif
     actuallyreadrawloaffromhash(&loaf, diskptr.diskblocknumber);
-    loafp = findinsideloaf((typeuberdiskloaf *)&loaf, diskptr.insidediskblocknumber);
+    loafp = findliveloaf(&loaf, diskptr, "changerefcount");
+    size = (INT)intof((humber)loafp);
     refcount = changeunterrefcount((typediskloaf *)&loaf, loafp, delta);
     numberofunterloafs = numberofliveunterloafs((typeuberdiskloaf *)&loaf);
-    /* REVIEW(c17): likely bug: when THIS loaf's refcount drops to 0 the whole
-       disk block is freed, even if other unterloafs packed in the same block
-       are still live (numberofunterloafs > 0); the tombstone written by
-       changeunterrefcount() is also never written back.  Those other loaves
-       are then lost once the block is reallocated.  Presumably this should be
-       "if (numberofunterloafs > 0) write else free".  diskfree() also does not
-       remove the block from the partial-alloc free tables in multiloaf.c, so
-       partialdiskalloc() can later hand out space in a freed (or reallocated)
-       block -> qerror("unallocated block") or two owners of one block. */
-    if ((INT)refcount > 0 && numberofunterloafs > 0) {
+    /* Fixed: when THIS loaf's refcount dropped to 0 the whole disk block was
+       freed, even if other unterloafs packed in the same block were still
+       live, and the tombstone written by changeunterrefcount() was never
+       written back; the other loaves were lost once the block was
+       reallocated.  Now the block is freed only when no live loaf is left
+       in it (diskfree() also drops it from the cache and the partial-alloc
+       free tables); otherwise the block is written back with the tombstone,
+       and the space the dead loaf gave up (size - 1 bytes) is returned to
+       the block's free-table entry. */
+    if (numberofunterloafs > 0) {
         actuallywriteloaf(/*sizeof(typediskloaf),*/ &loaf, diskptr.diskblocknumber);
+        if ((INT)refcount <= 0)
+            adjustfreespaceinblock(diskptr.diskblocknumber, size - 1);
     }
     else {
         diskfree(diskptr.diskblocknumber);
@@ -159,13 +183,14 @@ INT changeunterrefcount(typediskloaf *wholeloafp, char *originalloafp, INT delta
     }
     else {
         /*fprintf(stderr,"changeunterrefcount K \n");*/
-        /* REVIEW(c17): possible bug: the byte count uses foo (offset of the byte
-           AFTER the refcount field) instead of the offset of originalloafp, so it
-           is short by roughly the header-field length minus 3; the last few bytes
-           of the block are not shifted down, truncating/corrupting the final
-           unterloaf if the block was nearly full. */
+        /* Fixed: the byte count used foo (offset of the byte AFTER the
+           refcount field) instead of the offset of originalloafp, so it was
+           short by the header-field length minus 3: the last few bytes of the
+           block were not shifted down, truncating the final unterloaf of a
+           nearly full block.  (This only mattered once changerefcount() began
+           writing the tombstoned block back.) */
         movmem(originalloafp + size, originalloafp + 1,
-               sizeof(typeuberrawdiskloaf) - foo - size + 3);
+               sizeof(typeuberrawdiskloaf) - (size_t)(originalloafp - (char *)wholeloafp) - size);
         /*fprintf(stderr,"changeunterrefcount L \n");*/
         *originalloafp = 1;
         /*  diskfree (diskptr.diskblocknumber);*/
@@ -185,16 +210,14 @@ void readloaf(typediskloaf *loafptr, typediskloafptr diskptr) {
     actuallyreadrawloaffromhash(&uberrawloaf, diskptr.diskblocknumber);
     /*fprintf(stderr,"in readloaf dumping loaf\n");*/
     /*dumphexstuff(&uberrawloaf);*/
-    temp = (humber)findinsideloaf((typeuberdiskloaf *)&uberrawloaf, diskptr.insidediskblocknumber);
-    if (!temp) {
-        temp = (humber)(((char *)&uberrawloaf) + 6);
-    }
-    /* REVIEW(c17): findinsideloaf() never returns NULL (it returns a pointer
-       past the last loaf), so the fallback above is dead and a bad
-       insidediskblocknumber silently reads free space as a loaf.  The length
-       intof(temp) comes from disk and is not checked against sizeof(*loafptr)
-       or the end of uberrawloaf, so a corrupt length overflows the caller's
-       buffer. */
+    /* Fixed: findinsideloaf() never returned NULL (it returned a pointer past
+       the last loaf), so the old fallback to the first loaf was dead and a bad
+       insidediskblocknumber silently read free space as a loaf; and the
+       length intof(temp), which comes from disk, was not checked against the
+       end of the block, so a corrupt length overflowed the caller's buffer.
+       findliveloaf() rejects both (unterloafsize() bounds the length by the
+       block, which is smaller than *loafptr). */
+    temp = (humber)findliveloaf(&uberrawloaf, diskptr, "readloaf");
     movmem(temp, loafptr, intof(temp));
     /* humber at temp is length of loaf */
 }
@@ -258,11 +281,10 @@ void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
     /*typeuberdiskloaf loaf;*/
     typeuberrawdiskloaf loaf;
     char *temp;
-    char *last, *end;
-    INT s;
-    short loaftemp;
+    char *end, *blockend = (char *)&loaf + sizeof(loaf);
+    INT size, oldsize, number;
     /*fprintf(stderr,"entering writeloaf newloaf flag = %d diskblocknumber = %d insdiediskblocknumber = %d\n",newloaf,diskptr.diskblocknumber,diskptr.insidediskblocknumber);*/
-    if (diskptr.insidediskblocknumber > 100) {
+    if (diskptr.insidediskblocknumber > 100 || diskptr.insidediskblocknumber < 0) {
 #ifndef DISTRIBUTION
         gerror("in write laof large diskblocknumber\n");
 #else
@@ -270,51 +292,62 @@ void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
 #endif
     }
     /*dumphexstuff(loafptr);*/
-    (void)intof((humber)loafptr); /* test it to see if it starts with length*/
+    /* Fixed: the loaf's own length was not used, so a loaf over 1018 bytes
+       (see corediskout.c) was silently truncated to fit the block.  It is
+       now refused. */
+    size = (INT)intof((humber)loafptr);
+    if (size <= 1 || size > MAXUNTERLOAFSPACE) {
+#ifndef DISTRIBUTION
+        fprintf(stderr, "writeloaf: loaf of %" XU_PRId " bytes\n", size);
+#endif
+        gerror("writeloaf: bad loaf size\n");
+    }
 
     /* test diskalloc if alloced read in else do as old version */
 
+    /*
+     * Fixed: an existing block used to be handled by copying s bytes to the
+     * loaf's place, where s was the free space after the last loaf minus
+     * another 6 bytes, and then always incrementing the loaf count.  So a loaf
+     * ending within 6 bytes of the end of its block lost its tail; rewriting
+     * an existing loaf in place (as the granf/spanf tops are on every flush)
+     * counted it again, so the count grew with each rewrite, and anything
+     * copied over a loaf that was not the last overwrote the loaves after
+     * it.  Now a new loaf (insidediskblocknumber == the count, the place
+     * partialdiskalloc() reserved) is appended after the last one, and an
+     * existing one is replaced in place, moving the loaves after it if its
+     * size changed; either way it must fit in the block.
+     */
     if (!newloaf) {
         /*fprintf(stderr,"writeloaf 1\n");*/
         actuallyreadrawloaffromhash(&loaf, diskptr.diskblocknumber);
-        /*dumphexstuff(&loaf);*/
-        /*fprintf(stderr,"writeloaf 2\n");*/
-        temp = findinsideloaf((typeuberdiskloaf *)&loaf, diskptr.insidediskblocknumber);
-        /*fprintf(stderr,"numberofunterloafs = %d\n",loaf.xuberdiskloaf.numberofunterloafs);*/
-        if (diskptr.insidediskblocknumber == loaf.xuberdiskloaf.numberofunterloafs) {
-            end = temp + intof((humber)temp);
+        number = (INT)(unsigned short)diskntohs(loaf.xuberdiskloaf.numberofunterloafs);
+        if (!(end = findendofunterloafs((typeuberdiskloaf *)&loaf)))
+            gerror("writeloaf: corrupt block\n");
+        if (diskptr.insidediskblocknumber == number) {
+            if (size > blockend - end)
+                gerror("writeloaf: loaf does not fit in its block\n");
+            movmem(loafptr, end, size);
+            loaf.xuberdiskloaf.numberofunterloafs = diskhtons(number + 1);
         }
         else {
-            last = findinsideloaf((typeuberdiskloaf *)&loaf,
-                                  (INT)diskntohs(loaf.xuberdiskloaf.numberofunterloafs) - 1);
-            /*dumphexstuff(last);*/
-            /*fprintf(stderr,"last = %x\n",last);*/
-            end = last + intof((humber)last);
+            if (!(temp = findinsideloaf((typeuberdiskloaf *)&loaf, diskptr.insidediskblocknumber)))
+                gerror("writeloaf: no such loaf\n");
+            oldsize = (INT)unterloafsize(temp, blockend);
+            if (size - oldsize > blockend - end)
+                gerror("writeloaf: rewritten loaf does not fit in its block\n");
+            movmem(temp + oldsize, temp + size, end - (temp + oldsize));
+            if (size < oldsize)
+                clear(end - (oldsize - size), oldsize - size);
+            movmem(loafptr, temp, size);
+            adjustfreespaceinblock(diskptr.diskblocknumber, oldsize - size);
         }
-        /* REVIEW(c17): likely bug: "end - &loaf" already includes the 6-byte
-           block header, so subtracting SIZEOFUBERDISKHEADER again makes s six
-           bytes smaller than the space that partialdiskalloc() /
-           findandallocateinsidediskblocknumber() promised; a loaf that fills the
-           block to within 6 bytes of the end is silently truncated.  s is also not
-           limited to the loaf's own length (intof(loafptr)).  In the else-branch
-           (rewriting an existing, non-last unterloaf) copying s bytes at temp
-           overwrites every unterloaf that follows it in the block. */
-        s = (INT)sizeof(typeuberrawdiskloaf) - (INT)(end - (char *)&loaf) - SIZEOFUBERDISKHEADER;
-        /*fprintf(stderr,"s = %d\n",s);*/
-        movmem(loafptr, /*((char*)&loaf)+6*/ temp, s);
-        loaf.xuberdiskloaf.versiondisknumber = 1;
-        /* REVIEW(c17): likely bug: the unterloaf count is incremented even when
-           an EXISTING unterloaf is being rewritten in place (the else-branch
-           above, e.g. the granf/spanf tops rewritten at GRANFDISKLOCATION:0 on
-           every diskflush via deletefullcrumandgarbageddescendents()).  The count
-           grows by one per rewrite, findinsideloaf() walks ever further into free
-           space, s shrinks, and the top loaf is eventually truncated. */
-        loaftemp = diskntohs(loaf.xuberdiskloaf.numberofunterloafs) + 1;
-        loaf.xuberdiskloaf.numberofunterloafs = diskhtons(loaftemp);
+        loaf.xuberdiskloaf.versiondisknumber = diskhtonl(1);
     }
     else {
         /*fprintf(stderr,"writeloaf A\n");*/
-        movmem(loafptr, ((char *)&loaf) + 6, sizeof(typeuberrawdiskloaf) - SIZEOFUBERDISKHEADER);
+        clear(&loaf, sizeof(loaf));
+        movmem(loafptr, ((char *)&loaf) + 6, size);
         /*fprintf(stderr,"writeloaf B\n");*/
         loaf.xuberdiskloaf.versiondisknumber = diskhtonl(1);
         loaf.xuberdiskloaf.numberofunterloafs = diskhtons(1);

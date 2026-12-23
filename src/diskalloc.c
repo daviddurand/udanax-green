@@ -75,19 +75,25 @@ void diskfree(typediskloafptrdigit loafptr) {
         gerror("Unallocated block in diskfree.\n");
     }
     diskheader.bitmap[loafptr / 8] = diskheader.bitmap[loafptr / 8] | mask[loafptr % 8];
+    /* Fixed: a freed block stayed in the block cache (so it could still be
+       read, see cashedisk.c) and in the partial-allocation free tables (so
+       partialdiskalloc() handed out space in it, and writing there aborted
+       or gave the block two owners once it was reallocated). */
+    removefromhash(loafptr);
+    removefromfreediskstructures(loafptr);
 }
 
 void diskset(typediskloafptrdigit loafptr) {
 
     if (loafptr == DISKPTRNULL)
         return;
-    if (!goodblock(loafptr)) {
-        gerror("Unallocated block in diskfree.\n");
+    /* Fixed: this aborted unless the block was ALREADY allocated
+       (goodblock()), so it could only clear a bit that was already clear --
+       it could not mark a free block as used, which is its job.  Now only a
+       block number outside the bitmap is an error. */
+    if (loafptr <= 0 || loafptr >= (typediskloafptrdigit)(BITMAPSIZE * 8)) {
+        gerror("Bad block number in diskset.\n");
     }
-    /* REVIEW(c17): possible bug: the goodblock() check above aborts unless the
-       block is ALREADY allocated, so this function can only ever clear a bit
-       that is already clear (a no-op) -- it cannot mark a free block as used.
-       The error message also says "diskfree". */
     diskheader.bitmap[loafptr / 8] = diskheader.bitmap[loafptr / 8] & ~mask[loafptr % 8];
 }
 
@@ -163,10 +169,11 @@ isalloced (loafptr)
 }
 */
 bool goodblock(typediskloafptrdigit diskptr) {
-    if (diskptr == 0)
+    /* Fixed: there was no range check, so a negative block number (e.g.
+       DISKPTRNULL, -1 -> mask[-1]) or one >= BITMAPSIZE*8 from a corrupt disk
+       pointer read outside bitmap[]/mask[] and could report a bogus block as
+       allocated.  Such numbers are never good blocks. */
+    if (diskptr <= 0 || diskptr >= (typediskloafptrdigit)(BITMAPSIZE * 8))
         return (FALSE);
-    /* REVIEW(c17): no range check: a negative block number (e.g. DISKPTRNULL,
-       -1 -> mask[-1]) or one >= BITMAPSIZE*8 from a corrupt disk pointer reads
-       outside bitmap[]/mask[] and may report a bogus block as allocated. */
     return (!(diskheader.bitmap[diskptr / 8] & mask[diskptr % 8]));
 }

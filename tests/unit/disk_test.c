@@ -534,6 +534,116 @@ static bool op_live(char **in, char **out) {
                     out[0]);
 }
 
+/* readloaf() at an arbitrary B.I (for loaves that do not exist). */
+static bool op_readat(char **in, char **out) {
+    typediskloaf buf;
+    typediskloafptr w;
+
+    if (!parse_where(in[0], &w))
+        return FALSE;
+    readloaf(&buf, w);
+    return TRUE;
+}
+
+static bool op_sonsat(char **in, char **out) {
+    typediskloafptr w;
+
+    if (!parse_where(in[0], &w))
+        return FALSE;
+    return want_int("findnumberofdamnsons", findnumberofdamnsons(w), out[0]);
+}
+
+static bool op_refcountat(char **in, char **out) {
+    typediskloafptr w;
+    INT delta;
+
+    if (!parse_where(in[0], &w) || !tl_parse_int(in[1], &delta))
+        return FALSE;
+    return want_int("changerefcount", changerefcount(w, delta), out[0]);
+}
+
+static bool want_offset(const char *what, const char *p, const void *base, const char *expect) {
+    char got[32];
+
+    if (p)
+        snprintf(got, sizeof(got), "%td", p - (const char *)base);
+    else
+        snprintf(got, sizeof(got), "none");
+    if (!expect || !strcmp(got, expect))
+        return TRUE;
+    tl_fail("%s: got %s, expected %s", what, got, expect);
+    return FALSE;
+}
+
+/* findinsideloaf(): offset of loaf I in block B, or none. */
+static bool op_inside(char **in, char **out) {
+    typeuberrawdiskloaf b;
+    INT block, i;
+
+    if (!parse_block(in[0], &block) || !tl_parse_int(in[1], &i))
+        return FALSE;
+    readblock(block, &b);
+    return want_offset("findinsideloaf", findinsideloaf((typeuberdiskloaf *)&b, i), &b, out[0]);
+}
+
+/* findendofunterloafs(): offset after the last loaf of block B, or none. */
+static bool op_loafend(char **in, char **out) {
+    typeuberrawdiskloaf b;
+    INT block;
+
+    if (!parse_block(in[0], &block))
+        return FALSE;
+    readblock(block, &b);
+    return want_offset("findendofunterloafs", findendofunterloafs((typeuberdiskloaf *)&b), &b,
+                       out[0]);
+}
+
+/* deallocateinloaf() on loaf I of block B (then written back); it returns
+   the bytes freed. */
+static bool op_dealloc(char **in, char **out) {
+    typeuberrawdiskloaf b;
+    INT block, i, r;
+
+    if (!parse_block(in[0], &block) || !tl_parse_int(in[1], &i))
+        return FALSE;
+    readblock(block, &b);
+    r = deallocateinloaf((typeuberdiskloaf *)&b, i);
+    actuallywriteloaf(&b, block);
+    return want_int("deallocateinloaf", r, out[0]);
+}
+
+/* addtofreediskstructures() with a raw entry. */
+static bool op_addfree(char **in, char **out) {
+    freediskentry e;
+    INT block, space;
+
+    if (!parse_block(in[0], &block) || !tl_parse_int(in[1], &space))
+        return FALSE;
+    memset(&e, 0, sizeof(e));
+    e.partialdiskblocknumber = diskhtonl((int32_t)block);
+    e.freespaceinloaf = (unsigned short)space;
+    addtofreediskstructures(&e);
+    return TRUE;
+}
+
+/* Rewrite NAME in place with new contents of a different total SIZE. */
+static bool op_resize(char **in, char **out) {
+    loafrec *l;
+    INT size;
+
+    if (!(l = findloaf(in[0])) || !tl_parse_int(in[1], &size))
+        return FALSE;
+    l->payload = size - HEADERBYTES - (INT)humberlength(l->refcount);
+    if (l->payload < 0) {
+        tl_fail("loaf size %" XU_PRId " too small for its header", size);
+        return FALSE;
+    }
+    l->tag += 7;
+    buildloaf(l);
+    writeloaf(&l->data, l->where, FALSE);
+    return TRUE;
+}
+
 static bool op_fits(char **in, char **out) {
     freediskentry *e;
     INT size;
@@ -580,6 +690,14 @@ static const tl_op ops[] = {
     {"count", 1, 1, op_count},
     {"live", 1, 1, op_live},
     {"fits", 1, 1, op_fits},
+    {"readat", 1, 0, op_readat},
+    {"sonsat", 1, 1, op_sonsat},
+    {"refcountat", 2, 1, op_refcountat},
+    {"inside", 2, 1, op_inside},
+    {"loafend", 1, 1, op_loafend},
+    {"dealloc", 2, 1, op_dealloc},
+    {"addfree", 2, 0, op_addfree},
+    {"resize", 2, 0, op_resize},
     {NULL, 0, 0, NULL},
 };
 

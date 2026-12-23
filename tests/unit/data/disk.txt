@@ -63,6 +63,16 @@
 #                           block it would use (best fit by 50-byte bucket:
 #                           only blocks whose free space is in a HIGHER
 #                           bucket than SIZE are considered)
+#   readat B.I              readloaf() at an arbitrary location
+#   sonsat B.I N            findnumberofdamnsons() at an arbitrary location
+#   refcountat B.I DELTA N  changerefcount() at an arbitrary location
+#   inside B I OFF|none     findinsideloaf(): byte offset of loaf I in block B
+#   loafend B OFF|none      findendofunterloafs(): offset after the last loaf
+#   dealloc B I N           deallocateinloaf() of loaf I returns N (bytes
+#                           freed); the block is written back
+#   addfree B SPACE         addtofreediskstructures() with a raw entry
+#   resize NAME SIZE        writeloaf() new contents of SIZE bytes over NAME,
+#                           in place
 
 # ------------------------------------------------------------- the bitmap
 
@@ -81,8 +91,12 @@ scenario new-file
     good 409535 false               # the last block the bitmap covers
     isalloced 55 true
     isalloced 56 false
-    # One past the bitmap reads diskheader.hasenftops instead.
-    xfail diskalloc.c:168 good 409536 false
+    # Block numbers outside the bitmap are never good (they used to index
+    # outside bitmap[]/mask[]).
+    good 409536 false
+    good 1000000 false
+    good -1 false                   # DISKPTRNULL
+    good -8 false
 end
 
 scenario alloc-sequence
@@ -169,14 +183,25 @@ scenario set-allocated-block
     alloc 57
 end
 
-# diskset() can only "set" a block that is already allocated; on a free
-# block it aborts.
+# diskset() marks a free block as used (it used to abort unless the block
+# was already allocated).
 scenario set-free-block
     open new
     alloc 56
-    xfail diskalloc.c:87 set 57
+    set 57
     good 57 true
     alloc 58
+end
+
+scenario set-null-is-ignored
+    open new
+    set -1
+    alloc 56
+end
+
+scenario set-outside-the-bitmap-aborts
+    open new
+    set 409536 abort
 end
 
 # ------------------------------------------- header persistence (reopen)
@@ -316,14 +341,28 @@ scenario cache-slot-zero
     xfail NEW-cashedisk.c:blockisinhash cached 301 true
 end
 
-# A cache hit skips the goodblock() check, so a freed block can still be
-# read; reading it from disk aborts.
+# Freeing a block drops it from the cache, so reading it aborts instead
+# of returning the stale contents.
 scenario read-freed-block
     open new
     alloc 56
     rawwrite 56 44
+    cached 56 true
     free 56
-    xfail cashedisk.c:36 rawread 56 abort
+    cached 56 false
+    rawread 56 abort
+end
+
+scenario freed-block-reallocated
+    open new
+    alloc 56
+    rawwrite 56 44
+    free 56
+    alloc 56
+    cached 56 false
+    rawwrite 56 55
+    rawread 56 55
+    diskread 56 55
 end
 
 scenario read-freed-block-uncached
@@ -429,24 +468,24 @@ scenario loaf-ending-6-bytes-before-block-end
     get B
 end
 
-# writeloaf() copies 6 bytes less than partialdiskalloc() gave out, so a
-# loaf ending within 6 bytes of the end of its block loses its tail.
+# A loaf ending within 6 bytes of the end of its block used to lose its
+# tail (writeloaf() copied 6 bytes less than partialdiskalloc() gave out).
 scenario loaf-filling-a-block-exactly
     open new
     put A 518 1 56.0 new            # 500 bytes free
     put B 499 1 56.1 old
     get A
-    xfail disk.c:294 get B
+    get B
 end
 
 # Rewriting a loaf in place must not change the number of loaves in the
-# block, nor touch the loaves after it.
+# block, nor touch the loaves after it (both used to happen).
 scenario rewrite-only-loaf
     open new
     put A 100 1 56.0 new
     rewrite A
     get A
-    xfail disk.c:306 count 56 1
+    count 56 1
 end
 
 scenario rewrite-first-of-two
@@ -455,8 +494,8 @@ scenario rewrite-first-of-two
     put B 100 1 56.1 old
     rewrite A
     get A
-    xfail disk.c:306 count 56 2
-    xfail disk.c:294 get B
+    count 56 2
+    get B
 end
 
 # ---------------------------------------------- the partial-free table
@@ -470,14 +509,14 @@ scenario free-table-126-blocks
 end
 
 # With NFREEENTRYS (127) or more partly free blocks the table spans two disk
-# blocks and slot 0 of the second repeats an entry of the first, so one
-# block is offered twice and the second loaf overflows it.
+# blocks; slot 0 of the second used to repeat an entry of the first, so one
+# block was offered twice and the second loaf overflowed it (abort).
 scenario free-table-127-blocks
     open new
     putmany 127 600 56
     close
     reopen existing
-    xfail multiloaf.c:119 fillall 349 127
+    fillall 349 127
 end
 
 scenario free-table-200-blocks
@@ -486,7 +525,31 @@ scenario free-table-200-blocks
     close
     reopen existing
     good 256 false                  # the table's second block is freed again
-    xfail multiloaf.c:119 fillall 349 200
+    fillall 349 200
+end
+
+# Three blocks of free table (more than 2 * 127 entries), saved twice.
+scenario free-table-300-blocks
+    open new
+    putmany 300 600 56
+    close
+    reopen existing
+    close
+    reopen existing
+    fillall 349 300
+end
+
+# A free-table entry claiming more space than a block holds (e.g. from a
+# corrupt table) is dropped instead of indexing past the bucket table.
+scenario free-table-bad-entry
+    open new
+    alloc 56
+    addfree 56 2000
+    fits 10 none
+    addfree 56 65535
+    fits 10 none
+    addfree 56 1018
+    fits 10 56
 end
 
 # --------------------------------------------------------- refcounts
@@ -535,22 +598,74 @@ scenario refcount-to-zero-frees-the-block
     put A 100 1 56.0 new
     refcount A -1 0
     good 56 false
-    # ...but the block stays in the partial-free tables, so it is handed
-    # out again (and writing to it aborts).
-    xfail disk.c:69 fits 10 none
-    xfail disk.c:69 put B 10 1 56.0 new
+    cached 56 false
+    # The freed block is no longer in the partial-free tables (it used to
+    # be handed out again, and writing to it aborted).
+    fits 10 none
+    put B 10 1 56.0 new
+    get B
 end
 
-# The block is freed when ONE of its loaves drops to refcount 0, although
-# another loaf in it is still live.
+# A loaf whose refcount drops to 0 is replaced by a 1-byte tombstone; the
+# block is freed only when no live loaf is left in it (it used to be freed
+# at once, losing its neighbours), and the space is given back.
 scenario refcount-to-zero-with-a-neighbour
     open new
     put A 100 1 56.0 new
     put B 100 1 56.1 old
+    fits 860 none                   # 818 bytes free
     refcount A -1 0
     get B
-    xfail disk.c:69 good 56 true
-    xfail disk.c:69 live 56 1
+    good 56 true
+    live 56 1
+    count 56 2
+    fits 860 56                     # 917 bytes free
+    readat 56.0 abort               # A is dead
+end
+
+scenario refcount-to-zero-then-reuse
+    open new
+    put A 100 1 56.0 new
+    put B 100 1 56.1 old
+    put C 100 1 56.2 old
+    refcount B -1 0
+    get A
+    get C
+    put D 760 1 56.3 old            # fits only in the space B gave back
+    get A
+    get C
+    get D
+    close
+    reopen existing
+    get A
+    get C
+    get D
+    live 56 3
+    refcount A -1 0
+    refcount C -1 0
+    good 56 true
+    get D
+    refcount D -1 0
+    good 56 false
+end
+
+# The last loaf of a nearly full block: the bytes after a dead loaf must all
+# move down (the count used to be a few bytes short).
+scenario refcount-to-zero-before-a-full-tail
+    open new
+    put head 518 1 56.0 new
+    put tail 499 1 56.1 old         # the block is full up to its last byte
+    refcount head -1 0
+    get tail
+    readat 56.0 abort
+end
+
+scenario refcount-of-a-dead-loaf-aborts
+    open new
+    put A 100 1 56.0 new
+    put B 100 1 56.1 old
+    refcount A -1 0
+    refcount A 1 abort
 end
 
 # A refcount whose humber grows (255 -> 256: 2 -> 3 bytes) makes the loaf
@@ -609,4 +724,119 @@ scenario refcount-small-changes-keep-neighbours
     getref A 5
     getref B 70
     getref C 120
+end
+
+# ------------------------------------------------- loaves that do not fit
+
+# A block holds at most 1018 bytes of loaves; a bigger loaf used to make the
+# free space negative (an out-of-bounds bucket index) and was truncated.
+scenario loaf-over-1018-bytes-aborts
+    open new
+    put A 1019 1 abort
+end
+
+scenario loaf-over-1018-bytes-after-others-aborts
+    open new
+    put A 100 1 56.0 new
+    put B 1200 1 abort
+end
+
+# ------------------------------------------- finding loaves inside a block
+
+# findinsideloaf() returns NULL for an index past the last loaf (it used to
+# return a pointer into the free space, which readloaf() decoded as a loaf).
+scenario find-inside-past-the-end
+    open new
+    put A 100 1 56.0 new
+    put B 200 1 56.1 old
+    inside 56 0 6
+    inside 56 1 106
+    inside 56 2 none
+    inside 56 50 none
+    inside 56 -1 none
+    loafend 56 306
+    readat 56.2 abort
+end
+
+scenario find-inside-past-the-end-findnumberofsons
+    open new
+    put A 100 1 56.0 new
+    sonsat 56.1 abort
+end
+
+scenario find-inside-past-the-end-refcount
+    open new
+    put A 100 1 56.0 new
+    refcountat 56.3 1 abort
+end
+
+# A block whose count and lengths are garbage: the walkers stop at the end
+# of the block instead of reading past it.
+scenario corrupt-block
+    open new
+    alloc 56
+    rawwrite 56 7f                  # count 0x7f7f, each "loaf" 127 bytes
+    inside 56 7 895                 # 6 + 7 * 127
+    inside 56 8 none                # would end past the block
+    live 56 8
+    loafend 56 none
+    readat 56.20 abort
+end
+
+# ------------------------------------------------ rewriting loaves in place
+
+scenario rewrite-growing-loaf
+    open new
+    put A 100 1 56.0 new
+    put B 100 1 56.1 old
+    put C 100 1 56.2 old
+    fits 690 56                     # 718 bytes free
+    resize A 150
+    get A
+    get B
+    get C
+    count 56 3
+    fits 690 none                   # 668 bytes free
+    fits 640 56
+    close
+    reopen existing
+    get A
+    get B
+    get C
+end
+
+scenario rewrite-shrinking-loaf
+    open new
+    put A 100 1 56.0 new
+    put B 100 1 56.1 old
+    put C 100 1 56.2 old
+    resize B 40
+    get A
+    get B
+    get C
+    count 56 3
+    fits 740 56                     # 778 bytes free (718 before)
+    put D 745 1 56.3 old
+    get C
+    get D
+end
+
+scenario rewrite-that-does-not-fit-aborts
+    open new
+    put A 518 1 56.0 new
+    put B 499 1 56.1 old            # one byte left
+    resize A 520 abort
+end
+
+# deallocateinloaf() (used only by the disabled newpartialdiskfree()) used
+# to copy from past the end of the block.
+scenario deallocate-in-loaf
+    open new
+    put A 518 1 56.0 new
+    put B 499 1 56.1 old
+    dealloc 56 0 517
+    get B
+    live 56 1
+    dealloc 56 1 498
+    live 56 0
 end

@@ -33,9 +33,10 @@ void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber) 
     INT temp;
     /*fprintf(stderr,"actuallyreadrawloaffromhash %d \n",blocknumber);*/
     if (temp = blockisinhash(blocknumber)) {
-        /* REVIEW(c17): a cache hit bypasses the goodblock() check done in
-           actuallyreadrawloaf(), and diskfree() never invalidates the cache, so a
-           freed block's stale contents are returned instead of an error. */
+        /* Fixed: a cache hit bypasses the goodblock() check done in
+           actuallyreadrawloaf(), and diskfree() never invalidated the cache, so
+           a freed block's stale contents were returned instead of an error.
+           diskfree() now calls removefromhash(). */
         *loafptr = xhashtable[temp].urdloaf;
         return;
     }
@@ -54,6 +55,14 @@ void writethruhash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
     }
 }
 void hashcasheclash(void) {
+}
+
+/* Forget a cached block (it has been freed). */
+void removefromhash(INT blocknumber) {
+    INT temp = hash(blocknumber);
+
+    if (xhashtable[temp].blocknumber == blocknumber)
+        xhashtable[temp].blocknumber = -1;
 }
 /* REVIEW(c17): returns the slot index, and 0 also means "not cached", so a
    block that hashes to slot 0 is never found in the cache.  Only costs
