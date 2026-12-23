@@ -214,9 +214,10 @@ same kind.
 
 **Round-trip invariant.**  For every subtraction `d = a - b` the code relies
 on `b + d == a`.  This holds for `a > b`; for `a < b` it cannot hold with
-the current meaning of a negative displacement (above), and the
-`weaksub()` bug (`1.2 - 1.5` gives 0) breaks rearranging sections of
-unequal length.  `tumbleradd(&x, &d, &x)` (result aliased to the first
+the current meaning of a negative displacement (above), and with a move
+backwards it holds only in some cases (section 8).  The `weaksub()` bug
+(`1.2 - 1.5` gives 0, `1.7 - 2.3` gives -1) breaks rearranging sections
+of unequal length.  `tumbleradd(&x, &d, &x)` (result aliased to the first
 operand) is common, e.g. applying rearrangement offsets; the sign bug it
 used to have is fixed.
 
@@ -306,8 +307,15 @@ Proposed assertion points (debug builds and tests):
 
 * What adding a negative displacement means (section 4).  Today
   `a + -d` is the tumbler difference `a - d` (so `1.5 + -0.3 = 1.5`); the
-  alternative is a move backwards, the inverse of addition (`1.5 + -0.3 =
-  1.2`), which would make the round-trip invariant hold for `a < b`.
+  alternative is a move backwards, the inverse of addition: `b + -e` is
+  the shortest `x` with `x + e = b` (`1.5 + -0.3 = 1.2`).  That makes the
+  round-trip invariant hold for `a < b` only when `a` has no digits below
+  the first place where it differs from `b`, because addition drops the
+  first operand's lower digits and subtraction cannot recover them (with
+  `weaksub()` fixed): `1.2.4 - 1.5 = -0.3` and `1.5 + -0.3 = 1.2`; `1.7 - 2.3 = -1.3` and
+  `2.3 + -1.3 = 1`.  V-positions within one subspace (`1.x` vs `1.y`)
+  always qualify; positions in different subspaces or deeper than two
+  digits may not.
   `weaksub()` cannot be fixed until this is decided, and rearrangement
   (`edit.c`, untested) is where it matters.
 * The first document of a fresh `enf.enf` gets the account's own address
