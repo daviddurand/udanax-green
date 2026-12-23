@@ -9,6 +9,10 @@ the data file only.
 | tumbler | `tumbler_test.c` | `data/tumbler.txt` | `tumble.c` (compare, add, subtract, increment, justify, ...), `tumbleari.c` (humber and vartumbler encoding) |
 | disk    | `disk_test.c`    | `data/disk.txt`    | `diskalloc.c` (bitmap, header), `multiloaf.c` (several loaves per block, partial-free tables), `disk.c` (readloaf/writeloaf, refcounts), `cashedisk.c` (block cache) |
 | engine  | `engine_test.c`  | `data/engine.txt`  | `credel.c` (core allocator), `context.c` (retrieval contexts), `test.c` (dumps), `genf.c` (sons on disk), and FEBE requests run against a whole, initialized engine |
+|         |                  | `data/engine-edit.txt` | editing a document end to end through FEBE requests: rearrangement (`edit.c`), each step checked against the text and the V-addresses it should leave |
+
+A group may have more data files, `data/GROUP-*.txt`; `make unit` runs each
+with the group's driver.
 
 `make unit` builds the drivers into the build directory of the current
 configuration (`build/w<WORD_BITS>-a<ADDR>/`) and runs them; `make check`
@@ -53,7 +57,8 @@ scenario.  A driver prints one line per case that did not simply pass:
 
 * `FAIL` -- an *unexpected* failure: a wrong result, a crash or (for
   `abort` cases) no abort; the reason follows on a `->` line, and the
-  child's stderr is shown.
+  child's stderr is shown (its first 30 lines; all of it with
+  `XU_TEST_STDERR=all` in the environment).
 * `XFAIL` -- an *expected* failure: an `xfail` case failed, i.e. the known
   bug it names is still there.
 * `XPASS` -- an `xfail` case passed: the bug seems to have been fixed, so
