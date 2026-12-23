@@ -25,13 +25,13 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Overflow / silent truncation | 1 |
-| Logic errors | 26 |
-| Server robustness / security | 12 |
+| Logic errors | 27 |
+| Server robustness / security | 13 |
 | Error handling / crash consistency | 13 |
 | Use-after-free / leaks / stale data | 5 |
 | Portability | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **60** |
+| **Total** | **62** |
 
 ## Overflow / silent truncation (1)
 
@@ -39,7 +39,7 @@ Results that need more digits than a tumbler holds (NPLACES = 11) are cut short 
 
 - `src/tumble.c:597` -- silent truncation when the result needs more than NPLACES digits, as in absadd().
 
-## Logic errors (26)
+## Logic errors (27)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
@@ -58,6 +58,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
 - `src/edit.c:122` -- wrong offset. Swapping [c0,c1) with [c2,c3), section 1 ([c0,c1)) should move to start c0+(c3-c2)+(c2-c1), i.e. diff c3-c1, but this computes c2-c0.
 - `src/granf2.c:41` -- this reads the orglstuff arm of the granstuff union before infotype is checked.
+- `src/granf2.c:172` -- when the hint's address has no entry in the granfilade (e.g. the default account 1.1.0.1 of a fresh enf.enf), the new orgl gets the hint's address itself, so the first document created gets the account's own address 1...
 - `src/ndcuts.c:60` -- the GRAN case is only half handled.  slicecbcpm treats the crum as 2D: it never splits the text in cinfo.textstuff, and its move2dinfo punning copies just sizeof(tumbler) bytes of the GRAN cinfo union via the type2dcb...
 - `src/ndcuts.c:230` -- the original note also doubted whether peeling ptr's LEFTMOST son onto a RIGHT brother keeps the enfilade ordered; newpeelcrumoffnd() recomputes the son's displacement relative to its new father, which is what nd enfi...
 - `src/ndcuts.c:395` -- this sets the width in EVERY dimension to the cut offset measured in dimension 'index'.
@@ -70,7 +71,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/sporgl.c:20` -- the caller's ISPANID item is spliced into the result list in place, so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL) overwrites that item's ->next and corrupts/truncates the caller's spe...
 - `src/tumble.c:577` -- weaksub() subtracts only b's first digit and drops the rest, so functiontumbleradd()'s |a| <= |b| mixed-sign case is wrong: 1.2 + -1.5 gives 0 (while -1.5 + 1.2 correctly gives -0.3), and -1.2 - -1.5 gives 0 instead o...
 
-## Server robustness / security (12)
+## Server robustness / security (13)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
@@ -79,6 +80,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/bed.c:137` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
 - `src/bed.c:163` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
 - `src/bed.c:226` -- this handler calls stdio, writeenfilades() and exit(), none of which are async-signal-safe; it can corrupt state if the signal arrives in the middle of a request or a malloc.
+- `src/do1.c:221` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
 - `src/get2fe.c:43` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
 - `src/socketbe.c:141` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
 - `src/socketbe.c:154` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
@@ -100,7 +102,7 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/diskalloc.c:101` -- a short read of the ~50 KB header is accepted; the rest of diskheader keeps whatever was there before.
 - `src/diskalloc.c:111` -- an existing file whose header says !hasenftops (e.g. after a crash before diskallocexit(), or a short read) is silently re-initialized; initenffile() then overwrites its header, discarding all data in enf.enf without ...
 - `src/diskalloc.c:148` -- only -1 is treated as failure; a short write of this ~50 KB header is accepted.
-- `src/do1.c:223` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
+- `src/do1.c:230` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get1fe.c:208` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).

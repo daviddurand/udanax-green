@@ -96,6 +96,13 @@ scenario retrieve-from-document-0
     febe 11~ 11~0.1.1.0.1.0.1~           # the engine still works
 end
 
+# The first document of a fresh enf.enf gets the account's own address
+# (1.1.0.1) instead of 1.1.0.1.0.1 (granf2.c klugefindisatoinsertnonmolecule).
+scenario first-document-address
+    init
+    xfail NEW-granf2.c:first-document febe 11~ 11~0.1.1.0.1.0.1~
+end
+
 # ------------------------------------------- request-level errors (xu_fail)
 
 # A failure in a request's read phase returns to the dispatcher with its

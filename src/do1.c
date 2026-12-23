@@ -218,6 +218,13 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
         fprintf(stderr, "\nnewtp: ");
         dumptumbler(&newtp);
 #endif
+        /* REVIEW(c17): this gerror() is reachable from a client request
+           (createnewversion of the first document of a fresh enf.enf, see
+           klugefindisatoinsertnonmolecule()) and aborts the backend; it
+           should fail the request.  The new orgl has already been inserted
+           by then, so that needs the change-phase rules of docs/TODO.md
+           item 3.  Also, the debugging output above prints newtp, which
+           doopen() leaves uninitialized when it fails. */
         gerror("Couldn't do internal doopen for new doc in docreatenewversion\n");
     }
     /* REVIEW(c17): possible: docopyinternal()'s result is ignored, so a

@@ -169,6 +169,14 @@ static void findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typ
         gerror("findisatoinsertmoleculegr\n");
 }
 
+/* REVIEW(c17): likely bug: when the hint's address has no entry in the
+   granfilade (e.g. the default account 1.1.0.1 of a fresh enf.enf), the new
+   orgl gets the hint's address itself, so the first document created gets
+   the account's own address 1.1.0.1 instead of 1.1.0.1.0.1.  Its versions
+   (1.1.0.1.1) then parse as account 1.1, so createnewversion of it fails
+   the internal open and aborts (see docreatenewversion()).  Related to the
+   open question in docs/TUMBLERS.md section 8 about how accounts are
+   created.  (xfail NEW-granf2.c:first-document in engine.txt) */
 static void klugefindisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr,
                                             typeisa *isaptr) {
     tumblercopy(&hintptr->hintisa, isaptr);

@@ -102,6 +102,8 @@
   "crash if the front end disconnects during the handshake (e.g. input \"P": "Server robustness / security",
   "unchecked -- if the log cannot be created (e.g. an unwritable current ": "Server robustness / security",
   "crash-consistency: the daemon calls this whenever no client is connect": "Error handling / crash consistency",
-  "crash-consistency: the two roots are rewritten in place one after the ": "Error handling / crash consistency"
+  "crash-consistency: the two roots are rewritten in place one after the ": "Error handling / crash consistency",
+  "likely bug: when the hint's address has no entry in the granfilade (e.": "Logic errors",
+  "this gerror() is reachable from a client request (createnewversion of ": "Server robustness / security"
  }
 }
