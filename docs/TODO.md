@@ -5,54 +5,106 @@ Tasks that have been discussed but are not specific bugs in the code
 in the order they build on each other.  When a task is done, remove it
 (the git history keeps the record).
 
-## Error handling and robustness
+## Error handling, durability and recovery
 
-1. **A way to fail an operation safely.**  Today the only error mechanism
-   below the request level is `gerror()`/`qerror()`, which abort the whole
-   process -- for the multi-user daemon, one bad request or one overflow
-   kills every session.  Introduce an error result that propagates up to
-   the request handler, which then answers "request failed" and keeps
-   running.  Prerequisite for most of the items below.  Decide which
-   conditions remain fatal (internal invariant violations, corrupt
-   `enf.enf`) and which become request failures (bad client input,
-   overflow, out of address space).
-2. **Detect tumbler overflow consistently.**  Results needing more than
-   `NPLACES` digits are silently truncated in several places and abort in
-   another (see "Overflow / silent truncation" in `docs/KNOWN_BUGS.md`, and
-   the `NEW-tumble.c:overflow` xfail cases).  Make every operation detect it
-   and fail via item 1.
+The approach (discussed 2026-12-23): keep failing fast -- an internal error
+aborts the process -- but make an abort cheap and safe, so that it loses at
+most the request in progress, instead of trying to unwind a half-done
+request (setjmp/longjmp with undo was considered and rejected: every state
+change would need an undo, and an undo bug is silent corruption).  In
+order:
+
+1. **Copy-on-write disk store with atomic checkpoints.**  Today the header
+   and bitmap are rewritten in place with no fsync and no atomic swap; an
+   unclean shutdown can leave `enf.enf` inconsistent or cause it to be
+   silently re-initialized; and the only point where the file is known to
+   be consistent is `writeenfilades()` (at exit, and in the daemon only
+   when no client is connected).  Meanwhile the grim reaper writes
+   modified subtrees in the middle of requests (`ealloc()` ->
+   `grimlyreap()` -> `reap()` -> `subtreewrite()` / `orglwrite()`, reached
+   from every allocation).  Needed: a write never overwrites a block that
+   the last checkpoint uses (check `disk.c` refcounts, and the in-place
+   updates of packed blocks in `multiloaf.c` / `corediskout.c`); blocks
+   freed after a checkpoint are reused only after the next one is durable;
+   the root locations and free-space tables live in a header switched
+   atomically (e.g. two alternating header slots with a sequence number and
+   checksum, written after an fsync of the data).  Recovery reads the
+   newest valid header; blocks written after it are simply free.  First
+   step: analyse whether a crash at an arbitrary point is safe today.
+2. **A checkpoint after every editing request** (correctness first,
+   I/O-heavy): at the end of each request that changed something, write
+   all modified crums and switch the header.  No disk writes in the middle
+   of a request: the reaper runs only between requests, where -- every
+   crum being unmodified after the checkpoint -- it only frees memory.
+   Mid-request, `ealloc()` grows the pool (with the larger pools of item
+   14) instead of reaping; only when the OS refuses memory does the server
+   abort, which is safe after 1.  A supervisor (or the user) restarts it.
+3. **Stop and audit error statuses** once 2 is in place: every operation
+   -- above all the known bugs and the overflow conditions (results
+   needing more than `NPLACES` digits are silently truncated in several
+   places and abort in another; see "Overflow / silent truncation" in
+   `docs/KNOWN_BUGS.md` and the `NEW-tumble.c:overflow` xfail cases) --
+   must return a status that says what happened, so that we can tell a
+   request that failed cleanly from one that aborted.  The rule: a request
+   validates everything (client input, addresses, overflow, address-space
+   limits) before it changes any state, and reports failure to the client
+   from that phase; the `do*` functions are already `&&` chains with a
+   mostly read-only prefix.  A failure after state has started to change
+   is an internal error and aborts (the checkpoint makes that safe).
+   Decide per condition which side it is on; client input is never
+   checked with `assert()`.
+4. **A request log with replay**, so that requests stay durable without a
+   checkpoint each: after a request completes successfully and changed
+   something, append it (with its account and connection context) to a
+   log, fsync, then reply; recovery = last checkpoint + replay.  Requests
+   that crash are never logged, so replay cannot crash on them again.
+   Then checkpoint only every N requests / log size / when idle, and, with
+   copy-on-write, let the reaper write modified crums to new blocks at any
+   time again.  Group commit (one fsync for several requests) if the fsync
+   is the bottleneck.  Needs deterministic replay (no dependence on
+   pointer values, uninitialized memory or reaper timing -- keep the checks
+   on), and a checkpoint before changing the code version.  Start from the
+   daemon's existing edit log (`ln<date>`, `logstuff` / `interfaceinput`
+   in `get1fe.c`, `get2fe.c`), which today logs requests as they are read
+   (failed ones too), without context or fsync.  A replayable log is also a
+   functional test (record, replay from an empty `enf.enf`, compare
+   retrievals) and a crash test (kill at random points, recover, compare).
+5. **Optional: restart in-process** -- on an internal error, longjmp to the
+   request loop, discard the in-core state and reload from the last
+   checkpoint (plus log), keeping the client connections.  Needs every
+   global (bert open-state, allocator, reaper lists) to be resettable.
 
 ## Tumblers
 
-3. **Validators and debug assertions** -- specified in `docs/TUMBLERS.md`
+6. **Validators and debug assertions** -- specified in `docs/TUMBLERS.md`
    section 7: kind validators (I-address, V-position, displacement,
    one-story, span key) and assertions at request boundaries, address
    allocation, arithmetic (the round-trip invariant `b + (a - b) == a`),
    `tumblerintdiff()`, the I-to-V width conversion in `insertpm()`,
    `tumblerincrement()` shifts, and enfilade consistency.  Enabled in debug
    builds and tests.
-4. **Typed tumblers**, after 3 shows where the roles are certain: either a
+7. **Typed tumblers**, after 6 shows where the roles are certain: either a
    runtime role tag (the unused `varandnotfixed` byte of the tumbler struct
    is free) or distinct C types at module boundaries (requests, allocation,
    I/V conversion, link/span code) with the generic enfilade core on raw
    tumblers behind conversion functions.  See `docs/TUMBLERS.md`.
-5. **Make `NPLACES` configurable** in `headers/config.h` (like the word
+8. **Make `NPLACES` configurable** in `headers/config.h` (like the word
    size) and test at 11 and 20.  Today a link in a version of a version
    already needs 12 digits.  Needed alongside: extend or check `bert.c`'s
    `primes[]` (20 entries), parameterize the unit-test boundary cases written
    for 11, and measure memory (a tumbler is ~12 + 4*NPLACES bytes) and speed
    (several hot loops scan all `NPLACES` digits).
-6. **Variable-length tumblers** (long term; the original struct's unused
+9. **Variable-length tumblers** (long term; the original struct's unused
    `xvartumbler` / `varandnotfixed` fields suggest this was planned).  Best
-   combined with 4.
-7. **Settle the open questions** in `docs/TUMBLERS.md` section 8: whether
+   combined with 7.
+10. **Settle the open questions** in `docs/TUMBLERS.md` section 8: whether
    V-positions are always two digits; how an account's `node.0.account`
    separator is created (nodes and accounts are both allocated with depth
    1); whether I-displacements can be negative.
 
 ## Debugging and checks
 
-8. **Re-enable the stubbed consistency checks.**  Their call sites are under
+11. **Re-enable the stubbed consistency checks.**  Their call sites are under
    `CHECK_<AREA>`, but most of the functions were disabled at the source
    by the original authors: `asserttreeisok()` starts with
    `return (TRUE);`, `checkwholesubtree()` and `check()` with
@@ -62,81 +114,77 @@ in the order they build on each other.  When a task is done, remove it
    and investigate (and note) whatever they find.  Some were probably
    switched off for speed (a whole-tree walk on every insert), which no
    longer matters for tests.
-9. **Commented-out debugging statements** (about 190 one-line
+12. **Commented-out debugging statements** (about 190 one-line
    `/*fprintf(...)*/`, `/*foo(...)*/`, `/*checkalloc(...)*/` and more in
    multi-line comments) to become `#if DEBUG_<AREA>` / `#if CHECK_<AREA>`
    code.  Most are entry/exit tracing that would make the default build
    very verbose; decide first whether tracing gets its own level (e.g.
    `#if DEBUG_DISK >= 2`) or switch.  Some will be stale and need fixing
    to compile.
-10. **Turn debugging off by default** once things are stable: change
+13. **Turn debugging off by default** once things are stable: change
     `DEBUG ?= all` (and perhaps `CHECK`) in the Makefile; no code changes
     needed.  Tests keep everything on.
 
 ## Resources
 
-11. **Raise the default sizes** chosen for 1980s machines: the initial
+14. **Raise the default sizes** chosen for 1980s machines: the initial
     core allocation (`ALLOCSIZE`, 3 MB, in `headers/alloc.h`) and its
     increment (`INCREMENTALALLOCSIZE`, 250 KB; both can be set in
     `.backendrc`), which bound how much of the enfilades stays cached in
-    core before the grim reaper writes crums out and frees them; the disk
-    block size (`XUBUFSIZ`, 1 KB, and `NUMDISKBLOCKSINLOAF`), which also
-    limits crum size; the free-space bitmap (`NUMLOAFSOFBITMAP`, which caps
+    core before the grim reaper writes crums out and frees them (and, with
+    item 2, how big a single request can be before the pool must grow); the
+    disk block size (`XUBUFSIZ`, 1 KB, and `NUMDISKBLOCKSINLOAF`), which
+    also limits crum size; the free-space bitmap (`NUMLOAFSOFBITMAP`, which caps
     the size of `enf.enf`); the daemon's client limit (`MAX_PLAYERS`, 25 in
     `socketbe.c`).  Changing the block or bitmap size changes the `enf.enf`
     format (allowed: there are no other clients).  Measure before and after.
 
 ## Daemon
 
-12. **Restructure the multi-user daemon's I/O** (`bed.c`, `socketbe.c`):
+15. **Restructure the multi-user daemon's I/O** (`bed.c`, `socketbe.c`):
    non-blocking, per-client input buffering so that one slow or stalled
    client cannot block the others and pipelined requests are not stranded
    in a stdio buffer; per-connection state (including the bert open-state,
    now keyed by player slot).  The REVIEW notes in those files list the
-   symptoms.  Also: the daemon always writes an edit-request log,
-   `ln<month>.<day>.<hour>:<minute>`, into the current directory (and
-   crashes on the first edit if it cannot be created); make it an option
-   like `-l`.
+   symptoms.  The daemon's always-on edit log
+   (`ln<month>.<day>.<hour>:<minute>` in the current directory) becomes the
+   request log of item 4.
 
 ## Disk store (`enf.enf`)
 
-13. **Crash consistency**: the header and bitmap are rewritten in place with
-   no fsync and no atomic swap; an unclean shutdown can leave the file
-   inconsistent or cause it to be silently re-initialized.  Consider a
-   write-ahead or copy-on-write scheme.
-14. **Explicit byte order** for the raw structures (file header, block
+16. **Explicit byte order** for the raw structures (file header, block
     header, free-space table), which are now in host byte order.
-15. **Split crums that do not fit one disk block** instead of refusing them
+17. **Split crums that do not fit one disk block** instead of refusing them
     (`corediskout.c`).
 
 ## Tests
 
-16. **Engine-level tests** for the code that is still untested: the 2D
+18. **Engine-level tests** for the code that is still untested: the 2D
     enfilade cutting and retrieval paths (`ndcuts.c`, `retrie.c` -- two
     fixes there have no test), rearrangement (`edit.c`), correspondence
     (`correspond.c`), links and the spanfilade.
-17. **Protocol-level tests**: scripted FEBE sessions (insert, retrieve,
+19. **Protocol-level tests**: scripted FEBE sessions (insert, retrieve,
     rearrange, links, versions) against `backend` and several concurrent
     clients against `backenddaemon`.
 
 ## Tooling and strictness
 
-18. **More compiler checks**: `-Wextra`, `-Wconversion`/`-Wsign-conversion`
+20. **More compiler checks**: `-Wextra`, `-Wconversion`/`-Wsign-conversion`
     and `-Wcast-align` (about 60, 200 and 120 diagnostics when last
     measured); review the clang static analyzer's findings
     (`clang --analyze`, about 30, mostly null-dereference paths and dead
     stores).
-19. **`.clangd` configuration** to silence clangd's "unused include"
+21. **`.clangd` configuration** to silence clangd's "unused include"
     warning for the `xanadu.h` umbrella header.
 
 ## Review and clean-up
 
-20. **Revisit decisions** made while fixing crashes: corrupt or
+22. **Revisit decisions** made while fixing crashes: corrupt or
     inconsistent `enf.enf` data aborts rather than being reported; the
     daemon drops a client when writing to it fails; free-table entries
     larger than a block are dropped with a warning.  Some become request
-    failures once item 1 exists.
-21. **Remove dead code**: `#if 0` / `#ifdef UnDeFineD` / `if (FALSE && ...)`
+    failures with item 3.
+23. **Remove dead code**: `#if 0` / `#ifdef UnDeFineD` / `if (FALSE && ...)`
     blocks, commented-out old logic (as opposed to debugging statements,
-    item 9), debugging code in `test.c` that nothing calls, and unused
+    item 12), debugging code in `test.c` that nothing calls, and unused
     globals and functions.
