@@ -588,6 +588,14 @@ void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
     else if (aptr->exp > bptr->exp) {
         answer.exp = aptr->exp;
         temp = aptr->exp - bptr->exp;
+        /* REVIEW(c17): silent truncation.  A result that needs more than
+           NPLACES digits (b's first digit at or beyond a's last place, or b's
+           lower digits running past it below) is cut to NPLACES digits with no
+           error, so two different results can compare equal.  Overflow should
+           be detected and the operation fail (see docs/TUMBLERS.md and the
+           xfail cases "NEW-tumble.c:overflow" in tests/unit/data/tumbler.txt).
+           Same in weaksub(), prefixtumbler(), docidandvstream2tumbler() and
+           tumblerptrtofixed(). */
         if (temp >= NPLACES) {
             for (j = 0; j < NPLACES; ++j)
                 ansmant[j] = amant[j];
@@ -725,6 +733,8 @@ void weaksub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
        NPLACES wrote answer.mantissa[NPLACES] and beyond (stack overflow).
        If b's first digit lies beyond a's last place, it is dropped and the
        result is a (as absadd() does). */
+    /* REVIEW(c17): silent truncation when the result needs more than NPLACES
+       digits, as in absadd(). */
     for (i = 0; i < expdiff && i < NPLACES; ++i)
         answer.mantissa[i] = aptr->mantissa[i];
     if (i >= NPLACES) {
@@ -781,6 +791,11 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
        (e.g. makegappm() steps 1.5 to 2.5 with -1) as long as the place it
        names exists; one that would go above the first place is an error, like
        one beyond the last. */
+    /* REVIEW(c17): this gerror() aborts the whole process, and it is reachable
+       from client requests: allocating an address deeper than NPLACES digits
+       (e.g. a version of a version of a document, or a sub-account, under the
+       default account) kills the multi-user daemon instead of failing the one
+       request. */
     if (idx + rightshift >= NPLACES || idx + rightshift < 0) {
 #ifndef DISTRIBUTION
         dumptumbler(aptr);
@@ -826,6 +841,12 @@ void tumblertruncate(tumbler *aptr, INT bint, tumbler *cptr) {
 void prefixtumbler(tumbler *aptr, INT bint, tumbler *cptr) {
     tumbler temp1, temp2;
 
+    /* REVIEW(c17): silent truncation.  n.t needs one digit more than t, and
+       when t already has NPLACES digits the addition below drops t's last
+       digit: links 1.1.0.1.0.1.1.1.0.2.5 and ...0.2.6 (in a version of a
+       version) both get the span key 1.1.1.0.1.0.1.1.1.0.2, so the
+       spanfilade confuses their endsets.  Should fail on overflow (xfail
+       NEW-tumble.c:prefixtumbler-overflow in tests/unit/data/tumbler.txt). */
     tumblerclear(&temp1);
     temp1.mantissa[0] = bint;
     movetumbler(aptr, &temp2);
@@ -889,6 +910,9 @@ void docidandvstream2tumbler(tumbler *docid, tumbler *vstream, tumbler *tumblept
        mantissa[NPLACES], one past the end of the tumbler, for every non-zero
        docid shorter than NPLACES digits.  (mantissa[i] stays 0 as the
        separator between the docid and the vstream.) */
+    /* REVIEW(c17): silent truncation: vstream digits that do not fit after
+       doc.0 are dropped, so different V positions can give the same key
+       (xfail NEW-tumble.c:overflow in tests/unit/data/tumbler.txt). */
     for (j = 0; i + 1 < NPLACES && j < NPLACES;) {
         tumbleptr->mantissa[++i] = vstream->mantissa[j++];
     }

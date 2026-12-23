@@ -234,17 +234,22 @@ weaksub 3 1 2
 weaksub 1.1.5 0.0.2 1.1.3
 weaksub 1.1 1.1 0
 # Exponent differences of NPLACES (11) or more used to index past the
-# mantissa (stack overflow; seen with make sanitize).  A digit that lies
-# beyond the last place of the result is dropped, like trailing digits that
-# do not fit.  @-11:5 is 0.0.0.0.0.0.0.0.0.0.0.5 (11 leading zeros).
-absadd 1 @-11:5 1
-absadd 1.2.3 @-40:7 1.2.3
+# mantissa (stack overflow; seen with make sanitize).
+# @-11:5 is 0.0.0.0.0.0.0.0.0.0.0.5 (11 leading zeros).
+# Adding a displacement that is MORE significant than the position is fine:
+# the position's lower digits are discarded by the rules of addition.
 absadd @-11:5 1 1
 absadd @-40:7 1.2.3 1.2.3
-add 1 @-11:5 1
 add @-11:5 1 1
-weaksub 1 @-11:5 1
-weaksub 1.2 @-40:3 1.2
+# A result that needs more than NPLACES digits cannot be represented; it is
+# currently cut to NPLACES digits without any error (silent truncation).
+# The operation should detect the overflow instead ("abort" stands for that
+# until there is a way to return an error).
+xfail NEW-tumble.c:overflow absadd 1 @-11:5 abort
+xfail NEW-tumble.c:overflow absadd 1.2.3 @-40:7 abort
+xfail NEW-tumble.c:overflow add 1 @-11:5 abort
+xfail NEW-tumble.c:overflow weaksub 1 @-11:5 abort
+xfail NEW-tumble.c:overflow weaksub 1.2 @-40:3 abort
 # All NPLACES digits equal but not the same tumbler (sign or exponent
 # differ): the digit comparison used to run past the mantissa.
 strongsub -1.5 1.5 0
@@ -344,6 +349,10 @@ prefix 1.2 3 3.1.2
 prefix 0 3 3
 prefix 0.5 3 3.0.5
 prefix 1.2.3.4.5.6.7.8.9.10 1 1.1.2.3.4.5.6.7.8.9.10
+# The span key of a link in a version of a version needs 12 digits; the
+# last digit is dropped, so links ...0.2.5 and ...0.2.6 get the same key.
+xfail NEW-tumble.c:prefixtumbler-overflow prefix 1.1.0.1.0.1.1.1.0.2.5 1 abort
+xfail NEW-tumble.c:prefixtumbler-overflow prefix 1.1.0.1.0.1.1.1.0.2.6 1 abort
 behead 1.2.3 2.3
 behead 1 0
 behead 1.0.3 0.3
@@ -356,9 +365,10 @@ docvstream 1.1.0.1.0.1 1.1 1.1.0.1.0.1.0.1.1
 docvstream 1.1.0.1.0.1 2.5 1.1.0.1.0.1.0.2.5
 docvstream 1 1 1.0.1
 docvstream 1.2.3.4.5.6.7.8.9 7 1.2.3.4.5.6.7.8.9.0.7
-# a V address that does not fit is cut off at NPLACES places
-docvstream 1.1.0.1.0.1.0.1 1.2.3 1.1.0.1.0.1.0.1.0.1.2
-docvstream 1.2.3.4.5.6.7.8.9.10 5 1.2.3.4.5.6.7.8.9.10
+# A V address that does not fit after doc.0 is currently cut off at NPLACES
+# places without an error (silent truncation); it should fail.
+xfail NEW-tumble.c:overflow docvstream 1.1.0.1.0.1.0.1 1.2.3 abort
+xfail NEW-tumble.c:overflow docvstream 1.2.3.4.5.6.7.8.9.10 5 abort
 
 # ------------------------------------------------------- tumblercheck
 check 0 true

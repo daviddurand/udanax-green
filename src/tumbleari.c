@@ -61,6 +61,9 @@ INT tumblerptrtofixed(humber p, tumbler *tptr) {
     else {
         mantissadigitptr = p + functionlengthof(p);
     }
+    /* REVIEW(c17): silent truncation: a stored tumbler with more than NPLACES
+       digits (written by a build with a larger NPLACES, or corrupt data) is
+       read as its first NPLACES digits, with no error. */
     for (i = 0; i < NPLACES && mantissadigitptr < humberEnd; i++) {
         if (mantissadigitptr[0] <= 127) { /* see intof*/
             tptr->mantissa[i] = mantissadigitptr[0];
