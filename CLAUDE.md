@@ -1,0 +1,61 @@
+# Working on the Udanax Green (Xanadu) port
+
+C17 port of the 1980s Udanax Green backend.  Read `README.md` first; the
+tumbler model is in `docs/TUMBLERS.md`, remaining bugs in
+`docs/KNOWN_BUGS.md`, planned work in `docs/TODO.md`.
+
+## Ground rules
+
+- This repository is all the Xanadu Green code that exists.  There are no
+  other clients, so the FEBE protocol, the daemon login, the `enf.enf`
+  format and internal interfaces may change freely; no compatibility shims.
+- Bugs are fixed only when the user asks.  Otherwise **note every bug as
+  soon as it is found** -- including during analysis or while answering a
+  question:
+  1. a `/* REVIEW(c17): ... */` comment at the site explaining what is
+     wrong and what can happen;
+  2. an `xfail REF` case in `tests/unit/data/*.txt` when the bug can be
+     shown there (REF names the note; `NEW-<file>:<what>` for new ones);
+  3. `make known-bugs` to regenerate `docs/KNOWN_BUGS.md` (classify a new
+     note in `tools/known_bugs_categories.json`; the command says how);
+  4. its own commit.
+- When fixing: replace the note with a `/* Fixed: ... */` comment saying
+  what was wrong; drop the `xfail` prefix of the cases that now pass and add
+  new cases; regenerate `docs/KNOWN_BUGS.md`.  Say explicitly when a fix
+  changes behaviour.  Ask the user about judgement calls.
+- Commit documentation separately from code changes.  For comment-only
+  commits, prove it with `tools/comments-only.sh` (compares the comment-free
+  preprocessor output with HEAD).
+
+## Build and test
+
+- `make check` -- build, smoke tests, unit tests.  Success means *no bugs
+  detected*: it fails while known bugs remain, but says whether every
+  failure was expected.  `make check KNOWN_BUGS_OK=1` accepts expected
+  failures; use it to check that nothing *unexpected* broke.
+- Before committing code: `make check KNOWN_BUGS_OK=1` and
+  `make WORD_BITS=64 check KNOWN_BUGS_OK=1`; for memory-related changes also
+  `make sanitize KNOWN_BUGS_OK=1`; for portability or protocol changes also
+  `make check32 KNOWN_BUGS_OK=1` (gcc on i386 in Docker; run it in the
+  background).
+- The build must stay warning-free (strict flags in the Makefile) with clang
+  and gcc and with both word sizes.
+- Unit tests are data-driven: add cases to `tests/unit/data/*.txt` (format
+  at the top of each file and in `tests/unit/README.md`), not C code.
+- Code style: `make format` (4-space indents, braces as in the existing
+  code, closing braces on their own line).
+
+## Navigating and changing code
+
+- Use the LSP tool (clangd, via the `clangd-lsp` plugin) for definitions,
+  references and call hierarchies -- it resolves macros such as
+  `tumbleradd` -> `functiontumbleradd`, which grep does not.  It needs
+  `compile_commands.json`: run `make compdb` in a fresh checkout and after
+  adding source files (the file is not committed).  LSP positions are
+  line/column: look them up freshly; they go stale after edits.
+- For structured edits across many files use Coccinelle (`spatch`, semantic
+  patches); for single sites, ordinary edits.  clang-tidy and clang-query are
+  not installed (no Homebrew LLVM by choice); use clangd and Coccinelle.
+- Tumbler functions document their contracts (argument and result kinds) in
+  comments in `src/tumble.c` and `src/tumbleari.c`; keep these and
+  `docs/TUMBLERS.md` in sync with any change.

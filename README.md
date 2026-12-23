@@ -90,6 +90,10 @@ current directory.
     tests/unit/        data-driven unit tests (`make unit`, also run by
                        `make check`; see tests/unit/README.md)
     .clang-format      formatting rules (`make format`)
+    tools/             known_bugs.py (`make known-bugs`), comments-only.sh
+    docs/              TUMBLERS.md (tumbler model), KNOWN_BUGS.md (generated),
+                       TODO.md (planned work)
+    CLAUDE.md          working methods for Claude Code sessions
 
 ## Tested configurations
 
