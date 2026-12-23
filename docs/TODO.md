@@ -196,6 +196,23 @@ order:
     rearrange, links, versions) against `backend` and several concurrent
     clients against `backenddaemon`.
 
+## Protocol
+
+25. **Exactly one reply per request.**  Check every request handler: a
+    handler that writes part of a reply and then fails, or answers before
+    doing the work (as rearrange did), leaves the client reading replies out
+    of step or misinformed.
+26. **A better protocol** (long term): FEBE is a 1980s ad-hoc text format
+    -- 7-bit text, no escaping, no request ids, one "?" for every kind of
+    failure.  Length-prefixed requests (PLAN) fix the framing only.
+
+## Editing semantics
+
+27. **Rearrange cuts past the end of the text** are accepted: the text
+    moved there leaves a gap in the document (tests/unit/data/
+    engine-edit.txt, `rearrange-past-the-end`).  Odd, but kept for now;
+    decide whether to reject them or close the gap.
+
 ## Tooling and strictness
 
 20. **More compiler checks**: `-Wextra`, `-Wconversion`/`-Wsign-conversion`

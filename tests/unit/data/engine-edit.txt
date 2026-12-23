@@ -229,8 +229,8 @@ scenario rearrange-single-characters
 end
 
 # Cuts past the end of the text: the moved text leaves a gap (1.200 to
-# 1.273 is empty afterwards).  The document's vspan covers the gap.  Whether
-# such cuts should be allowed is an open question.
+# 1.273 is empty afterwards), and the document's vspan covers the gap.  Odd
+# behaviour, kept for now (docs/TODO.md item 27).
 scenario rearrange-past-the-end
     init
     febe 11~11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
