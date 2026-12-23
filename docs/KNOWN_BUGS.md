@@ -25,13 +25,13 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Overflow / silent truncation | 1 |
-| Logic errors | 28 |
+| Logic errors | 27 |
 | Server robustness / security | 14 |
 | Error handling / crash consistency | 14 |
 | Use-after-free / leaks / stale data | 5 |
 | Portability | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **65** |
+| **Total** | **64** |
 
 ## Overflow / silent truncation (1)
 
@@ -39,7 +39,7 @@ Results that need more digits than a tumbler holds (NPLACES = 11) are cut short 
 
 - `src/tumble.c:597` -- silent truncation when the result needs more than NPLACES digits, as in absadd().
 
-## Logic errors (28)
+## Logic errors (27)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
@@ -59,7 +59,6 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/edit.c:240` -- sortknives() does not always sort. After a swap it does --i to step back, but the loop's ++i brings it straight back to the same pair, so a blade that must move more than one place stays where it is: cuts given as 1.1...
 - `src/granf2.c:41` -- this reads the orglstuff arm of the granstuff union before infotype is checked.
 - `src/granf2.c:172` -- when the hint's address has no entry in the granfilade (e.g. the default account 1.1.0.1 of a fresh enf.enf), the new orgl gets the hint's address itself, so the first document created gets the account's own address 1...
-- `src/init.c:59` -- COPY is missing (in the original too): copy() in fns.c is never called, so a COPY request gets nullfun()'s "?".
 - `src/ndcuts.c:60` -- the GRAN case is only half handled.  slicecbcpm treats the crum as 2D: it never splits the text in cinfo.textstuff, and its move2dinfo punning copies just sizeof(tumbler) bytes of the GRAN cinfo union via the type2dcb...
 - `src/ndcuts.c:230` -- the original note also doubted whether peeling ptr's LEFTMOST son onto a RIGHT brother keeps the enfilade ordered; newpeelcrumoffnd() recomputes the son's displacement relative to its new father, which is what nd enfi...
 - `src/ndcuts.c:395` -- this sets the width in EVERY dimension to the cut offset measured in dimension 'index'.

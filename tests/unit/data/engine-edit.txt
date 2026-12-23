@@ -422,17 +422,23 @@ scenario rearrange-two-cuts
     febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
 end
 
-# COPY (2~doc~vsa~specset~) is not in the request table (init.c), so it
-# answers "?".  Here "hello" is copied from 1.1.0.1.0.1 to the end of
-# 1.1.0.1.0.2.
+# COPY (2~doc~vsa~specset~) puts the content of the specset into doc at
+# vsa, sharing it (it was missing from the request table until the fix).
+# "hello" of 1.1.0.1.0.1 is copied to the end of 1.1.0.1.0.2, then "world"
+# to its start; a copy from a document that does not exist fails.
 scenario copy
     init
     febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 35~0.1.1.0.1.0.1~0~
     febe 11~|35~0.1.1.0.1.0.2~2~1~|0~0.1.1.0.1.0.2~0.1.1~1~t4~say\s 11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.2~0~
-    xfail NEW-init.c:copy febe 2~0.1.1.0.1.0.2~0.1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 2~
-    xfail NEW-init.c:copy febe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.9~ 5~1~t9~say\shello
-    xfail NEW-init.c:copy febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~1~v~0.1.1.0.1.0.2~1~0.1.1~1.9~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.2.0.1.5~1.5~
+    febe 2~0.1.1.0.1.0.2~0.1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 2~
+    febe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.9~ 5~1~t9~say\shello
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~1~v~0.1.1.0.1.0.2~1~0.1.1~1.9~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.2.0.1.5~1.5~
+    febe 2~0.1.1.0.1.0.2~0.1.1~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~ 2~
+    febe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.14~ 5~1~t14~worldsay\shello
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~1~v~0.1.1.0.1.0.2~1~0.1.1~1.14~ 10~2~0.1.1.0.1.0.1.0.1.7~0.1.1.0.1.0.2.0.1.1~1.5~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.2.0.1.10~1.5~
+    febe 2~0.1.1.0.1.0.2~0.1.1~1~v~0.1.1.0.1.0.9~1~0.1.1~1.5~ ?
+    febe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.14~ 5~1~t14~worldsay\shello
 end
 
 # rearrange() answers "3~" before dorearrange() runs, so a request that
