@@ -22,8 +22,6 @@ bool firstputforrequest;
 #define TEXTFLAG 't'
 #define FAILFLAG '?'
 
-/*#define xuputc(c,fd) putc ((c), (fd))*/
-
 void xuputc(int c, FILE *fd) {
     if (putc(c, fd) == EOF) {
         perror("xuputc");
@@ -38,8 +36,6 @@ void xuputc(int c, FILE *fd) {
 }
 
 void xuputstring(char *string, FILE *fd) {
-    /*while (*string)
-     xuputc (*string++, fd);*/
     fwrite(string, 1, strlen(string), fd);
 }
 
@@ -64,12 +60,6 @@ void putnum(FILE *outfile, INT num) {
 }
 
 void sendresultoutput(typetask *taskptr) {
-    /*  FILE *fd;
-     fd = taskptr->outp;
-     write (fd->_file, fd->_base, (INT) (fd->_ptr - fd->_base));
-     fd->_ptr = fd->_base;
-     fd->_cnt = BUFSIZ;
-     */
     fflush(taskptr->outp);
 }
 
@@ -150,11 +140,6 @@ void putitem(typetask *taskptr, typeitem *itemptr) {
             puttext(taskptr, (typetext *)itemptr);
             break;
         case ADDRESSID:
-            /*
-         fprintf (taskptr->errp, "X put address ");
-         puttumbler (taskptr->errp, &itemptr->address);
-         fprintf(taskptr->errp, "\n");
-         */
             puttumbler(outfile, &((typeaddress *)itemptr)->address);
             break;
 
@@ -196,7 +181,6 @@ void puttext(typetask *taskptr, typetext *textptr) {
     xuputc(TEXTFLAG, taskptr->outp);
     putnumber(taskptr->outp, textptr->length);
 
-    /*        write (fileno(taskptr->outp), textptr->string, textptr->length); */
     for (i = 0; i < textptr->length; ++i)
         xuputc(textptr->string[i], taskptr->outp);
 }
@@ -273,11 +257,6 @@ void putshowrelationof2versions(typetask *taskptr, typespanpairset relation) {
 }
 
 void putcreatenewdocument(typetask *taskptr, typeisa *newdocisaptr) {
-    /*
-     fprintf (taskptr->errp, "X new document created ");
-     puttumbler (taskptr->errp, newdocisaptr);
-     fprintf (taskptr->errp, "\n");
-     */
     putnumber(taskptr->outp, CREATENEWDOCUMENT);
     putisa(taskptr, newdocisaptr);
 }
@@ -326,7 +305,6 @@ void putretrieveendsets(typetask *taskptr, typespecset fromset, typespecset tose
 }
 
 void putrequestfailed(typetask *taskptr) {
-    /*gerror("putrequestfailed \n");*/
     xuputc(FAILFLAG, taskptr->outp);
 }
 

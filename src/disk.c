@@ -47,8 +47,6 @@ static char *findliveloaf(typeuberrawdiskloaf *loaf, typediskloafptr diskptr, co
 INT findnumberofdamnsons(typediskloafptr diskptr) {
     typeuberrawdiskloaf loaf;
     char *loafp;
-    /*  INT refcount; */
-    /*  INT numberofunterloafs; */
     INT numberofsons;
     INT height, enftype;
     INT isapex;
@@ -101,7 +99,6 @@ INT changerefcount(typediskloafptr diskptr, INT delta) {
 }
 
 INT changeunterrefcount(typediskloaf *wholeloafp, char *originalloafp, INT delta) {
-    /*typediskloaf loaf;*/
     INT ret;
     INT numberofsons;
     char *loafp;
@@ -114,12 +111,8 @@ INT changeunterrefcount(typediskloaf *wholeloafp, char *originalloafp, INT delta
     char *refcountloafp;
 
     loafp = (char *)originalloafp;
-    /*loafp += 3;*/
     hgetfromloaf(&size, loafp);
     hgetfromloaf(&isapex, loafp);
-    /*if (isapex //ISAPEX//){
-     gerror("attempt to read apex in chengerefcount\n");
-     }*/
     hgetfromloaf(&height, loafp);
     hgetfromloaf(&enftype, loafp);
     hgetfromloaf(&numberofsons, loafp);
@@ -135,7 +128,6 @@ INT changeunterrefcount(typediskloaf *wholeloafp, char *originalloafp, INT delta
     if ((INT)refcount > 0) {
         /*fprintf(stderr,"changeunterrefcount B \n");*/
         if (oldlength == newlength) {
-            /*(void)humberput(refcount, loafp-oldlength, &dummylength);*/
         }
         else {
             /*fprintf(stderr,"changeunterrefcount C \n");*/
@@ -183,7 +175,6 @@ INT changeunterrefcount(typediskloaf *wholeloafp, char *originalloafp, INT delta
                sizeof(typeuberrawdiskloaf) - (size_t)(originalloafp - (char *)wholeloafp) - size);
         /*fprintf(stderr,"changeunterrefcount L \n");*/
         *originalloafp = 1;
-        /*  diskfree (diskptr.diskblocknumber);*/
     }
     /*fprintf(stderr,"leaving changeunterrefoount \n");*/
     return (ret);
@@ -260,13 +251,11 @@ void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber) {
      qerror ("readloaf read a loaf with refcount < 0\n");
      }*/
     ++nolread;
-    /*return (TRUE);*/
 }
 
 /* Writes stuff at loaf onto piece of disk named by loafptr
  */
 void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
-    /*typeuberdiskloaf loaf;*/
     typeuberrawdiskloaf loaf;
     char *temp;
     char *end, *blockend = (char *)&loaf + sizeof(loaf);
@@ -341,9 +330,7 @@ void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
     /*fprintf(stderr,"leaving wrietloaf\n");*/
 }
 
-void actuallywriteloaf(
-    /*INT size;*/
-    typeuberrawdiskloaf *loafptr, INT diskblocknumber) {
+void actuallywriteloaf(typeuberrawdiskloaf *loafptr, INT diskblocknumber) {
     /*fprintf(stderr,"entering actuallywriteloaf diskblocknumber = %d\n",diskblocknumber);*/
     /*dumphexstuff(loafptr);*/
     writethruhash(loafptr, diskblocknumber);
@@ -370,7 +357,6 @@ void actuallywriteloaf(
         qerror("write\n");
     }
     ++nolwrote;
-    /*   return (TRUE);*/
 }
 
 bool initenffile(void) {

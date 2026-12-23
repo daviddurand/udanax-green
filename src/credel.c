@@ -25,16 +25,6 @@ static INT nreapings = 0;
 
 INT reservnumber = 0;
 
-/*
- void
- etag(ptr, tag)
- char * ptr;
- tagtype tag;
- {
- *(ptr -sizeof(tagtype)) = tag;
- }
- */
-
 INT *eallocwithtag(unsigned nbytes, tagtype tag) {
     char *ret;
     if (tag == CBCTAG || tag == CUCTAG) {
@@ -48,7 +38,6 @@ INT *eallocwithtag(unsigned nbytes, tagtype tag) {
             gerror("eallocwithtag: out of memory\n");
         ret += TAGSLOTSIZE;
     }
-    /*    etag((char*)ret,tag);*/
     *(ret - TAGSLOTSIZE) = tag;
     return ((INT *)ret);
 }
@@ -65,7 +54,6 @@ INT *ealloc(/* with tag*/
         ret = (char *)falloc(nbytes + TAGSLOTSIZE);
 
         if (ret) {
-            /*        setmem(ret+sizeof(tagtype),nbytes,0xf9);  */
             *(tagtype *)ret = 0;
             return (INT *)(ret + TAGSLOTSIZE);
         }
@@ -76,7 +64,6 @@ INT *ealloc(/* with tag*/
            could be smaller) and try again. */
         if (grimreaper == NULL) {
             grabmorecore((size_t)nbytes + TAGSLOTSIZE + 2 * sizeof(HEADER));
-            /*qerror ("Why am I out of room?\n");*/
             continue;
         }
         grimlyreap();
@@ -87,7 +74,6 @@ INT *ealloc(/* with tag*/
 void efree(/* with tag */
            char *ptr) {
 
-    /*  ffree(ptr);   */
     if (*(ptr - TAGSLOTSIZE) == CBCTAG || *(ptr - TAGSLOTSIZE) == CUCTAG) {
 #ifdef NEWALLOC
         freetoqueue(ptr - TAGSLOTSIZE);
@@ -99,13 +85,6 @@ void efree(/* with tag */
         free(ptr - TAGSLOTSIZE);
     }
 }
-/*
- void efreewithtag(ptr)
- char * ptr;
- {
- ffree(ptr - TAGSLOTSIZE);
- }
- */
 void initgrimreaper(void) {
     grimreaper = NULL;
 }
@@ -143,9 +122,6 @@ void grimlyreap(void) {
             /*lookatalloc();*/
             xgrabmorecore();
             break;
-            /*
-             gerror ("I'm getting bored in grimlyreap.\n");
-             */
         }
         if (grimreaper->age == RESERVED) {
             continue;
@@ -231,7 +207,6 @@ bool isreapable(int *fuckinap, typecorecrum *localreaper) {
             return (TRUE);
         }
     }
-    /*if height == 0 and not cinfo.orglincore return TRUE */
     if (!localreaper) {
         gerror("in isreapable localreaper is NULL\n");
     }
@@ -462,15 +437,6 @@ typecuc *createenf(INT enftype) {
         ((typecbc *)ptr)->cinfo.infotype = GRANNULL; /*KLUGE will this work?? */
     }
     ivemodified(ptr);
-    /*  if(enftype == GRAN){
-     levelpush(fullcrumptr);
-     adopt (createcrum(0,enftype), RIGHTBRO, fullcrumptr->leftson);
-     adopt(createcrum(0,enftype),SON,fullcrumptr->leftson->rightbro);
-     ptr = fullcrumptr->leftson->leftson;
-     tumblerincrement(&(ptr->cwid.dsas[WIDTH]),2,1,&(ptr->cwid.dsas[WIDTH]));
-     setwispupwards(ptr,1);
-     }
-     */
     return (fullcrumptr);
 }
 

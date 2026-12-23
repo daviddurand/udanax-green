@@ -63,7 +63,6 @@ bool findlinksfromtothreesp(typetask *taskptr, typespanf spanfptr, typespecset f
     typelinkset threelinkset;
     INT olddebug = debug;
 #if DEBUG_SPANF
-    /*debug = isxumain;*/
     if (debug) {
         fprintf(stderr, "findlinksfromtothreesp fromset = %p, toset = %p, threeset = %p\n",
                 fromvspecset, tovspecset, threevspecset);
@@ -272,12 +271,6 @@ bool retrievesporglsetinrange(typetask *taskptr, typesporglset sporglptr, typesp
             sporglsetptr = (typesporglset *)&sporglset->next;
 
             tmp = c->nextcontext;
-            /*if (c->contexttype == GRAN)
-             --contextnum;
-             else
-             --c2dontextnum;
-
-             efree((char*)c);*/
 
             c = tmp;
         }

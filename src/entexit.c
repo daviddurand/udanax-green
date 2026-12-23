@@ -27,13 +27,6 @@ void initmagicktricks(void) {
     numdiskblocksinloaf = NUMDISKBLOCKSINLOAF;
     maxthingies = MAXTHINGIESINLOAF;
     numdiskloafsinheader = NUMDISKLOAFSINHEADER;
-    /*fprintf(stderr,"numbytesinloaf = %d numdiskblocksinloaf = %d maxthingies = %d numdiskloafsinheader = %d\n",numbytesinloaf,numdiskblocksinloaf,maxthingies,numdiskloafsinheader);
-
-//fprintf(stderr,"sizeof typediskloaf = %d sizeof typeuberdiskloaf = %d sizeof typeuberrawdiskloaf = %d \n", sizeof(typediskloaf), sizeof(typeuberdiskloaf),sizeof(typeuberrawdiskloaf));//
-
-fprintf(stderr,"sizeof(typeducloaf) = %d sizeof(typedbcloaf) = %d sizeof(type2ddbcloaf) = %d\n"
-,sizeof(typeducloaf) , sizeof(typedbcloaf) , sizeof(type2ddbcloaf) );
-*/
     initgrimreaper();
     inithash();
     initqueues();

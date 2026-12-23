@@ -146,9 +146,6 @@ INT whereoncontext(register typecontext *ptr, tumbler *address,
             tumbleradd(&left, &ptr->contextwid.dsas[WIDTH], &right);
             break;
         case SPAN:
-            /*zzz       if (iszerotumbler (&ptr->contextwid.dsas[SPANRANGE])) {
-         qerror ("zero spanrange in whereoncontext\n");
-         }  */
         case POOM:
             movetumbler(&ptr->totaloffset.dsas[index], &left);
             tumbleradd(&left, &ptr->contextwid.dsas[index], &right);
@@ -193,7 +190,6 @@ void context2span(typecontext *context, typespan *restrictionspanptr, INT idx1,
                   typespan *foundspanptr, INT idx2) {
     tumbler upperbound, lowerbound;
     typedsp grasp, reach;
-    /*  INT i; */
 
     /*foo("entering context2span\n");*/
     /*foocontext("context = \n",context);*/

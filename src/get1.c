@@ -175,11 +175,6 @@ bool getretrieveendsets(typetask *taskptr, typespecset *specsetptr) {
 }
 
 bool getxaccount(typetask *taskptr, typeisa *accountptr) {
-    /*tumblerclear (accountptr);
-     return (TRUE);
-     */
-
-    /* prompt (taskptr, "account? ");*/
 
     tumbler account;
 

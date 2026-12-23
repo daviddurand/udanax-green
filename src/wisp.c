@@ -23,16 +23,6 @@ void dspsub(typedsp *a, typewisp *b, typedsp *c, INT enftype) {
     locksubtract(a->dsas, b->dsas, c->dsas, (unsigned)dspsize(enftype));
 }
 
-/*widequal(a,b)
- char//typewisp// *a,*b;
- {
- INT i;
- for( i=0 ;i<widsize(enftype);i++){
- if(*a++ != *b++)
- return(FALSE);
- }
- return(TRUE);
- }*/
 /*              These two routines are presently macros
  INT
  dspsize (enftype)
@@ -125,11 +115,6 @@ bool setwisp(typecorecrum *ptr) {
 }
 
 /* the local widditive operation in sequential enfilades */
-/*widopseq (aptr, bptr, cptr)
- typewid *aptr,*bptr,*cptr;
- {
- lockadd (aptr->dsas, bptr->dsas, cptr->dsas, widsize(GRAN));
- }*/
 #define widopseq(a, b, c) lockadd((a)->dsas, (b)->dsas, (c)->dsas, widsize(GRAN))
 /* the widditive operation in sequential enfilades */
 bool setwidseq(typecuc *father) {
@@ -290,22 +275,3 @@ bool lockis1story(tumbler *lock, unsigned loxize) {
             return (FALSE);
     return (TRUE);
 }
-/*setwispallthewayupwards (ptr)
- typecuc *ptr;
- {
- typecuc *father, *findfather(),*oldptr;
- bool changed;
- if (!ptr)
- return;
- oldptr = ptr;
- for (; ptr; ptr = father) {
- father = findfather (ptr);
- for(ptr = findleftmostbro(ptr);ptr;ptr= getrightbro(ptr)){
- setwisp (ptr);
- }
- }
- if(TRUE&&changed){
- ivemodified(oldptr);
- }
- }
- */

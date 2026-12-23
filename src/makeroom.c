@@ -17,7 +17,6 @@ void makeroomonleftnd(typecuc *father, typedsp *offset, typewid *origin, typedsp
     INT savedebug;
 
     savedebug = debug;
-    /*if(!is1story(offset)){ debug = TRUE; } */
     foo("entering makeroomonleftnd\n");
 #endif
     prologuend((typecorecrum *)father, offset, grasp, (typedsp *)NULL);

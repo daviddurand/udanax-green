@@ -119,8 +119,6 @@ void recombinend(typecuc *father) {
         for (j = i + 1; sons[i] && j < n; j++) {
             if (i != j && sons[j] && ishouldbother((typecuc *)sons[i], (typecuc *)sons[j])) {
                 takeovernephewsnd((typecuc **)&sons[i], (typecuc **)&sons[j]);
-                /*break;*/
-                /*break;//zzz6/16/84 reg//*/
             }
         }
     }
@@ -129,17 +127,6 @@ void recombinend(typecuc *father) {
 }
 bool randomness(double probability) {
     return (TRUE);
-    /*
-     i += probability;
-     if(i>=1.){
-     while (i>1){
-     i -= 1.;
-     }
-     return(TRUE);
-     }else{
-     return FALSE;
-     }
-     */
 }
 
 bool ishouldbother(typecuc *dest, typecuc *src) {
@@ -186,7 +173,6 @@ int takeovernephewsnd(typecuc **meptr, typecuc **broptr) {
         for (i = 0; i < n && roomformoresons(me); i++) {
             ptr = sons[i];
             takenephewnd(me, (typecuc *)ptr);
-            /*fixincoresubtreewids(me);*/
             ret = TRUE;
         }
     }
@@ -231,7 +217,6 @@ void eatbrossubtreend(typecuc *me, typecuc *bro) {
     setwispupwards(me, 0);
     setwispupwards(oldfather, 1);
     ivemodified((typecorecrum *)me);
-    /*fixincoresubtreewids(me);*/
 }
 
 void takenephewnd(typecuc *me, typecuc *nephew) {

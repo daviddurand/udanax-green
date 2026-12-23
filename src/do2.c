@@ -46,7 +46,6 @@ bool specset2ispanset(typetask *taskptr, typespec *specset, typeispanset *ispans
             }
         }
     }
-    /*zzz   *ispansetptr = NULL;  */
 #if DEBUG_FEBE
     fooitemset("specset2ispanset\nISPANSET\n", (typeitemset)(*save));
 #endif

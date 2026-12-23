@@ -83,7 +83,6 @@ void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index) {
     }
     sortknives(&knives);
     makeoffsetsfor3or4cuts(&knives, diff);
-    /*for(i=1;i<=knives.nblades;i++){fprintf(stderr,"\noffset for cut %d = ",i);dumptumbler(&diff[i]);}*/
     makecutsnd(fullcrumptr, &knives);
     newfindintersectionnd(fullcrumptr, &knives, &father, &foffset);
     prologuend((typecorecrum *)father, &foffset, &fgrasp, (typedsp *)NULL);
@@ -166,7 +165,6 @@ INT rearrangecutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives
 INT insertcutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives) {
     INT i, cmp; /*hacked from delete*/
 
-    /*for (i = knives->nblades-1; i >= 0; --i){*/
     if (knives->nblades == 2) {
         i = 1;
         cmp = whereoncrum(ptr, offset, &knives->blades[i], knives->dimension);
@@ -188,7 +186,6 @@ INT insertcutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives) {
         return (1);
     }
 
-    /* }*/
     return (0);
 }
 

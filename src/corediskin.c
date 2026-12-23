@@ -49,7 +49,6 @@ static void unpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typecu
     varunpackloaf(insidediskblocknumber, uloafptr, father);
     return;
 }
-/*#define hgetfromloaf(ip,lp) (*(ip)=intof(lp),fprintf(stderr,"hgetfromloaf gets %d\n",*(ip)),(lp)=((char*)lp)+lengthof(lp))*/
 
 static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typecuc *father) {
     typediskloaf *xloafptr;
@@ -65,7 +64,6 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
     }
     xloafptr = lookinsideloaffor(insidediskblocknumber, uloafptr);
     loafp = (char *)xloafptr;
-    /*loafp += 3;*/
     hgetfromloaf(&size, loafp);
     hgetfromloaf(&isapex, loafp);
     /*fprintf(stderr,"isapex = %d\n",isapex);*/
@@ -135,7 +133,6 @@ void inloaf(typecuc *father) {
         gerror("Its already got sons, and we aren't going to use pseudo-crums!\n");
     readloaf(&loaf, father->sonorigin);
     unpackloaf(father->sonorigin.insidediskblocknumber, &loaf, father);
-    /*nchecknumofsons(father);*/
 }
 void inorgl(typecbc *granorglptr) {
     inorglinternal(granorglptr, (typeuberrawdiskloaf *)NULL);
@@ -170,7 +167,6 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     hgetfromloaf(&temp, loafp);
     ptr->numberofsons = temp;
     hgetfromloaf(&temp, loafp);
-    /*ptr->refcount = temp;*/
 
     hgetwiddsp(ptr, &loafp);
     hgetfromloaf(&temp, loafp);
@@ -241,11 +237,6 @@ void hgetinfo(/*this assumes ptr crum is ok except for info*/
                insidediskblocknumber was never read, and 2-D bottom crums lost
                their homedoc.  This now mirrors hputinfo() in corediskout.c. */
             ptr->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber = intof((humber)*loafptrptr);
-            /*  if (temp == 0 || temp == -1) {
-                    fprintf(stderr, "bad diskblocknumber = %d \n", temp);
-                    gerror("boo in hgetinfo");
-                }
-            */
             (*loafptrptr) += lengthof((humber)*loafptrptr);
             ptr->cinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber =
                 intof((humber)*loafptrptr);
@@ -266,80 +257,3 @@ void hgetinfo(/*this assumes ptr crum is ok except for info*/
         }
     }
 }
-
-/*finmoveinfo(fromptr,toptr)
-
- typecbc *fromptr,*toptr;
- {
-
- /  moveinfo(fromptr,toptr);
-
- eturn;//
-
- toptr->cinfo.infotype = fromptr->cinfo.infotype;
-
- if(toptr->cinfo.infotype == GRANTEXT){
-
- //moveinfo(fromptr,toptr);
-
- return;//
-
- toptr->cinfo.granstuff.textstuff.textlength  = fromptr->cinfo.granstuff.textstuff.textlength ;
-
- movmem(fromptr->cinfo.granstuff.textstuff.textstring,toptr->cinfo.granstuff.textstuff.textstring,toptr->cinfo.granstuff.textstuff.textlength);
-
- return;
-
- }else if(toptr->cinfo.infotype == GRANORGL){
-
- //moveinfo(fromptr,toptr);
-
- return;//
-
- toptr->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber  = fromptr->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber ;
-
- toptr->cinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber  = fromptr->cinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber ;
-
- return;
-
- }else if(toptr->cinfo.infotype == GRANNULL){
-
- return;
-
- }else{
-
- fprintf(stderr,"in finmoveinfo bad case  = %d\n",toptr->cinfo.infotype);
-
- gerror("in finmoveinfo bad case  ");
-
- return;
-
- }
-
- //return;
-
- moveinfo(fromptr,toptr);//
- }
-
- */
-/*
-
- inmove2dinfo(fromptr,toptr)
-
- type2dcbc *fromptr,*toptr;
- {
-
- if(fromptr->height){
-
- }else{
-
- toptr->c2dinfo.homedoc = fromptr->c2dinfo.homedoc;
-
- }
-
- return;
-
- //move2dinfo(fromptr,toptr);//
- }
-
- */

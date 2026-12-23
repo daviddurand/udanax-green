@@ -72,13 +72,6 @@ typecuc *getfather(typecorecrum *ptr) {
     return ((typecuc *)ptr);
 }
 
-/*  bool
- isfullcrum(ptr)
- typecorecrum *ptr;
- {
- return (ptr->isapex);
- }
- */
 typecuc *findfullcrum(typecorecrum *descendant) {
     typecuc *ptr;
 
@@ -280,22 +273,6 @@ void transferloaf(typecuc *from, typecuc *to) {
 void levelpull(typecuc *fullcrumptr) {
     /*  typecuc *ptr; */
     return;
-    /*
-     if (!isfullcrum (fullcrumptr))
-     gerror ("Levelpull not called with fullcrum.");
-     if (fullcrumptr->numberofsons > 1)
-     return;
-     if (fullcrumptr->height <= 1)
-     return;
-     ptr = (typecuc *) findleftson (fullcrumptr);
-     dspadd (&fullcrumptr->cdsp, &ptr->cdsp, &fullcrumptr->cdsp, fullcrumptr->cenftype);
-
-     disown (ptr);
-     fullcrumptr->height--;
-     transferloaf (ptr, fullcrumptr);
-     setwispupwards (fullcrumptr,1);
-     freecrum (ptr);
-     */
 }
 
 /*
@@ -371,9 +348,6 @@ void adopt(typecorecrum *new, INT relative, typecorecrum *old) {
         qerror("adopt with NULL\n");
     if (new == old)
         qerror("adopt with both crums same.\n");
-    /*  if (isfullcrum(new))
-     qerror ("adopt called with fullcrum\n");
-     */
     new->cenftype = old->cenftype; /* make crum know what kind it is */
     switch (relative) {
         case LEFTMOSTSON:

@@ -127,9 +127,6 @@ bool linksporglset2specset(typetask *taskptr, typeisa *homedoc, typesporglset sp
 
 void linksporglset2vspec(typetask *taskptr, typeisa *homedoc, typesporglset *sporglsetptr,
                          typevspec *specptr, int type) {
-    /*  typesporglset sporglset;
-
-     sporglset = *sporglsetptr;*/
     specptr->itemid = VSPECID;
     specptr->next = NULL;
     movetumbler(homedoc /*&sporglset->sporgladdress*/, &specptr->docisa);
@@ -143,11 +140,9 @@ void sporglset2vspanset(typetask *taskptr, typeisa *homedoc, typesporglset *spor
                         typevspanset *vspansetptr, int type) {
     typeorgl orgl;
     typeispan ispan;
-    /*  tumbler zero; */
     typesporgl *sporglptr;
 
     sporglptr = (typesporgl *)*sporglsetptr;
-    /*  tumblerclear (&zero); */
     /* Fixed: findorgl's result was ignored, so on failure ispan2vspanset ran on
      * an uninitialized orgl pointer.  Now nothing is added to the vspanset. */
     if (!findorgl(taskptr, granf, homedoc /*&sporglptr->sporgladdress*/, &orgl, type))

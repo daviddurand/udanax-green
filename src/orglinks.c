@@ -308,8 +308,6 @@ typespanset *permute(typetask *taskptr, typeorgl orgl, typespanset restrictionsp
     foospanset("targspanset ", *targspansetptr);
     foospanset("restrictionset is ", restrictionspanset);
 #endif
-    /*consolidatespans(restrictionspanset);
-     foospanset("restrictionset after consolidation is ",restrictionspanset);   */
     for (; restrictionspanset; restrictionspanset = restrictionspanset->next) {
         targspansetptr = span2spanset(taskptr, orgl, restrictionspanset, restrictionindex,
                                       targspansetptr, targindex);
@@ -352,14 +350,6 @@ typespanset *span2spanset(typetask *taskptr, typeorgl orgl, typespanset restrict
     contextfree(context);
     return (&nextptr->next);
 }
-/*
- consolidatespanset(spanset);
- typespan *spanset;
- {
- for(;spanset->next;spanset = spanset->next){
- if(
- }
- }*/
 
 typeitem *onitemlist(typetask *taskptr, typeitem *itemptr, typeitemset *itemsetptr) {
     typeitem *temp, *newitem;

@@ -238,7 +238,6 @@ void findcbcinarea2d(typecorecrum *crumptr, typedsp *offsetptr, tumbler *span1st
             incontextlistnd(headptr, context, index1);
         }
     }
-    /*contextfree(context);*/
     /*foo("leaving findcbcinarea2d\n");*/
 }
 
@@ -356,7 +355,6 @@ INT whereoncrum(/*speed up by subsuming intervalcmp*/
             else if (cmp == EQUAL) {
                 return (ONMYLEFTBORDER);
             }
-            /*      intervalcmppart1(&left,address);*/
             tumbleradd(&left, &ptr->cwid.dsas[index], &right);
             cmp = tumblercmp(address, &right);
             if (cmp == LESS) {
@@ -368,41 +366,12 @@ INT whereoncrum(/*speed up by subsuming intervalcmp*/
             else {
                 return (TOMYRIGHT);
             }
-            /*      intervalcmppart2(&right,address);*/
-            /*gerror("whereoncrum:can't get here\n");*/
-            /*
-                tumbleradd(&offset->dsas[index],&ptr->cdsp.dsas[index], &left);
-                tumbleradd (&left, &ptr->cwid.dsas[index], &right);
-            return (intervalcmp (&left, &right, address));
-*/
         default:
             gerror("whereoncrum: bad enftype\n");
     }
     gerror("whereoncrum: can't get here either\n");
     return (0); /* for lint */
 }
-/*
-
-intervalcmp (left, right, address)
-  tumbler *left, *right, *address;
-{
-  register INT cmp;
-
-        cmp = tumblercmp (address, left);
-        if (cmp == LESS)
-                return (TOMYLEFT);
-          else if (cmp == EQUAL)
-                return (ONMYLEFTBORDER);
-        cmp = tumblercmp (address, right);
-        if (cmp == LESS)
-                return (THRUME);
-          else if (cmp == EQUAL)
-                return (ONMYRIGHTBORDER);
-          else
-                return (TOMYRIGHT);
-}
-
-*/
 
 bool crumintersectsspanseq(typecorecrum *crumptr, tumbler *offsetptr, tumbler *spanstart,
                            tumbler *spanend) {

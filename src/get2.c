@@ -244,10 +244,6 @@ bool gettext(typetask *taskptr, typetext *textptr) {
     if (textptr->length <= 1)
         return (FALSE);
     /* remove newlines */
-    /*
-     if (textptr->string[textptr->length - 1] == '\n')
-     textptr->string[--textptr->length] = '\0';
-     */
     textptr->itemid = TEXTID;
     return (TRUE);
 }

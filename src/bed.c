@@ -173,8 +173,6 @@ int main(int argc, char *argv[]) {
                         closediskfile();
                         exit(0);
                     }
-                    /*testforreservedness("main");*/
-                    /*          logfile = nulllog; */
                     ntaskorcommand++;
                 }
             }

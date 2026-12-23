@@ -104,21 +104,6 @@ void retrievedocvspanset(typetask *taskptr) {
         putrequestfailed(taskptr);
 }
 
-/* void rearrange (taskptr)
- typetask *taskptr;
- {
- typeisa docisa;
- typecutseq cutseq;
-
- if (
- getrearrange (taskptr, &docisa, &cutseq)
- && dorearrange (taskptr, &docisa, &cutseq))
- putrearrange (taskptr);
- else
- putrequestfailed (taskptr);
- }
- */
-
 void rearrange(/* speed hack for unix */
                typetask *taskptr) {
     typeisa docisa;
@@ -196,12 +181,6 @@ void navigateonht(typetask *taskptr) {
 #if DEBUG_FEBE
     error(taskptr, "GACK !  (historical trace)\n");
 #endif
-    /*
-     typeisa docisa, htisa;
-     typehtpath turninginstructions;
-     if (getnavigateonht(taskptr, &docisa, &htisa, &turninginstructions))
-     donavigateonht(taskptr, &docisa, &htisa, &turninginstructions);
-     */
 }
 
 void showrelationof2versions(typetask *taskptr) {
@@ -214,19 +193,6 @@ void showrelationof2versions(typetask *taskptr) {
     else
         putrequestfailed(taskptr);
 }
-
-/*
- void showrelationof2versions (taskptr)
- typetask *taskptr;
- {
- typeisa doc1, doc2;
- INT relation;  // temp //
-
- if (getshowrelationof2versions(taskptr, &doc1, &doc2))
- if (doshowrelationof2versions(taskptr, &doc1, &doc2,  &relation))
- putshowrelationof2versions(taskptr, &relation);
- }
- */
 
 void createnewdocument(typetask *taskptr) {
     typeisa newdocisa;
@@ -258,21 +224,6 @@ void retrievedocvspan(typetask *taskptr) {
         putrequestfailed(taskptr);
 }
 
-/*
- void deletevspan (taskptr)
- typetask *taskptr;
- {
- typeisa docisa;
- typespan vspan;
-
- if (
- getdeletevspan (taskptr, &docisa, &vspan)
- && dodeletevspan (taskptr, &docisa, &vspan))
- putdeletevspan (taskptr);
- else
- putrequestfailed (taskptr);
- }
- */
 void deletevspan(/* kluged unix version for speed */
                  typetask *taskptr) {
     typeisa docisa;

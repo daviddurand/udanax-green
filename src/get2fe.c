@@ -39,9 +39,6 @@ char pullc(typetask *taskptr) {
         if (temp == EOF) {
             fprintf(stderr, "EOF on user %d in pullc\n", user);
             frontenddied(); /* does longjmp in backenddaemon, exit in backend */
-                            /*fprintf (stderr, "Premature end-of-file in backend\n");
-             diskexit (); // try to avoid screwing enf.enf //
-             gerror("pullc");*/
         }
         /* REVIEW(c17): possible -- stripping bit 7 silently corrupts any
            8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice). */
@@ -260,14 +257,6 @@ bool gettext(typetask *taskptr, typetext *textptr) {
         textptr->string[i] = pullc(taskptr);
         /*fprintf (logfile, "%c", textptr->string[i]);*/
     }
-    /*
-     if (i != -1 && i != 0) {
-     write (fileno(taskptr->errp), textptr->string, textptr->length);
-     fprintf(taskptr->errp, "FINIS\n");
-     }
-     else
-     fprintf (taskptr->errp, "read failed\n");
-     */
     /*  if (! (eatchar (taskptr, WORDELIM) || eatchar (taskptr, '\n')))
      return (FALSE);   REDUNDANT */
     /*fprintf (logfile, "\""); */
@@ -281,11 +270,6 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
 
     /*fprintf (logfile, "\nrequest "); */
     taskptr->charinbuff = FALSE;
-    /*
-     return (
-     getnumber (taskptr, requestptr)
-     && validrequest (taskptr, *requestptr));
-     */
     num = 0;
     flag = FALSE;
     while (c = pullc(taskptr)) {

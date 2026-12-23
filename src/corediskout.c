@@ -25,7 +25,6 @@ void diskexit(void) {
 
 /* make sure file is up to date when exitting program */
 static void indiskexit(void) {
-    /*  FILE *record;*/
 
     if (decrementusers()) {
         return;
@@ -96,7 +95,6 @@ void writeenfilades(void) {
 
 #define hputinloaf(hp, lp, tp)                                                                     \
     ((void)humberput((INT)(hp), (humber)(lp), (UINT *)(tp)), (lp) = ((char *)lp) + *(tp))
-/*#define hputwisp(wp,lp,tp) ((tp)=tumblerfixedtoptr((lp),&(wp.dsas[0])),((char*)lp)+=(tp),(tp)=tumblerfixedtoptr((lp),&(wp.dsas[1])),((char *)lp)+=(tp))*/
 
 static void hputwiddsp(typecuc *ptr, char **loafptrptr) {
     int i, nstreams;
@@ -116,20 +114,6 @@ static void hputwiddsp(typecuc *ptr, char **loafptrptr) {
         *loafptrptr += temp;
     }
 }
-
-/*hdump(n,ptr)
- int n;
- char *ptr;
- {
- #if DEBUG_DISK
- int i;
-
- for (i = 0; i < n; i++) {
- fprintf(stderr,"%x ", *(ptr+i));
- }
- #endif
- }
- */
 
 /*
  * Bounds for packing (see varpackloaf()): a humber takes at most 5 bytes, a
@@ -189,7 +173,6 @@ static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int refcount
 #endif
             qerror("Too many sons in packloaf\n");
         }
-        /*      tempptr = loafptr;*/
         loafptr += 3; /*make room for loaflength*/
         hputinloaf(FALSE, loafptr, &temp);
         hputinloaf(father->height - 1, loafptr, &temp);
@@ -198,7 +181,6 @@ static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int refcount
         hputinloaf(refcount, loafptr, &temp);
     }
     else {
-        /*      tempptr = loafptr;*/
         loafptr += 3; /*make room for loaflength*/
         hputinloaf(TRUE, loafptr, &temp);
         hputinloaf(father->height, loafptr, &temp);
@@ -255,10 +237,6 @@ static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int refcount
     return ((int)ret); /* < one loaf */
 }
 
-/*
- #define hputinloaf(hp,lp,tp) (humberput((hp),(lp),(tp)),(lp)=((char*)lp)+*(tp))
- */
-
 void hputinfo(typecbc *ptr, char **loafptrptr) {
     UINT temp;
 
@@ -273,8 +251,6 @@ void hputinfo(typecbc *ptr, char **loafptrptr) {
             (void)humberput((INT)ptr->cinfo.granstuff.textstuff.textlength, (humber)*loafptrptr,
                             &temp);
             *loafptrptr += temp;
-            /*hputinloaf(ptr->cinfo.granstuff.textstuff.textlength,(*loafptrptr),&temp);
-             */
             movmem(ptr->cinfo.granstuff.textstuff.textstring, (*loafptrptr),
                    ptr->cinfo.granstuff.textstuff.textlength);
             *loafptrptr += ptr->cinfo.granstuff.textstuff.textlength;
@@ -287,7 +263,6 @@ void hputinfo(typecbc *ptr, char **loafptrptr) {
             (void)humberput(ptr->cinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber,
                             (humber)*loafptrptr, &temp);
             *loafptrptr += temp;
-            /*hputinloaf(ptr->cinfo.granstuff.orglstuff.diskorglptr,(*loafptrptr),&temp);*/
             return;
         }
         else if (ptr->cinfo.infotype == GRANNULL) {
@@ -352,7 +327,6 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
         reserve((typecorecrum *)orglcbcptr);
         olddiskptr = infoptr->granstuff.orglstuff.diskorglptr;
         subtreewriterecurs(taskptr, orglptr);
-        /*  writefullcrum (orgl);  */
         size = packloaf(orglptr, &loaf, 1, 1);
         (void)humber3put(size, (humber)&loaf, &dummy);
 
@@ -372,20 +346,17 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
             infoptr->granstuff.orglstuff.diskorglptr = temploaf;
             deletefullcrumandgarbageddescendents(olddiskptr, TRUE, (typediskloaf *)NULL,
                                                  olddiskptr /*olddiskptr is just a place holder*/);
-            /*writeloaf(&loaf,infoptr->granstuff.orglstuff.diskorglptr,TRUE);*/
         }
         else {
             if (diskheader.hasenftops) {
                 deletefullcrumandgarbageddescendents(olddiskptr, FALSE, &loaf,
                                                      infoptr->granstuff.orglstuff.diskorglptr);
-                /*writeloaf(&loaf,infoptr->granstuff.orglstuff.diskorglptr,TRUE);*/
             }
             else {
                 writeloaf(&loaf, infoptr->granstuff.orglstuff.diskorglptr, TRUE);
             }
         }
         /* NULL EFFECT HERE */
-        /*ptr->modified = FALSE;*/
         rejuvinate((typecorecrum *)orglcbcptr);
         orglfree(orglptr);
     }
@@ -407,7 +378,6 @@ void deletefullcrumandgarbageddescendents(typediskloafptr diskptr, bool deletefu
         return;
     }
     /*kluge up a bottum crum, use it to read in granf, similarly for spanf*/
-    /*tempcbc = (typecbc *)createcrum(0,GRAN);*/
     tempcbc = &crum;
     initcrum(0, GRAN, (typecorecrum *)&crum);
 
@@ -415,11 +385,9 @@ void deletefullcrumandgarbageddescendents(typediskloafptr diskptr, bool deletefu
     tempcbc->cinfo.granstuff.orglstuff.diskorglptr = diskptr;
     if (deletefullcrumflag) {
         inorglinternal(tempcbc, &crum2);
-        /*reserve(tempcbc);*/
     }
     else {
         inorglinternal(tempcbc, &crum2);
-        /*reserve(tempcbc);*/
         diskset(newdiskptr.diskblocknumber);
         writeloaf(loafp, newdiskptr, FALSE);
     }
@@ -473,7 +441,6 @@ void subtreewrite(typecuc *father) {
     typetask task;
     inittask(&task);
     subtreewriterecurs(&task, father);
-    /*decrementandfreedisk (top);*/
     tfree(&task);
 }
 
@@ -495,12 +462,6 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
         loaffree(father);
         return;
     }
-    /*  if (//father->sonorigin.diskblocknumber == DISKPTRNULL&&//!father->leftson) {
-     fprintf(stderr," case b insubtreewriterecurs sonorigin == -1\n");
-     dumpsubtree(father);
-     gerror("in subtreewriterecurs");
-     }
-     */
     /* in order to guarantee integrity of disk, it's     */
     /*   important to write out or increment sons before */
     /*   father */
@@ -543,7 +504,6 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
 #endif
         uniqueoutloaf(father, 0);
     }
-    /*rejuvinate(father);*/
     loaffree(father);
 }
 
@@ -575,14 +535,12 @@ static void uniqueoutloaf(typecuc *father, int refcount) {
          */
         (void)findleftson(
             father); /* get it in so we know numberof sons zzz KLUGE is this right aug 15 86*/
-                     /*father->numberofsons = findnumberofdamnsons(father);*/
     }
     size = packloaf(father, (typediskloaf *)&loaf, refcount, 0);
     father->sonorigin = partialdiskalloc(size, &newloaf);
     /*dumphexstuff(&loaf);*/
     (void)humber3put(size, (humber)&loaf, &temp);
     /*dumphexstuff(&loaf);*/
-    /*  loaf.numberofunterloafs = 1;*/
     /*dumphexstuff(&loaf);*/
     /*fprintf(stderr,"height in uniqueoutloaf = %d\n",father->height);*/
     writeloaf((typediskloaf *)&loaf, father->sonorigin, newloaf);

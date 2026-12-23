@@ -113,20 +113,6 @@ INT tumblerfixedtoptr(tumbler *ptr, humber p) {
 }
 
 /*
-humberfree(ptr)
-  humber ptr;
-{
-        foofree(ptr);
-}
-*/
-/*  humber
-vartumbleralloc(size)
- UINT size;
-{
-        return(fooalloc(size));
-}
-*/
-/*
  * fooalloc(size) / foofree(p) -- allocate / free storage for humbers
  * (tagged HUMBERTAG).
  */
@@ -171,10 +157,6 @@ UINT calculatetotallength(/* of tumbler ie adds length of exponent in length of 
         gerror("difficultly large length");
     return (333333);
 }
-/*
- * humberput(n, p, len) -- encode count n (>= 0, < 2^31) as a humber at p;
- * *len = bytes used (1 to 5); returns p.
- */
 humber humberput(
     /*unsigned*/
     INT i, humber humberfoo, UINT *lengthofhumberptr) {
@@ -253,23 +235,6 @@ humber humber3put(
         fprintf(stderr, "in humber3put i = %" XU_PRId "\n", i);
         gerror("humber3put called with too larg a value\n");
     }
-    /*
-                }else if (i<THIRDCHAR){
-                        *lengthofhumberptr = 4;
-                        *(humberfoo  )   = 128 +4;
-                        *(humberfoo + 1) = i>>16 ;
-                        *(humberfoo + 2) = i>>8 &0xff;
-                        *(humberfoo + 3) = i & 0xff;
-                }else {
-                        *lengthofhumberptr = 5;
-                        *(humberfoo  )   = 128 +5;
-                        *(humberfoo + 1) = i>>24 ;
-                        *(humberfoo + 2) = i>>16 &0xff;
-                        *(humberfoo + 3) = i>>8 &0xff;
-                        *(humberfoo + 4) = i & 0xff;
-                }
-        }
-*/
     /*fprintf(stderr,"humberput puts %d\n",i);*/
     return (humberfoo);
 }
@@ -417,11 +382,6 @@ UINT lengthofexp(tumbler *ptr) {
 UINT functionlengthof(/* length of humber or vartumbler */
                       humber ptr) {
     int i;
-    /*typedef union{char charlongchar[sizeof(INT)];INT charlonglong;} typecharlong;
-
-  typecharlong temp;
-        temp.charlonglong = 0;
-*/
     if (*ptr < 128)
         return 1;
     switch (*ptr++) {

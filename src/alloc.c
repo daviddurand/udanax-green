@@ -54,33 +54,11 @@ void checkallocedptr(char *ptr, char *string) {
 }
 INT validallocthinge(char *ptr) {
     return (1);
-    /*
-if(!flag){
-    return TRUE;
-}
-    p = (HEADER *)ptr;
-    if (p->s.size == 0 && p != (HEADER *)zzalloctop) {
-        fprintf(stderr, "validallocthinge called with ptr = %x bottom = %x top = %x\n",ptr,zzallocbot,zzalloctop);
-statusofalloc("");
-        gerror("attempt to free zero size thing \n");
-    }
-    if(flag&&(unsigned)ptr > (unsigned)zzalloctop ||(unsigned)ptr<(unsigned)zzallocbot){
-        fprintf(stderr, "validallocthinge called with ptr = %x bottom = %x top = %xn",ptr,zzallocbot,zzalloctop);
-        qerror("bad validity check in alloc");
-        return(0);
-    }
-    return(TRUE);
-*/
 }
 INT *falloc(unsigned nbytes) {
     register HEADER *p, *q;
     register unsigned nunits;
 
-    /*  if (errno) {
-     if (errno != ENOTTY)
-     perror ("xumain/backend/alloc");
-     errno = 0;
-     } */
     if (ingrimreaper) {
 #if DEBUG_ALLOC
         fprintf(stderr, "really error in falloc called from under grimreaper\n");
@@ -154,12 +132,6 @@ static HEADER *weresurethatthisisourmorecore(void) {
 void ffree(char *ap) {
     register HEADER *p, *q;
 
-    /*  if (errno) {
-        if (errno != ENOTTY)
-            perror ("xumain/backend/free");
-        errno = 0;
-    }
-*/
     p = (HEADER *)ap - 1;
     /* REVIEW(c17): validallocthinge() is a stub that always returns 1, so this
        check never fires.  A double free or a pointer not obtained from falloc()
@@ -169,8 +141,6 @@ void ffree(char *ap) {
         if (!validallocthinge((char *)p))
             gerror("wierd free in alloc\n");
     }
-
-    /*  setmem(ap,(p->s.size-1)*(sizeof(HEADER)),0);*/
 
     for (q = allocp; !(p > q && p < q->s.ptr); q = q->s.ptr) {
         if (q >= q->s.ptr && (p > q || p < q->s.ptr)) {

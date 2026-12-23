@@ -13,7 +13,6 @@ void makecutsnd(typecuc *fullcrumptr, typeknives *knives) {
     typewid offset;
 
     logbertmodifiedforcrum(fullcrumptr, user);
-    /*(fprintf(stderr,"\nmakecutsnd knives = \n"); displaycutspm(knives);*/
     clear(&offset, sizeof(offset));
     makecutsdownnd(fullcrumptr, &offset, knives);
     clear(&offset, sizeof(offset));
@@ -38,7 +37,6 @@ void makecutsdownnd(typecuc *fullcrumptr, typewid *offset, typeknives *knives) {
         /*fprintf(stderr,"found toomany sons in makecutsdownnd\n");*/
         if (isfullcrum((typecorecrum *)ptr)) {
             /*fprintf(stderr,"and was fullcrum\n");*/
-            /*return;*/
             levelpush(ptr);
             makecutsnd(fullcrumptr, knives);
             /*fprintf(stderr,"returningfrom makecutsnd\n"); */
@@ -159,7 +157,6 @@ void makeithcutonson(typecorecrum *ptr, typewid *offset, typecorecrum *son, type
         /**/ setwispupwards((typecuc *)ptr, 1); /**/
         if (!crumiscutbyithknife((typecuc *)ptr, offset, knives, i)) {
             /**/ setwispupwards((typecuc *)ptr, 1); /**/
-            /*prologuend(ptr,offset,grasp,NULL);*/
             if (((typecuc *)ptr)->numberofsons == 0) {
 #if DEBUG_ENF
                 displaycutspm(knives);
@@ -280,7 +277,6 @@ void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle) {
     makeroomonleftnd((typecuc *)newuncle, &offset, &origin, &grasp);
     disown(ptr);
     adopt(ptr, LEFTMOSTSON, newuncle);
-    /*dspsub(&father->cdsp,&newuncle->cdsp,&temp,ptr->cenftype); */
     /* 2 &temp <- father->cdsp - newuncle->cdsp check this father temp stuff4/6/85 */
     dspadd(&father->cdsp, &ptr->cdsp, &temp, (INT)ptr->cenftype);
     /*
@@ -292,7 +288,6 @@ void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle) {
     (void)tumblercheckptr((tumbler *)&temp, (INT *)ptr);
 #endif
 
-    /*dspadd(&ptr->cdsp,&temp,&ptr->cdsp, ptr->cenftype);    */
     dspsub(&temp, &newuncle->cdsp, &ptr->cdsp, (INT)ptr->cenftype);
     /* 3 ptr->cdsp  <- temp + ptr->cdsp */
     /*
@@ -314,7 +309,6 @@ void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle) {
         gerror("toomany sons for newuncle\n");
     }
     /*fprintf(stderr,"calling fixincoresubtreewids\n");*/
-    /*fixincoresubtreewids(findfullcrum(ptr));*/
 }
 
 bool crumiscut(typecuc *ptr, typewid *offset, typeknives *knives) {
@@ -407,7 +401,6 @@ void slicecbcpm(typecorecrum *ptr, typewid *offset, typecorecrum *new, tumbler *
         newwid.dsas[i].mantissa[0] = localcut.mantissa[0];
         tumblerjustify(&newwid.dsas[i]);
     }
-    /*locksubtract (&ptr->cwid, &newwid, &new->cwid, widsize (enftype));*/
     locksubtract((tumbler *)&ptr->cwid, (tumbler *)&newwid, (tumbler *)&new->cwid,
                  (unsigned)widsize(enftype));
     movewisp(&newwid, &ptr->cwid);

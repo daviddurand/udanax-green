@@ -84,22 +84,6 @@ bool cutinthiscrumnd(typecorecrum *ptr, typewid *offset, typeknives *knives) {
  ** is satisfied by cut at edge as well as within.
  */
 
-/* //new version//  bool
- allcutswiththiscrumnd (ptr, offset, knives)
- typecorecrum *ptr;
- typewid *offset;
- typeknives *knives;
- {
- INT i,cmp;
-
- for (i = 0; i < knives->nblades; ++i) {
- cmp = whereoncrum (ptr, offset, &knives->blades[i], knives->dimension);
- if (cmp == TOMYLEFT || cmp == TOMYRIGHT)
- return (FALSE);
- }
- return (TRUE);
- }*/
-
 bool allcutswiththiscrumnd(typecorecrum *ptr, typewid *offset, typeknives *knives) {
     tumbler cut;
     INT i, cmp;

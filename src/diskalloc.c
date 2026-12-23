@@ -24,12 +24,6 @@ INT maximumsetupsize = 0;
 
 static char mask[8] = {1, 2, 4, 8, 16, 32, 64, 128};
 
-/*  typediskloafptr partialdiskalloc(size)
-  long size;
-{
-    return(diskalloc());
-}
-*/
 INT isalloced(INT n) {
     /* Fixed: used "|" (always nonzero) and the wrong sense; a set bit in the
        bitmap means the block is FREE.  (Currently unused.) */
@@ -160,14 +154,6 @@ void writeallocinfo(int fd) {
         gerror("write failed");
     }
 }
-/*
-  bool
-isalloced (loafptr)
-  typediskloafptr loafptr;
-{
-    return (!(diskheader.bitmap[loafptr/8] & mask[loafptr%8]));
-}
-*/
 bool goodblock(typediskloafptrdigit diskptr) {
     /* Fixed: there was no range check, so a negative block number (e.g.
        DISKPTRNULL, -1 -> mask[-1]) or one >= BITMAPSIZE*8 from a corrupt disk

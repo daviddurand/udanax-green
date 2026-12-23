@@ -26,8 +26,6 @@ static freediskconscell *fdorderedtable[NUMBEROFFREEDISKBUCKETS];
 
 static freediskconscell *fdhashtable[FDHASHTABLESIZE];
 
-/* The free space recorded in a table entry, as stored (an unsigned short;
-   diskntohs() sign-extends). */
 static INT freespaceof(const freediskentry *e) {
     return (INT)(unsigned short)diskntohs(e->freespaceinloaf);
 }
@@ -100,7 +98,6 @@ void savepartialdiskalloctabletodisk(void) {
         for (; ptr == 0;) {
             bucket++;
             if (bucket >= NUMBEROFFREEDISKBUCKETS) {
-                /*goto endofbuckets;*/
                 loaf.numberofentrysinthisblock = diskhtonl((int32_t)i);
                 loaf.nextdiskblocknumber = 0;
                 actuallywriteloaf((typeuberrawdiskloaf *)&loaf, blocknumber);
@@ -129,7 +126,6 @@ void readpartialdiskalloctablefromdisk(void) {
     freediskarray loaf;
     INT blocknumber, i;
     INT first;
-    /*return;*/
     first = TRUE;
     for (blocknumber = PARTIALFREEDISKLOCATION; blocknumber;
          blocknumber = diskntohl(loaf.nextdiskblocknumber)) {

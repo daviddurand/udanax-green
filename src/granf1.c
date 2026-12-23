@@ -23,7 +23,6 @@ bool findorgl(/*BERT*/
             dumptumbler(isaptr);
             fprintf(stderr, " not open in findorgl temp = %d\n", temp);
 #endif
-            /*gerror("Temporary crash in findorgl\n");*/
             /* ECH ?? or should I simply return FALSE? */
             *orglptr = NULL;
             return FALSE;

@@ -20,15 +20,11 @@ void restrictspecsetsaccordingtoispans(typetask *taskptr, typeispanset ispanset,
     fooitemset("\n specset2 = \n", (typeitemset)(*specset2));
 #endif
     restrictvspecsetovercommonispans(taskptr, ispanset, *specset1, &s1);
-    /*  removespansnotinoriginal (taskptr, *specset1, &s1); */
     removespansnotinoriginal(taskptr, s1, specset1);
     tfreeitemset(taskptr, /**specset1*/ (typeitemset)s1);
-    /*  *specset1 = s1;       */
     restrictvspecsetovercommonispans(taskptr, ispanset, *specset2, &s2);
-    /*  removespansnotinoriginal (taskptr, *specset2, &s2); */
     removespansnotinoriginal(taskptr, s2, specset2);
     tfreeitemset(taskptr, /**specset2*/ (typeitemset)s2);
-    /*  *specset2 = s2;       */
 #if DEBUG_LINKS
     fooitemset("leaving retrievespecsetsaccordingtoispans \n", (typeitemset)(*specset1));
     fooitemset("\n specset2 = \n", (typeitemset)(*specset2));
@@ -192,7 +188,6 @@ bool spanintersection(typespan *aptr, typespan *bptr, typespan *cptr) {
                     break;
                 case GREATER: /*????*/
                     tumblersub(&bend, &aptr->stream, &cptr->width);
-                    /*movetumbler (&bptr->width, &cptr->width);*/
             }
             break;
         case LESS:
@@ -204,7 +199,6 @@ bool spanintersection(typespan *aptr, typespan *bptr, typespan *cptr) {
                     break;
                 case LESS: /*???*/
                     tumblersub(&aend, &bptr->stream, &cptr->width);
-                    /*movetumbler (&aptr->width, &cptr->width);*/
             }
     }
 #if DEBUG_LINKS

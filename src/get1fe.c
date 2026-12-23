@@ -19,42 +19,10 @@
 #include "requests.h"
 
 bool getinsert(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetextset *textsetptr) {
-    /*logfile = reallog;
-
-     printf (logfile, "\nINSERT\n");
-
-     */
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", INSERT);
     return (gettumbler(taskptr, docisaptr) && gettumbler(taskptr, vsaptr) &&
             gettextset(taskptr, textsetptr));
-    /*
-
-     if (! gettumbler (taskptr, docisaptr))
-
-     return (FALSE);
-
-     fprintf(stderr,"\ndocid  ");
-
-     puttumbler(stderr,docisaptr);
-
-     if (! gettumbler (taskptr, vsaptr))
-
-     return (FALSE);
-
-     fprintf(stderr,"\nvsa  ");
-
-     puttumbler(stderr,vsaptr);
-
-     fprintf(stderr,"\n");
-
-     if (! gettextset (taskptr, textsetptr))
-
-     return (FALSE);
-
-     return (TRUE);
-
-     */
 }
 
 bool getretrievedocvspanset(typetask *taskptr, typeisa *docisaptr) {
@@ -63,7 +31,6 @@ bool getretrievedocvspanset(typetask *taskptr, typeisa *docisaptr) {
 }
 
 bool getcopy(typetask *taskptr, typeisa *docisaptr, typeisa *vsaptr, typespecset *localspecsetptr) {
-    /*logfile = reallog; fprintf (logfile, "\nCOPY\n"); */
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", COPY);
     return (gettumbler(taskptr, docisaptr) && gettumbler(taskptr, vsaptr) &&
@@ -71,7 +38,6 @@ bool getcopy(typetask *taskptr, typeisa *docisaptr, typeisa *vsaptr, typespecset
 }
 
 bool getrearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr) {
-    /*logfile = reallog; fprintf (logfile, "\nREARRANGE\n"); */
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", REARRANGE);
     return (gettumbler(taskptr, docisaptr) && getcutseq(taskptr, cutseqptr));
@@ -133,14 +99,12 @@ void getcreatenewdocument(void) {
 }
 
 bool getdeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
-    /*logfile = reallog; fprintf (logfile, "\nDELETEVSPAN\n"); */
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", DELETEVSPAN);
     return (gettumbler(taskptr, docisaptr) && getspan(taskptr, vspanptr, VSPANID));
 }
 
 bool getcreatenewversion(typetask *taskptr, typeisa *docisaptr) {
-    /*logfile = reallog; fprintf (logfile, "\nCREATENEWVERSION\n"); */
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", CREATENEWVERSION);
     return (gettumbler(taskptr, docisaptr));
@@ -181,11 +145,6 @@ bool getretrieveendsets(typetask *taskptr, typespecset *specsetptr) {
 }
 
 bool kluge(void) {
-    /*  fclose (reallog);
-
-     reallog = fopen("xueditlog","a");
-
-     */
     return (TRUE);
 }
 

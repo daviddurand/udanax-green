@@ -91,7 +91,6 @@ void splitcrumsp(typecuc *father) {
     typecorecrum *ptr, *correctone;
 
     for (correctone = ptr = findleftson(father); ptr; ptr = findrightbro(ptr)) {
-        /*                if (tumblercmp(&ptr->cdsp.dsas[SPANRANGE], &correctone->cdsp.dsas[SPANRANGE]) == GREATER)*/
         if (comparecrumsdiagonally(ptr, correctone) == GREATER)
             correctone = ptr;
     }
@@ -111,7 +110,6 @@ void splitcrumpm(typecuc *father) {
 
     for (correctone = ptr = findleftson(father); ptr; ptr = findrightbro(ptr)) {
         if (tumblercmp(&ptr->cdsp.dsas[SPANRANGE], &correctone->cdsp.dsas[SPANRANGE]) == GREATER)
-            /* if (comparecrumsdiagonally(ptr, correctone) == LESS) */
             correctone = ptr;
     }
     peelcrumoffnd(correctone);

@@ -23,19 +23,11 @@ void inittask(typetask *taskptr) {
        so pullc() could return a garbage character first. */
     taskptr->charinbuff = FALSE;
     taskptr->charbuff = 0;
-    /*  tumblerclear(&taskptr->account);*/
 }
 
 bool getaccount(typetask *taskptr, typeisa *accountptr) {
     tumblerclear(accountptr);
     return (TRUE);
-
-    /* prompt (taskptr, "account? ");*/
-
-    /*           gettumbler (taskptr, accountptr)
-     && validaccount(taskptr, accountptr);
-     fprintf(stderr,"in get account \n");
-     return(TRUE); */
 }
 
 INT *taskalloc(typetask *taskptr, INT nbytes) {
@@ -79,7 +71,6 @@ void tfreeexplicit(typetask *taskptr, char *ptr) {
 #if CHECK_ALLOC
     checkpointer("tfreeexplicit: ", ptr);
 #endif
-    /*return;*/
 
     header = (typetthingheader *)ptr;
     --header;

@@ -89,7 +89,6 @@ int checkforopen(tumbler *tp, int type, int connection) {
 }
 
 void logbertmodifiedforcrum(typecuc *crumptr, int connection) {
-    /*logbertmodified(xxx);*/
 }
 
 void logbertmodified(tumbler *tp, int connection) {
@@ -169,7 +168,6 @@ bool removefromopen(tumbler *tp, int connection) {
             if (--bert->count) {
                 return TRUE;
             }
-            /*  status = bert->modified && bert->created ; */
             status = bert->created && !bert->modified;
             if (status) {
                 deleteversion(tp);

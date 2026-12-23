@@ -150,21 +150,8 @@ void assertspecisstring(typespecset specptr, char *string) {
     INT savedebug;
     fprintf(stderr, "assertspecisstring entering \n");
     savedebug = debug;
-    /*debug = FALSE;*/
     inittask(&taskfoo);
     doretrievev(&taskfoo, specptr, &vstuffset);
-    /*  for(i=0;(i<vstuffset->length)&&(string[i] == vstuffset->string[i]);i++)
-     ;
-     if(i != vstuffset->length){
-     fprintf(stderr,"in assertspecisstring failedstring1 =%s string2 =%s %d\n",string,vstuffset->string,vstuffset->length);
-     debug = TRUE;
-     fooitem("spec is ",specptr);
-     fooitem("\nvstuff is ",vstuffset);
-     // crash bang boom //
-     gerror("assertspecisstring asserton failed \n");
-     }
-     fprintf(stderr,"in assertspecisstring succeded %s \n",string);
-     */
     /* Fixed: doretrievev()'s result was ignored and vstuffset could be
        uninitialized or NULL; the text is printed with an explicit length
        because typetext.string is not NUL-terminated. */
@@ -203,12 +190,6 @@ void assertsubtreeisok(typecorecrum *ptr) {
     if (ptr->height == 0) {
         return;
     }
-    /*        if(toomanysons(ptr)){
-     //      dump(ptr);
-     fprintf(stderr,"fatherhas too many sons\n");//
-     //gerror("foo");//
-     }
-     */
     assertsonswispmatchesfather((typecuc *)ptr);
     for (son = ((typecuc *)ptr)->leftson /* findleftson//getleftson//(ptr)*/; son;
          son = son->rightbro) {
@@ -265,7 +246,6 @@ int checkwholesubtree(typecuc *father) {
     if (check(father)) {
         fprintf(stderr, "found something bad in checkwholesubtree\n");
         dumpsubtree(father);
-        /*gerror("in checkwholesubtree");*/
 
         return (1);
     }
@@ -359,8 +339,6 @@ void dumpwid(typewid *widptr, INT enftype) {
 void dumpdsp(typewid *dspptr, INT enftype) {
     INT i, nstreams;
 
-    /*if (enftype == GRAN)
-     return; */
     nstreams = dspsize(enftype);
     fprintf(stderr, "dsp = < ");
     for (i = 0; i < nstreams; ++i) {
@@ -455,14 +433,6 @@ void examine(typetask *taskptr) {
             break;
 
         case 'o':
-            /*      prompt (taskptr, "orgl isa => ");
-         if (!(
-         gettumbler (taskptr, &orglisa)
-         && findorgl (taskptr, granf, &orglisa, &orgl,READBERT))) {
-         fprintf(stderr,taskptr->errp, "\nnot found\n");
-         } else {
-         showspanf (orgl);
-         }*/
             showorgl(taskptr);
             break;
 
@@ -485,17 +455,11 @@ void showorgl(typetask *taskptr) {
 }
 
 void showsubtree(typecorecrum *father) {
-    /*        temp = debug;
-     debug = 5; */
     dumpwholesubtree((typecuc *)father);
-    /*        debug = temp;*/
 }
 
 void showistream(typecuc *granfptr) {
-    /*        temp = debug;
-     debug = 5; */
     dumpistreamgr(granfptr);
-    /*        debug = temp;*/
 }
 
 void showspanf(typecuc *spanfptr) {
@@ -546,7 +510,6 @@ void showspanfcrum(typecorecrum *crumptr, typedsp *offsetptr, INT enfheight) {
 void dumpgranfwids(typetask *taskptr) {
     tumbler subtreewid;
 
-    /*fullheight = ((typecorecrum *)granf)->height;*/
     showgranwids((typecorecrum *)granf, 0, &subtreewid);
     if (!tumblereq(&subtreewid, &((typecorecrum *)granf)->cwid.dsas[WIDTH])) {
         fprintf(stderr, "Granfilade fullcrum wid and widded enfilade don\'t match.\n");
@@ -614,7 +577,6 @@ void showgranwids(/* down is distance from top */
 
 void dumppoomwisps(typecorecrum *orgl) {
 
-    /*fullheight = orgl->height;*/
     showpoomwisps((typecuc *)orgl, 0);
     fprintf(stderr, "\n");
 }
@@ -670,38 +632,6 @@ void dodumpistreamgr(typecuc *crumptr, tumbler *offsetptr) {
 }
 
 void dumpmoleculegr(tumbler *offsetptr, typecbc *cbcptr) {
-    /*        fprintf(stderr,"\n");
-     dumpisagr (offsetptr);
-     if (cbcptr->cinfo.infotype == GRANTEXT) {
-     if (cbcptr->cinfo.textstring[0] == '\n')
-     fprintf(stderr,"\\n");
-     else if (cbcptr->cinfo.textstring[0] == '\t')
-     fprintf(stderr,"\\t");
-     else
-     fprintf(stderr,"%c ",cbcptr->cinfo.textstring[0]);
-     fprintf(stderr,"    | %x  ", cbcptr);
-     dumpwid (&cbcptr->cwid, GRAN);
-     movetumbler (offsetptr, &localoffset);
-     for (i = 1; i < cbcptr->cinfo.textlength; ++i){
-     tumblerincrement (&localoffset, 0, 1, &localoffset);
-     dumpisagr (&localoffset);
-     if (cbcptr->cinfo.textstring[i] == '\n')
-     fprintf(stderr,"\\n");
-     else if (cbcptr->cinfo.textstring[i] == '\t')
-     fprintf(stderr,"\\t");
-     else
-     fprintf(stderr,"%c ",cbcptr->cinfo.textstring[i]);
-     fprintf(stderr,"    |\n");
-     }
-     } else if (cbcptr->cinfo.infotype == GRANORGL) {
-     fprintf(stderr,"%x",cbcptr->cinfo.orglptr);
-     fprintf(stderr,"  | %x  ", cbcptr);
-     dumpwid (&cbcptr->cwid, GRAN);
-     } else {
-     fprintf(stderr,"      | %x  ", cbcptr);
-     dumpwid (&cbcptr->cwid, GRAN);
-     }
-     */
 }
 
 void dumpisagr(tumbler *offsetptr) {

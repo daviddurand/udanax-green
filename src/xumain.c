@@ -34,11 +34,6 @@ int main(void) /* inside temporary */
     processrcfile();
     init(0);
     inittask(&task);
-    /*
-     if (fd = fopen ("xusetup", "r"))
-     task.inp = fd;
-     errno = 0;
-     */
     initmagicktricks();
     taskptrx = &task;
     getaccount(&task, &task.account);
@@ -49,12 +44,6 @@ int main(void) /* inside temporary */
          */
         xanadu(&task);
         testforreservedness("main");
-        /*
-         if (maximumsetupsizehasbeenhit) {
-         fprintf (stderr,"Setup has reached size limit.\n");
-         diskexit ();
-         }
-         */
     }
 }
 
@@ -65,10 +54,6 @@ void xanadu(typetask *taskptr) {
     logstuff = FALSE;
     if (getrequest(taskptr, &request))
         dorequest(taskptr, request);
-    /*
-     else
-     taskptr->inp = stdin;
-     */
     logstuff = FALSE;
     tfree(taskptr);
 }
@@ -86,7 +71,6 @@ void sourceunixcommand(typetask *taskptr) {
     char file[64];
     typeisa docisa;
     typetext *textsetptr;
-    /*char *ealloc();*/
     FILE *infile;
     INT count, lines, bugger;
     INT status;
@@ -95,7 +79,6 @@ void sourceunixcommand(typetask *taskptr) {
     lines = 0;
     bugger = debug;
 
-    /*    dgd: not on Mac!    sprintf (file, "xum%d", getpid()); */
     prompt(taskptr, " Enter unix command : ");
     /* Fixed: the fgets() result was unchecked (unixcommand uninitialized on
        EOF) and an empty line indexed unixcommand[-1]. */
@@ -112,7 +95,6 @@ void sourceunixcommand(typetask *taskptr) {
     if (status = system(unixcommand)) {
         fprintf(stderr, "Exit status = %" XU_PRId "\n", status);
         perror("Xanadu(system call 0)");
-        /*        return (FALSE);       */
     }
     if (debug) {
         prompt(taskptr, "lines until debug : ");
@@ -123,7 +105,6 @@ void sourceunixcommand(typetask *taskptr) {
     }
 
     docreatenewdocument(taskptr, &docisa);
-    /*testforreservedness ("eatunixcommand createdoc");*/
     putcreatenewdocument(taskptr, &docisa);
 
     infile = taskptr->inp;
@@ -140,7 +121,6 @@ void sourceunixcommand(typetask *taskptr) {
         textsetptr->itemid = TEXTID;
         textsetptr->length = (INT)strlen(textsetptr->string);
         doappend(taskptr, &docisa, textsetptr);
-        /*testforreservedness ("eatunixcommand loop");*/
         ++lines;
         tfree(taskptr);
         if (count && --count == 0)

@@ -9,28 +9,8 @@
 #include "xanadu.h"
 #include "enf.h"
 
-/*
- clear (addr, count)
- register char *addr;
- register unsigned count;
- {
- bzero(addr,count);
- //
- while(count--)
- *addr++ = 0;
- //
- }
- */
 void setmem(register char *addr, register unsigned count, int byte) {
     while (count--) {
         *addr++ = byte;
     }
 }
-
-/*movmem(source,dest,count)
- char *source,*dest;
- int count;
- {
- bcopy(source,dest,count);
- }
- */

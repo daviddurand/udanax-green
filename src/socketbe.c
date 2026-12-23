@@ -109,7 +109,6 @@ void new_players(PLAYER players[], /* array of player info structures      */
 #if DEBUG_FEBE
                 fprintf(stderr, "accepted connection from %d ", s);
 #endif
-                /*read ttyname and open socket for it;*/
 
                 /* Fixed: the 'break' error paths below leaked the accepted
                    socket and the FILEs already fdopen'd for it; they now close
@@ -274,12 +273,6 @@ int open_sock(void) /* Open the main socket. */
         perror("socket()");
         exit(1);
     }
-    /*
-     if ((host = gethostbyname(hostname)) == NULL) {
-     perror("gethostbyname()");
-     exit(1);
-     }
-     */
     sockaddr.sin_family = AF_INET;
     sockaddr.sin_port = htons(portname);
     sockaddr.sin_addr.s_addr = /*inetaddr*/ INADDR_ANY;

@@ -71,7 +71,6 @@ void makegappm(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid
 #if CHECK_ENF
     checkwholesubtree(fullcrumptr);
 #endif
-    /*  enfheight = fullcrumptr->height;*/
     clear(&offset, sizeof(offset));
     /* fullcrum alway has zero offset */
     prologuend((typecorecrum *)fullcrumptr, &offset, &grasp, &reach);
@@ -100,7 +99,6 @@ void makegappm(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid
                 break;
             case 1: /*9-17-87 fix */
                 tumbleradd(&ptr->cdsp.dsas[V], &width->dsas[V], &ptr->cdsp.dsas[V]);
-                /*tumbleradd(&width->dsas[V],&ptr->cdsp.dsas[V],&ptr->cdsp.dsas[V]);*/
                 ivemodified(ptr);
                 break;
             default:
@@ -208,7 +206,6 @@ INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin, typewid *width
     movewisp(width, &new->cwid);
     move2dinfo(infoptr, &((type2dcbc *)new)->c2dinfo);
     ivemodified(new);
-    /*setwispallthewayupwards (new//father//);*/
     setwispupwards((typecuc *)new /*father*/, 0);
     setwispupwards(father, 1);
     splitsomething = splitcrumupwards(father);

@@ -75,26 +75,6 @@ bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextse
     /*  typespan thisspan;*/ bool ret;
     /*  INT temp;*/
 
-    /*if(debug){
-     debug = FALSE;
-     spec.docisa = *docisaptr;
-     ((typeitemheader)spec).next = NULL;
-     spec.itemid = VSPECID;
-     spec.vspanset = &thisspan;
-     thisspan.itemid = VSPANID;
-     thisspan.next = NULL;
-     temp = vsaptr->mantissa[1];
-     thisspan.stream = *vsaptr;
-     thisspan.width = fivetumbler;
-     spec.vspanset->stream.mantissa[1] =1// +=5//;
-     copyspecset(taskptr,&spec,&spec2);
-     copyspecset(taskptr,&spec,&spec3);
-     spec3.vspanset->stream.mantissa[1] += textset->length;
-     doretrievev(taskptr,&spec2,&uppervstuffset);
-     vsaptr->mantissa[1] = temp;
-     debug = TRUE;
-     }*/
-
     makehint(DOCUMENT, ATOM, TEXTATOM, docisaptr, &hint);
     ret = (inserttextingranf(taskptr, granf, &hint, textset, &ispanset) &&
            docopy(taskptr, docisaptr, vsaptr, (typespecset)ispanset)

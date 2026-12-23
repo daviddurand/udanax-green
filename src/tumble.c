@@ -155,13 +155,6 @@ INT intervalcmp(tumbler *left, tumbler *right, tumbler *address) {
         return (TOMYRIGHT);
 }
 
-/*  bool
- iszerotumbler(tumblerptr)
- tumbler *tumblerptr;
- {
- return(!(tumblerptr -> mantissa[0]));
- } */
-
 /* Whether *ptr is well formed; if verbose (and DEBUG_TUMBLER), say on
    stderr what is wrong.  Never aborts. */
 /*
@@ -290,20 +283,6 @@ INT tumblerlength(tumbler *tumblerptr) {
     return (nstories(tumblerptr) - tumblerptr->exp);
 }
 
-/*  INT
- nzeroesintumbler (tumblerptr)
- tumbler *tumblerptr;
- {
- INT n, i, count;
-
- n = nstories (tumblerptr);
- for (count = i = 0; i < n; ++i)
- if (tumblerptr->mantissa[i] == 0)
- ++count;
- count -= tumblerptr->exp;
- return (count);
- }*/
-
 /*
  * lastdigitintumbler(t) -- the last significant digit.  Any kind; for a
  * one-story D it is the count (widdiffs() checks the POOM invariant that a
@@ -360,9 +339,6 @@ void partialtumblerjustify(register tumbler *tumblerptr) {
 
     mantissaptr = tumblerptr->mantissa;
     /* test commented out because is done before this routine is called for efficiency */
-    /*  if (mantissaptr[0] != 0) {
-     return;
-     }*/
     for (shift = 0; mantissaptr[shift] == 0; ++shift) {
         if (shift == NPLACES - 1) {
             tumblerptr->exp = 0;
@@ -383,18 +359,8 @@ void partialtumblerjustify(register tumbler *tumblerptr) {
  * tumblercopy(from, to) -- *to = *from (same as movetumbler).  Any kind.
  */
 void tumblercopy(tumbler *fromptr, tumbler *toptr) {
-    /*movmem (fromptr, toptr, sizeof(tumbler));  */
     movetumbler(fromptr, toptr);
 }
-
-/*tumblermin (aptr, bptr, cptr)
- register  tumbler *aptr, *bptr, *cptr;
- {
- if (tumblercmp (aptr, bptr) == LESS)
- movetumbler (aptr, cptr);
- else
- movetumbler (bptr, cptr);
- }*/
 
 /*
  * tumblermax(a, b, c) -- c = the larger of a and b (b if equal).
@@ -439,11 +405,6 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
         cptr->sign = aptr->sign;
         /*absadd returns justified result so no need to justify*/
         /* I'm not so sure of the subtracts, they aren't used much*/
-        /*
-     if(cptr->mantissa[0] == 0){
-     partialtumblerjustify (cptr);
-     }
-     */
     }
     else if (abscmp(aptr, bptr) == GREATER) {
         strongsub(aptr, bptr, cptr);
@@ -478,15 +439,6 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
  */
 void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler *cptr) {
     tumbler temp;
-    /*
-     if(aptr->sign || bptr->sign) {
-     fprintf(stderr,"TUMBLERSUB NEG IN \n");
-     dumptumbler(aptr);
-     fprintf(stderr,"   ");
-     dumptumbler(bptr);
-     fprintf(stderr,"\n");
-     }
-     */
     if (iszerotumbler(bptr))
         movetumbler(aptr, cptr);
     else if (tumblereq(aptr, bptr))
@@ -502,13 +454,6 @@ void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler
     }
     tumblerjustify(cptr);
     /*  tumblercheck (cptr);*/
-    /*
-     if (cptr->sign) {
-     fprintf(stderr,"TUMBLERSUB NEGATIVE OUTPUT\n");
-     dumptumbler(cptr);
-     fprintf(stderr,"\n");
-     }
-     */
 }
 
 /*
@@ -772,26 +717,6 @@ void prefixtumbler(tumbler *aptr, INT bint, tumbler *cptr) {
 }
 
 /*
- beheadtumbler (aptr, bptr)
- tumbler *aptr, *bptr;
- {
- tumbler temp;
- INT i;
-
- movetumbler (aptr, &temp);
- if (temp.exp < 0)
- ++temp.exp;
- else {
- for (i = 0; i < NPLACES-1; ++i)
- temp.mantissa[i] = temp.mantissa[i+1];
- temp.mantissa[NPLACES-1] = 0;
- }
- tumblerjustify (&temp);
- movetumbler (&temp, bptr);
- }
- */
-
-/*
  * beheadtumbler(t, c) -- drop the first digit (or, if t has leading zeros,
  * one leading zero).  Kinds: SK -> IA (removes the span type); VP -> count
  * at level 0 (makegappm(): 1.5 -> 5); D -> D one level higher.
@@ -833,22 +758,3 @@ void docidandvstream2tumbler(tumbler *docid, tumbler *vstream, tumbler *tumblept
         tumbleptr->mantissa[++i] = vstream->mantissa[j++];
     }
 }
-
-/*
- tumblerclear(tumblerptr)
- tumbler *tumblerptr;
- {
- static tumbler tumblerzero = 0;
- *tumblerptr = tumblerzero;// uses struct assignment in some compilers//
- if (!iszerotumbler(tumblerptr))
- gerror("settumblertozero don't work\n");
- }
- */
-/*
- tumblerclear (tumblerptr)
- tumbler *tumblerptr;
- {
- // setmem (tumblerptr, sizeof (tumbler), 0);//
- clear (tumblerptr, sizeof (tumbler));
- }
- */

@@ -121,7 +121,6 @@ bool createorglgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
 
 bool findisatoinsertgr(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr) {
 
-    /*  isaexistsgr (fullcrumptr, &hintptr->hintisa);*/
     if (!isaexistsgr(fullcrumptr, &hintptr->hintisa)) {
         if (hintptr->subtype != ATOM) {
 
@@ -171,17 +170,6 @@ static void findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typ
 
 static void klugefindisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr,
                                             typeisa *isaptr) {
-    /*  typeisa upperbound, lowerbound;
-     INT depth, hintlength;
-
-     depth = hintptr->supertype == hintptr->subtype ? 1 : 2;
-     hintlength = tumblerlength (&hintptr->hintisa);
-     tumblerincrement (&hintptr->hintisa, depth - 1, 1, &upperbound);
-     clear (&lowerbound, sizeof(lowerbound));
-     findpreviousisagr (fullcrumptr, &upperbound, &lowerbound);
-     tumblertruncate (&lowerbound, hintlength + depth, isaptr);
-     tumblerincrement(isaptr,tumblerlength(isaptr)==hintlength?depth:0,1,isaptr);
-     */
     tumblercopy(&hintptr->hintisa, isaptr);
 }
 
@@ -218,9 +206,6 @@ void findpreviousisagr(typecorecrum *crumptr, typeisa *upperbound, typeisa *offs
     RECURSIVE /* findpreviousisagr*/ INT tmp;
     typecorecrum *ptr;
 
-    /*zzz?      if (!offset)
-     tumblerclear (offset);
-     */
     if (crumptr->height == 0) {
         findlastisaincbcgr((typecbc *)crumptr, offset);
         return;
