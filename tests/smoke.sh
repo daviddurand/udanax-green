@@ -113,6 +113,107 @@ else
     echo "SKIP: backenddaemon (nc not found)"
 fi
 
+# --- backenddaemon robustness (FEBE over TCP, client written in perl) -------
+# febe PORT STEP...: a FEBE client.  Steps: s:TEXT sends TEXT (\n is a
+# newline), p:SECS pauses, r:SECS reads for up to SECS seconds (or until
+# the daemon closes), c closes the connection at once.  Prints what it read.
+febe() {
+    perl -MIO::Socket::INET -MTime::HiRes=time -e '
+        my $port = shift;
+        my $s = IO::Socket::INET->new(PeerAddr => "127.0.0.1", PeerPort => $port,
+                                      Proto => "tcp") or exit 2;
+        my $out = "";
+        for (@ARGV) {
+            my ($op, $arg) = split /:/, $_, 2;
+            if ($op eq "s") {
+                $arg =~ s/\\n/\n/g;
+                syswrite($s, $arg);
+            } elsif ($op eq "p") {
+                select(undef, undef, undef, $arg);
+            } elsif ($op eq "r") {
+                my $end = time + $arg;
+                while ((my $left = $end - time) > 0) {
+                    my $rin = "";
+                    vec($rin, fileno($s), 1) = 1;
+                    last unless select($rin, undef, undef, $left);
+                    last unless sysread($s, my $buf, 4096);
+                    $out .= $buf;
+                }
+            } elsif ($op eq "c") {
+                close $s;
+                last;
+            }
+        }
+        print $out;' "$@"
+}
+
+# start_daemon NAME [manyfds]: start a backenddaemon in $TMP/NAME on its own
+# port ($port, $pid).  With manyfds it inherits 40 extra open descriptors,
+# so its socket and clients get descriptors above 40.
+dport=$((20000 + ($$ + 7) % 20000))
+start_daemon() {
+    mkdir "$TMP/$1" && cd "$TMP/$1" || exit 1
+    dport=$((dport + 1))
+    port=$dport
+    echo "port = $port" >.backendrc
+    if [ "${2:-}" = manyfds ]; then
+        perl -e '$^F = 1000; my @keep;
+            for (1 .. 40) { open(my $h, "<", "/dev/null") or die; push @keep, $h }
+            exec { $ARGV[0] } @ARGV or die "exec: $!"' "$BUILD_DIR/backenddaemon" &
+    else
+        "$BUILD_DIR/backenddaemon" &
+    fi
+    pid=$!
+    n=0
+    while [ $n -lt 150 ] && ! grep -q 'calling bind' backenderror 2>/dev/null; do
+        sleep 0.1
+        n=$((n + 1))
+    done
+    sleep 1
+}
+
+# A normal, paced session: login, handshake, create a document, quit.
+daemon_works() {
+    out=$(febe "$port" 's:SOCKET\n34~1.1.0.1~\n\nP0~' 'r:1' 's:11~' 'r:2' 's:16~' 'r:2')
+    case $out in
+        "$(printf '\nP0~11~')"*16~) return 0 ;;
+    esac
+    return 1
+}
+
+stop_daemon() {
+    kill "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+}
+
+# Clients that go away at awkward moments must be dropped without taking
+# the daemon down or hanging it.
+for bad in 'login:s:SOCKET\n' \
+    'handshake:s:SOCKET\n34~1.1.0.1~' \
+    'request:s:SOCKET\n34~1.1.0.1~\n\nP0~11~'; do
+    what=${bad%%:*}
+    start_daemon "daemon-eof-$what"
+    febe "$port" "${bad#*:}" c >/dev/null
+    sleep 1
+    if kill -0 "$pid" 2>/dev/null && daemon_works; then
+        pass "backenddaemon survives a client that closes during the $what"
+    else
+        fail "backenddaemon after a client closed during the $what (got: $(printf '%s' "$out" | od -c | head -3))"
+        sed 's/^/    /' backenderror 2>/dev/null | tail -20
+    fi
+    stop_daemon
+done
+
+# Descriptors above 32 (the old fd bitmask and fdtoplayer[32] limit).
+start_daemon daemon-manyfds manyfds
+if kill -0 "$pid" 2>/dev/null && daemon_works; then
+    pass "backenddaemon serves a client on a descriptor above 40"
+else
+    fail "backenddaemon with descriptors above 40 (got: $(printf '%s' "$out" | od -c | head -3))"
+    sed 's/^/    /' backenderror 2>/dev/null | tail -20
+fi
+stop_daemon
+
 if [ "$failures" -ne 0 ]; then
     echo "$failures smoke test(s) failed"
     exit 1

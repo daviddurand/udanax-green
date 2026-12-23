@@ -23,6 +23,7 @@
 #include <setjmp.h> /* an easy way to deal with unexpected EOF on frontend input */
 
 static jmp_buf frontendeof;
+jmp_buf *frontendeofjmp = NULL;
 
 int user = 0; /* Global current user ID */
 
@@ -54,7 +55,7 @@ int main(int argc, char *argv[]) {
     /* if broken pipe, release port (I hope) */
 
     INT s; /* for socket*/
-    INT inputfds2;
+    fd_set inputfds2;
     INT i;
     int opt;
 
@@ -78,11 +79,11 @@ int main(int argc, char *argv[]) {
 
     processrcfile();
 
-    /* REVIEW(c17): SIGPIPE -> crash() exits the whole daemon, so any one
-       client disconnecting while the backend is writing to it kills every
-       session without saving the enfilades.  Ignoring SIGPIPE and handling
-       EPIPE per player would be safer. */
-    signal(SIGPIPE, crash);
+    /* Fixed: SIGPIPE -> crash() exited the whole daemon, so any one client
+       disconnecting while the backend was writing to it killed every session
+       without saving the enfilades.  SIGPIPE is now ignored: the failed write
+       shows up as an output error (EPIPE) and xanadu() drops that client. */
+    signal(SIGPIPE, SIG_IGN);
     signal(SIGHUP, crash);
     signal(SIGXCPU, SIG_IGN);
     signal(SIGINT, flagquitting);
@@ -125,7 +126,7 @@ int main(int argc, char *argv[]) {
             new_players(player, &n_players, TRUE, &task); /* wait for fe to talk to */
             mightbeblocked = FALSE;
         }
-        /* REVIEW(c17): INT used as an fd_set bitmask; see socketbe.c. */
+        /* Fixed: an INT was used as an fd_set bitmask; see socketbe.c. */
         inputfds2 = inputfds;
         /* Fixed: 'timeout' was set once, but Linux select() overwrites it with
            the time remaining, so after the first timeout the loop busy-spun. */
@@ -135,7 +136,7 @@ int main(int argc, char *argv[]) {
            read through stdio (player[].inp).  If a client pipelines several
            requests, they all land in the FILE buffer, select() reports the fd
            idle, and the remaining requests stall until more bytes arrive. */
-        if (select(nfds + 1, (fd_set *)&inputfds2, 0, 0, &timeout) < 0) {
+        if (select(nfds + 1, &inputfds2, 0, 0, &timeout) < 0) {
             if (errno == EINTR) {
                 continue;
             }
@@ -144,10 +145,11 @@ int main(int argc, char *argv[]) {
         }
         else {
             for (i = 0; i <= nfds; i++) {
-                /* REVIEW(c17): 1 << i is undefined for i >= 31 and fdtoplayer
-                   has only 32 entries; fds >= 32 (easily reached with 25
-                   players plus log/disk files) index out of bounds. */
-                if ((1 << i) & inputfds2) {
+                /* Fixed: this tested (1 << i) & inputfds2, undefined for
+                   i >= 31, and fdtoplayer had only 32 entries, so fds >= 32
+                   (easily reached with 25 players plus log/disk files)
+                   indexed out of bounds.  nfds < FD_SETSIZE (socketbe.c). */
+                if (FD_ISSET(i, &inputfds2)) {
                     user = fdtoplayer[i];
                     task.inp = player[user].inp;
                     task.outp = player[user].outp;
@@ -188,15 +190,26 @@ void xanadu(typetask *taskptr) {
 
     logstuff = FALSE;
     if (setjmp(frontendeof)) {
+        frontendeofjmp = NULL;
         dobertexit(user);
         player[user].wantsout = TRUE;
     }
-    else if (getrequest(taskptr, &request)) {
-        (*requestfns[request])(taskptr);
-        sendresultoutput(taskptr);
-        if (request == QUIT) {
-            player[user].wantsout = TRUE;
+    else {
+        frontendeofjmp = &frontendeof;
+        if (getrequest(taskptr, &request)) {
+            (*requestfns[request])(taskptr);
+            sendresultoutput(taskptr);
+            if (request == QUIT) {
+                player[user].wantsout = TRUE;
+            }
+            else if (ferror(taskptr->outp)) {
+                /* The client is gone (e.g. EPIPE): drop just this one. */
+                fprintf(stderr, "output error for user %d: dropping it\n", user);
+                dobertexit(user);
+                player[user].wantsout = TRUE;
+            }
         }
+        frontendeofjmp = NULL;
     }
     tfree(taskptr);
     if (interfaceinput && interfaceinput != nulllog)
@@ -227,11 +240,15 @@ bool establishprotocol(FILE *inp, FILE *outp) {
     metachar ch;
 
     /* This is the metaprotocol for the time being */
-    /* REVIEW(c17): no EOF check -- a client that connects and closes before
-       sending a newline makes this loop spin forever (getc keeps returning
-       EOF), hanging the whole daemon and flooding backenderror with '.'. */
-    while ((ch = getc(inp)) != '\n')
+    /* Fixed: there was no EOF check, so a client that connected and closed
+       before sending a newline made this loop spin forever (getc kept
+       returning EOF), hanging the whole daemon and flooding backenderror
+       with '.'.  EOF now fails the handshake. */
+    while ((ch = getc(inp)) != '\n') {
+        if (ch == EOF)
+            return FALSE;
         putc((ch > ' ' ? ch : '.'), stderr);
+    }
     while ((ch = getc(inp)) == '\n')
         putc(ch, stderr);
     if (ch == 'P' && getc(inp) == '0' && getc(inp) == '~') {
@@ -251,11 +268,15 @@ bool establishprotocol(FILE *inp, FILE *outp) {
 }
 
 void frontenddied(void) {
-    /* REVIEW(c17): frontendeof is only valid while xanadu() is active, but
-       pullc()/xuputc() also run from new_players() (getrequest/getxaccount
-       on a fresh connection).  EOF there longjmps into a returned frame (or
-       an unset jmp_buf on the first connection): undefined behavior/crash. */
-    longjmp(frontendeof, 1);
+    /* Fixed: this always longjmp()ed to frontendeof, which is only valid
+       while xanadu() is active, but pullc()/xuputc() also run from
+       new_players() (getrequest/getxaccount on a fresh connection); EOF there
+       jumped into a returned frame (or an unset jmp_buf on the first
+       connection).  Now it goes wherever frontendeofjmp points: xanadu() or
+       new_players()'s login, which each drop just that client. */
+    if (frontendeofjmp == NULL)
+        gerror("frontenddied() outside a request\n");
+    longjmp(*frontendeofjmp, 1);
 }
 
 /* for  linker until we get this cleaned up */

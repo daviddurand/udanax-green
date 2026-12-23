@@ -28,12 +28,12 @@
 
 /* These two are set in rcfile.c, possibly from the .backendrc file */
 
-int fdtoplayer[32];
+int fdtoplayer[FD_SETSIZE];
 static tumbler defaultaccount = {NULL, 0, 0, 0, {1, 1, 0, 14}}; /* 1.1.0.14 */
 
 PLAYER player[MAX_PLAYERS]; /* player information   */
 INT n_players = 0;
-INT inputfds = 0;
+fd_set inputfds; /* FD_ZERO()ed by open_sock() */
 int nfds = 0;
 
 int main_socket = ERROR;
@@ -42,13 +42,26 @@ int main_socket = ERROR;
    socket (backenddaemon -d DEVICE); NULL if none was configured. */
 char *alloweddevice = NULL; /* socket to accept connections on */
 
+/* Close a connection that is being refused or has ended.  Both FILEs; for a
+   socket they share one descriptor, so the second fclose() only frees its
+   FILE.  outp first, so that any pending output is flushed. */
+static void dropconnection(PLAYER *p) {
+    if (p->outp)
+        fclose(p->outp);
+    if (p->inp && p->inp != p->outp)
+        fclose(p->inp);
+    p->inp = p->outp = NULL;
+}
+
 void new_players(PLAYER players[], /* array of player info structures      */
                  INT *n_playersp,  /* number of players (incl comp)        */
                  INT block,        /* if nobody wants to join, wait on socket
  until somebody does. */
                  typetask *taskptr) {
-    INT readfds;                      /* for select() call    */
-    int s;                            /* temp holder for new socket   */
+    fd_set readfds;      /* for select() call    */
+    int s;               /* temp holder for new socket   */
+    jmp_buf loginfailed; /* EOF while reading the login */
+    PLAYER *p;
     INT rc;                           /* # ready selected sockets */
     struct sockaddr_in from;          /* connection acceptor */
     socklen_t fromlen = sizeof(from); /* was INT; accept() wants socklen_t */
@@ -67,13 +80,12 @@ void new_players(PLAYER players[], /* array of player info structures      */
     t.tv_sec = 0L;
     t.tv_usec = 0L;
     for (;;) {
-        /* REVIEW(c17): the fd set is kept as a bitmask in an integer and passed
-           to select() as an fd_set *.  This only works for descriptors below
-           the integer's width and relies on fd_set's internal layout; it
-           should use fd_set with FD_ZERO/FD_SET/FD_ISSET.  Same pattern in
-           bed.c's main loop (inputfds). */
-        readfds = 1 << main_socket;
-        if ((rc = select(32, (fd_set *)&readfds, 0, 0, &t)) == -1) {
+        /* Fixed: the fd set was kept as a bitmask in an integer and passed to
+           select() as an fd_set *, which only worked for descriptors below the
+           integer's width and relied on fd_set's internal layout. */
+        FD_ZERO(&readfds);
+        FD_SET(main_socket, &readfds);
+        if ((rc = select(main_socket + 1, &readfds, 0, 0, &t)) == -1) {
             perror("select");
             fflush(stdout);
             break;
@@ -88,6 +100,12 @@ void new_players(PLAYER players[], /* array of player info structures      */
                 fprintf(stderr, "TOOMANY frontends: won't log another one\n");
                 close(s);
             }
+            else if (s >= FD_SETSIZE) {
+                /* Fixed: s was not checked, so fdtoplayer[s] and the fd-set
+                   bitmask (1 << s) overflowed for descriptors >= 32. */
+                fprintf(stderr, "descriptor %d too large for select(): refusing connection\n", s);
+                close(s);
+            }
             else {
                 block = FALSE;
 #ifndef DISTRIBUTION
@@ -95,38 +113,56 @@ void new_players(PLAYER players[], /* array of player info structures      */
 #endif
                 /*read ttyname and open socket for it;*/
 
-                /* REVIEW(c17): every 'break' error path below leaks the
-                   accepted socket and any FILEs already fdopen'd for it. */
-                players[*n_playersp].socket = s;
-                if ((players[*n_playersp].inp = fdopen(s, "r")) == NULL) {
+                /* Fixed: the 'break' error paths below leaked the accepted
+                   socket and the FILEs already fdopen'd for it; they now close
+                   the connection (dropconnection()). */
+                p = &players[*n_playersp];
+                p->socket = s;
+                p->inp = p->outp = NULL;
+                if ((p->inp = fdopen(s, "r")) == NULL) {
                     perror("fdopen(r)");
+                    close(s);
                     break;
                 }
-                if ((temp = players[*n_playersp].outp = fdopen(s, "w")) == NULL) {
+                if ((temp = p->outp = fdopen(s, "w")) == NULL) {
                     perror("fdopen(w)");
+                    dropconnection(p);
                     break;
                 }
+                /* Fixed: EOF while reading the login (a client that connects
+                   and closes) calls frontenddied(), which longjmp()ed to
+                   bed.c's jmp_buf -- set only inside xanadu(), so here it was
+                   stale or unset (a crash).  It now comes back here and the
+                   connection is dropped. */
+                if (setjmp(loginfailed)) {
+                    frontendeofjmp = NULL;
+                    fprintf(stderr, "new connection closed during login\n");
+                    dropconnection(p);
+                    break;
+                }
+                frontendeofjmp = &loginfailed;
                 /* REVIEW(c17): blocking read from an unauthenticated new
                    connection inside the single-threaded server; a client that
-                   connects and sends nothing hangs every other user. */
-                if (fgets(devicename, 100, players[*n_playersp].inp) == NULL) {
+                   connects and sends nothing hangs every other user.  (Needs
+                   non-blocking input or a timeout; see bed.c.) */
+                if (fgets(devicename, 100, p->inp) == NULL) {
                     perror("fgets(devicename)");
+                    frontendeofjmp = NULL;
+                    dropconnection(p);
                     break;
                 }
-                taskptr->inp = players[*n_playersp].inp;
+                taskptr->inp = p->inp;
                 taskptr->outp = stderr; /* to get account from intx or ints */
 
                 /* REVIEW(c17): getrequest()'s result is ignored (the request
-                   need not be XACCOUNT).  EOF here calls frontenddied(), which
-                   longjmps to a stale jmp_buf (see bed.c). */
+                   need not be XACCOUNT). */
                 getrequest(taskptr, &requestinstance);
                 /* Fixed: a login whose account does not parse is now refused
                    (handled like the other connection errors above). */
-                if (!getxaccount(taskptr, &(players[*n_playersp].account))) {
+                if (!getxaccount(taskptr, &(p->account))) {
                     fprintf(stderr, "bad account from new connection\n");
-                    /* Close the connection (both FILEs share socket s). */
-                    fclose(players[*n_playersp].outp);
-                    fclose(players[*n_playersp].inp);
+                    frontendeofjmp = NULL;
+                    dropconnection(p);
                     break;
                 }
                 logaccount(&(players[*n_playersp].account));
@@ -151,41 +187,50 @@ void new_players(PLAYER players[], /* array of player info structures      */
                 if (strcmp(devicename, "SOCKET")) {
                     FILE *devin, *devout;
 
+                    frontendeofjmp = NULL;
                     if (alloweddevice == NULL || strcmp(devicename, alloweddevice)) {
                         fprintf(stderr, "refusing device \"%s\" from new connection\n", devicename);
-                        fclose(players[*n_playersp].outp);
-                        fclose(players[*n_playersp].inp);
+                        dropconnection(p);
                         break;
                     }
                     if ((devin = fopen(alloweddevice, "r")) == NULL) {
                         perror("fopen(alloweddevice, r)");
+                        dropconnection(p);
                         break;
                     }
                     if ((devout = fopen(alloweddevice, "w")) == NULL) {
                         perror("fopen(alloweddevice, w)");
                         fclose(devin);
+                        dropconnection(p);
+                        break;
+                    }
+                    if (fileno(devin) >= FD_SETSIZE) {
+                        fprintf(stderr, "device descriptor too large for select()\n");
+                        fclose(devin);
+                        fclose(devout);
+                        dropconnection(p);
                         break;
                     }
                     /* Fixed: only the socket's fd used to be closed, leaking
                        the two FILEs fdopen()ed on it. */
-                    fclose(players[*n_playersp].outp);
-                    fclose(players[*n_playersp].inp);
-                    taskptr->inp = players[*n_playersp].inp = devin;
-                    taskptr->outp = players[*n_playersp].outp = devout;
+                    dropconnection(p);
+                    taskptr->inp = p->inp = devin;
+                    taskptr->outp = p->outp = devout;
                     s = fileno(devin);
-                    players[*n_playersp].socket = s;
+                    p->socket = s;
                 }
+                frontendeofjmp = NULL;
+                /* Fixed: a failed handshake left the connection open. */
                 if (!establishprotocol(taskptr->inp, taskptr->outp)) {
+                    fprintf(stderr, "handshake failed on new connection\n");
+                    dropconnection(p);
                     break;
                 }
-                players[*n_playersp].wantsout = FALSE;
+                p->wantsout = FALSE;
 
-                /* REVIEW(c17): s is not checked against 32: fdtoplayer[s]
-                   overflows and 1 << s is undefined for s >= 31.  With
-                   MAX_PLAYERS 25 plus std streams, logs, the disk file and
-                   the listening socket, fds >= 32 are reachable. */
+                /* s < FD_SETSIZE, checked above. */
                 fdtoplayer[s] = (int)*n_playersp; /* a player index */
-                inputfds |= (1 << s);
+                FD_SET(s, &inputfds);
                 nfds = max(s, nfds);
                 (*n_playersp)++;
                 break;
@@ -201,23 +246,21 @@ void leave(PLAYER players[], INT *xn_players) {
 
     for (i = 0; i < *xn_players; i++)
         if (players[i].wantsout) {
-            inputfds ^= (1 << (players[i].socket));
-            /* REVIEW(c17): only the fd is closed; the two FILEs from fdopen()
-               (or fopen() for the devicename case, whose output fd is never
-               closed at all) are never fclose'd, leaking memory and fds on
+            FD_CLR(players[i].socket, &inputfds);
+            /* Fixed: only the fd was closed; the two FILEs from fdopen() (or
+               fopen() for the devicename case, whose output fd was never
+               closed at all) were never fclose'd, leaking memory and fds on
                every disconnect. */
-            if (close(players[i].socket) != 0) {
-                fprintf(stderr, "user %" XU_PRId ": ", i);
-                perror("close player.socket");
-            }
-            /* REVIEW(c17): moving the last player into slot i without
-               updating fdtoplayer[players[i].socket] leaves that fd mapped to
-               the old (now free) index.  When a new player later takes that
-               index, two fds share one slot and requests are read from / run
-               as the wrong player.  Bert open-state is also keyed by this
-               index (connection = user), so it is misattributed too. */
+            dropconnection(&players[i]);
+            /* Fixed: the last player was moved into slot i without updating
+               fdtoplayer[] for its descriptor, which stayed mapped to the old
+               (now free) index; requests were then read from / run as the
+               wrong player.  REVIEW(c17): bert open-state is keyed by the
+               player index (connection = user) and is not moved, so a moved
+               player's open documents are misattributed. */
             if (*xn_players > 1) {
                 players[i] = players[*xn_players - 1];
+                fdtoplayer[players[i].socket] = (int)i;
             }
             (*xn_players)--;
             --i; /* since this entry is new, test again */
@@ -244,6 +287,7 @@ int open_sock(void) /* Open the main socket. */
     sockaddr.sin_port = htons(portname);
     sockaddr.sin_addr.s_addr = /*inetaddr*/ INADDR_ANY;
 
+    FD_ZERO(&inputfds);
     fprintf(stderr, "calling bind s = %d \n", s);
 
     if (bind(s, (const struct sockaddr *)&sockaddr, sizeof(sockaddr)) < 0) {

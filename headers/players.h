@@ -9,6 +9,8 @@
 #ifndef XU_PLAYERS_H
 #define XU_PLAYERS_H
 
+#include <setjmp.h>
+#include <sys/select.h>
 #include "xanadu.h"
 
 /*
@@ -29,10 +31,15 @@ extern PLAYER player[];
 
 extern INT n_players; /* current number of players (including computer) */
 
-extern int fdtoplayer[32];
-extern INT inputfds;
+/* backenddaemon (socketbe.c, bed.c): the players' descriptors, as an fd_set
+   for select() (was an INT bitmask, which only worked for fds below 31 and
+   relied on fd_set's layout), and the player index for each descriptor. */
+extern int fdtoplayer[FD_SETSIZE];
+extern fd_set inputfds;
 extern int nfds;
 extern int user;
+/* Where frontenddied() longjmp()s to (EOF from the front end), or NULL. */
+extern jmp_buf *frontendeofjmp;
 
 /* socketbe.c */
 void new_players(PLAYER players[], INT *n_playersp, INT block, typetask *taskptr);
