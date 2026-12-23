@@ -33,7 +33,10 @@
 #   compdb         write compile_commands.json (the flags of every source
 #                  and unit-test file, for clangd and other clang tools);
 #                  needs clang.  Honours WORD_BITS etc.; default 32-bit words.
-#   format         reformat sources with clang-format
+#   known-bugs     regenerate docs/KNOWN_BUGS.md from the REVIEW(c17) notes
+#                  (fails if a note is not classified; see tools/known_bugs.py)
+#   format         reformat sources with clang-format (via uvx if clang-format
+#                  is not installed)
 #   clean          remove build/ and compile_commands.json
 #
 # Examples:
@@ -141,7 +144,7 @@ UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o
 # Rules
 # ---------------------------------------------------------------------------
 
-.PHONY: all check unit sanitize check32 compdb format clean
+.PHONY: all check unit sanitize check32 compdb known-bugs format clean
 .DELETE_ON_ERROR:
 
 all: $(PROGRAMS)
@@ -249,8 +252,14 @@ endif
 	    > compile_commands.json
 	@echo "wrote compile_commands.json ($$(ls $(COMPDB_DIR) | wc -l | tr -d ' ') files)"
 
+known-bugs:
+	python3 tools/known_bugs.py --check
+
+# clang-format is not part of Apple's toolchain; fall back to the PyPI build.
+CLANG_FORMAT ?= $(if $(shell command -v clang-format 2>/dev/null),clang-format,uvx clang-format)
+
 format:
-	clang-format -i $(SRC_DIR)/*.c $(INC_DIR)/*.h
+	$(CLANG_FORMAT) -i $(SRC_DIR)/*.c $(INC_DIR)/*.h $(UNIT_DIR)/*.c $(UNIT_DIR)/*.h
 
 clean:
 	rm -rf build compile_commands.json

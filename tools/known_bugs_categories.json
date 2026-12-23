@@ -1,0 +1,103 @@
+{
+ "categories": [
+  {
+   "name": "Overflow / silent truncation",
+   "description": "Results that need more digits than a tumbler holds (NPLACES = 11) are cut short without an error, so different values can collide."
+  },
+  {
+   "name": "Logic errors",
+   "description": "Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted."
+  },
+  {
+   "name": "Server robustness / security",
+   "description": "Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input."
+  },
+  {
+   "name": "Error handling / crash consistency",
+   "description": "Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent."
+  },
+  {
+   "name": "Use-after-free / leaks / stale data",
+   "description": "Lifetime errors: freed or dangling memory, resource leaks, stale caches."
+  },
+  {
+   "name": "Portability",
+   "description": "Code that depends on word size, ABI or platform details."
+  },
+  {
+   "name": "Undefined arithmetic",
+   "description": "Signed overflow or invalid shifts."
+  },
+  {
+   "name": "Informational (not bugs)",
+   "description": "Notes recording a porting decision."
+  }
+ ],
+ "notes": {
+  "silent truncation. A result that needs more than NPLACES digits (b's f": "Overflow / silent truncation",
+  "silent truncation when the result needs more than NPLACES digits, as i": "Overflow / silent truncation",
+  "silent truncation. n.t needs one digit more than t, and when t already": "Overflow / silent truncation",
+  "silent truncation: vstream digits that do not fit after doc.0 are drop": "Overflow / silent truncation",
+  "silent truncation: a stored tumbler with more than NPLACES digits (wri": "Overflow / silent truncation",
+  "returns the slot index, and 0 also means \"not cached\", so a block that": "Logic errors",
+  "if c's start equals nextc's start, whereoncontext(nextc) is ONMYLEFTBO": "Logic errors",
+  "possible bug: packloaf() above already stored refcount 1, so this make": "Logic errors",
+  "possible bug: this passes the height-0 placeholder tempcbc, not the or": "Logic errors",
+  "the inner loop advances the 'specset' parameter itself and never reset": "Logic errors",
+  "pairset is the HEAD of the chain built by makespanpairsforispan, so po": "Logic errors",
+  "the pair widths are not clipped to the remaining iwidth - sum, so the ": "Logic errors",
+  "several problems with this block. (1) After the post-increment reaplev": "Logic errors",
+  "these extra chunks lie outside zzallocbot..zzalloctop and baseallocate": "Logic errors",
+  "likely bug: this repeats the test above, so it is dead code; the shrin": "Logic errors",
+  "likely bug: sign inverted. When the refcount humber grows by (newlengt": "Logic errors",
+  "broken (only used by commented-out debug code): each new node is never": "Logic errors",
+  "possible: ISPAN items from the caller's specset are linked into the re": "Logic errors",
+  "possible wrong offset. Swapping [c0,c1) with [c2,c3), section 1 ([c0,c": "Logic errors",
+  "possible: this reads the orglstuff arm of the granstuff union before i": "Logic errors",
+  "possible: the GRAN case is only half handled. slicecbcpm treats the cr": "Logic errors",
+  "the original note also doubted whether peeling ptr's LEFTMOST son onto": "Logic errors",
+  "possible: this sets the width in EVERY dimension to the cut offset mea": "Logic errors",
+  "possible: the V width is rebuilt from the I width via tumblerintdiff, ": "Logic errors",
+  "the nephew has already been adopted into me, so if makeroomonleftnd ex": "Logic errors",
+  "uses offsetptr (offset of the FIRST sibling) instead of localoffset (o": "Logic errors",
+  "possible: only the FIRST spec's docisa is used as homedoc for every re": "Logic errors",
+  "the loop stops before testing the LAST element (it only compares nodes": "Logic errors",
+  "possible: for SPAN/POOM, splitcrum peels off only ONE son (peelcrumoff": "Logic errors",
+  "the caller's ISPANID item is spliced into the result list in place, so": "Logic errors",
+  "when cptr == aptr (an in-place add), absadd()/strongsub() have already": "Logic errors",
+  "weaksub() subtracts only b's first digit and drops the rest, so functi": "Logic errors",
+  "the length-of-length thresholds disagree between the encoder and decod": "Logic errors",
+  "readiness is tested on the raw fd, but requests are read through stdio": "Server robustness / security",
+  "xanadu() reads the whole request with blocking stdio; a client that se": "Server robustness / security",
+  "this handler calls stdio, writeenfilades() and exit(), none of which a": "Server robustness / security",
+  "possible -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a c": "Server robustness / security",
+  "blocking read from an unauthenticated new connection inside the single": "Server robustness / security",
+  "getrequest()'s result is ignored (the request need not be XACCOUNT).": "Server robustness / security",
+  "bert open-state is keyed by the player index (connection = user) and i": "Server robustness / security",
+  "fprintf, close and exit are not async-signal-safe; this handler should": "Server robustness / security",
+  "this gerror() aborts the whole process, and it is reachable from clien": "Server robustness / security",
+  "'file' is never initialized (the sprintf that named it was commented o": "Server robustness / security",
+  "refusing is only the safe minimum: a crum whose sons do not fit in one": "Error handling / crash consistency",
+  "a short read (e.g. file truncated by a crash) is treated as success, l": "Error handling / crash consistency",
+  "a short write is treated as success, and the hash cache was already up": "Error handling / crash consistency",
+  "crash-consistency: when an existing file is opened the header is not r": "Error handling / crash consistency",
+  "a short read of the ~50 KB header is accepted; the rest of diskheader ": "Error handling / crash consistency",
+  "reliability: an existing file whose header says !hasenftops (e.g. afte": "Error handling / crash consistency",
+  "only -1 is treated as failure; a short write of this ~50 KB header is ": "Error handling / crash consistency",
+  "possible: docopyinternal()'s result is ignored, so a failed copy still": "Error handling / crash consistency",
+  "parse failures are ignored, and a valid open with type NOBERTREQUIRED ": "Error handling / crash consistency",
+  "when inp already is stdin, EOF is never resolved: the caller loops for": "Error handling / crash consistency",
+  "write() to the fd bypasses the stdio buffer that all other output uses": "Error handling / crash consistency",
+  "validallocthinge() is a stub that always returns 1, so this check neve": "Use-after-free / leaks / stale data",
+  "granf/spanf->leftbroorfather are left pointing at this stack object af": "Use-after-free / leaks / stale data",
+  "passes the ADDRESS of the context's corecrum field (a pointer inside t": "Use-after-free / leaks / stale data",
+  "the hash-table cell unlinked here is never freed (only the ordered-tab": "Use-after-free / leaks / stale data",
+  "possible use-after-free / double free: takenephewnd() itself frees bro": "Use-after-free / leaks / stale data",
+  "hashoftumbler() indexes primes[] by digit position up to NPLACES, so t": "Portability",
+  "with DISTRIBUTION defined this function (and likewise checkwholesubtre": "Portability",
+  "with XU_WORD_BITS=64 these (int) casts truncate i, so values >= 2^31 c": "Portability",
+  "unsigned tdigits are compared by signed subtraction through INT*. If t": "Undefined arithmetic",
+  "this was fseek(enffiledes, ...), but enffiledes is a Unix file descrip": "Informational (not bugs)",
+  "was \"return (getnumber(...))\" from a function used as a void request h": "Informational (not bugs)"
+ }
+}
