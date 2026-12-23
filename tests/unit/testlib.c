@@ -1,0 +1,729 @@
+/*
+ * testlib.c -- data-file reader, case runner and reporting for the unit-test
+ * drivers.  See testlib.h and tests/unit/README.md.
+ */
+/* mkdtemp() is POSIX 2008, but macOS hides it under _XOPEN_SOURCE=700. */
+#define _DARWIN_C_SOURCE
+#include <errno.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <dirent.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include "testlib.h"
+
+#define MAXTOKENS 32
+#define MSGSIZE 400
+
+typedef struct {
+    int line;   /* line number in the data file */
+    char *text; /* the case as written (comment stripped) */
+    char *tokens[MAXTOKENS];
+    int ntokens; /* tokens after the prefixes; tokens[0] is the op */
+    const tl_op *op;
+    const char *xfail; /* reference given with "xfail", or NULL */
+    bool expect_abort; /* last token is "abort" */
+    bool skip;         /* not for this word size */
+    const char *error; /* malformed case: why */
+} step;
+
+typedef struct {
+    int first, count; /* steps[first .. first+count-1] */
+    int line;         /* line of the "scenario" keyword, or of the case */
+    const char *name; /* scenario name or NULL for a single case */
+    bool skip;
+} unit;
+
+/* What a child reports to the parent through a pipe. */
+enum { REC_BEGIN = 1, REC_END = 2 };
+typedef struct {
+    int kind;
+    int step;
+    int ok;
+    char msg[MSGSIZE];
+} record;
+
+static const char *datafile;
+static step *steps;
+static int nsteps, stepcap;
+static unit *units;
+static int nunits, unitcap;
+
+static int npass, nfail, nxfail, nxpass, nskip;
+
+/* In the child: message for the step being run. */
+static char curmsg[MSGSIZE];
+
+void tl_fail(const char *fmt, ...) {
+    va_list ap;
+    size_t len = strlen(curmsg);
+
+    if (len && len < sizeof(curmsg) - 3) {
+        strcat(curmsg, "; ");
+        len += 2;
+    }
+    va_start(ap, fmt);
+    vsnprintf(curmsg + len, sizeof(curmsg) - len, fmt, ap);
+    va_end(ap);
+}
+
+/* ------------------------------------------------------------------ */
+/* Parsing helpers                                                     */
+/* ------------------------------------------------------------------ */
+
+static bool parse_ull(const char *s, unsigned long long *v, const char **end) {
+    char *e;
+    int base = 10;
+
+    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
+        base = 16;
+    if (!isdigit((unsigned char)*s))
+        return FALSE;
+    errno = 0;
+    *v = strtoull(s, &e, base);
+    if (errno || e == s)
+        return FALSE;
+    if (end)
+        *end = e;
+    else if (*e)
+        return FALSE;
+    return TRUE;
+}
+
+bool tl_parse_uint(const char *s, UINT *v) {
+    unsigned long long x;
+
+    if (!parse_ull(s, &x, NULL) || x > XU_UINT_MAX) {
+        tl_fail("bad unsigned number '%s'", s);
+        return FALSE;
+    }
+    *v = (UINT)x;
+    return TRUE;
+}
+
+bool tl_parse_int(const char *s, INT *v) {
+    unsigned long long x;
+    bool neg = (*s == '-');
+
+    if (!parse_ull(s + neg, &x, NULL) ||
+        x > (neg ? (unsigned long long)XU_INT_MAX + 1 : (unsigned long long)XU_INT_MAX)) {
+        tl_fail("bad number '%s'", s);
+        return FALSE;
+    }
+    *v = neg ? (INT)(-(long long)(x - 1) - 1) : (INT)x;
+    return TRUE;
+}
+
+bool tl_parse_bool(const char *s, bool *v) {
+    if (!strcmp(s, "true") || !strcmp(s, "yes") || !strcmp(s, "1")) {
+        *v = TRUE;
+        return TRUE;
+    }
+    if (!strcmp(s, "false") || !strcmp(s, "no") || !strcmp(s, "0")) {
+        *v = FALSE;
+        return TRUE;
+    }
+    tl_fail("bad boolean '%s'", s);
+    return FALSE;
+}
+
+int tl_parse_hex(const char *s, unsigned char *buf, int max) {
+    int n = 0, hi = -1, d;
+
+    for (; *s; ++s) {
+        if (*s == '.' || *s == ':' || *s == '-')
+            continue;
+        if (!isxdigit((unsigned char)*s))
+            goto bad;
+        d = isdigit((unsigned char)*s) ? *s - '0' : tolower((unsigned char)*s) - 'a' + 10;
+        if (hi < 0) {
+            hi = d;
+        }
+        else {
+            if (n >= max)
+                goto bad;
+            buf[n++] = (unsigned char)(hi << 4 | d);
+            hi = -1;
+        }
+    }
+    if (hi >= 0)
+        goto bad;
+    return n;
+bad:
+    tl_fail("bad hex bytes '%s'", s);
+    return -1;
+}
+
+const char *tl_fmt_hex(const unsigned char *buf, int n, char *out, size_t size) {
+    size_t len = 0;
+    int i;
+
+    out[0] = '\0';
+    for (i = 0; i < n && len + 3 < size; ++i)
+        len += (size_t)snprintf(out + len, size - len, "%02x", buf[i]);
+    return out;
+}
+
+bool tl_parse_tumbler(const char *s, tumbler *t) {
+    const char *p = s, *e;
+    unsigned long long x;
+    long ex;
+    char *ee;
+    int n = 0;
+    bool raw = FALSE;
+
+    tumblerclear(t);
+    if (*p == '-') {
+        t->sign = 1;
+        ++p;
+    }
+    if (*p == '@') {
+        raw = TRUE;
+        errno = 0;
+        ex = strtol(p + 1, &ee, 10);
+        if (errno || ee == p + 1 || *ee != ':' || ex < SHRT_MIN || ex > SHRT_MAX)
+            goto bad;
+        t->exp = (short)ex;
+        p = ee + 1;
+    }
+    for (;;) {
+        if (!parse_ull(p, &x, &e) || x > XU_UINT_MAX)
+            goto bad;
+        if (!raw && n == 0 && x == 0) {
+            --t->exp; /* leading zero digit */
+        }
+        else {
+            if (n >= NPLACES)
+                goto bad;
+            t->mantissa[n++] = (tdigit)x;
+        }
+        p = e;
+        if (*p == '\0')
+            break;
+        if (*p++ != '.')
+            goto bad;
+    }
+    if (!raw && n == 0)
+        t->exp = 0; /* all zeros: the zero tumbler */
+    return TRUE;
+bad:
+    tl_fail("bad tumbler '%s'", s);
+    return FALSE;
+}
+
+const char *tl_fmt_tumbler(const tumbler *t, char *buf, size_t size) {
+    size_t len = 0;
+    int i, last;
+    bool zero = TRUE, raw;
+
+    for (i = 0; i < NPLACES; ++i)
+        if (t->mantissa[i])
+            zero = FALSE;
+    raw = zero ? t->exp != 0 : (t->mantissa[0] == 0 || t->exp > 0);
+    buf[0] = '\0';
+    if (t->sign)
+        len += (size_t)snprintf(buf + len, size - len, "-");
+    if (raw) {
+        len += (size_t)snprintf(buf + len, size - len, "@%d:", t->exp);
+    }
+    else {
+        for (i = t->exp; i < 0 && len < size; ++i)
+            len += (size_t)snprintf(buf + len, size - len, "0.");
+    }
+    for (last = NPLACES - 1; last > 0 && t->mantissa[last] == 0; --last)
+        ;
+    for (i = 0; i <= last && len < size; ++i)
+        len += (size_t)snprintf(buf + len, size - len, "%s%" XU_PRIu, i ? "." : "", t->mantissa[i]);
+    return buf;
+}
+
+bool tl_tumbler_same(const tumbler *a, const tumbler *b) {
+    int i;
+
+    if (a->sign != b->sign || a->exp != b->exp)
+        return FALSE;
+    for (i = 0; i < NPLACES; ++i)
+        if (a->mantissa[i] != b->mantissa[i])
+            return FALSE;
+    return TRUE;
+}
+
+/* ------------------------------------------------------------------ */
+/* Reading the data file                                               */
+/* ------------------------------------------------------------------ */
+
+static void *xrealloc(void *p, size_t n) {
+    p = realloc(p, n);
+    if (!p) {
+        perror("realloc");
+        exit(2);
+    }
+    return p;
+}
+
+static char *xstrdup(const char *s) {
+    char *d = xrealloc(NULL, strlen(s) + 1);
+    strcpy(d, s);
+    return d;
+}
+
+static step *newstep(int line, const char *text) {
+    step *s;
+
+    if (nsteps == stepcap) {
+        stepcap = stepcap ? 2 * stepcap : 256;
+        steps = xrealloc(steps, (size_t)stepcap * sizeof(*steps));
+    }
+    s = &steps[nsteps++];
+    memset(s, 0, sizeof(*s));
+    s->line = line;
+    s->text = xstrdup(text);
+    return s;
+}
+
+static unit *newunit(int line, int first, const char *name) {
+    unit *u;
+
+    if (nunits == unitcap) {
+        unitcap = unitcap ? 2 * unitcap : 256;
+        units = xrealloc(units, (size_t)unitcap * sizeof(*units));
+    }
+    u = &units[nunits++];
+    memset(u, 0, sizeof(*u));
+    u->line = line;
+    u->first = first;
+    u->name = name;
+    return u;
+}
+
+static int wordbits_ok(const char *tok, bool *skip) {
+    if (!strcmp(tok, "w32")) {
+        *skip |= XU_WORD_BITS != 32;
+        return 1;
+    }
+    if (!strcmp(tok, "w64")) {
+        *skip |= XU_WORD_BITS != 64;
+        return 1;
+    }
+    return 0;
+}
+
+static int readdata(const char *path, const tl_op *ops) {
+    FILE *f;
+    char *buf = NULL, *p, *tok[MAXTOKENS + 1];
+    size_t cap = 0;
+    ssize_t len;
+    int line = 0, ntok, i, errors = 0;
+    unit *scen = NULL;
+
+    if (!(f = fopen(path, "r"))) {
+        perror(path);
+        return -1;
+    }
+    while ((len = getline(&buf, &cap, f)) >= 0) {
+        ++line;
+        if ((p = strchr(buf, '#')))
+            *p = '\0';
+        len = (ssize_t)strlen(buf);
+        while (len > 0 && isspace((unsigned char)buf[len - 1]))
+            buf[--len] = '\0';
+        for (p = buf; isspace((unsigned char)*p); ++p)
+            ;
+        if (!*p)
+            continue;
+        {
+            char *text = xstrdup(p), *save = NULL;
+            bool skip = FALSE, toomany = FALSE;
+            const char *xfail = NULL;
+            int t = 0;
+
+            ntok = 0;
+            for (p = strtok_r(text, " \t", &save); p; p = strtok_r(NULL, " \t", &save)) {
+                if (ntok == MAXTOKENS)
+                    toomany = TRUE;
+                else
+                    tok[ntok++] = p;
+            }
+            /* prefixes */
+            while (t < ntok) {
+                if (wordbits_ok(tok[t], &skip)) {
+                    ++t;
+                }
+                else if (!strcmp(tok[t], "xfail") && t + 1 < ntok) {
+                    xfail = tok[t + 1];
+                    t += 2;
+                }
+                else {
+                    break;
+                }
+            }
+            if (t < ntok && !strcmp(tok[t], "scenario")) {
+                if (scen) {
+                    fprintf(stderr, "%s:%d: nested scenario\n", path, line);
+                    ++errors;
+                }
+                scen = newunit(line, nsteps, t + 1 < ntok ? tok[t + 1] : "?");
+                scen->skip = skip;
+                continue;
+            }
+            if (t < ntok && !strcmp(tok[t], "end") && t + 1 == ntok) {
+                if (!scen) {
+                    fprintf(stderr, "%s:%d: 'end' outside a scenario\n", path, line);
+                    ++errors;
+                }
+                else {
+                    scen->count = nsteps - scen->first;
+                    scen = NULL;
+                }
+                continue;
+            }
+            {
+                step *s = newstep(line, buf + (size_t)(strspn(buf, " \t")));
+                s->skip = skip || (scen && scen->skip);
+                s->xfail = xfail;
+                s->ntokens = ntok - t;
+                for (i = 0; i < s->ntokens; ++i)
+                    s->tokens[i] = tok[t + i];
+                if (toomany)
+                    s->error = "too many tokens";
+                else if (s->ntokens == 0)
+                    s->error = "no operation";
+                else {
+                    for (i = 0; ops[i].name && strcmp(ops[i].name, s->tokens[0]); ++i)
+                        ;
+                    if (!ops[i].name) {
+                        s->error = "unknown operation";
+                    }
+                    else {
+                        int nargs = s->ntokens - 1;
+                        s->op = &ops[i];
+                        s->expect_abort =
+                            nargs == ops[i].nin + 1 && !strcmp(s->tokens[s->ntokens - 1], "abort");
+                        if (!s->expect_abort && nargs != ops[i].nin + ops[i].nout)
+                            s->error = "wrong number of arguments";
+                    }
+                }
+                if (!scen)
+                    newunit(line, nsteps - 1, NULL)->count = 1;
+            }
+        }
+    }
+    if (scen) {
+        fprintf(stderr, "%s:%d: scenario '%s' has no 'end'\n", path, scen->line, scen->name);
+        ++errors;
+        scen->count = nsteps - scen->first;
+    }
+    free(buf);
+    fclose(f);
+    return errors;
+}
+
+/* ------------------------------------------------------------------ */
+/* Running                                                             */
+/* ------------------------------------------------------------------ */
+
+static void sendrec(int fd, int kind, int stepno, int ok) {
+    record r;
+    const char *p = (const char *)&r;
+    size_t left = sizeof(r);
+    ssize_t n;
+
+    memset(&r, 0, sizeof(r));
+    r.kind = kind;
+    r.step = stepno;
+    r.ok = ok;
+    if (kind == REC_END)
+        snprintf(r.msg, sizeof(r.msg), "%s", curmsg);
+    while (left > 0) {
+        n = write(fd, p, left);
+        if (n <= 0) {
+            if (n < 0 && errno == EINTR)
+                continue;
+            _exit(3);
+        }
+        p += n;
+        left -= (size_t)n;
+    }
+}
+
+static void runchild(const unit *u, int fd, void (*setup)(void)) {
+    struct rlimit nocore = {0, 0};
+    int i;
+
+    setrlimit(RLIMIT_CORE, &nocore);
+    signal(SIGPIPE, SIG_DFL);
+    if (setup)
+        setup();
+    for (i = u->first; i < u->first + u->count; ++i) {
+        step *s = &steps[i];
+        bool ok;
+
+        if (s->skip || s->error)
+            continue;
+        curmsg[0] = '\0';
+        sendrec(fd, REC_BEGIN, i, 0);
+        if (s->expect_abort) {
+            static char *noexpect[MAXTOKENS];
+            ok = s->op->fn(s->tokens + 1, noexpect);
+            tl_fail("expected abort, but the operation returned");
+            ok = FALSE;
+        }
+        else {
+            ok = s->op->fn(s->tokens + 1, s->tokens + 1 + s->op->nin);
+        }
+        fflush(stdout);
+        sendrec(fd, REC_END, i, ok);
+    }
+    fflush(stdout);
+    _exit(0);
+}
+
+static void report(const step *s, const char *what, const char *msg) {
+    printf("%s:%d: %s", datafile, s->line, what);
+    if (s->xfail)
+        printf(" [%s]", s->xfail);
+    printf(": %s", s->text);
+    if (msg && *msg)
+        printf("\n    -> %s", msg);
+    printf("\n");
+}
+
+static void describe_status(int status, char *buf, size_t size) {
+    if (WIFSIGNALED(status)) {
+        int sig = WTERMSIG(status);
+        snprintf(buf, size, "killed by signal %d%s", sig,
+                 sig == SIGABRT   ? " (SIGABRT)"
+                 : sig == SIGSEGV ? " (SIGSEGV)"
+                 : sig == SIGBUS  ? " (SIGBUS)"
+                                  : "");
+    }
+    else {
+        snprintf(buf, size, "exited with status %d", WEXITSTATUS(status));
+    }
+}
+
+static void dumpstderr(FILE *errf) {
+    char line[512];
+    int n = 0;
+
+    fflush(errf);
+    rewind(errf);
+    while (fgets(line, sizeof(line), errf)) {
+        if (++n > 30) {
+            printf("    | ...\n");
+            break;
+        }
+        printf("    | %s%s", line, strchr(line, '\n') ? "" : "\n");
+    }
+}
+
+static void removetree(const char *dir) {
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    char path[1024];
+
+    if (d) {
+        while ((e = readdir(d))) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+                continue;
+            snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
+            unlink(path);
+        }
+        closedir(d);
+    }
+    rmdir(dir);
+}
+
+static int rununit(const unit *u, bool use_tmpdir, void (*setup)(void)) {
+    enum { NOTRUN, STARTED, DONE };
+    int state[u->count + 1], okv[u->count + 1];
+    char *msgs[u->count + 1];
+    char tmpl[512], how[100];
+    const char *tmpdir;
+    int pfd[2], status, i, unitfail = 0, crashed = -1, runnable = 0;
+    FILE *errf;
+    pid_t pid;
+    record r;
+
+    for (i = 0; i < u->count; ++i) {
+        step *s = &steps[u->first + i];
+        state[i] = NOTRUN;
+        okv[i] = 0;
+        msgs[i] = NULL;
+        if (s->error) {
+            report(s, "FAIL", s->error);
+            ++nfail;
+            ++unitfail;
+        }
+        else if (s->skip) {
+            ++nskip;
+        }
+        else {
+            ++runnable;
+        }
+    }
+    if (!runnable)
+        return unitfail;
+
+    tmpl[0] = '\0';
+    if (use_tmpdir) {
+        tmpdir = getenv("TMPDIR");
+        snprintf(tmpl, sizeof(tmpl), "%s/xuunit.XXXXXX", tmpdir && *tmpdir ? tmpdir : "/tmp");
+        if (!mkdtemp(tmpl)) {
+            perror("mkdtemp");
+            exit(2);
+        }
+    }
+    if (!(errf = tmpfile()) || pipe(pfd) < 0) {
+        perror("tmpfile/pipe");
+        exit(2);
+    }
+    fflush(stdout);
+    fflush(stderr);
+    pid = fork();
+    if (pid < 0) {
+        perror("fork");
+        exit(2);
+    }
+    if (pid == 0) {
+        close(pfd[0]);
+        dup2(fileno(errf), 2);
+        if (use_tmpdir && chdir(tmpl) < 0)
+            _exit(4);
+        runchild(u, pfd[1], setup);
+    }
+    close(pfd[1]);
+    for (;;) {
+        size_t got = 0;
+        ssize_t n;
+        while (got < sizeof(r)) {
+            n = read(pfd[0], (char *)&r + got, sizeof(r) - got);
+            if (n < 0 && errno == EINTR)
+                continue;
+            if (n <= 0)
+                break;
+            got += (size_t)n;
+        }
+        if (got < sizeof(r))
+            break;
+        i = r.step - u->first;
+        if (i < 0 || i >= u->count)
+            continue;
+        if (r.kind == REC_BEGIN) {
+            state[i] = STARTED;
+        }
+        else {
+            state[i] = DONE;
+            okv[i] = r.ok;
+            r.msg[sizeof(r.msg) - 1] = '\0';
+            msgs[i] = xstrdup(r.msg);
+        }
+    }
+    close(pfd[0]);
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+        ;
+    describe_status(status, how, sizeof(how));
+
+    for (i = 0; i < u->count; ++i) {
+        step *s = &steps[u->first + i];
+        if (s->error || s->skip)
+            continue;
+        if (state[i] == DONE) {
+            if (okv[i] && !s->xfail) {
+                ++npass;
+            }
+            else if (okv[i]) {
+                report(s, "XPASS", "case is marked xfail but passed");
+                ++nxpass;
+                ++unitfail;
+            }
+            else if (s->xfail) {
+                report(s, "XFAIL", msgs[i]);
+                ++nxfail;
+            }
+            else {
+                report(s, "FAIL", msgs[i]);
+                ++nfail;
+                ++unitfail;
+            }
+        }
+        else if (state[i] == STARTED) {
+            crashed = i;
+            if (s->expect_abort && WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT) {
+                if (s->xfail) {
+                    report(s, "XPASS", "case is marked xfail but passed (aborted as expected)");
+                    ++nxpass;
+                    ++unitfail;
+                }
+                else {
+                    ++npass;
+                }
+            }
+            else if (s->xfail) {
+                report(s, "XFAIL", how);
+                ++nxfail;
+            }
+            else {
+                char m[200];
+                snprintf(m, sizeof(m), "%s%s", how, s->expect_abort ? " (expected SIGABRT)" : "");
+                report(s, "FAIL", m);
+                ++nfail;
+                ++unitfail;
+            }
+        }
+        else { /* NOTRUN */
+            if (crashed >= 0 && steps[u->first + crashed].xfail) {
+                printf("%s:%d: SKIP (scenario stopped by xfail at line %d): %s\n", datafile,
+                       s->line, steps[u->first + crashed].line, s->text);
+                ++nskip;
+            }
+            else {
+                char m[200];
+                if (crashed >= 0)
+                    snprintf(m, sizeof(m), "not run: the scenario stopped at line %d",
+                             steps[u->first + crashed].line);
+                else
+                    snprintf(m, sizeof(m), "not run: child %s", how);
+                report(s, "FAIL", m);
+                ++nfail;
+                ++unitfail;
+            }
+        }
+        free(msgs[i]);
+    }
+    if (unitfail || (crashed < 0 && !(WIFEXITED(status) && WEXITSTATUS(status) == 0))) {
+        if (!unitfail) {
+            printf("%s:%d: FAIL: child %s after the last step\n", datafile, u->line, how);
+            ++nfail;
+            ++unitfail;
+        }
+        dumpstderr(errf);
+    }
+    fclose(errf);
+    if (use_tmpdir)
+        removetree(tmpl);
+    return unitfail;
+}
+
+int tl_main(int argc, char **argv, const tl_op *ops, bool use_tmpdir, void (*setup)(void)) {
+    const char *base;
+    int errors, i;
+
+    if (argc != 2) {
+        fprintf(stderr, "usage: %s DATAFILE\n", argv[0]);
+        return 2;
+    }
+    datafile = argv[1];
+    errors = readdata(datafile, ops);
+    if (errors < 0)
+        return 2;
+    for (i = 0; i < nunits; ++i)
+        rununit(&units[i], use_tmpdir, setup);
+    base = strrchr(datafile, '/');
+    base = base ? base + 1 : datafile;
+    printf("%s (WORD_BITS=%d): %d cases: %d passed, %d failed, %d xfail, %d xpass, %d skipped\n",
+           base, XU_WORD_BITS, nsteps, npass, nfail, nxfail, nxpass, nskip);
+    return (errors || nfail || nxpass) ? 1 : 0;
+}

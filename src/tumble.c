@@ -355,6 +355,11 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
         return;
     }
     else if (aptr->sign == bptr->sign) {
+        /* REVIEW(c17): when cptr == aptr (an in-place add), absadd()/strongsub()
+           have already overwritten *aptr, so the "cptr->sign = aptr->sign" that
+           follows them copies the new sign, not the original: the sign of a
+           negative first operand is lost (e.g. -1.1 + -0.1 gives 1.2).  Found by
+           tests/unit (xfail NEW-tumble.c:functiontumbleradd-alias). */
         absadd(aptr, bptr, cptr);
         cptr->sign = aptr->sign;
         /*absadd returns justified result so no need to justify*/
@@ -555,6 +560,10 @@ void strongsub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
     return;
 }
 
+/* REVIEW(c17): weaksub() subtracts only b's first digit and drops the rest,
+   so functiontumbleradd()'s |a| <= |b| mixed-sign case is wrong: 1.2 + -1.5
+   gives 0 (while -1.5 + 1.2 correctly gives -0.3), and -1.2 - -1.5 gives 0
+   instead of 0.3.  Found by tests/unit (xfail NEW-tumble.c:weaksub). */
 void weaksub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
     tumbler answer;
     register INT i;

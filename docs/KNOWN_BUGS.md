@@ -8,7 +8,10 @@ Each is marked in the source with a comment of the form
 which has the full explanation; this file gives one line per note.  Line
 numbers are where the comment starts and will drift as the code changes --
 `grep -rn 'REVIEW(c17)' src headers` is authoritative.  Places that have
-already been fixed carry a "Fixed:" comment instead.
+already been fixed carry a "Fixed:" comment instead.  Many of these bugs
+are also demonstrated by "xfail" cases in the unit-test data files
+(`tests/unit/data/*.txt`), which name the note they illustrate; fixing a
+bug turns its xfail cases into XPASS errors until the prefix is removed.
 
 Most of what remains needs tests before it is changed: the disk
 refcount/packing code (`disk.c`, `multiloaf.c`, `corediskout.c`), the
@@ -19,7 +22,7 @@ fixes.
 
 | Category | Count |
 |---|---|
-| Logic errors | 32 |
+| Logic errors | 36 |
 | Buffer overruns / out-of-bounds | 16 |
 | Server robustness / security | 12 |
 | Error handling / crash consistency | 13 |
@@ -28,12 +31,13 @@ fixes.
 | NULL dereference | 1 |
 | Undefined arithmetic | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **89** |
+| **Total** | **93** |
 
-## Logic errors (32)
+## Logic errors (36)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
+- `src/cashedisk.c:58` -- returns the slot index, and 0 also means "not cached", so a block that hashes to slot 0 is never found in the cache.
 - `src/context.c:100` -- if c's start equals nextc's start, whereoncontext(nextc) is ONMYLEFTBORDER, which fails "< ONMYLEFTBORDER"; on the next iteration clist==nextc also gives ONMYLEFTBORDER, failing "> ONMYLEFTBORDER", and so on, so c fal...
 - `src/corediskout.c:330` -- packloaf() above already stored refcount 1, so this makes the new POOM orgl's refcount 2; the single deletefullcrumandgarbageddescendents() on replacement only drops it to 1, so old orgl loaves are never freed (disk s...
 - `src/corediskout.c:390` -- this passes the height-0 placeholder tempcbc, not the orgl apex just read into crum2, so the orgl's subtree is never visited and its descendants' refcounts are never decremented (disk leak).
@@ -58,6 +62,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/ndcuts.c:79` -- the GRAN case is only half handled.  slicecbcpm treats the crum as 2D: it never splits the text in cinfo.textstuff, and its move2dinfo punning copies just sizeof(tumbler) bytes of the GRAN cinfo union via the type2dcb...
 - `src/ndcuts.c:442` -- this sets the width in EVERY dimension to the cut offset measured in dimension 'index'.
 - `src/orglinks.c:120` -- the V width is rebuilt from the I width via tumblerintdiff, which yields a single INT digit.
+- `src/put.c:29` -- infinite recursion on an invalid tumbler: tumblercheck() -> tumblercheckptr() calls dumptumbler(), which (with debug == 0, the default) calls puttumbler() again, so xumain overflows the stack instead of reaching gerro...
 - `src/recombine.c:250` -- the nephew has already been adopted into me, so if makeroomonleftnd expands me leftward it adds 'base' to the nephew's cdsp as well -- and that cdsp is the very 'origin' being passed in -- so the dspsub below leaves t...
 - `src/retrie.c:332` -- uses offsetptr (offset of the FIRST sibling) instead of localoffset (offset of this crum), so every bottom crum after the first in a sibling list gets the wrong totaloffset.
 - `src/socketbe.c:213` -- moving the last player into slot i without updating fdtoplayer[players[i].socket] leaves that fd mapped to the old (now free) index.
@@ -65,6 +70,8 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/spanf2.c:33` -- the loop stops before testing the LAST element (it only compares nodes that have a successor), so a link equal to the tail -- including the only element of a one-item list -- is appended again as a duplicate.
 - `src/split.c:36` -- for SPAN/POOM, splitcrum peels off only ONE son (peelcrumoffnd), yet the loop then moves on to the father.
 - `src/sporgl.c:20` -- the caller's ISPANID item is spliced into the result list in place, so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL) overwrites that item's ->next and corrupts/truncates the caller's spe...
+- `src/tumble.c:358` -- when cptr == aptr (an in-place add), absadd()/strongsub() have already overwritten *aptr, so the "cptr->sign = aptr->sign" that follows them copies the new sign, not the original: the sign of a negative first operand ...
+- `src/tumble.c:563` -- weaksub() subtracts only b's first digit and drops the rest, so functiontumbleradd()'s |a| <= |b| mixed-sign case is wrong: 1.2 + -1.5 gives 0 (while -1.5 + 1.2 correctly gives -0.3), and -1.2 - -1.5 gives 0 instead o...
 - `src/tumbleari.c:109` -- the length-of-length thresholds disagree between the encoder and decoders: humberput() uses 1 byte for values < 128, intlengthoflength() switches to 2 bytes at 127, calculatetotallength() uses "< FIRSTCHAR - 1" while ...
 
 ## Buffer overruns / out-of-bounds (16)
@@ -83,10 +90,10 @@ Reads or writes outside an array or allocation.
 - `src/retrie.c:146` -- offset is a single tumbler but is passed as a typewid (two tumblers); makecontextfromcbc's movewisp() reads a whole typewid from it, overrunning this stack variable (found by AddressSanitizer on re-open).
 - `src/socketbe.c:183` -- s is not checked against 32: fdtoplayer[s] overflows and 1 << s is undefined for s >= 31.
 - `src/test.c:469` -- textstring is length-counted (textlength), not NUL-terminated; %s over-reads, past the array when full.
-- `src/tumble.c:443` -- none of the branches below bound the exponent difference "temp" by NPLACES.
-- `src/tumble.c:536` -- the bound test "i >= NPLACES" is inside the body, after mantissa[i] has already been read in the loop condition.
-- `src/tumble.c:570` -- the "i >= NPLACES" check comes after the write and can only trigger once i == NPLACES has already been written.
-- `src/tumble.c:605` -- only the upper bound is checked. A negative rightshift larger than idx makes idx + rightshift negative and the += below writes before the start of cptr->mantissa (corrupting exp/sign or memory).
+- `src/tumble.c:448` -- none of the branches below bound the exponent difference "temp" by NPLACES.
+- `src/tumble.c:541` -- the bound test "i >= NPLACES" is inside the body, after mantissa[i] has already been read in the loop condition.
+- `src/tumble.c:579` -- the "i >= NPLACES" check comes after the write and can only trigger once i == NPLACES has already been written.
+- `src/tumble.c:614` -- only the upper bound is checked. A negative rightshift larger than idx makes idx + rightshift negative and the += below writes before the start of cptr->mantissa (corrupting exp/sign or memory).
 
 ## Server robustness / security (12)
 
@@ -120,7 +127,7 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/genf.c:201` -- abort: reserve() calls gerror() if the crum is already RESERVED, yet the "oldage != RESERVED" test below shows that case was expected.
 - `src/get1fe.c:249` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:134` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
-- `src/put.c:118` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
+- `src/put.c:123` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
 - `src/retrie.c:243` -- any non-NULL infoptr aborts the server here (both build modes), yet retrieverestricted() turns any non-NULL docisaptr into one.
 
 ## Use-after-free / leaks / stale data (8)

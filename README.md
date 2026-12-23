@@ -17,9 +17,10 @@ compatibility with the original behaviour needs to be preserved.
 Requires GNU Make and a C17 compiler (clang or gcc).
 
     make                 # build all programs (32-bit INT, native pointers)
-    make check           # build, then smoke-test that each program starts
+    make check           # build, then run the smoke tests and unit tests
+    make unit            # build and run only the unit tests (tests/unit/)
     make WORD_BITS=64    # 64-bit INT
-    make check32         # 32-bit-address builds + smoke tests in Docker
+    make check32         # 32-bit-address builds + all tests in Docker
     make ADDRESS_BITS=32 # add -m32 (needs a platform that can link 32-bit)
     make clean
 
@@ -71,6 +72,8 @@ current directory.
     headers/*.h        type definitions (common.h, enf.h, xanadu.h, coredisk.h, ...)
     src/               sources
     tests/smoke.sh     start-up smoke test (run by `make check`)
+    tests/unit/        data-driven unit tests (`make unit`, also run by
+                       `make check`; see tests/unit/README.md)
     .clang-format      formatting rules (`make format`)
 
 ## Tested configurations
@@ -82,7 +85,8 @@ current directory.
 
 `make check32` needs Docker; it builds an i386 Debian image from
 `tests/Dockerfile.i386` (cached after the first run), copies the working tree
-into a container and runs the smoke tests for both word sizes.
+into a container and runs `make check` (smoke and unit tests) for both word
+sizes.
 
 ## Known problems
 

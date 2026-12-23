@@ -16,9 +16,11 @@
 #
 # Targets:
 #   all (default)  build all three programs
-#   check          build, then smoke-test that each program starts up
-#   check32        build and smoke-test 32-bit-address versions (both word
-#                  sizes) with gcc in an i386 Linux container; needs Docker
+#   check          build, then run the smoke tests and the unit tests
+#   unit           build and run the data-driven unit tests (tests/unit/)
+#   check32        build 32-bit-address versions (both word
+#                  sizes) with gcc in an i386 Linux container and run
+#                  'make check' (smoke + unit tests) there; needs Docker
 #   format         reformat sources with clang-format
 #   clean          remove build/ entirely
 #
@@ -97,11 +99,20 @@ XU_OBJS     := $(call obj,$(XU_SRCS))
 
 PROGRAMS := $(BUILD_DIR)/backend $(BUILD_DIR)/backenddaemon $(BUILD_DIR)/xumain
 
+# Unit tests (tests/unit/): one driver per group, <group>_test.c, run on
+# tests/unit/data/<group>.txt.  Drivers link the engine and the FEBE front
+# end like 'backend', with stubs.c standing in for be.c.
+UNIT_DIR      := tests/unit
+UNIT_OBJ_DIR  := $(OBJ_DIR)/unit
+UNIT_GROUPS   := tumbler disk
+UNIT_PROGS    := $(addprefix $(BUILD_DIR)/,$(addsuffix _test,$(UNIT_GROUPS)))
+UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o
+
 # ---------------------------------------------------------------------------
 # Rules
 # ---------------------------------------------------------------------------
 
-.PHONY: all check check32 format clean
+.PHONY: all check unit check32 format clean
 .DELETE_ON_ERROR:
 
 all: $(PROGRAMS)
@@ -118,15 +129,36 @@ $(BUILD_DIR)/xumain: $(call obj,xumain.c) $(XU_OBJS) $(ENGINE_OBJS)
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
 
-$(OBJ_DIR):
+$(OBJ_DIR) $(UNIT_OBJ_DIR):
 	mkdir -p $@
 
-check: all
-	./tests/smoke.sh $(BUILD_DIR)
+$(BUILD_DIR)/%_test: $(UNIT_OBJ_DIR)/%_test.o $(UNIT_LIB_OBJS) $(FEBE_OBJS) $(ENGINE_OBJS)
+	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+# Keep the driver objects (make would delete them as intermediates).
+.PRECIOUS: $(UNIT_OBJ_DIR)/%.o
+
+$(UNIT_OBJ_DIR)/%.o: $(UNIT_DIR)/%.c | $(UNIT_OBJ_DIR)
+	$(CC) $(CPPFLAGS) -I$(UNIT_DIR) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
+
+# Shell fragment: run every unit-test driver on its data file; sets
+# $status to 1 if any of them fails.
+RUN_UNIT = status=0; \
+	for g in $(UNIT_GROUPS); do \
+	    ./$(BUILD_DIR)/$${g}_test $(UNIT_DIR)/data/$$g.txt || status=1; \
+	done
+
+unit: $(UNIT_PROGS)
+	@$(RUN_UNIT); exit $$status
+
+check: all $(UNIT_PROGS)
+	@./tests/smoke.sh $(BUILD_DIR); smoke=$$?; \
+	$(RUN_UNIT); \
+	if [ $$smoke -ne 0 ] || [ $$status -ne 0 ]; then exit 1; fi
 
 # 32-bit addresses cannot be linked on current macOS, so check32 builds the
 # current working tree inside an i386 Linux container (image built from
-# tests/Dockerfile.i386 and cached by Docker) and runs the smoke tests for
+# tests/Dockerfile.i386 and cached by Docker) and runs 'make check' for
 # WORD_BITS=32 and WORD_BITS=64.
 DOCKER     ?= docker
 I386_IMAGE ?= xanadu-green-i386
@@ -146,4 +178,4 @@ format:
 clean:
 	rm -rf build
 
--include $(wildcard $(OBJ_DIR)/*.d)
+-include $(wildcard $(OBJ_DIR)/*.d $(UNIT_OBJ_DIR)/*.d)

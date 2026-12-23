@@ -1,0 +1,588 @@
+/*
+ * disk_test.c -- scenario tests of the enf.enf disk layer: the block bitmap
+ * (src/diskalloc.c), packing several loaves into one block and the
+ * partial-free tables (src/multiloaf.c), readloaf/writeloaf/changerefcount
+ * (src/disk.c) and the block cache (src/cashedisk.c).
+ *
+ * Usage: disk_test tests/unit/data/disk.txt
+ * Each scenario runs in a fresh child process in an empty temporary
+ * directory.  The operations are documented at the top of the data file.
+ */
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include "testlib.h"
+#include "crum.h"
+#include "coredisk.h"
+
+/*
+ * A test loaf is laid out like the ones corediskout.c packs: a 3-byte
+ * humber with the loaf's size, then the humbers isapex (0), height (1),
+ * enftype (1), numberofsons (2) and refcount, then payload bytes.  The
+ * payload depends only on the loaf's tag, so the expected contents can be
+ * rebuilt after the refcount (and with it the size) changes.
+ */
+#define MAXLOAVES 64
+#define HEADERBYTES 7 /* size (3) + isapex, height, enftype, numberofsons */
+#define NSONS 2
+
+typedef struct {
+    char name[16];
+    typediskloafptr where;
+    INT payload; /* number of payload bytes */
+    INT refcount;
+    INT size; /* total size of the loaf */
+    unsigned tag;
+    typediskloaf data; /* expected contents */
+} loafrec;
+
+static loafrec loaves[MAXLOAVES];
+static int nloaves;
+
+static void setup(void) {
+    inithash();
+}
+
+/* ---------------- helpers ---------------- */
+
+static bool parse_block(const char *s, INT *b) {
+    return tl_parse_int(s, b);
+}
+
+/* "BLOCK.INSIDE" */
+static bool parse_where(const char *s, typediskloafptr *w) {
+    char buf[64], *dot;
+
+    snprintf(buf, sizeof(buf), "%s", s);
+    if (!(dot = strchr(buf, '.'))) {
+        tl_fail("bad location '%s' (want BLOCK.INSIDE)", s);
+        return FALSE;
+    }
+    *dot = '\0';
+    return tl_parse_int(buf, &w->diskblocknumber) &&
+           tl_parse_int(dot + 1, &w->insidediskblocknumber);
+}
+
+static bool want_int(const char *what, long long got, const char *expect) {
+    INT e;
+
+    if (!expect)
+        return TRUE;
+    if (!tl_parse_int(expect, &e))
+        return FALSE;
+    if (got == (long long)e)
+        return TRUE;
+    tl_fail("%s: got %lld, expected %s", what, got, expect);
+    return FALSE;
+}
+
+static bool want_bool(const char *what, bool got, const char *expect) {
+    bool e;
+
+    if (!expect)
+        return TRUE;
+    if (!tl_parse_bool(expect, &e))
+        return FALSE;
+    if (!got == !e)
+        return TRUE;
+    tl_fail("%s: got %s, expected %s", what, got ? "true" : "false", expect);
+    return FALSE;
+}
+
+static UINT humberlength(INT v) {
+    unsigned char buf[8];
+    UINT n;
+
+    humberput(v, buf, &n);
+    return n;
+}
+
+static void buildloaf(loafrec *l) {
+    unsigned char *p = (unsigned char *)&l->data;
+    UINT n;
+    INT i;
+
+    l->size = HEADERBYTES + (INT)humberlength(l->refcount) + l->payload;
+    memset(&l->data, 0, sizeof(l->data));
+    humber3put(l->size, p, &n);
+    p += n;
+    humberput(0, p, &n); /* isapex */
+    p += n;
+    humberput(1, p, &n); /* height */
+    p += n;
+    humberput(1, p, &n); /* enftype */
+    p += n;
+    humberput(NSONS, p, &n);
+    p += n;
+    humberput(l->refcount, p, &n);
+    p += n;
+    for (i = 0; i < l->payload; ++i)
+        *p++ = (unsigned char)((l->tag + (unsigned)i) % 255 + 1);
+}
+
+static loafrec *findloaf(const char *name) {
+    int i;
+
+    for (i = 0; i < nloaves; ++i)
+        if (!strcmp(loaves[i].name, name))
+            return &loaves[i];
+    tl_fail("no loaf named '%s'", name);
+    return NULL;
+}
+
+static loafrec *newloaf(const char *name) {
+    loafrec *l;
+    unsigned h = 0;
+    const char *p;
+
+    if (nloaves == MAXLOAVES) {
+        tl_fail("too many loaves");
+        return NULL;
+    }
+    l = &loaves[nloaves++];
+    memset(l, 0, sizeof(*l));
+    snprintf(l->name, sizeof(l->name), "%s", name);
+    for (p = name; *p; ++p)
+        h = h * 31 + (unsigned char)*p;
+    l->tag = h;
+    return l;
+}
+
+/* Allocate space for a loaf with partialdiskalloc() and write it. */
+static bool store(loafrec *l, INT size, INT refcount, const char *expwhere, const char *expnew) {
+    INT isnew = -1;
+    typediskloafptr w;
+    bool ok = TRUE;
+
+    l->refcount = refcount;
+    l->payload = size - HEADERBYTES - (INT)humberlength(refcount);
+    if (l->payload < 0) {
+        tl_fail("loaf size %" XU_PRId " too small for its header", size);
+        return FALSE;
+    }
+    buildloaf(l);
+    w = partialdiskalloc(l->size, &isnew);
+    l->where = w;
+    if (expwhere) {
+        typediskloafptr e;
+        if (!parse_where(expwhere, &e))
+            return FALSE;
+        if (e.diskblocknumber != w.diskblocknumber ||
+            e.insidediskblocknumber != w.insidediskblocknumber) {
+            tl_fail("partialdiskalloc: got %" XU_PRId ".%" XU_PRId ", expected %s",
+                    w.diskblocknumber, w.insidediskblocknumber, expwhere);
+            ok = FALSE;
+        }
+    }
+    if (expnew && strcmp(expnew, isnew ? "new" : "old")) {
+        tl_fail("partialdiskalloc: got a%s block, expected %s", isnew ? " new" : "n old", expnew);
+        ok = FALSE;
+    }
+    writeloaf(&l->data, w, isnew);
+    return ok;
+}
+
+static void readblock(INT block, typeuberrawdiskloaf *b) {
+    actuallyreadrawloaffromhash(b, block);
+}
+
+/* Simulate a restart: forget everything in memory and read enf.enf again,
+   as initenffile() does for an existing file.  (initenffile() itself can
+   only be called once per process.)  Normally preceded by closediskfile(). */
+static bool restart(const char *expect) {
+    int fd;
+    bool existing;
+
+    memset(&diskheader, 0x5a, sizeof(diskheader));
+    inithash();
+    initincorealloctables();
+    if ((fd = open("enf.enf", O_RDWR)) < 0) {
+        tl_fail("cannot reopen enf.enf");
+        return FALSE;
+    }
+    existing = readallocinfo(fd);
+    if (!existing)
+        writeallocinfo(fd);
+    enffiledes = fd;
+    if (expect && strcmp(expect, existing ? "existing" : "new")) {
+        tl_fail("reopen: file was %s, expected %s", existing ? "existing" : "new", expect);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* ---------------- file ---------------- */
+
+static bool op_open(char **in, char **out) {
+    bool existing = initenffile();
+
+    if (out[0] && strcmp(out[0], existing ? "existing" : "new")) {
+        tl_fail("initenffile: file was %s, expected %s", existing ? "existing" : "new", out[0]);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static bool op_close(char **in, char **out) {
+    closediskfile();
+    return TRUE;
+}
+
+static bool op_reopen(char **in, char **out) {
+    return restart(out[0]);
+}
+
+static bool op_hasenftops(char **in, char **out) {
+    return want_bool("diskheader.hasenftops", diskheader.hasenftops, out[0]);
+}
+
+static bool op_filesize(char **in, char **out) {
+    struct stat st;
+
+    if (stat("enf.enf", &st) < 0) {
+        tl_fail("cannot stat enf.enf");
+        return FALSE;
+    }
+    return want_int("size of enf.enf", (long long)st.st_size, out[0]);
+}
+
+/* ---------------- bitmap ---------------- */
+
+static bool op_alloc(char **in, char **out) {
+    typediskloafptr p = diskalloc();
+
+    if (p.insidediskblocknumber != 0) {
+        tl_fail("diskalloc: insidediskblocknumber %" XU_PRId, p.insidediskblocknumber);
+        return FALSE;
+    }
+    return want_int("diskalloc", p.diskblocknumber, out[0]);
+}
+
+static bool op_allocmany(char **in, char **out) {
+    typediskloafptr p = {0, 0};
+    INT n, i;
+
+    if (!tl_parse_int(in[0], &n))
+        return FALSE;
+    for (i = 0; i < n; ++i)
+        p = diskalloc();
+    return want_int("last diskalloc", p.diskblocknumber, out[0]);
+}
+
+static bool op_free(char **in, char **out) {
+    INT b;
+
+    if (!parse_block(in[0], &b))
+        return FALSE;
+    diskfree(b);
+    return TRUE;
+}
+
+static bool op_set(char **in, char **out) {
+    INT b;
+
+    if (!parse_block(in[0], &b))
+        return FALSE;
+    diskset(b);
+    return TRUE;
+}
+
+static bool op_good(char **in, char **out) {
+    INT b;
+
+    if (!parse_block(in[0], &b))
+        return FALSE;
+    return want_bool("goodblock", goodblock(b), out[0]);
+}
+
+static bool op_isalloced(char **in, char **out) {
+    INT b;
+
+    if (!parse_block(in[0], &b))
+        return FALSE;
+    return want_bool("isalloced", isalloced(b) != 0, out[0]);
+}
+
+/* ---------------- raw blocks and the cache ---------------- */
+
+static bool fillbyte(const char *s, unsigned char *c) {
+    unsigned char b[2];
+
+    if (tl_parse_hex(s, b, 1) != 1) {
+        tl_fail("want one hex byte, got '%s'", s);
+        return FALSE;
+    }
+    *c = b[0];
+    return TRUE;
+}
+
+static bool checkfill(const char *what, const typeuberrawdiskloaf *b, unsigned char c) {
+    size_t i;
+
+    for (i = 0; i < sizeof(b->rawdiskloaf); ++i) {
+        if ((unsigned char)b->rawdiskloaf[i] != c) {
+            tl_fail("%s: byte %zu is %02x, expected %02x", what, i,
+                    (unsigned char)b->rawdiskloaf[i], c);
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+static bool op_rawwrite(char **in, char **out) {
+    typeuberrawdiskloaf b;
+    unsigned char c;
+    INT block;
+
+    if (!parse_block(in[0], &block) || !fillbyte(in[1], &c))
+        return FALSE;
+    memset(&b, c, sizeof(b));
+    actuallywriteloaf(&b, block);
+    return TRUE;
+}
+
+static bool op_rawread(char **in, char **out) {
+    typeuberrawdiskloaf b;
+    unsigned char c = 0;
+    INT block;
+
+    if (!parse_block(in[0], &block) || (out[0] && !fillbyte(out[0], &c)))
+        return FALSE;
+    memset(&b, 0, sizeof(b));
+    actuallyreadrawloaffromhash(&b, block);
+    return !out[0] || checkfill("actuallyreadrawloaffromhash", &b, c);
+}
+
+static bool op_diskread(char **in, char **out) {
+    typeuberrawdiskloaf b;
+    unsigned char c = 0;
+    INT block;
+
+    if (!parse_block(in[0], &block) || (out[0] && !fillbyte(out[0], &c)))
+        return FALSE;
+    memset(&b, 0, sizeof(b));
+    actuallyreadrawloaf(&b, block);
+    return !out[0] || checkfill("actuallyreadrawloaf", &b, c);
+}
+
+static bool op_cached(char **in, char **out) {
+    INT block;
+
+    if (!parse_block(in[0], &block))
+        return FALSE;
+    return want_bool("blockisinhash", blockisinhash(block) != 0, out[0]);
+}
+
+static bool op_dropcache(char **in, char **out) {
+    inithash();
+    return TRUE;
+}
+
+/* ---------------- loaves ---------------- */
+
+static bool op_put(char **in, char **out) {
+    INT size, refcount;
+    loafrec *l;
+
+    if (!tl_parse_int(in[1], &size) || !tl_parse_int(in[2], &refcount))
+        return FALSE;
+    if (!(l = newloaf(in[0])))
+        return FALSE;
+    return store(l, size, refcount, out[0], out[1]);
+}
+
+static bool op_putmany(char **in, char **out) {
+    INT n, size, first = 0, i;
+    loafrec l;
+    char name[32];
+
+    if (!tl_parse_int(in[0], &n) || !tl_parse_int(in[1], &size) ||
+        (out[0] && !tl_parse_int(out[0], &first)))
+        return FALSE;
+    for (i = 0; i < n; ++i) {
+        char where[64];
+        memset(&l, 0, sizeof(l));
+        snprintf(name, sizeof(name), "many%" XU_PRId, i);
+        l.tag = (unsigned)i * 7u;
+        snprintf(where, sizeof(where), "%" XU_PRId ".0", out[0] ? first + i : 0);
+        if (!store(&l, size, 1, out[0] ? where : NULL, "new"))
+            return FALSE;
+    }
+    return TRUE;
+}
+
+/* Allocate loaves of SIZE until partialdiskalloc() needs a new block;
+   expect COUNT allocations in existing blocks before that. */
+static bool op_fillall(char **in, char **out) {
+    INT size, count = 0, isnew;
+    loafrec l;
+
+    if (!tl_parse_int(in[0], &size))
+        return FALSE;
+    for (;;) {
+        memset(&l, 0, sizeof(l));
+        l.tag = (unsigned)count;
+        l.refcount = 1;
+        l.payload = size - HEADERBYTES - (INT)humberlength(1);
+        buildloaf(&l);
+        isnew = 0;
+        l.where = partialdiskalloc(l.size, &isnew);
+        writeloaf(&l.data, l.where, isnew);
+        if (isnew)
+            break;
+        if (++count > 100000) {
+            tl_fail("partialdiskalloc never asked for a new block");
+            return FALSE;
+        }
+    }
+    return want_int("allocations in existing blocks", count, out[0]);
+}
+
+static bool op_get(char **in, char **out) {
+    typediskloaf buf;
+    const unsigned char *got = (const unsigned char *)&buf;
+    const unsigned char *exp;
+    loafrec *l;
+    INT i;
+
+    if (!(l = findloaf(in[0])))
+        return FALSE;
+    exp = (const unsigned char *)&l->data;
+    memset(&buf, 0xcc, sizeof(buf));
+    readloaf(&buf, l->where);
+    if ((INT)intof((humber)got) != l->size) {
+        tl_fail("readloaf: size field %" XU_PRIu ", expected %" XU_PRId, (UINT)intof((humber)got),
+                l->size);
+        return FALSE;
+    }
+    for (i = 0; i < l->size; ++i) {
+        if (got[i] != exp[i]) {
+            tl_fail("readloaf: byte %" XU_PRId " of %" XU_PRId " is %02x, expected %02x", i,
+                    l->size, got[i], exp[i]);
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+static bool op_rewrite(char **in, char **out) {
+    loafrec *l;
+
+    if (!(l = findloaf(in[0])))
+        return FALSE;
+    l->tag += 101;
+    buildloaf(l);
+    writeloaf(&l->data, l->where, FALSE);
+    return TRUE;
+}
+
+static bool op_refcount(char **in, char **out) {
+    loafrec *l;
+    INT delta, r;
+
+    if (!(l = findloaf(in[0])) || !tl_parse_int(in[1], &delta))
+        return FALSE;
+    r = changerefcount(l->where, delta);
+    if (r > 0) {
+        l->refcount = r;
+        buildloaf(l); /* what the loaf should now look like */
+    }
+    return want_int("changerefcount", r, out[0]);
+}
+
+static bool op_getref(char **in, char **out) {
+    typediskloaf buf;
+    char *p = (char *)&buf;
+    INT v[6];
+    loafrec *l;
+    int i;
+
+    if (!(l = findloaf(in[0])))
+        return FALSE;
+    readloaf(&buf, l->where);
+    for (i = 0; i < 6; ++i)
+        hgetfromloaf(&v[i], p);
+    return want_int("refcount in loaf", v[5], out[0]);
+}
+
+static bool op_sons(char **in, char **out) {
+    loafrec *l;
+
+    if (!(l = findloaf(in[0])))
+        return FALSE;
+    return want_int("findnumberofdamnsons", findnumberofdamnsons(l->where), out[0]);
+}
+
+static bool op_count(char **in, char **out) {
+    typeuberrawdiskloaf b;
+    INT block;
+
+    if (!parse_block(in[0], &block))
+        return FALSE;
+    readblock(block, &b);
+    return want_int("numberofunterloafs", b.xuberdiskloaf.numberofunterloafs, out[0]);
+}
+
+static bool op_live(char **in, char **out) {
+    typeuberrawdiskloaf b;
+    INT block;
+
+    if (!parse_block(in[0], &block))
+        return FALSE;
+    readblock(block, &b);
+    return want_int("numberofliveunterloafs", numberofliveunterloafs((typeuberdiskloaf *)&b),
+                    out[0]);
+}
+
+static bool op_fits(char **in, char **out) {
+    freediskentry *e;
+    INT size;
+    char got[32];
+
+    if (!tl_parse_int(in[0], &size))
+        return FALSE;
+    e = findfreeenoughloafinbucket(size);
+    if (e)
+        snprintf(got, sizeof(got), "%" PRId32, (int32_t)diskntohl(e->partialdiskblocknumber));
+    else
+        snprintf(got, sizeof(got), "none");
+    if (!out[0] || !strcmp(got, out[0]))
+        return TRUE;
+    tl_fail("findfreeenoughloafinbucket: got %s, expected %s", got, out[0]);
+    return FALSE;
+}
+
+static const tl_op ops[] = {
+    {"open", 0, 1, op_open},
+    {"close", 0, 0, op_close},
+    {"reopen", 0, 1, op_reopen},
+    {"hasenftops", 0, 1, op_hasenftops},
+    {"filesize", 0, 1, op_filesize},
+    {"alloc", 0, 1, op_alloc},
+    {"allocmany", 1, 1, op_allocmany},
+    {"free", 1, 0, op_free},
+    {"set", 1, 0, op_set},
+    {"good", 1, 1, op_good},
+    {"isalloced", 1, 1, op_isalloced},
+    {"rawwrite", 2, 0, op_rawwrite},
+    {"rawread", 1, 1, op_rawread},
+    {"diskread", 1, 1, op_diskread},
+    {"cached", 1, 1, op_cached},
+    {"dropcache", 0, 0, op_dropcache},
+    {"put", 3, 2, op_put},
+    {"putmany", 2, 1, op_putmany},
+    {"fillall", 1, 1, op_fillall},
+    {"get", 1, 0, op_get},
+    {"rewrite", 1, 0, op_rewrite},
+    {"refcount", 2, 1, op_refcount},
+    {"getref", 1, 1, op_getref},
+    {"sons", 1, 1, op_sons},
+    {"count", 1, 1, op_count},
+    {"live", 1, 1, op_live},
+    {"fits", 1, 1, op_fits},
+    {NULL, 0, 0, NULL},
+};
+
+int main(int argc, char **argv) {
+    return tl_main(argc, argv, ops, TRUE, setup);
+}

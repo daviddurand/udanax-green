@@ -1,0 +1,612 @@
+# Unit tests for the enf.enf disk layer: block bitmap (src/diskalloc.c),
+# loaves packed into blocks and the partial-free tables (src/multiloaf.c),
+# readloaf/writeloaf/changerefcount (src/disk.c) and the block cache
+# (src/cashedisk.c).  Run by build/.../disk_test.
+#
+# FORMAT
+#   Scenarios:   scenario NAME
+#                    OPERATION ARGUMENTS... EXPECTED...
+#                    ...
+#                end
+#   Each scenario runs in its own child process, in a fresh empty temporary
+#   directory (enf.enf is created there), after inithash().  Steps run in
+#   order and share state; each step is one case.  A step that crashes or
+#   aborts ends its scenario.
+#   '#' starts a comment; blank lines are ignored.  Step prefixes, as in
+#   tumbler.txt:  "xfail REF" (a known bug; REF names the REVIEW(c17) note
+#   as file:line from docs/KNOWN_BUGS.md, or NEW-... if there is none) and
+#   "w32"/"w64".  A last token "abort" means the step must abort().  Put a
+#   step that is expected to abort or crash last in its scenario: the rest
+#   of the scenario cannot run after it.
+#
+# LAYOUT of a new enf.enf (both word sizes): the header (bitmap) fills
+# blocks 0..50 (51200 bytes); 52, 53 and 54 are the granf, spanf and
+# partial-free-table blocks; the bitmap reserves 0..55, so the first block
+# diskalloc() hands out is 56.  Block numbers below are literal.
+#
+# OPERATIONS
+#   open new|existing       initenffile(); says whether enf.enf existed
+#   close                   closediskfile() (saves bitmap and free table)
+#   reopen new|existing     simulate a restart after "close": forget all
+#                           in-memory state (header, cache, free tables) and
+#                           read enf.enf again the way initenffile() does
+#   hasenftops BOOL         diskheader.hasenftops
+#   filesize N              size of enf.enf in bytes
+#   alloc N                 diskalloc() returns block N
+#   allocmany COUNT N       COUNT diskalloc()s, the last returns block N
+#   free N / set N          diskfree(N) / diskset(N)
+#   good N BOOL             goodblock(N): TRUE if block N is allocated
+#   isalloced N BOOL        isalloced(N)
+#   rawwrite N HEX          actuallywriteloaf(): block N filled with byte HEX
+#   rawread N HEX           actuallyreadrawloaffromhash(): all bytes are HEX
+#   diskread N HEX          actuallyreadrawloaf() (bypasses the cache)
+#   cached N BOOL           blockisinhash(N) says the block is cached
+#   dropcache               inithash(): empty the cache
+#   put NAME SIZE REF B.I new|old
+#                           partialdiskalloc(SIZE) returns block B, loaf I
+#                           inside it, in a new or an existing block; then
+#                           writeloaf() a SIZE-byte loaf named NAME with
+#                           refcount REF (header like corediskout.c packs)
+#   putmany COUNT SIZE FIRST  COUNT such loaves, each in a new block,
+#                           in blocks FIRST, FIRST+1, ...
+#   fillall SIZE COUNT      put SIZE-byte loaves until one needs a new block;
+#                           COUNT went into existing blocks
+#   get NAME                readloaf() gives back exactly NAME's bytes
+#                           (after "refcount", the loaf with the new count)
+#   rewrite NAME            writeloaf() new contents over NAME, in place
+#   refcount NAME DELTA N   changerefcount() returns N
+#   getref NAME N           the refcount stored in NAME is N
+#   sons NAME N             findnumberofdamnsons() (test loaves have 2)
+#   count B N               the block's numberofunterloafs is N
+#   live B N                numberofliveunterloafs() of block B is N
+#   fits SIZE B|none        findfreeenoughloafinbucket(SIZE): the partial
+#                           block it would use (best fit by 50-byte bucket:
+#                           only blocks whose free space is in a HIGHER
+#                           bucket than SIZE are considered)
+
+# ------------------------------------------------------------- the bitmap
+
+scenario new-file
+    open new
+    hasenftops false
+    filesize 51200
+    good 0 false                    # block 0 is never "good"
+    good 1 true                     # header blocks are reserved
+    good 50 true
+    good 52 true                    # granf
+    good 53 true                    # spanf
+    good 54 true                    # partial-free table
+    good 55 true                    # reserved by rounding up to a byte
+    good 56 false
+    good 409535 false               # the last block the bitmap covers
+    isalloced 55 true
+    isalloced 56 false
+    # One past the bitmap reads diskheader.hasenftops instead.
+    xfail diskalloc.c:168 good 409536 false
+end
+
+scenario alloc-sequence
+    open new
+    alloc 56
+    alloc 57
+    alloc 58
+    good 56 true
+    good 57 true
+    good 58 true
+    good 59 false
+    isalloced 57 true
+end
+
+scenario alloc-across-a-bitmap-byte
+    open new
+    allocmany 8 63
+    alloc 64
+    alloc 65
+    good 64 true
+end
+
+scenario free-and-reuse
+    open new
+    alloc 56
+    alloc 57
+    alloc 58
+    free 57
+    good 57 false
+    isalloced 57 false
+    alloc 57                        # the lowest free block is reused
+    alloc 59
+end
+
+scenario reuse-lowest-first
+    open new
+    allocmany 10 65
+    free 63
+    free 58
+    free 60
+    alloc 58
+    alloc 60
+    alloc 63
+    alloc 66
+end
+
+scenario free-all-then-alloc
+    open new
+    alloc 56
+    alloc 57
+    free 57
+    free 56
+    alloc 56
+end
+
+scenario free-null-pointer-is-ignored
+    open new
+    free -1
+    alloc 56
+end
+
+scenario free-unallocated-aborts
+    open new
+    free 56 abort
+end
+
+scenario free-twice-aborts
+    open new
+    alloc 56
+    free 56
+    free 56 abort
+end
+
+scenario free-block-0-aborts
+    open new
+    free 0 abort
+end
+
+scenario set-allocated-block
+    open new
+    alloc 56
+    set 56
+    good 56 true
+    alloc 57
+end
+
+# diskset() can only "set" a block that is already allocated; on a free
+# block it aborts.
+scenario set-free-block
+    open new
+    alloc 56
+    xfail diskalloc.c:87 set 57
+    good 57 true
+    alloc 58
+end
+
+# ------------------------------------------- header persistence (reopen)
+
+scenario header-survives-reopen
+    open new
+    alloc 56
+    alloc 57
+    alloc 58
+    alloc 59
+    free 57
+    close
+    reopen existing
+    hasenftops true
+    good 56 true
+    good 57 false
+    good 58 true
+    good 59 true
+    good 60 false
+    alloc 57
+    alloc 60
+end
+
+scenario reopen-twice
+    open new
+    alloc 56
+    close
+    reopen existing
+    alloc 57
+    free 56
+    close
+    reopen existing
+    good 56 false
+    good 57 true
+    alloc 56
+    alloc 58
+end
+
+scenario close-writes-header
+    open new
+    alloc 56
+    close
+    hasenftops true
+    filesize 56320                  # up to and including block 54 (table)
+end
+
+scenario many-blocks-survive-reopen
+    open new
+    allocmany 1000 1055
+    free 500
+    free 1000
+    close
+    reopen existing
+    good 499 true
+    good 500 false
+    good 1000 false
+    good 1055 true
+    good 1056 false
+    alloc 500
+    alloc 1000
+    alloc 1056
+end
+
+# ------------------------------------------------- raw blocks and cache
+
+scenario raw-write-read
+    open new
+    alloc 56
+    rawwrite 56 a5
+    cached 56 true
+    rawread 56 a5
+    diskread 56 a5
+    rawwrite 56 3c
+    rawread 56 3c
+    diskread 56 3c
+end
+
+scenario raw-blocks-survive-reopen
+    open new
+    alloc 56
+    alloc 57
+    rawwrite 56 11
+    rawwrite 57 22
+    close
+    reopen existing
+    cached 56 false
+    rawread 56 11
+    cached 56 true
+    rawread 57 22
+    diskread 56 11
+end
+
+scenario cache-is-write-through
+    open new
+    alloc 56
+    rawwrite 56 77
+    dropcache
+    cached 56 false
+    diskread 56 77
+    rawread 56 77
+end
+
+scenario read-unallocated-aborts
+    open new
+    diskread 56 abort
+end
+
+scenario write-unallocated-aborts
+    open new
+    rawwrite 56 00 abort
+end
+
+# Blocks 56 and 357 share a cache slot (HASHSIZE 301).
+scenario cache-collision
+    open new
+    allocmany 302 357
+    rawwrite 56 11
+    cached 56 true
+    rawwrite 357 22
+    cached 357 true
+    cached 56 false                 # evicted
+    rawread 56 11                   # re-read from disk
+    cached 56 true
+    cached 357 false
+    rawread 357 22
+end
+
+# Block numbers that hash to slot 0 (multiples of 301) are never found in
+# the cache: blockisinhash() returns the slot index, and 0 means "not
+# cached".  Reads still return the right data (from disk).
+scenario cache-slot-zero
+    open new
+    allocmany 246 301
+    rawwrite 301 33
+    rawread 301 33
+    diskread 301 33
+    xfail NEW-cashedisk.c:blockisinhash cached 301 true
+end
+
+# A cache hit skips the goodblock() check, so a freed block can still be
+# read; reading it from disk aborts.
+scenario read-freed-block
+    open new
+    alloc 56
+    rawwrite 56 44
+    free 56
+    xfail cashedisk.c:36 rawread 56 abort
+end
+
+scenario read-freed-block-uncached
+    open new
+    alloc 56
+    rawwrite 56 44
+    free 56
+    dropcache
+    rawread 56 abort
+end
+
+# ------------------------------------------- loaves and partial blocks
+
+scenario one-loaf
+    open new
+    put A 100 1 56.0 new
+    get A
+    count 56 1
+    live 56 1
+    sons A 2
+    getref A 1
+    good 56 true
+    fits 50 56                      # 918 bytes free
+    fits 899 56
+    fits 900 none                   # 918 is in the same 50-byte bucket
+end
+
+scenario three-loaves-in-one-block
+    open new
+    put A 100 1 56.0 new
+    put B 200 1 56.1 old
+    put C 300 1 56.2 old
+    count 56 3
+    live 56 3
+    get A
+    get B
+    get C
+    put D 500 1 57.0 new            # only 418 bytes left in 56
+    put E 300 1 56.3 old
+    put F 300 1 57.1 old
+    get A
+    get B
+    get C
+    get D
+    get E
+    get F
+    count 56 4
+    count 57 2
+end
+
+scenario loaves-survive-reopen
+    open new
+    put A 100 1 56.0 new
+    put B 150 1 56.1 old
+    put C 900 1 57.0 new
+    close
+    reopen existing
+    get A
+    get B
+    get C
+    fits 100 56                     # the free table was saved and read back
+    put D 100 1 56.2 old
+    put E 60 1 57.1 old
+    close
+    reopen existing
+    get A
+    get B
+    get C
+    get D
+    get E
+    count 56 3
+    count 57 2
+end
+
+scenario full-block
+    open new
+    put A 1018 1 56.0 new           # exactly fills the block
+    get A
+    put B 10 1 57.0 new
+    fits 10 57
+    get A
+    get B
+end
+
+scenario small-loaves-fill-a-block
+    open new
+    put A 50 1 56.0 new
+    put B 50 1 56.1 old
+    put C 50 1 56.2 old
+    put D 50 1 56.3 old
+    put E 50 1 56.4 old
+    get A
+    get C
+    get E
+    live 56 5
+end
+
+scenario loaf-ending-6-bytes-before-block-end
+    open new
+    put A 518 1 56.0 new            # 500 bytes free
+    put B 493 1 56.1 old
+    get A
+    get B
+end
+
+# writeloaf() copies 6 bytes less than partialdiskalloc() gave out, so a
+# loaf ending within 6 bytes of the end of its block loses its tail.
+scenario loaf-filling-a-block-exactly
+    open new
+    put A 518 1 56.0 new            # 500 bytes free
+    put B 499 1 56.1 old
+    get A
+    xfail disk.c:294 get B
+end
+
+# Rewriting a loaf in place must not change the number of loaves in the
+# block, nor touch the loaves after it.
+scenario rewrite-only-loaf
+    open new
+    put A 100 1 56.0 new
+    rewrite A
+    get A
+    xfail disk.c:306 count 56 1
+end
+
+scenario rewrite-first-of-two
+    open new
+    put A 100 1 56.0 new
+    put B 100 1 56.1 old
+    rewrite A
+    get A
+    xfail disk.c:306 count 56 2
+    xfail disk.c:294 get B
+end
+
+# ---------------------------------------------- the partial-free table
+
+scenario free-table-126-blocks
+    open new
+    putmany 126 600 56              # 418 bytes free in each block
+    close
+    reopen existing
+    fillall 349 126                 # one more loaf in each block
+end
+
+# With NFREEENTRYS (127) or more partly free blocks the table spans two disk
+# blocks and slot 0 of the second repeats an entry of the first, so one
+# block is offered twice and the second loaf overflows it.
+scenario free-table-127-blocks
+    open new
+    putmany 127 600 56
+    close
+    reopen existing
+    xfail multiloaf.c:119 fillall 349 127
+end
+
+scenario free-table-200-blocks
+    open new
+    putmany 200 600 56
+    close
+    reopen existing
+    good 256 false                  # the table's second block is freed again
+    xfail multiloaf.c:119 fillall 349 200
+end
+
+# --------------------------------------------------------- refcounts
+
+scenario refcount-up-and-down
+    open new
+    put A 100 1 56.0 new
+    refcount A 1 2
+    getref A 2
+    get A
+    refcount A 5 7
+    getref A 7
+    refcount A -6 1
+    getref A 1
+    get A
+    good 56 true
+    count 56 1
+    sons A 2
+end
+
+scenario refcount-of-second-loaf
+    open new
+    put A 100 1 56.0 new
+    put B 100 3 56.1 old
+    refcount B 1 4
+    getref B 4
+    get A
+    get B
+    refcount B -2 2
+    get B
+    get A
+end
+
+scenario refcount-survives-reopen
+    open new
+    put A 100 1 56.0 new
+    refcount A 4 5
+    close
+    reopen existing
+    getref A 5
+    get A
+end
+
+scenario refcount-to-zero-frees-the-block
+    open new
+    put A 100 1 56.0 new
+    refcount A -1 0
+    good 56 false
+    # ...but the block stays in the partial-free tables, so it is handed
+    # out again (and writing to it aborts).
+    xfail disk.c:69 fits 10 none
+    xfail disk.c:69 put B 10 1 56.0 new
+end
+
+# The block is freed when ONE of its loaves drops to refcount 0, although
+# another loaf in it is still live.
+scenario refcount-to-zero-with-a-neighbour
+    open new
+    put A 100 1 56.0 new
+    put B 100 1 56.1 old
+    refcount A -1 0
+    get B
+    xfail disk.c:69 good 56 true
+    xfail disk.c:69 live 56 1
+end
+
+# A refcount whose humber grows (255 -> 256: 2 -> 3 bytes) makes the loaf
+# one byte longer, but its size field is decremented instead.
+scenario refcount-humber-grows
+    open new
+    put A 100 255 56.0 new
+    refcount A 1 256
+    getref A 256
+    xfail disk.c:144 get A
+end
+
+# A refcount whose humber shrinks (256 -> 255: 3 -> 2 bytes): the bytes
+# after it are not moved down (dead else-branch), and the size field is
+# changed the wrong way (disk.c:144) as well.
+scenario refcount-humber-shrinks
+    open new
+    put A 100 256 56.0 new
+    refcount A -1 255
+    getref A 255
+    xfail disk.c:134 get A
+end
+
+# 126 -> 127 does not change humberput()'s length (1 byte), but
+# intlengthoflength() thinks it does.
+scenario refcount-126-to-127
+    open new
+    put A 100 126 56.0 new
+    refcount A 1 127
+    getref A 127
+    xfail tumbleari.c:109 get A
+end
+
+# 127 -> 128 grows the humber from 1 to 2 bytes; intlengthoflength() says 2
+# for both, so the new humber overwrites the first payload byte.  (With
+# tumbleari.c:109 fixed, the disk.c:144 size bug still applies.)
+scenario refcount-127-to-128
+    open new
+    put A 100 127 56.0 new
+    refcount A 1 128
+    getref A 128
+    xfail disk.c:144 get A
+end
+
+scenario refcount-small-changes-keep-neighbours
+    open new
+    put A 60 10 56.0 new
+    put B 60 20 56.1 old
+    put C 60 30 56.2 old
+    refcount B 50 70
+    refcount A -5 5
+    refcount C 90 120
+    get A
+    get B
+    get C
+    getref A 5
+    getref B 70
+    getref C 120
+end

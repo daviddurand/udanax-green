@@ -55,6 +55,10 @@ void writethruhash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
 }
 void hashcasheclash(void) {
 }
+/* REVIEW(c17): returns the slot index, and 0 also means "not cached", so a
+   block that hashes to slot 0 is never found in the cache.  Only costs
+   performance (writes go through to disk).  Found by tests/unit (xfail
+   NEW-cashedisk.c:blockisinhash). */
 INT blockisinhash(INT blocknumber) {
     INT temp;
     temp = hash(blocknumber);

@@ -1,0 +1,521 @@
+# Unit tests for tumbler arithmetic (src/tumble.c) and the humber /
+# vartumbler encoding (src/tumbleari.c).  Run by build/.../tumbler_test.
+#
+# FORMAT
+#   One case per line:   OPERATION ARGUMENTS... EXPECTED
+#   '#' starts a comment; blank lines are ignored.  Tokens are separated by
+#   blanks.  Optional prefixes before the operation:
+#     xfail REF   the case shows a known, still unfixed bug; REF names the
+#                 REVIEW(c17) note (file:line as in docs/KNOWN_BUGS.md) or,
+#                 for bugs without one, "NEW-..." (see tests/unit/README.md).
+#                 Reported as XFAIL while it fails, as XPASS (an error) once
+#                 it passes -- then drop the prefix.
+#     w32 / w64   run the case only when INT is 32 / 64 bits wide.
+#   Instead of the expected result(s) the last token may be "abort": the
+#   operation must abort() (gerror/qerror).  Each case runs in its own child
+#   process, so aborts and crashes are contained.
+#
+# TUMBLERS are written as for xumain: digits separated by dots.  Leading
+# zero digits are not stored as digits but as a negative exponent, so 0.0.5
+# is exp -2 with mantissa 5 (an address two levels down).  "0" is the zero
+# tumbler, a leading "-" makes a negative tumbler (-0.3).  "@E:d.d.d" is a
+# raw tumbler: exponent E and the mantissa exactly as given, not normalized
+# (e.g. @0:0.5 is mantissa {0,5}, exp 0).  Results print in the same syntax.
+# Numbers are decimal (or 0x... hex); HEX byte strings are pairs of hex
+# digits, optionally separated by '.' (8280 = 82.80 = bytes 0x82 0x80).
+#
+# OPERATIONS (A, B, C, ... are tumblers)
+#   cmp A B LESS|EQUAL|GREATER     tumblercmp(A, B)
+#   eq A B BOOL                    tumblereq
+#   accounteq DOC ACCOUNT BOOL     tumbleraccounteq: DOC is under ACCOUNT
+#   interval LEFT RIGHT X RESULT   intervalcmp: TOMYLEFT ONMYLEFTBORDER THRUME
+#                                  ONMYRIGHTBORDER TOMYRIGHT
+#   max A B C / min A B C          tumblermax / macrotumblermin
+#   add A B C                      tumbleradd: C = A + B (also checked with
+#                                  the result aliased to A and to B)
+#   add1 A B C / sub1 A B C        the same without the aliased checks
+#   sub A B C                      tumblersub: C = A - B (ditto)
+#   absadd / strongsub / weaksub A B C   the low-level helpers (ditto)
+#   incr A SHIFT N C               tumblerincrement(A, SHIFT, N) (also in place)
+#   intdiff A B N                  tumblerintdiff
+#   justify A C                    tumblerjustify; partialjustify A C
+#   truncate A N C                 tumblertruncate: keep the first N places
+#   prefix A N C                   prefixtumbler: C = N.A
+#   behead A C                     beheadtumbler: drop the first place
+#   docvstream DOC V C             docidandvstream2tumbler: C = DOC.0.V
+#   is1story A BOOL, nstories A N, length A N, lastdigit A N
+#   check A BOOL                   tumblercheck (aborts on an invalid tumbler)
+#   humberput N HEX                humberput encoding (and its length)
+#   humber3put N HEX               humber3put (always 3 bytes)
+#   humber N                       humberput then intof/lengthof give N back
+#   intof HEX N                    functionintof and the intof macro
+#   lengthof HEX N                 functionlengthof and the lengthof macro
+#   lengthoflength HEX N           lengthoflength
+#   intlengthoflength N L          bytes humberput needs for N
+#   totallength BODY TOTAL         calculatetotallength: TOTAL = BODY + the
+#                                  length of the humber holding TOTAL
+#   vartumbler A HEX               tumblerfixedtoptr(A) gives HEX, and
+#                                  tumblerptrtofixed(HEX) gives A back
+#   vtround A                      the same round trip without fixed bytes
+
+# ---------------------------------------------------------------- tumblercmp
+cmp 0 0 EQUAL
+cmp 0 1 LESS
+cmp 1 0 GREATER
+cmp -1 0 LESS
+cmp 0 -1 GREATER
+cmp 0 0.0.1 LESS
+cmp 1 1 EQUAL
+cmp 1 2 LESS
+cmp 2 1 GREATER
+cmp 1.1 1.2 LESS
+cmp 1.2 1.1 GREATER
+cmp 1.1 1.1.1 LESS                  # a proper prefix sorts first
+cmp 1.1.1 1.1 GREATER
+cmp 1.1.1 1.2 LESS
+cmp 1.1.0.1 1.1.0.2 LESS
+cmp 1.1.0.1 1.1.1 LESS
+cmp 1.1.0.1 1.1.0.1 EQUAL
+cmp 1 0.5 GREATER                   # higher level beats lower level
+cmp 0.5 1 LESS
+cmp 0.5 0.0.9 GREATER
+cmp 0.0.1 0.1 LESS
+cmp 2 1.999 GREATER
+cmp 0.1.5 0.1.4 GREATER
+cmp -1 1 LESS
+cmp 1 -1 GREATER
+cmp -1 -2 GREATER
+cmp -2 -1 LESS
+cmp -1.1 -1.2 GREATER
+cmp -0.5 -1 GREATER
+cmp -1.1 -1.1 EQUAL
+cmp 1.2.3.4.5.6.7.8.9.10.11 1.2.3.4.5.6.7.8.9.10.12 LESS
+cmp 1.2.3.4.5.6.7.8.9.10.11 1.2.3.4.5.6.7.8.9.10.11 EQUAL
+cmp 1.2.3.4.5.6.7.8.9.10.12 1.2.3.4.5.6.7.8.9.10.11 GREATER
+cmp 2147483647 2147483646 GREATER
+w64 cmp 2147483648 2147483647 GREATER
+cmp 4294967295 4294967294 GREATER
+cmp 1000000 999999 GREATER
+w64 cmp 3000000000 1 GREATER
+w64 cmp 1 3000000000 LESS
+# Digits that differ by more than INT_MAX: the signed subtraction overflows.
+w32 xfail tumble.c:80 cmp 3000000000 1 GREATER
+w32 xfail tumble.c:80 cmp 1 3000000000 LESS
+w32 xfail tumble.c:80 cmp 1.4294967295 1.1 GREATER
+# (2147483648 vs 2147483647 is left out: INT_MIN - INT_MAX is undefined, and
+# clang and gcc give different answers.)
+w64 xfail tumble.c:80 cmp 10000000000000000000 1 GREATER
+w64 xfail tumble.c:80 cmp 1 10000000000000000000 LESS
+
+# ---------------------------------------------------------------- tumblereq
+eq 0 0 true
+eq 1.1 1.1 true
+eq 1.1 1.2 false
+eq 1.1 1.1.0 true                   # trailing zero places are not digits
+eq 1.1 1.1.1 false
+eq 1 -1 false
+eq 0.1 1 false
+eq 0.0.1 0.1 false
+eq 1.2.3.4.5.6.7.8.9.10.11 1.2.3.4.5.6.7.8.9.10.11 true
+
+# --------------------------------------------------------- tumbleraccounteq
+accounteq 1.1.0.1.0.1 1.1.0.1 true
+accounteq 1.1.0.1.0.2.3 1.1.0.1 true
+accounteq 1.1.0.1 1.1.0.1 true
+accounteq 1.1.0.2.0.1 1.1.0.1 false
+accounteq 1.2.0.1.0.1 1.1.0.1 false
+accounteq 1.1.0.11.0.1 1.1.0.1 false
+accounteq 2.1.0.1.0.1 1.1.0.1 false
+accounteq -1.1.0.1.0.1 1.1.0.1 false
+
+# ------------------------------------------------------------- intervalcmp
+interval 1.2 1.5 1.1 TOMYLEFT
+interval 1.2 1.5 1.1.9 TOMYLEFT
+interval 1.2 1.5 1.2 ONMYLEFTBORDER
+interval 1.2 1.5 1.2.0.1 THRUME
+interval 1.2 1.5 1.3 THRUME
+interval 1.2 1.5 1.4.999 THRUME
+interval 1.2 1.5 1.5 ONMYRIGHTBORDER
+interval 1.2 1.5 1.5.1 TOMYRIGHT
+interval 1.2 1.5 1.6 TOMYRIGHT
+interval 1.2 1.5 2 TOMYRIGHT
+interval 0 1 0 ONMYLEFTBORDER
+interval 0 1 0.5 THRUME
+interval 0 1 1 ONMYRIGHTBORDER
+interval 1.2 1.2 1.2 ONMYLEFTBORDER     # empty interval: the left border wins
+
+# ---------------------------------------------------------------- max / min
+max 1.1 1.2 1.2
+max 1.2 1.1 1.2
+max 1.1 1.1.1 1.1.1
+max 0 -1 0
+max 0.5 1 1
+max 1.1 1.1 1.1
+min 1.1 1.2 1.1
+min 1.2 1.1 1.1
+min -1 1 -1
+min 1.1.1 1.1 1.1
+
+# ------------------------------------------------------------ tumbleradd
+# B is a displacement: A's places before B's first non-zero place are kept,
+# that place is summed, and the rest comes from B (A's tail is dropped).
+add 0 0 0
+add 1.1 0 1.1
+add 0 1.1 1.1
+add 1 1 2
+add 1.1 0.1 1.2
+add 1.1 1 2
+add 1.1 1.1 2.1
+add 1.1.3 0.1 1.2
+add 1.1.3 0.0.2 1.1.5
+add 1.1 0.0.5 1.1.5
+add 1.1 0.0.0.5 1.1.0.5
+add 1.1.0.1 0.0.0.0.1 1.1.0.1.1
+add 1.1.0.1.0.1 0.0.0.0.0.0.1 1.1.0.1.0.1.1
+add 0.5 0.3 0.8
+add 0.5 0.0.3 0.5.3
+add 0.0.3 0.5 0.5                   # a higher-level displacement wins
+add 0.1 1.1 1.1
+add 1.1.1.1.1.1.1.1.1.1.1 0.0.0.0.0.0.0.0.0.0.1 1.1.1.1.1.1.1.1.1.1.2
+add 1 0.0.0.0.0.0.0.0.0.0.5 1.0.0.0.0.0.0.0.0.0.5
+add 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.1 1.2.3.4.5.6.7.8.9.10.12
+add 3000000000 1000000000 4000000000
+add 127.255 0.1 127.256
+add1 -1.1 -0.1 -1.2
+add -1 1 0
+add 1 -1 0
+add 1.5 -1.2 0.3
+add1 -1.5 1.2 -0.3
+# With the result stored over a negative first operand the sign is lost:
+# functiontumbleradd() sets cptr->sign = aptr->sign AFTER absadd()/strongsub()
+# have overwritten *aptr (== cptr).  No REVIEW note.
+xfail NEW-tumble.c:functiontumbleradd-alias add -1.1 -0.1 -1.2
+xfail NEW-tumble.c:functiontumbleradd-alias add -1.5 1.2 -0.3
+# The opposite order goes through weaksub(), which only subtracts B's first
+# digit and drops the rest, so 1.2 + -1.5 comes out as 0 instead of -0.3
+# (functiontumbleradd is not symmetric for mixed signs).  No REVIEW note.
+xfail NEW-tumble.c:weaksub add1 1.2 -1.5 -0.3
+
+# ------------------------------------------------------------ tumblersub
+# A - B is the width from B to A, i.e. the D with B + D = A.
+sub 0 0 0
+sub 1.1 0 1.1
+sub 1.1 1.1 0
+sub 0 1.1 -1.1
+sub 1.5 1.1 0.4
+sub 2 1 1
+sub 2.3 1.7 1.3                     # 1.7 + 1.3 = 2.3
+sub 1.2 1.1.3 0.1                   # 1.1.3 + 0.1 = 1.2
+sub 1.1.5 1.1.2 0.0.3
+sub 1.5.2 1.5 0.0.2
+sub 1.1.0.1.0.5 1.1.0.1.0.2 0.0.0.0.0.3
+sub 1.5 0.3 1.5                     # 0.3 + 1.5 = 1.5
+w64 sub 3000000000.1 1.1 2999999999.1   # 1.1 + 2999999999.1
+# with 32-bit INT, abscmp() orders 3000000000 below 1 (negative as INT)
+w32 xfail tumble.c:80 sub 3000000000.1 1.1 2999999999.1
+sub 1.2.3.4.5.6.7.8.9.10.12 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.1
+sub1 -1.5 -1.2 -0.3
+xfail NEW-tumble.c:functiontumbleradd-alias sub -1.5 -1.2 -0.3
+# -1.2 - -1.5 = -1.2 + 1.5 goes through weaksub() (see add above)
+xfail NEW-tumble.c:weaksub sub -1.2 -1.5 0.3
+
+# ------------------------------------------------- absadd/strongsub/weaksub
+absadd 1.1 0.1 1.2
+absadd 1 1 2
+absadd 1 0.0.0.0.0.0.0.0.0.0.5 1.0.0.0.0.0.0.0.0.0.5
+absadd 0.0.3 0.5 0.5
+strongsub 1.5 1.2 0.3
+strongsub 1.5 0.3 1.5
+strongsub 1.1 1.1 0
+strongsub 2.3 1.7 1.3
+strongsub 1.1.5 1.1.2 0.0.3
+weaksub 1.5 0.3 1.2
+weaksub 3 1 2
+weaksub 1.1.5 0.0.2 1.1.3
+weaksub 1.1 1.1 0
+
+# ------------------------------------------------------- tumblerincrement
+incr 0 0 1 1
+incr 0 2 5 0.0.5
+incr 1.1 0 1 1.2
+incr 1.1 1 1 1.1.1
+incr 1.1 2 1 1.1.0.1
+incr 1.1.0.1 2 1 1.1.0.1.0.1
+incr 1.1 0 0 1.1
+incr 1.2 0 -1 1.1
+incr 1 0 -1 0
+incr 1.1.1 -1 1 1.2.1
+incr 0.5 1 1 0.5.1
+incr 0.0.5 0 2 0.0.7
+incr 1.1 9 1 1.1.0.0.0.0.0.0.0.0.1
+incr 1.2.3.4.5.6.7.8.9.10.11 0 1 1.2.3.4.5.6.7.8.9.10.12
+incr 1.1 10 1 abort                 # would need a 12th place
+incr 1.2.3.4.5.6.7.8.9.10.11 1 1 abort
+incr 127 0 1 128
+incr 4294967294 0 1 4294967295
+# A negative shift past the first place is not rejected; it writes in front
+# of the mantissa.
+xfail tumble.c:605 incr 1.1 -3 1 abort
+
+# ------------------------------------------------------- tumblerintdiff
+intdiff 1.5 1.2 3
+intdiff 1.1.7 1.1.2 5
+intdiff 10 3 7
+intdiff 1.1 1.1 0
+intdiff 5 0 5
+intdiff 2000000000 1 1999999999
+
+# ------------------------------------------------------ justification
+justify 1.1 1.1
+justify 0 0
+justify 0.5 0.5
+justify @0:0.5 0.5
+justify @-1:0.0.7 0.0.0.7
+justify @0:0 0
+justify @-3:0 0
+justify -@0:0 0                     # negative zero becomes plain zero
+justify @0:0.0.0.0.0.0.0.0.0.0.9 0.0.0.0.0.0.0.0.0.0.9
+justify @0:0.1.2.3.4.5.6.7.8.9.10 0.1.2.3.4.5.6.7.8.9.10
+partialjustify @0:0.5 0.5
+partialjustify @0:0.0.3.4 0.0.3.4
+partialjustify @0:0 0
+
+# ------------------------------------------------------ story counting
+is1story 0 true
+is1story 1 true
+is1story 0.5 true
+is1story 0.0.5 true
+is1story 1.1 false
+is1story 1.0.0.1 false
+is1story 1.0.0.0.0.0.0.0.0.0.1 false
+nstories 0 1                        # the zero tumbler counts as one place
+nstories 1 1
+nstories 1.1 2
+nstories 1.1.0.1 4
+nstories 0.5 1
+nstories 0.0.5.1 2
+nstories 1.2.3.4.5.6.7.8.9.10.11 11
+nstories 1.0.0.0.0.0.0.0.0.0.1 11
+length 0 1
+length 1.1 2
+length 0.5 2
+length 0.0.5.1 4
+length 1.1.0.1 4
+lastdigit 0 0
+lastdigit 3 3
+lastdigit 0.5 5
+lastdigit 1.1.0.7 7
+lastdigit 1.2.3.4.5.6.7.8.9.10.11 11
+
+# ------------------------------------------- truncate / prefix / behead
+truncate 1.2.3 2 1.2
+truncate 1.2.3 0 0
+truncate 1.2.3 3 1.2.3
+truncate 1.2.3 5 1.2.3
+truncate 0.0.5.6 2 0
+truncate 0.0.5.6 3 0.0.5
+truncate 0.0.5.6 4 0.0.5.6
+truncate 1.2.3.4.5.6.7.8.9.10.11 11 1.2.3.4.5.6.7.8.9.10.11
+truncate 1.2.3.4.5.6.7.8.9.10.11 10 1.2.3.4.5.6.7.8.9.10
+prefix 1.2 3 3.1.2
+prefix 0 3 3
+prefix 0.5 3 3.0.5
+prefix 1.2.3.4.5.6.7.8.9.10 1 1.1.2.3.4.5.6.7.8.9.10
+behead 1.2.3 2.3
+behead 1 0
+behead 1.0.3 0.3
+behead 0.5 5
+behead 0.0.5 0.5
+behead 1.1.0.1 1.0.1
+
+# ------------------------------------------------- docidandvstream2tumbler
+docvstream 1.1.0.1.0.1 1.1 1.1.0.1.0.1.0.1.1
+docvstream 1.1.0.1.0.1 2.5 1.1.0.1.0.1.0.2.5
+docvstream 1 1 1.0.1
+docvstream 1.2.3.4.5.6.7.8.9 7 1.2.3.4.5.6.7.8.9.0.7
+# a V address that does not fit is cut off at NPLACES places
+docvstream 1.1.0.1.0.1.0.1 1.2.3 1.1.0.1.0.1.0.1.0.1.2
+docvstream 1.2.3.4.5.6.7.8.9.10 5 1.2.3.4.5.6.7.8.9.10
+
+# ------------------------------------------------------- tumblercheck
+check 0 true
+check 1.1 true
+check 0.5 true
+check -1.1 true
+check 1.2.3.4.5.6.7.8.9.10.11 true
+check @1:1 abort                    # positive exponent
+check -0 abort                      # negative zero
+check @-1:0 abort                   # zero with an exponent
+check @0:0.5 abort                  # not normalized
+w32 check 2147483648 abort          # a digit that is negative as INT
+
+# ------------------------------------------------------------ humberput
+# Values < 128 are one byte; otherwise a byte 128+N followed by N-1
+# big-endian bytes.
+humberput 0 00
+humberput 1 01
+humberput 126 7e
+humberput 127 7f
+humberput 128 8280
+humberput 129 8281
+humberput 255 82ff
+humberput 256 830100
+humberput 4660 831234
+humberput 65535 83ffff
+humberput 65536 84010000
+humberput 1193046 84123456
+humberput 16777215 84ffffff
+humberput 16777216 8501000000
+humberput 305419896 8512345678
+humberput 2147483647 857fffffff
+humberput -1 abort
+humberput -5 abort
+w64 humberput 2147483648 abort      # humbers hold at most 31 bits (README)
+w64 humberput 4294967295 abort
+# With 64-bit INT the (int) casts let 2^32 + k through as k.
+w64 xfail tumbleari.c:141 humberput 4294967296 abort
+w64 xfail tumbleari.c:141 humberput 4294967301 abort
+
+humber3put 0 830000
+humber3put 5 830005
+humber3put 255 8300ff
+humber3put 256 830100
+humber3put 65535 83ffff
+humber3put 65536 abort
+humber3put -1 abort
+
+# round trips through intof/lengthof
+humber 0
+humber 1
+humber 126
+humber 127
+humber 128
+humber 129
+humber 254
+humber 255
+humber 256
+humber 257
+humber 1000
+humber 32767
+humber 32768
+humber 65534
+humber 65535
+humber 65536
+humber 65537
+humber 1000000
+humber 16777215
+humber 16777216
+humber 16777217
+humber 1073741824
+humber 2147483646
+humber 2147483647
+
+# -------------------------------------------------------- intof / lengthof
+intof 00 0
+intof 01 1
+intof 7f 127
+intof 8280 128
+intof 82ff 255
+intof 8205 5                        # non-canonical but valid
+intof 830100 256
+intof 83ffff 65535
+intof 84010000 65536
+intof 84ffffff 16777215
+intof 8501000000 16777216
+intof 857fffffff 2147483647
+intof 8580000000 2147483648
+intof 85fffffffe 4294967294
+intof 85ffffffff abort              # -1 is reserved
+intof 80 abort                      # length 0 is reserved
+intof 81 abort
+intof 86 abort
+intof ff abort
+lengthof 00 1
+lengthof 7f 1
+lengthof 8280 2
+lengthof 830100 3
+lengthof 84010000 4
+lengthof 8501000000 5
+lengthof 80 abort
+lengthof 86 abort
+
+# ---------------------------------------------- length-of-length helpers
+# lengthoflength() reads the length field of a vartumbler, which
+# tumblerfixedtoptr() writes with humberput(); it should give that humber's
+# length.  For multi-byte fields it is one too large.
+lengthoflength 05 1
+lengthoflength 7f 1
+xfail tumbleari.c:109 lengthoflength 8280 2
+xfail tumbleari.c:109 lengthoflength 830100 3
+xfail tumbleari.c:109 lengthoflength 84010000 4
+xfail tumbleari.c:109 lengthoflength 8501000000 5
+lengthoflength 80 abort
+lengthoflength 86 abort
+
+intlengthoflength 0 1
+intlengthoflength 1 1
+intlengthoflength 126 1
+xfail tumbleari.c:109 intlengthoflength 127 1   # humberput writes 127 in 1 byte
+intlengthoflength 128 2
+intlengthoflength 255 2
+intlengthoflength 256 3
+intlengthoflength 65535 3
+intlengthoflength 65536 4
+intlengthoflength 16777215 4
+intlengthoflength 16777216 5
+intlengthoflength 2147483647 5
+intlengthoflength 4294967294 5
+intlengthoflength 4294967295 abort
+
+totallength 0 1
+totallength 1 2
+totallength 5 6
+totallength 125 126
+totallength 126 127
+totallength 127 129
+totallength 128 130
+totallength 253 255
+xfail tumbleari.c:109 totallength 254 257       # 256 needs a 3-byte humber
+totallength 255 258
+totallength 1000 1003
+totallength 65532 65535
+xfail tumbleari.c:109 totallength 65533 65537   # 65536 needs 4 bytes
+xfail tumbleari.c:109 totallength 65534 65538
+totallength 65535 65539
+totallength 16777211 16777215
+xfail tumbleari.c:109 totallength 16777212 16777217
+totallength 16777215 16777220
+
+# ----------------------------------------------------- vartumbler encoding
+# Layout: total length (humber), -exp (humber), then one humber per place
+# up to the last non-zero one.
+vartumbler 0 030000
+vartumbler 1 030001
+vartumbler 0.5 030105
+vartumbler 0.0.5 030205
+vartumbler 1.1 04000101
+vartumbler 1.1.0.1 060001010001
+vartumbler 1.1.0.1.0.1 08000101000100.01
+vartumbler 127 03007f
+vartumbler 128 04008280
+vartumbler 1.255.256 08.00.01.82ff.830100
+vartumbler 65535.65536 09.00.83ffff.84010000
+vartumbler 16777216 07.00.8501000000
+vartumbler 2147483647 07.00.857fffffff
+vartumbler @-127:1 03.7f.01
+vartumbler @-128:1 04.8280.01
+vartumbler @-200:5 04.82c8.05
+vartumbler 1.2.3.4.5.6.7.8.9.10.11 0d.00.0102030405060708090a0b
+
+vtround 0
+vtround 1.1.0.1.0.1.0.1.1
+vtround 128.128.128
+vtround 0.0.0.0.0.0.0.0.0.0.1
+vtround 1.0.0.0.0.0.0.0.0.0.1
+vtround 255.256.65535.65536.16777215.16777216.2147483647.1.127.0.128
+vtround 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647
+vtround @-32767:1
+vtround @-1000:65536.1
+vtround -1 abort                    # negative tumblers cannot be stored
+w32 vtround 2147483648 abort
+w32 vtround 4294967295 abort

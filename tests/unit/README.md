@@ -1,0 +1,84 @@
+# Unit tests
+
+Data-driven tests of the lowest layers of the engine.  Each group has a small
+driver program and a plain-text data file; new cases are added by editing
+the data file only.
+
+| Group   | Driver           | Data file          | Covers |
+|---------|------------------|--------------------|--------|
+| tumbler | `tumbler_test.c` | `data/tumbler.txt` | `tumble.c` (compare, add, subtract, increment, justify, ...), `tumbleari.c` (humber and vartumbler encoding) |
+| disk    | `disk_test.c`    | `data/disk.txt`    | `diskalloc.c` (bitmap, header), `multiloaf.c` (several loaves per block, partial-free tables), `disk.c` (readloaf/writeloaf, refcounts), `cashedisk.c` (block cache) |
+
+`make unit` builds the drivers into the build directory of the current
+configuration (`build/w<WORD_BITS>-a<ADDR>/`) and runs them; `make check`
+runs the smoke tests and then the unit tests.  A driver can also be run by
+hand:
+
+    build/w32-anative/tumbler_test tests/unit/data/tumbler.txt
+
+The drivers link the engine and the FEBE front end like `backend` does;
+`stubs.c` provides the few globals and hooks that `be.c` would.
+`testlib.c` reads the data files, runs the cases and reports.
+
+## Data file format
+
+* One case per line; `#` starts a comment, blank lines are ignored, tokens
+  are separated by blanks.
+* A case is `OPERATION ARGUMENTS... EXPECTED...`.  The operations and their
+  arguments are listed at the top of each data file.
+* If the last token is `abort` instead of the expected result(s), the
+  operation must call `abort()` (e.g. through `gerror()`).
+* Optional prefixes before the operation:
+  * `xfail REF` -- the case demonstrates a known bug that is not fixed yet.
+    `REF` is the `REVIEW(c17)` note as `file:line` (as listed in
+    `docs/KNOWN_BUGS.md`), or `NEW-file.c:function` for a bug that has no
+    REVIEW note yet.
+  * `w32` / `w64` -- run the case only for `WORD_BITS=32` / `64`.
+* The disk tests use scenarios: `scenario NAME` ... `end` around a sequence
+  of steps that share state.  Every step is a case of its own.
+
+Tumblers are written as for xumain: `1.1.0.1`; leading zeros become a
+negative exponent (`0.0.5` is exp -2, mantissa 5); `0` is zero; `-0.3` is
+negative; `@E:d.d.d` is a raw, non-normalized tumbler (exponent `E`,
+mantissa exactly as written, e.g. `@0:0.5`).
+
+## How cases run and are reported
+
+Every case -- every scenario for the disk tests -- runs in its own forked
+child process (the disk ones in a fresh temporary directory, because the
+engine uses `./enf.enf`), so an abort or crash only ends that case or
+scenario.  A driver prints one line per case that did not simply pass:
+
+* `FAIL` -- unexpected failure, crash or (for `abort` cases) no abort;
+  the reason follows on a `->` line, and the child's stderr is shown.
+* `XFAIL` -- an `xfail` case failed as expected (the known bug is still
+  there).
+* `XPASS` -- an `xfail` case passed: the bug has been fixed, so remove the
+  `xfail` prefix.  Counts as a failure.
+* `SKIP` -- a scenario step that could not run because an earlier `xfail`
+  step crashed.
+
+It ends with a summary line and exits non-zero if there was any `FAIL` or
+`XPASS`.
+
+## Adding a case
+
+1. Add a line to the data file (inside a `scenario` for the disk tests),
+   using an operation listed at the top of that file.
+2. Base the expected value on what the code is meant to do, not on what it
+   currently does.  If the case fails because of a bug, do not change the
+   expectation: mark it `xfail REF`, and if there is no `REVIEW(c17)` note
+   for the bug, add one to the source (and `docs/KNOWN_BUGS.md`).
+3. Run `make unit` (and `make WORD_BITS=64 unit`).
+
+A new operation needs a function and an entry in the `ops[]` table of the
+driver; a new group needs a driver `<group>_test.c`, a data file
+`data/<group>.txt` and the group's name in `UNIT_GROUPS` in the Makefile.
+
+## Not covered
+
+Cases whose failure is memory corruption rather than a wrong value (the
+out-of-bounds REVIEW notes in `absadd`, `strongsub`, `weaksub`,
+`goodblock(-1)`, `partialdiskalloc` with a loaf over 1018 bytes,
+`deallocateinloaf`) are left out: the result would depend on what happens
+to lie next to the buffer.  They need a build with AddressSanitizer.

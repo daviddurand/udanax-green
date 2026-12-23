@@ -26,6 +26,11 @@ void error(typetask *taskptr, char *string) {
 void puttumbler(FILE *outfile, tumbler *tumblerptr) {
     INT i, place;
 
+    /* REVIEW(c17): infinite recursion on an invalid tumbler: tumblercheck() ->
+       tumblercheckptr() calls dumptumbler(), which (with debug == 0, the
+       default) calls puttumbler() again, so xumain overflows the stack
+       instead of reaching gerror().  The same happens via the dumptumbler()
+       call below.  (putfe.c's puttumbler does not check.) */
     if (!tumblercheck(tumblerptr) || tumblerptr->exp < MINEXP) {
         dumptumbler(tumblerptr);
         return;
