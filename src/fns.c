@@ -119,15 +119,17 @@ void rearrange(/* speed hack for unix */
         putrequestfailed(taskptr);
         return;
     }
-    /* REVIEW(c17): the success reply goes out before dorearrange() runs, so
-       a rearrangement that fails (no such document, or not open for
-       writing) is reported as done; the failure only reaches stderr.
-       Found by tests/unit (xfail NEW-fns.c:rearrange-reply). */
-    putrearrange(taskptr);
-    if (!dorearrange(taskptr, &docisa, &cutseq)) {
+    /* Fixed: the success reply went out before dorearrange() ran, so a
+       rearrangement that failed (no such document, or not open for
+       writing) was reported as done. */
+    if (dorearrange(taskptr, &docisa, &cutseq)) {
+        putrearrange(taskptr);
+    }
+    else {
 #if DEBUG_FEBE
         fprintf(stderr, "rearrange failed \n");
 #endif
+        putrequestfailed(taskptr);
     }
 }
 

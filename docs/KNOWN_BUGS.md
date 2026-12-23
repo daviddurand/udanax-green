@@ -27,11 +27,11 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Overflow / silent truncation | 1 |
 | Logic errors | 26 |
 | Server robustness / security | 14 |
-| Error handling / crash consistency | 14 |
+| Error handling / crash consistency | 13 |
 | Use-after-free / leaks / stale data | 5 |
 | Portability | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **63** |
+| **Total** | **62** |
 
 ## Overflow / silent truncation (1)
 
@@ -89,7 +89,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/tumble.c:656` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:89` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (14)
+## Error handling / crash consistency (13)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
@@ -103,7 +103,6 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/diskalloc.c:111` -- an existing file whose header says !hasenftops (e.g. after a crash before diskallocexit(), or a short read) is silently re-initialized; initenffile() then overwrites its header, discarding all data in enf.enf without ...
 - `src/diskalloc.c:148` -- only -1 is treated as failure; a short write of this ~50 KB header is accepted.
 - `src/do1.c:240` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
-- `src/fns.c:122` -- the success reply goes out before dorearrange() runs, so a rearrangement that fails (no such document, or not open for writing) is reported as done; the failure only reaches stderr.
 - `src/get1fe.c:208` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
