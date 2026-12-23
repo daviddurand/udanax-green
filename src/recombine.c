@@ -147,7 +147,9 @@ bool ishouldbother(typecuc *dest, typecuc *src) {
     ++noishouldbother;
     if (src->numberofsons == 0) {
         if (src->sonorigin.diskblocknumber == DISKPTRNULL) {
+#if CHECK_ENF
             check(src);
+#endif
         }
         else {
             return (FALSE);

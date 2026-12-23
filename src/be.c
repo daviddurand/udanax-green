@@ -11,6 +11,7 @@
 
 /*#include <signal.h>*/
 #include <time.h>
+#include <unistd.h>
 #include "xanadu.h"
 #include "requests.h"
 #include "players.h"
@@ -25,26 +26,42 @@ bool logstuff;
 static typetask *taskptrx;
 static tumbler defaultaccount = {NULL, 0, 0, 0, {1, 1, 0, 1}}; /* 1.1.0.1 */
 
-int main(void) {
+static void usage(const char *progname) {
+    fprintf(stderr,
+            "usage: %s [-l logfile]\n"
+            "  -l logfile  append a transcript of the front-end/back-end protocol\n"
+            "              traffic to logfile\n",
+            progname);
+    exit(2);
+}
+
+int main(int argc, char *argv[]) {
     typetask task;
     char buf[100];
     FILE *fd;
     struct tm *local;
     long clock;
 
+    FILE *transcript = NULL;
+    int opt;
+
+    /* Parsed before stderr is redirected, so errors reach the user. */
+    while ((opt = getopt(argc, argv, "l:")) != -1) {
+        switch (opt) {
+            case 'l':
+                transcript = openfebelog(optarg);
+                break;
+            default:
+                usage(argv[0]);
+        }
+    }
+    if (optind != argc)
+        usage(argv[0]);
+
     taskptrx = &task;
     febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null", "a");
-
-    clock = time(0);
-    local = localtime(&clock);
-    sprintf(buf, "ln%d.%d.%d:%d", local->tm_mon + 1, local->tm_mday, local->tm_hour, local->tm_min);
-    //interfaceinput = fopen(buf, "w");
-    /*
-     #if DEBUG_FEBE
-     sprintf(buf,"febe%d.%d.%d:%d",local->tm_mon+1,local->tm_mday,local->tm_hour,local->tm_min);
-     febelog = fopen(buf, "w");
-     #endif
-     */
+    if (transcript)
+        febelog = transcript;
 
     freopen("backenderror", "w", stderr); /* CHANGE THIS ?? */
     setbuf(stderr, NULL);

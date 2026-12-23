@@ -482,8 +482,10 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
     /* in order to guarantee integrity of disk, it's     */
     /*   important to write out or increment sons before */
     /*   father */
+#if CHECK_DISK
 
     checkmodifiednotthere(father, "A");
+#endif
     for (ptr = (typecbc *)father->leftson; ptr; ptr = (typecbc *)ptr->rightbro) {
         if (ptr->height == 0 && ptr->cenftype == GRAN && ptr->cinfo.infotype != GRANTEXT &&
             ptr->cinfo.infotype != GRANORGL && ptr->cinfo.infotype != GRANORGL &&
@@ -505,14 +507,18 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
         ptr->modified = FALSE;
     }
     if (father->modified) {
+#if CHECK_DISK
         checkmodifiednotthere(father, "B");
+#endif
 
         for (ptr = (typecbc *)father->leftson; ptr; ptr = (typecbc *)ptr->rightbro) {
             if (ptr->height > 0 && ((typecuc *)ptr)->sonorigin.diskblocknumber != DISKPTRNULL) {
                 changerefcount(((typecuc *)ptr)->sonorigin, 1);
             }
         }
+#if CHECK_DISK
         checkmodifiednotthere(father, "C");
+#endif
         uniqueoutloaf(father, 0);
     }
     /*rejuvinate(father);*/

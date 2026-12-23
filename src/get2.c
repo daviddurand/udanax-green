@@ -25,14 +25,6 @@ bool getnum(
     }
     if (!flag) {
         fprintf(taskptr->errp, "no number\n");
-#if DEBUG_FEBE
-        if (c == '?' || c == 'h') {
-            system("cat /usr3/xu/requests.j");
-        }
-        else if (c == '!') {
-            system("csh");
-        }
-#endif
     }
     else {
         ungetc(c, taskptr->inp);

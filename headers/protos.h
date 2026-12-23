@@ -374,6 +374,7 @@ typevstuffset *ispan2vstuffset(typetask *taskptr, INT *fullcrumptr, typeispan *i
 /* init.c */
 void nullfun(typetask *taskptr);
 void init(bool safe);
+FILE *openfebelog(const char *path);
 
 /* insert.c */
 void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *info);

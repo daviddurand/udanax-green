@@ -63,7 +63,9 @@ void tfree(typetask *taskptr) {
 
     for (ptr = taskptr->tempspacehead; ptr; ptr = p) {
         p = ptr->tnext;
+#if CHECK_ALLOC
         checkpointer("tfree: ", (char *)ptr);
+#endif
         /*if (ptr > (char *) 0x1b0000)
          gerror ("tfree: ptr pointing into stack region.\n");*/
         efree((char *)ptr);
@@ -74,7 +76,9 @@ void tfree(typetask *taskptr) {
 void tfreeexplicit(typetask *taskptr, char *ptr) {
     typetthingheader *header;
 
+#if CHECK_ALLOC
     checkpointer("tfreeexplicit: ", ptr);
+#endif
     /*return;*/
 
     header = (typetthingheader *)ptr;
@@ -94,7 +98,9 @@ void tfreeitemset(typetask *taskptr, typeitemset itemset) {
     typeitem *nextitem;
 
     for (; itemset; itemset = nextitem) {
+#if CHECK_ALLOC
         checkitem("tfreeitemset: ", itemset);
+#endif
         nextitem = (typeitem *)((typeitemheader *)itemset)->next;
         if (((typeitemheader *)itemset)->itemid == VSPECID)
             tfreeitemset(taskptr, (typeitemset)((typevspec *)itemset)->vspanset);

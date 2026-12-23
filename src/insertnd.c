@@ -37,7 +37,9 @@ void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
 
         case POOM:
             makegappm(taskptr, fullcrumptr, origin, width);
+#if CHECK_ENF
             checkspecandstringbefore();
+#endif
             setwispupwards(fullcrumptr, 0);
             bothertorecombine = doinsertnd(fullcrumptr, origin, width, infoptr, index);
             setwispupwards(fullcrumptr, 1);
@@ -99,6 +101,8 @@ void makegappm(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid
 
 #if DEBUG_ENF
     foo("makegappm\n");
+#endif
+#if CHECK_ENF
     checkwholesubtree(fullcrumptr);
 #endif
     /*  enfheight = fullcrumptr->height;*/

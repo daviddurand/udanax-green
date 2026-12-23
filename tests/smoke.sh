@@ -66,6 +66,16 @@ else
     fail "backend (got: $(printf '%s' "$out" | od -c | head -3))"
 fi
 
+# --- backend -l: protocol transcript -----------------------------------------
+mkdir "$TMP/backendlog" && cd "$TMP/backendlog" || exit 1
+printf '\nP0~11~16~' | with_timeout 10 "$BUILD_DIR/backend" -l transcript >/dev/null 2>&1
+if grep -q '^fe:' transcript 2>/dev/null && grep -q '^be:' transcript &&
+   grep -q '0\.1\.1\.0\.1~' transcript; then
+    pass "backend -l writes a protocol transcript"
+else
+    fail "backend -l (transcript: $(od -c transcript 2>&1 | head -3))"
+fi
+
 # --- backend: insert and retrieve, and a retrieve with document 0 -----------
 # create (11~), open it for writing (35~ doc~2~1~), insert "hello world" at
 # 1.1, retrieve 1.3 width 0.4, past the end, the whole text; then a

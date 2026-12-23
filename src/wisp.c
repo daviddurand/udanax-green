@@ -92,7 +92,7 @@ int setwispupwards(typecuc *ptr, INT testflag) {
     if (ntimeschanged) {
         ivemodified((typecorecrum *)oldptr);
     }
-#if DEBUG_ENF
+#if CHECK_ENF
     if (testflag) {
         asserttreeisok((typecorecrum *)oldptr);
     }

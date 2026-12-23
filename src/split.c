@@ -25,6 +25,8 @@ bool splitcrumupwards(typecuc *father) {
             splitcrum((typecuc *)findleftson(father));
 #if DEBUG_ENF
             fprintf(stderr, "splitcrumupwards split something\n");
+#endif
+#if CHECK_ENF
             asserttreeisok((typecorecrum *)father);
 #endif
             return (TRUE);

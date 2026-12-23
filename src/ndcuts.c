@@ -290,7 +290,9 @@ void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle) {
      dumpwid(&ptr->cdsp);
      dumpwid(&origin);
      */
+#if CHECK_ENF
     (void)tumblercheckptr((tumbler *)&origin, (INT *)ptr);
+#endif
 
     makeroomonleftnd((typecuc *)newuncle, &offset, &origin, &grasp);
     disown(ptr);
@@ -303,7 +305,9 @@ void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle) {
      fprintf(stderr,"in newpeelcrumoffnd 2 \n");
      dumpwid(&temp);
      */
+#if CHECK_ENF
     (void)tumblercheckptr((tumbler *)&temp, (INT *)ptr);
+#endif
 
     /*dspadd(&ptr->cdsp,&temp,&ptr->cdsp, ptr->cenftype);    */
     dspsub(&temp, &newuncle->cdsp, &ptr->cdsp, (INT)ptr->cenftype);
@@ -313,7 +317,9 @@ void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle) {
      dumpwid(&ptr->cdsp);
      dump(ptr);
      */
+#if CHECK_ENF
     (void)tumblercheckptr((tumbler *)&ptr->cdsp, (INT *)ptr);
+#endif
 
     ivemodified(ptr);
     ivemodified(newuncle);

@@ -42,13 +42,13 @@ bool docopy(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset 
     return (specset2ispanset(taskptr, specset, &ispanset, NOBERTREQUIRED) &&
             findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
             acceptablevsa(vsaptr, docorgl) &&
-            asserttreeisok((typecorecrum *)docorgl)
+            (!CHECK_ENF || asserttreeisok((typecorecrum *)docorgl))
 
             /* the meat of docopy: */
             && insertpm(taskptr, docisaptr, docorgl, vsaptr, (typesporglset)ispanset)
 
             && insertspanf(taskptr, spanf, docisaptr, (typesporglset)ispanset, DOCISPAN) &&
-            asserttreeisok((typecorecrum *)docorgl)
+            (!CHECK_ENF || asserttreeisok((typecorecrum *)docorgl))
             /*      &&  ht stuff */);
 }
 bool docopyinternal(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset specset) {
@@ -58,13 +58,13 @@ bool docopyinternal(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, type
     return (specset2ispanset(taskptr, specset, &ispanset, NOBERTREQUIRED) &&
             findorgl(taskptr, granf, docisaptr, &docorgl, NOBERTREQUIRED) &&
             acceptablevsa(vsaptr, docorgl) &&
-            asserttreeisok((typecorecrum *)docorgl)
+            (!CHECK_ENF || asserttreeisok((typecorecrum *)docorgl))
 
             /* the meat of docopy: */
             && insertpm(taskptr, docisaptr, docorgl, vsaptr, (typesporglset)ispanset)
 
             && insertspanf(taskptr, spanf, docisaptr, (typesporglset)ispanset, DOCISPAN) &&
-            asserttreeisok((typecorecrum *)docorgl)
+            (!CHECK_ENF || asserttreeisok((typecorecrum *)docorgl))
             /*      &&  ht stuff */);
 }
 

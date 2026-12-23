@@ -38,9 +38,11 @@ static bool mightbeblocked = FALSE;
 
 static void usage(const char *progname) {
     fprintf(stderr,
-            "usage: %s [-d device]\n"
-            "  -d device  the one device (e.g. a tty) a front end may ask the\n"
-            "             daemon to talk over instead of its socket\n",
+            "usage: %s [-d device] [-l logfile]\n"
+            "  -d device   the one device (e.g. a tty) a front end may ask the\n"
+            "              daemon to talk over instead of its socket\n"
+            "  -l logfile  append a transcript of the front-end/back-end protocol\n"
+            "              traffic of all clients to logfile\n",
             progname);
     exit(2);
 }
@@ -58,12 +60,16 @@ int main(int argc, char *argv[]) {
     fd_set inputfds2;
     INT i;
     int opt;
+    FILE *transcript = NULL;
 
     /* Parsed before stderr is redirected, so usage errors reach the user. */
-    while ((opt = getopt(argc, argv, "d:")) != -1) {
+    while ((opt = getopt(argc, argv, "d:l:")) != -1) {
         switch (opt) {
             case 'd':
                 alloweddevice = optarg;
+                break;
+            case 'l':
+                transcript = openfebelog(optarg);
                 break;
             default:
                 usage(argv[0]);
@@ -96,14 +102,8 @@ int main(int argc, char *argv[]) {
     local = localtime(&clock);
     sprintf(buf, "ln%d.%d.%d:%d", local->tm_mon + 1, local->tm_mday, local->tm_hour, local->tm_min);
     interfaceinput = fopen(buf, "w");
-#if DEBUG_FEBE
-    sprintf(buf, "febe%d.%d.%d:%d", local->tm_mon + 1, local->tm_mday, local->tm_hour,
-            local->tm_min);
-    febelog = fopen(buf, "w");
-    if (febelog == NULL) /* Fixed: was unchecked; setbuf(NULL, ...) crashed */
-        febelog = nulllog;
-    setbuf(febelog, NULL);
-#endif
+    if (transcript)
+        febelog = transcript;
 
     setbuf(stdin, inputbuffer);
     setbuf(stdout, outputbuffer);
@@ -188,6 +188,9 @@ int main(int argc, char *argv[]) {
 void xanadu(typetask *taskptr) {
     typerequest request;
 
+    if (febelog && febelog != nulllog)
+        fprintf(febelog, "\nfe (user %d):\n", user);
+    firstputforrequest = TRUE;
     logstuff = FALSE;
     if (setjmp(frontendeof)) {
         frontendeofjmp = NULL;

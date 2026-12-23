@@ -27,6 +27,20 @@ FILE *reallog;
 FILE *interfaceinput;
 FILE *febelog;
 
+/* Open the protocol transcript file given with -l (backend, backenddaemon):
+   append mode, unbuffered so that it is complete if the backend dies.
+   Exits with a message on failure; called before stderr is redirected. */
+FILE *openfebelog(const char *path) {
+    FILE *fp;
+
+    if ((fp = fopen(path, "a")) == NULL) {
+        perror(path);
+        exit(1);
+    }
+    setbuf(fp, NULL);
+    return fp;
+}
+
 void nullfun(typetask *taskptr) {
     putrequestfailed(taskptr);
 }
