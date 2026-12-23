@@ -30,8 +30,11 @@
 #                  sizes) with gcc in an i386 Linux container and run
 #                  'make check' (smoke + unit tests) there; needs Docker.
 #                  KNOWN_BUGS_OK is passed through.
+#   compdb         write compile_commands.json (the flags of every source
+#                  and unit-test file, for clangd and other clang tools);
+#                  needs clang.  Honours WORD_BITS etc.; default 32-bit words.
 #   format         reformat sources with clang-format
-#   clean          remove build/ entirely
+#   clean          remove build/ and compile_commands.json
 #
 # Examples:
 #   make
@@ -138,7 +141,7 @@ UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o
 # Rules
 # ---------------------------------------------------------------------------
 
-.PHONY: all check unit sanitize check32 format clean
+.PHONY: all check unit sanitize check32 compdb format clean
 .DELETE_ON_ERROR:
 
 all: $(PROGRAMS)
@@ -227,10 +230,29 @@ check32:
 	        if [ $$s -gt $$status ]; then status=$$s; fi; \
 	    done; exit $$status'
 
+# compile_commands.json: clang's -MJ writes one database entry per
+# compilation; each file is compiled once with -fsyntax-only and the same
+# flags as the real build, and the entries are joined into a JSON array.
+COMPDB_DIR := build/compdb
+
+compdb:
+ifneq ($(IS_CLANG),yes)
+	$(error make compdb needs clang (-MJ); use CC=clang)
+endif
+	@rm -rf $(COMPDB_DIR) && mkdir -p $(COMPDB_DIR)
+	@for f in $(SRC_DIR)/*.c $(UNIT_DIR)/*.c; do \
+	    case $$f in $(UNIT_DIR)/*) inc=-I$(UNIT_DIR) ;; *) inc= ;; esac; \
+	    $(CC) $(CPPFLAGS) $$inc $(CFLAGS) -fsyntax-only \
+	        -MJ $(COMPDB_DIR)/$$(basename $$f).json $$f || exit 1; \
+	done
+	@{ echo '['; cat $(COMPDB_DIR)/*.json | sed '$$ s/,[[:space:]]*$$//'; echo ']'; } \
+	    > compile_commands.json
+	@echo "wrote compile_commands.json ($$(ls $(COMPDB_DIR) | wc -l | tr -d ' ') files)"
+
 format:
 	clang-format -i $(SRC_DIR)/*.c $(INC_DIR)/*.h
 
 clean:
-	rm -rf build
+	rm -rf build compile_commands.json
 
 -include $(wildcard $(OBJ_DIR)/*.d $(UNIT_OBJ_DIR)/*.d)

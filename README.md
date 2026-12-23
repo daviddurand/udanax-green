@@ -23,6 +23,7 @@ Requires GNU Make and a C17 compiler (clang or gcc).
     make WORD_BITS=64    # 64-bit INT
     make check32         # 32-bit-address builds + all tests in Docker
     make ADDRESS_BITS=32 # add -m32 (needs a platform that can link 32-bit)
+    make compdb          # write compile_commands.json for clangd / clang tools
     make clean
 
 Each configuration builds into its own directory,

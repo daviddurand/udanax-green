@@ -2,3 +2,5 @@ build/
 *.o
 *.d
 *.swp
+compile_commands.json
+.cache/
