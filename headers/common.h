@@ -110,6 +110,9 @@ typedef struct structtask {
     char charbuff;
 } typetask;
 
+/* Request-level errors: xu_fail() etc. (needs typetask). */
+#include "xuerror.h"
+
 #define MAXCUTS 4
 
 typedef struct structcutseq {

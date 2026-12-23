@@ -1,0 +1,68 @@
+/*
+ * xuerror.h -- request-level error propagation.
+ *
+ * A request has two phases:
+ *
+ *   read phase    it parses its arguments and checks them, computes
+ *                 addresses, looks things up -- nothing persistent has been
+ *                 changed yet;
+ *   change phase  it changes the enfilades, the disk or other state.
+ *
+ * xu_fail(code, ...) reports an error that is not an internal bug: bad
+ * client input, a tumbler overflow, an exhausted limit.  Like gerror() it
+ * never returns.  In the read phase of a request run by xu_runrequest() it
+ * jumps back there, which returns the code to the dispatcher; anywhere else
+ * (change phase, outside any request) it aborts the process, as gerror()
+ * does -- a half-done change must not be left in place.
+ *
+ * Every request starts in the change phase, so code that has not been
+ * converted behaves as before.  A request handler that has been checked
+ * calls xu_readphase() at its start and xu_changephase() just before its
+ * first change (it returns TRUE, so it can be part of an && chain).
+ *
+ * For now the dispatcher (dorequest()) still aborts when a request fails;
+ * later, once an abort leaves no partial change behind (docs/TODO.md items
+ * 1-3), it will answer "request failed" instead.  Before that switch, check
+ * that the read phases leave nothing behind when jumped out of (reserved
+ * crums, saved globals such as debug or reaplevel).
+ *
+ * Internal errors (broken invariants, corrupt enf.enf) still use gerror().
+ */
+#ifndef XU_ERROR_H
+#define XU_ERROR_H
+
+#include "common.h" /* bool, typetask; common.h includes this file */
+
+#if defined(__GNUC__) || defined(__clang__)
+#define XU_PRINTF(f, a) __attribute__((format(printf, f, a)))
+#else
+#define XU_PRINTF(f, a)
+#endif
+
+typedef enum {
+    XU_OK = 0,
+    XU_EINPUT,    /* malformed or invalid client request */
+    XU_EOVERFLOW, /* a tumbler result needs more than NPLACES digits */
+    XU_ELIMIT     /* some other size or address-space limit */
+} xu_status;
+
+/* Report an error (see above); printf-style message, no newline needed. */
+_Noreturn void xu_fail(xu_status code, const char *fmt, ...) XU_PRINTF(2, 3);
+
+/* Phase markers for request handlers. */
+void xu_readphase(void);
+bool xu_changephase(void);
+
+/* Run fn(taskptr) as one request: XU_OK, or the code that xu_fail() was
+   given in the request's read phase. */
+xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr);
+
+/* After a non-local exit (e.g. the daemon's longjmp when a front end dies)
+   from inside a request: forget the request. */
+void xu_resetrequest(void);
+
+/* The message passed to the last xu_fail(), and a name for a code. */
+const char *xu_failmessage(void);
+const char *xu_statusname(xu_status code);
+
+#endif /* XU_ERROR_H */

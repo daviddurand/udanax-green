@@ -376,6 +376,9 @@ void nullfun(typetask *taskptr);
 void init(bool safe);
 FILE *openfebelog(const char *path);
 
+/* xuerror.c */
+void dorequest(typetask *taskptr, typerequest request);
+
 /* insert.c */
 void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *info);
 bool fillupcbcseq(typecbc *ptr, tumbler *crumboundary, typegranbottomcruminfo *info);

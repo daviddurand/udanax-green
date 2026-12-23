@@ -99,7 +99,7 @@ void xanadu(typetask *taskptr) {
     firstputforrequest = TRUE;
     logstuff = FALSE;
     if (getrequest(taskptr, &request)) {
-        (*requestfns[request])(taskptr);
+        dorequest(taskptr, request);
         sendresultoutput(taskptr);
     }
     else {

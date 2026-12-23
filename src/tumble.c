@@ -768,7 +768,8 @@ INT tumblerintdiff(tumbler *aptr, tumbler *bptr) {
  *   -1  step the subspace digit of a V-position (VP -> VP, makegappm())
  *   k from zero: a one-story displacement at level k (insertpm(),
  *       tumbler2spanset())
- * The target level must be in 0..NPLACES-1; otherwise gerror().
+ * The target level must be in 0..NPLACES-1; otherwise
+ * xu_fail(XU_EOVERFLOW).
  */
 void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register tumbler *cptr) {
     register INT idx;
@@ -793,13 +794,16 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
        from client requests: allocating an address deeper than NPLACES digits
        (e.g. a version of a version of a document, or a sub-account, under the
        default account) kills the multi-user daemon instead of failing the one
-       request. */
+       request.  It is now an xu_fail(), which reaches the dispatcher only if
+       the request is in its read phase (headers/xuerror.h); the dispatcher
+       still aborts for now. */
     if (idx + rightshift >= NPLACES || idx + rightshift < 0) {
 #if DEBUG_TUMBLER
         dumptumbler(aptr);
         fprintf(stderr, " idx = %" XU_PRId "  rightshift = %" XU_PRId "\n", idx, rightshift);
 #endif
-        gerror("tumblerincrement overflow\n");
+        xu_fail(XU_EOVERFLOW, "tumblerincrement: level %" XU_PRId " beyond %d digits",
+                idx + rightshift, NPLACES);
     }
     cptr->mantissa[idx + rightshift] += bint;
     tumblerjustify(cptr);

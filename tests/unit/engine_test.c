@@ -202,7 +202,7 @@ static bool op_febe(char **in, char **out) {
             break;
         ungetc(c, inp);
         if (getrequest(&task, &request)) {
-            (*requestfns[request])(&task);
+            dorequest(&task, request);
             sendresultoutput(&task);
         }
         tfree(&task);
@@ -249,12 +249,90 @@ static bool op_reservedleftson(char **in, char **out) {
     return TRUE;
 }
 
+/* ---------------- request-level errors (src/xuerror.c) ---------------- */
+
+static const char *xf_phase;
+static xu_status xf_code;
+
+/* A request body: enter the phase named by xf_phase, then fail (or not). */
+static void xf_request(typetask *taskptr) {
+    (void)taskptr;
+    if (!strcmp(xf_phase, "read") || !strcmp(xf_phase, "nofail")) {
+        xu_readphase();
+    }
+    else if (!strcmp(xf_phase, "readchange")) {
+        xu_readphase();
+        (void)xu_changephase();
+    }
+    /* "change": the default phase of a request */
+    if (strcmp(xf_phase, "nofail") != 0)
+        xu_fail(xf_code, "test failure in phase %s", xf_phase);
+}
+
+static bool xf_parse_code(const char *s, xu_status *code) {
+    static const struct {
+        const char *name;
+        xu_status code;
+    } names[] = {{"input", XU_EINPUT}, {"overflow", XU_EOVERFLOW}, {"limit", XU_ELIMIT}};
+    size_t i;
+
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
+        if (!strcmp(s, names[i].name)) {
+            *code = names[i].code;
+            return TRUE;
+        }
+    }
+    tl_fail("unknown error code %s", s);
+    return FALSE;
+}
+
+/* xufail PHASE CODE RESULT: run a request that enters PHASE (read, change,
+   readchange = read then change, nofail = read without failing) and calls
+   xu_fail(CODE); RESULT is what xu_runrequest() returns (ok or the code
+   name), or "abort".  PHASE "outside" calls xu_readphase() and xu_fail()
+   with no request running; "after" does so after a request that failed in
+   its read phase (the request state must have been reset). */
+static bool op_xufail(char **in, char **out) {
+    xu_status code, got;
+
+    if (!xf_parse_code(in[1], &code))
+        return FALSE;
+    xf_code = code;
+    if (!strcmp(in[0], "outside") || !strcmp(in[0], "after")) {
+        if (!strcmp(in[0], "after")) {
+            xf_phase = "read";
+            if (xu_runrequest(xf_request, &task) != code) {
+                tl_fail("the read-phase failure was not returned");
+                return FALSE;
+            }
+        }
+        xu_readphase();
+        xu_fail(code, "test failure outside a request");
+    }
+    xf_phase = in[0];
+    got = xu_runrequest(xf_request, &task);
+    if (!out[0]) {
+        tl_fail("xu_runrequest() returned %s instead of aborting", xu_statusname(got));
+        return FALSE;
+    }
+    if (got == XU_OK ? strcmp(out[0], "ok") != 0
+                     : (xf_parse_code(out[0], &code) && code != got) || !out[0][0]) {
+        tl_fail("xu_runrequest() returned %s, expected %s", xu_statusname(got), out[0]);
+        return FALSE;
+    }
+    if (got != XU_OK && strcmp(xu_failmessage(), "test failure in phase read") != 0) {
+        tl_fail("message \"%s\"", xu_failmessage());
+        return FALSE;
+    }
+    return TRUE;
+}
+
 static const tl_op ops[] = {
     {"ealloc", 2, 0, op_ealloc}, {"dumpinfo", 2, 1, op_dumpinfo},
     {"vtext", 4, 1, op_vtext},   {"context2d", 0, 0, op_context2d},
     {"init", 0, 0, op_init},     {"febe", 1, 1, op_febe},
     {"flush", 0, 0, op_flush},   {"reservedleftson", 0, 0, op_reservedleftson},
-    {NULL, 0, 0, NULL},
+    {"xufail", 2, 1, op_xufail}, {NULL, 0, 0, NULL},
 };
 
 int main(int argc, char **argv) {

@@ -198,13 +198,14 @@ void xanadu(typetask *taskptr) {
     logstuff = FALSE;
     if (setjmp(frontendeof)) {
         frontendeofjmp = NULL;
+        xu_resetrequest(); /* the longjmp may have left a request */
         dobertexit(user);
         player[user].wantsout = TRUE;
     }
     else {
         frontendeofjmp = &frontendeof;
         if (getrequest(taskptr, &request)) {
-            (*requestfns[request])(taskptr);
+            dorequest(taskptr, request);
             sendresultoutput(taskptr);
             if (request == QUIT) {
                 player[user].wantsout = TRUE;

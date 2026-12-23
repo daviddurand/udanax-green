@@ -40,8 +40,8 @@ Results that need more digits than a tumbler holds (NPLACES = 11) are cut short 
 
 - `src/tumble.c:589` -- silent truncation. A result that needs more than NPLACES digits (b's first digit at or beyond a's last place, or b's lower digits running past it below) is cut to NPLACES digits with no error, so two different results...
 - `src/tumble.c:734` -- silent truncation when the result needs more than NPLACES digits, as in absadd().
-- `src/tumble.c:840` -- silent truncation.  n.t needs one digit more than t, and when t already has NPLACES digits the addition below drops t's last digit: links 1.1.0.1.0.1.1.1.0.2.5 and ...0.2.6 (in a version of a version) both get the spa...
-- `src/tumble.c:909` -- silent truncation: vstream digits that do not fit after doc.0 are dropped, so different V positions can give the same key (xfail NEW-tumble.c:overflow in tests/unit/data/tumbler.txt).
+- `src/tumble.c:844` -- silent truncation.  n.t needs one digit more than t, and when t already has NPLACES digits the addition below drops t's last digit: links 1.1.0.1.0.1.1.1.0.2.5 and ...0.2.6 (in a version of a version) both get the spa...
+- `src/tumble.c:913` -- silent truncation: vstream digits that do not fit after doc.0 are dropped, so different V positions can give the same key (xfail NEW-tumble.c:overflow in tests/unit/data/tumbler.txt).
 - `src/tumbleari.c:64` -- silent truncation: a stored tumbler with more than NPLACES digits (written by a build with a larger NPLACES, or corrupt data) is read as its first NPLACES digits, with no error.
 
 ## Logic errors (28)
@@ -85,13 +85,13 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/bed.c:104` -- unchecked -- if the log cannot be created (e.g. an unwritable current directory) interfaceinput is NULL, and the unguarded fprintf(interfaceinput, ...) calls in get1fe.c crash the daemon on the first editing request.
 - `src/bed.c:139` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
 - `src/bed.c:165` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
-- `src/bed.c:229` -- this handler calls stdio, writeenfilades() and exit(), none of which are async-signal-safe; it can corrupt state if the signal arrives in the middle of a request or a malloc.
+- `src/bed.c:230` -- this handler calls stdio, writeenfilades() and exit(), none of which are async-signal-safe; it can corrupt state if the signal arrives in the middle of a request or a malloc.
 - `src/get2fe.c:46` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
 - `src/socketbe.c:144` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
 - `src/socketbe.c:157` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
 - `src/socketbe.c:258` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
 - `src/socketbe.c:308` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
-- `src/tumble.c:792` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
+- `src/tumble.c:793` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:108` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
 ## Error handling / crash consistency (13)

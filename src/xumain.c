@@ -66,7 +66,7 @@ void xanadu(typetask *taskptr) {
 
     logstuff = FALSE;
     if (getrequest(taskptr, &request))
-        (*requestfns[request])(taskptr);
+        dorequest(taskptr, request);
     /*
      else
      taskptr->inp = stdin;

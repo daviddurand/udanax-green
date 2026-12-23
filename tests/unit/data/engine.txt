@@ -29,6 +29,12 @@
 #                            granf/spanf tops from disk
 #   reservedleftson          findleftson() of the RESERVED granf apex,
 #                            whose sons are on disk, loads them
+#   xufail PHASE CODE RESULT a request that enters PHASE (read, change,
+#                            readchange, nofail) and calls xu_fail(CODE)
+#                            (input, overflow, limit): xu_runrequest()
+#                            returns RESULT (ok or a code), or it aborts.
+#                            PHASE outside / after: xu_fail() with no
+#                            request running (after: one that failed)
 
 # ---------------------------------------------------------- the allocator
 
@@ -87,4 +93,27 @@ scenario retrieve-from-document-0
     febe 11~ 11~0.1.1.0.1~
     febe 5~1~v~0~1~0.1.1~1.13~ ?
     febe 11~ 11~0.1.1.0.1.0.1~           # the engine still works
+end
+
+# ------------------------------------------- request-level errors (xu_fail)
+
+# A failure in a request's read phase returns to the dispatcher with its
+# code; anywhere else it aborts.
+scenario xufail-phases
+    xufail read input input
+    xufail read overflow overflow
+    xufail read limit limit
+    xufail nofail input ok
+end
+scenario xufail-change-phase-aborts
+    xufail change overflow abort
+end
+scenario xufail-read-then-change-aborts
+    xufail readchange input abort
+end
+scenario xufail-outside-a-request-aborts
+    xufail outside overflow abort
+end
+scenario xufail-state-reset-after-a-failed-request
+    xufail after limit abort
 end
