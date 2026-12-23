@@ -340,9 +340,8 @@ end
 
 # Odd cuts: not V-positions in the text subspace (rearranging across
 # subspaces is not supported).  Nothing checks them: they reach the
-# arithmetic with displacements of different levels (where what a negative
-# displacement means matters, docs/TUMBLERS.md section 8), corrupt the
-# document or abort.  Expected here: the request fails ("?")
+# arithmetic with offsets of different levels, move text to positions such
+# as 1.0 or 0 (corrupting the document) or abort.  Expected here: the request fails ("?")
 # and the document is unchanged.
 scenario rearrange-cut-before-the-text
     init

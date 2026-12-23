@@ -372,8 +372,11 @@ void tumblermax(register tumbler *aptr, register tumbler *bptr, register tumbler
  * d's first significant digit: a's digits above L are kept, d's first digit
  * is added at L, and the digits below L come from d (a's lower digits are
  * dropped).  Not commutative: 1.1 + 0.13 = 1.14, 1.5 + 1.1 = 2.1,
- * 1.5 + 1 = 2.  Zero is the identity on either side.  Signed: mixed signs go
- * to strongsub()/weaksub().  c may alias a or d.  Result normalized; a result
+ * 1.5 + 1 = 2.  Zero is the identity on either side.  Signed: adding a
+ * displacement of the other sign moves backwards -- a + -d is the shortest
+ * x with x + d = a (weaksub(): 1.5 + -0.3 = 1.2, 0.2 + -0.13 = -0.11), and
+ * if there is no such x (1.5 + -1.2, 1.2 + -0.5) it is
+ * xu_fail(XU_EINPUT).  c may alias a or d.  Result normalized; a result
  * that does not fit is xu_fail(XU_EOVERFLOW).
  */
 void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
@@ -401,8 +404,15 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
         /*absadd returns justified result so no need to justify*/
         /* I'm not so sure of the subtracts, they aren't used much*/
     }
+    /* Fixed (behaviour change): mixed signs used strongsub(), the
+       difference, when a was the larger (1.5 + -0.3 = 1.5 - 0.3 = 1.5), and
+       weaksub(), a move backwards, when it was the smaller; now both are a
+       move backwards (docs/TUMBLERS.md section 4). */
+    else if (abscmp(aptr, bptr) == EQUAL) {
+        tumblerclear(cptr); /* a + -a */
+    }
     else if (abscmp(aptr, bptr) == GREATER) {
-        strongsub(aptr, bptr, cptr);
+        weaksub(aptr, bptr, cptr);
         cptr->sign = asign;
         if (cptr->mantissa[0] == 0) {
             partialtumblerjustify(cptr);
@@ -428,12 +438,18 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
  * tumblersub(a, b, c) -- c = the displacement with b + c == a.
  * Kinds: P - P -> D; P - D -> P; D - D -> D, within one space.
  * 1.14 - 1.1 = 0.13, 2.1 - 1.5 = 1.1, 1.5 - 0.3 = 1.5 (since 0.3 + 1.5 =
- * 1.5), 1.2 - 1.5 = -0.3.  Computed as a + (-b).  Invariant callers rely on:
- * tumbleradd(b, c) == a (currently broken by the weaksub() bug).  c may
+ * 1.5), 1.2 - 1.5 = -(1.5 - 1.2) = -0.3, 1.7 - 2.3 = -1.3.  For a >= b,
+ * tumbleradd(b, c) == a; for a < b it holds when a has no digits below the
+ * first place where it differs from b (docs/TUMBLERS.md section 4).  c may
  * alias a or b.  Result normalized.
  */
+/* Fixed: this computed a + (-b), which went through weaksub() (then
+   wrong) for |a| < |b|, so 1.2 - 1.5 gave 0; and with a + -d now a move
+   backwards, a + (-b) is no longer the difference.  The difference is now
+   computed directly: strongsub() for like signs, absadd() for unlike. */
 void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler *cptr) {
-    tumbler temp;
+    unsigned asign = aptr->sign;
+
     if (iszerotumbler(bptr))
         movetumbler(aptr, cptr);
     else if (tumblereq(aptr, bptr))
@@ -442,10 +458,17 @@ void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler
         movetumbler(bptr, cptr);
         cptr->sign = !cptr->sign;
     }
+    else if (aptr->sign != bptr->sign) {
+        absadd(aptr, bptr, cptr); /* a - -b = a + b; -a - b = -(a + b) */
+        cptr->sign = asign;
+    }
+    else if (abscmp(aptr, bptr) == GREATER) {
+        strongsub(aptr, bptr, cptr);
+        cptr->sign = asign;
+    }
     else {
-        movetumbler(bptr, &temp);
-        temp.sign = !temp.sign;
-        tumbleradd(aptr, &temp, cptr);
+        strongsub(bptr, aptr, cptr);
+        cptr->sign = !asign;
     }
     tumblerjustify(cptr);
     /*  tumblercheck (cptr);*/
@@ -526,8 +549,8 @@ void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
 }
 
 /*
- * strongsub(a, b, c) -- |a| - |b| for |a| > |b| (internal; used by
- * tumbleradd for mixed signs).  If b is at a lower level than a's first
+ * strongsub(a, b, c) -- |a| - |b| for |a| >= |b|, the displacement d with
+ * |b| + d = |a| (internal; used by tumblersub()).  If b is at a lower level than a's first
  * digit the result is a (b + a = a).  Otherwise the common leading digits
  * are skipped (each makes the result one level lower), the first differing
  * digit is subtracted, and a's remaining digits follow.  Result positive.
@@ -569,15 +592,19 @@ void strongsub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
 }
 
 /*
- * weaksub(x, y, c) -- |x| - |y| for |x| >= |y| (internal).  tumbleradd()
- * uses it for mixed signs when the first operand of the addition is the
- * smaller one (strongsub() when it is the larger).  It should give the same
- * digit rule as strongsub(); see the REVIEW note below for what it does.
+ * weaksub(a, d, c) -- |a| moved back by |d|, for |a| > |d| (internal; used
+ * by tumbleradd() for mixed signs): the shortest x with x + |d| = |a|.  With
+ * L the level of d's first digit, a's digits above L are kept, d's first
+ * digit is subtracted from a's digit at L, and a's digits below L -- which
+ * x + d takes from d -- must equal d's and are dropped: 1.5 - 0.3 -> 1.2,
+ * 2.1 - 1.1 -> 1, 0.13 - 0.2 -> 0.11.  If there is no such x (a's lower
+ * digits differ from d's, or a's digit at L is smaller than d's) it is
+ * xu_fail(XU_EINPUT).  Result positive, not justified.
  */
-/* REVIEW(c17): weaksub() subtracts only b's first digit and drops the rest,
-   so functiontumbleradd()'s |a| <= |b| mixed-sign case is wrong: 1.2 + -1.5
-   gives 0 (while -1.5 + 1.2 correctly gives -0.3), and -1.2 - -1.5 gives 0
-   instead of 0.3.  Found by tests/unit (xfail NEW-tumble.c:weaksub). */
+/* Fixed: weaksub() subtracted d's first digit and silently dropped a's and
+   d's lower digits whatever they were, and a digit that went below zero
+   wrapped around; it is now the exact inverse of addition or fails.  (It
+   also cannot need more than NPLACES digits, the old truncation note.) */
 void weaksub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
     tumbler answer;
     register INT i;
@@ -589,20 +616,18 @@ void weaksub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
         return;
     }
     answer.exp = aptr->exp;
-    expdiff = aptr->exp - bptr->exp;
-    /* Fixed: the "i >= NPLACES" check came after the write, so expdiff >=
-       NPLACES wrote answer.mantissa[NPLACES] and beyond (stack overflow).
-       If b's first digit lies beyond a's last place, it is dropped and the
-       result is a (as absadd() does). */
-    /* REVIEW(c17): silent truncation when the result needs more than NPLACES
-       digits, as in absadd(). */
-    for (i = 0; i < expdiff && i < NPLACES; ++i)
-        answer.mantissa[i] = aptr->mantissa[i];
-    if (i >= NPLACES) {
-        movetumbler(&answer, cptr);
-        return;
+    expdiff = aptr->exp - bptr->exp; /* d's first digit is a's digit expdiff */
+    if (expdiff < 0 || expdiff >= NPLACES || aptr->mantissa[expdiff] < bptr->mantissa[0])
+        xu_fail(XU_EINPUT, "tumbleradd: moving back by a displacement leaves no tumbler "
+                           "(a digit would be negative)");
+    for (i = 1; i < NPLACES; ++i) {
+        if ((expdiff + i < NPLACES ? aptr->mantissa[expdiff + i] : 0) != bptr->mantissa[i])
+            xu_fail(XU_EINPUT, "tumbleradd: moving back by a displacement leaves no tumbler "
+                               "(lower digits differ)");
     }
-    answer.mantissa[i] = aptr->mantissa[i] - bptr->mantissa[0];
+    for (i = 0; i < expdiff; ++i)
+        answer.mantissa[i] = aptr->mantissa[i];
+    answer.mantissa[expdiff] = aptr->mantissa[expdiff] - bptr->mantissa[0];
     movetumbler(&answer, cptr);
 }
 

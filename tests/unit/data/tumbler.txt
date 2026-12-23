@@ -188,18 +188,33 @@ add 127.255 0.1 127.256
 add1 -1.1 -0.1 -1.2
 add -1 1 0
 add 1 -1 0
-add 1.5 -1.2 0.3
-add1 -1.5 1.2 -0.3
 # The result stored over a negative operand keeps the right sign (the sign
 # used to be read after the operand had been overwritten).
 add -1.1 -0.1 -1.2
-add -1.5 1.2 -0.3
 add -1.5 -1.5 -2.5
-add 1.5 -1.2 0.3
-# The opposite order goes through weaksub(), which only subtracts B's first
-# digit and drops the rest, so 1.2 + -1.5 comes out as 0 instead of -0.3
-# (functiontumbleradd is not symmetric for mixed signs).  No REVIEW note.
-xfail NEW-tumble.c:weaksub add1 1.2 -1.5 -0.3
+# Adding a displacement of the other sign moves backwards: A + -D is the
+# shortest X with X + D = A (docs/TUMBLERS.md section 4).  It used to be
+# the difference A - D when |A| > |D| (1.5 + -0.3 = 1.5).
+add 1.5 -0.3 1.2
+add 2.1 -1.1 1
+add 1.1.0.1.0.5 -0.0.0.0.0.2 1.1.0.1.0.3
+add 0.13 -0.2 0.11                  # rearrangement offsets: plain counts
+add 0.2 -0.13 -0.11
+add -0.13 0.2 -0.11
+add -0.2 0.13 0.11
+add1 1.5 -0.3 1.2
+add1 0.2 -0.13 -0.11
+# The round trip: 1.2 - 1.5 = -0.3, 1.5 + -0.3 = 1.2.
+add 1.5 -0.3 1.2
+# No such X: A's digits below D's level must equal D's (X + D takes them
+# from D), and no digit can go below zero.  xu_fail(XU_EINPUT), which
+# aborts outside a request.  (These used to give the difference, or 0.)
+add 1.5 -1.2 abort
+add -1.5 1.2 abort
+add 1.2 -1.5 abort
+add 1.2 -0.5 abort
+add 1.5 -1 abort
+add 0.5 -0.0.3 abort
 
 # ------------------------------------------------------------ tumblersub
 # A - B is the width from B to A, i.e. the D with B + D = A.
@@ -221,12 +236,14 @@ sub 1.2.3.4.5.6.7.8.9.10.12 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.1
 sub1 -1.5 -1.2 -0.3
 sub -1.5 -1.2 -0.3
 sub -1.5 1.2 -2.2
-# -1.2 - -1.5 = -1.2 + 1.5 goes through weaksub() (see add above)
-xfail NEW-tumble.c:weaksub sub -1.2 -1.5 0.3
-# A - B for A < B is -(B - A), also through weaksub()
-xfail NEW-tumble.c:weaksub sub 1.2 1.5 -0.3
-xfail NEW-tumble.c:weaksub sub 1.7 2.3 -1.3
-xfail NEW-tumble.c:weaksub sub 1.2.4 1.5 -0.3
+sub -1.2 -1.5 0.3
+# A - B for A < B is -(B - A) (these went through the old weaksub()).
+sub 1.2 1.5 -0.3
+sub 1.7 2.3 -1.3
+sub 1.2.4 1.5 -0.3
+sub1 1.2 1.5 -0.3
+sub 0.2 0.13 -0.11
+sub 1.2 -0.3 1.5                    # unlike signs: A + |B|
 
 # ------------------------------------------------- absadd/strongsub/weaksub
 absadd 1.1 0.1 1.2
@@ -242,6 +259,9 @@ weaksub 1.5 0.3 1.2
 weaksub 3 1 2
 weaksub 1.1.5 0.0.2 1.1.3
 weaksub 1.1 1.1 0
+weaksub 2.1 1.1 1
+weaksub 1.5 1.2 abort               # lower digits differ
+weaksub 1.2 0.5 abort               # 2 - 5
 # Exponent differences of NPLACES (11) or more used to index past the
 # mantissa (stack overflow; seen with make sanitize).
 # @-11:5 is 0.0.0.0.0.0.0.0.0.0.0.5 (11 leading zeros).
@@ -264,8 +284,11 @@ w32 add 4294967295 1 abort
 w32 add 1.4294967295 0.1 abort
 w32 add 4294967294 1 4294967295
 w64 add 18446744073709551615 1 abort
-xfail NEW-tumble.c:overflow weaksub 1 @-11:5 abort
-xfail NEW-tumble.c:overflow weaksub 1.2 @-40:3 abort
+# Moving back by a displacement whose first digit lies beyond the
+# position's last place: that digit of the position is 0 (used to be
+# dropped silently).
+weaksub 1 @-11:5 abort
+weaksub 1.2 @-40:3 abort
 # All NPLACES digits equal but not the same tumbler (sign or exponent
 # differ): the digit comparison used to run past the mantissa.
 strongsub -1.5 1.5 0
