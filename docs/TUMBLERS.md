@@ -163,8 +163,7 @@ A dimension's point = origin (zero) + the sum of the `cdsp`s from the root,
 and a node's reach = its grasp + its `cwid`.
 
 POOM invariant: a bottom crum's I-width and V-width contain the same count
-(`widdiffs()` in `insertnd.c` checks their last digits): one atom per
-position.
+(their last digits are equal): one atom per position.
 
 ## 4. Arithmetic
 
@@ -178,11 +177,23 @@ level of `d`'s first significant digit:
 
 So `1.1 + 0.13 = 1.14`, `1.5 + 1.1 = 2.1`, `1.5 + 1 = 2`, `1.5.3 + 0.2 = 1.7`.
 
+A result that needs more than `NPLACES` digits (the displacement's first
+digit at or beyond `a`'s last place, or its lower digits running past it),
+or a digit that does not fit in a `tdigit`, is an **overflow**:
+`xu_fail(XU_EOVERFLOW)` (`headers/xuerror.h`).  The same holds for
+`tumblerincrement()`, `prefixtumbler()` and `docidandvstream2tumbler()`.
+(These used to truncate silently, so different results could compare
+equal.)
+
 Subtraction `tumblersub(a, b)` is the displacement `d` with `b + d = a`:
 `1.14 - 1.1 = 0.13`, `2.1 - 1.5 = 1.1`, and `1.5 - 0.3 = 1.5`
 (`strongsub()` returns `a` when `b` is at a lower level, since
-`0.3 + 1.5 = 1.5`).  Results can be negative: `1.2 - 1.5 = -0.3`
-(`1.5 + -0.3 = 1.2`).
+`0.3 + 1.5 = 1.5`).  Results can be negative: `1.2 - 1.5` should be
+`-0.3` (the `weaksub()` bug makes it 0).  But adding a negative
+displacement is itself computed as a tumbler difference, not as a move
+backwards: `1.5 + -0.3 = 1.5 - 0.3 = 1.5`, not `1.2` (and `2.1 + -1.1 =
+1.1`).  So for `a < b` no `d` satisfies `b + d == a`; what a negative
+displacement should mean is an open question (section 8).
 
 Kind rules (P = point, D = displacement of the same space):
 
@@ -202,12 +213,12 @@ mapping and `insertpm()`'s explicit width conversion.  Comparisons
 same kind.
 
 **Round-trip invariant.**  For every subtraction `d = a - b` the code relies
-on `b + d == a`.  This holds for the cases above and is violated by the
-current `weaksub()` bug (`1.2 - 1.5` gives 0), which breaks rearranging
-sections of unequal length.  The in-place sign bug in
-`functiontumbleradd()` matters because `tumbleradd(&x, &d, &x)` (result
-aliased to the first operand) is common, e.g. applying rearrangement
-offsets.
+on `b + d == a`.  This holds for `a > b`; for `a < b` it cannot hold with
+the current meaning of a negative displacement (above), and the
+`weaksub()` bug (`1.2 - 1.5` gives 0) breaks rearranging sections of
+unequal length.  `tumbleradd(&x, &d, &x)` (result aliased to the first
+operand) is common, e.g. applying rearrangement offsets; the sign bug it
+used to have is fixed.
 
 ## 5. Operations by kind
 
@@ -292,6 +303,16 @@ Proposed assertion points (debug builds and tests):
    `cwid`s; POOM bottom crums satisfy the I/V count invariant.
 
 ## 8. Open questions
+
+* What adding a negative displacement means (section 4).  Today
+  `a + -d` is the tumbler difference `a - d` (so `1.5 + -0.3 = 1.5`); the
+  alternative is a move backwards, the inverse of addition (`1.5 + -0.3 =
+  1.2`), which would make the round-trip invariant hold for `a < b`.
+  `weaksub()` cannot be fixed until this is decided, and rearrangement
+  (`edit.c`, untested) is where it matters.
+* The first document of a fresh `enf.enf` gets the account's own address
+  (`1.1.0.1`) when the account has no granfilade entry (REVIEW note in
+  `granf2.c`); related to how accounts are created (last item).
 
 * Whether V-positions are always exactly two digits, or deeper
   V-positions (`1.2.3`) were meant to be allowed; `makegappm()` assumes two.
