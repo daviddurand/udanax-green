@@ -702,6 +702,7 @@ INT tumblercmp(tumbler *aptr, tumbler *bptr);
 INT intervalcmp(tumbler *left, tumbler *right, tumbler *address);
 bool tumblercheckptr(tumbler *ptr, INT *crumptr);
 bool tumblercheck(tumbler *ptr);
+bool tumblerisvalid(tumbler *ptr);
 bool is1story(tumbler *tumblerptr);
 INT nstories(tumbler *tumblerptr);
 INT tumblerlength(tumbler *tumblerptr);

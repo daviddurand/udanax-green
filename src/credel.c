@@ -11,6 +11,9 @@
 #include "xanadu.h"
 #include "enf.h"
 #include "reap.h"
+#include "alloc.h"
+
+static void grabmorecore(size_t minbytes);
 
 typecorecrum *grimreaper;
 INT ingrimreaper = FALSE;
@@ -66,13 +69,15 @@ INT *ealloc(/* with tag*/
             *(tagtype *)ret = 0;
             return (INT *)(ret + TAGSLOTSIZE);
         }
-        /* REVIEW(c17): when grimreaper is NULL this grabs more core but still
-           falls through to grimlyreap(), which (non-DISTRIBUTION build) calls
-           gerror("nothing to reap!") and aborts.  A "continue" after
-           xgrabmorecore() was probably intended. */
+        /* Fixed: when grimreaper was NULL this grabbed more core but still fell
+           through to grimlyreap(), which calls gerror("nothing to reap!") and
+           aborts.  With nothing to reap, more core is the only way out: grab
+           at least enough for this request (an incrementalallocsize chunk
+           could be smaller) and try again. */
         if (grimreaper == NULL) {
-            xgrabmorecore();
+            grabmorecore((size_t)nbytes + TAGSLOTSIZE + 2 * sizeof(HEADER));
             /*qerror ("Why am I out of room?\n");*/
+            continue;
         }
         grimlyreap();
     }
@@ -664,19 +669,32 @@ void freetoqueue(char *ptr) {
 }
 
 void xgrabmorecore(void) {
+    grabmorecore(incrementalallocsize > 0 ? (size_t)incrementalallocsize : 0);
+}
+
+/* Add a chunk of at least minbytes (and of incrementalallocsize if that is
+   more) to falloc()'s free list. */
+static void grabmorecore(size_t minbytes) {
     char *tmp;
-    tmp = (char *)malloc((long)incrementalallocsize);
+    size_t nunits;
+
+    if (incrementalallocsize > 0 && (size_t)incrementalallocsize > minbytes)
+        minbytes = (size_t)incrementalallocsize;
+    /* Fixed: the size was rounded UP to whole HEADER units, so if
+       incrementalallocsize (settable from the rc file) was not a multiple of
+       sizeof(HEADER) the free list claimed up to sizeof(HEADER)-1 bytes past
+       the end of the malloc'd block (heap overrun).  The chunk is now a whole
+       number of units, all of them allocated.
+       REVIEW(c17): these extra chunks lie outside zzallocbot..zzalloctop and
+       baseallocated, so checkalloc()/lookatalloc() never see them. */
+    nunits = (minbytes + sizeof(HEADER) - 1) / sizeof(HEADER);
+    if (nunits < 2)
+        nunits = 2;
+    tmp = (char *)malloc(nunits * sizeof(HEADER));
     if (!tmp) {
         gerror("no more memory in xgrabmorecore\n");
     }
-    /* REVIEW(c17): the size is rounded UP to whole HEADER units, so if
-       incrementalallocsize (settable from the rc file) is not a multiple of
-       sizeof(HEADER) the free list claims up to sizeof(HEADER)-1 bytes past
-       the end of the malloc'd block -> heap overrun.  Should round down.
-       Also, these extra chunks lie outside zzallocbot..zzalloctop and
-       baseallocated, so checkalloc()/lookatalloc() never see them. */
-    ((HEADER *)tmp)->s.size =
-        (unsigned)((incrementalallocsize + sizeof(HEADER) - 1) / sizeof(HEADER));
+    ((HEADER *)tmp)->s.size = (unsigned)nunits;
     ffree(tmp + sizeof(HEADER));
-    fprintf(stderr, "xgrabmorecore got another %" XU_PRId "\n", incrementalallocsize);
+    fprintf(stderr, "xgrabmorecore got another %zu\n", nunits * sizeof(HEADER));
 }

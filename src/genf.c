@@ -198,11 +198,14 @@ typecorecrum *findleftson(register typecuc *ptr) {
         if (ptr->sonorigin.diskblocknumber == DISKPTRNULL) {
             return (NULL);
         }
-        /* REVIEW(c17): possible abort: reserve() calls gerror() if the crum is
-           already RESERVED, yet the "oldage != RESERVED" test below shows that
-           case was expected.  A RESERVED father whose sons are still on disk
-           aborts here instead of being loaded. */
-        reserve((typecorecrum *)ptr);
+        /* Fixed: reserve() calls gerror() if the crum is already RESERVED, yet
+           the "oldage != RESERVED" test below shows that case was expected: a
+           RESERVED father whose sons were still on disk aborted here instead
+           of being loaded.  An already reserved crum is already protected
+           from the grim reaper while its sons are read, and stays reserved
+           for whoever reserved it. */
+        if (oldage != RESERVED)
+            reserve((typecorecrum *)ptr);
         if (ptr->sonorigin.diskblocknumber == 0) {
 #ifndef DISTRIBUTION
             dump((typecorecrum *)ptr);

@@ -154,47 +154,56 @@ INT intervalcmp(tumbler *left, tumbler *right, tumbler *address) {
  return(!(tumblerptr -> mantissa[0]));
  } */
 
-bool tumblercheckptr(tumbler *ptr, INT *crumptr) {
+/* Whether *ptr is well formed; if verbose (and not DISTRIBUTION), say on
+   stderr what is wrong.  Never aborts. */
+static bool tumblerwellformed(tumbler *ptr, bool verbose) {
     bool wrong;
     INT i;
     wrong = FALSE;
-    if (ptr->exp > 0) {
-#ifndef DISTRIBUTION
-        fprintf(stderr, "bad exp ");
+#ifdef DISTRIBUTION
+    verbose = FALSE;
 #endif
+    if (ptr->exp > 0) {
+        if (verbose)
+            fprintf(stderr, "bad exp ");
         wrong = TRUE;
     }
     if (ptr->sign && ptr->mantissa[0] == 0) {
-#ifndef DISTRIBUTION
-        fprintf(stderr, " negative zero ");
-#endif
+        if (verbose)
+            fprintf(stderr, " negative zero ");
         wrong = TRUE;
     }
     if (ptr->exp && ptr->mantissa[0] == 0) {
-#ifndef DISTRIBUTION
-        fprintf(stderr, "fucked up non-normalized");
-#endif
+        if (verbose)
+            fprintf(stderr, "fucked up non-normalized");
         wrong = TRUE;
     }
     if (ptr->mantissa[0] == 0) {
         for (i = 1; i < NPLACES; ++i) {
             if (ptr->mantissa[i] != 0) {
-#ifndef DISTRIBUTION
-                fprintf(stderr, "nonzerozerotumbler");
-#endif
+                if (verbose)
+                    fprintf(stderr, "nonzerozerotumbler");
                 wrong = TRUE;
             }
         }
     }
     for (i = 0; i < NPLACES; ++i) {
         if ((INT)(ptr->mantissa[i]) < 0) {
-#ifndef DISTRIBUTION
-            fprintf(stderr, "negative digit");
-#endif
+            if (verbose)
+                fprintf(stderr, "negative digit");
             wrong = TRUE;
         }
     }
-    if (wrong) {
+    return (!wrong);
+}
+
+/* tumblercheckptr() without the abort (for printing; see put.c). */
+bool tumblerisvalid(tumbler *ptr) {
+    return (tumblerwellformed(ptr, FALSE));
+}
+
+bool tumblercheckptr(tumbler *ptr, INT *crumptr) {
+    if (!tumblerwellformed(ptr, TRUE)) {
 #ifndef DISTRIBUTION
         dumptumbler(ptr);
         if (crumptr) {

@@ -248,13 +248,17 @@ int peeloffcorrectson(typecorecrum *ptr, typeknives *knives) {
     typecorecrum *bro, *uncle;
 
     if (toomanysons((typecuc *)ptr)) {
-        /* REVIEW(c17): 'bro' is never advanced: the loop steps 'ptr' instead, so if the
-         * first brother has no room the test keeps examining the same bro while ptr walks
-         * off the end and findrightbro(NULL) dereferences NULL.  Even if that is avoided,
-         * ptr no longer refers to the crum with too many sons, so the uncle/peel below act
-         * on the wrong crum.  Probably meant "bro = findrightbro(bro)".  Also peeling the
-         * LEFTMOST son of ptr onto a RIGHT brother looks order-breaking (possible). */
-        for (bro = findrightbro(ptr); bro; ptr = findrightbro(ptr)) {
+        /* Fixed: 'bro' was never advanced -- the loop stepped 'ptr' instead, so
+         * if the first brother had no room the test kept examining the same bro
+         * while ptr walked off the end and findrightbro(NULL) dereferenced NULL;
+         * and ptr no longer referred to the crum with too many sons, so the
+         * uncle/peel below acted on the wrong crum.
+         * REVIEW(c17): the original note also doubted whether peeling ptr's
+         * LEFTMOST son onto a RIGHT brother keeps the enfilade ordered;
+         * newpeelcrumoffnd() recomputes the son's displacement relative to
+         * its new father, which is what nd enfilades rely on, so it is left
+         * as is (possible). */
+        for (bro = findrightbro(ptr); bro; bro = findrightbro(bro)) {
             if (roomformoresons /*!toomanysons*/ ((typecuc *)bro)) {
                 newpeelcrumoffnd(findleftson((typecuc *)ptr), bro);
                 return (TRUE);

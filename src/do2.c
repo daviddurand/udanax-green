@@ -29,14 +29,15 @@ bool specset2ispanset(typetask *taskptr, typespec *specset, typeispanset *ispans
             ispansetptr = (typeispanset *)&((typeitemheader *)specset)->next;
         }
         else if (((typeitemheader *)specset)->itemid == VSPECID) {
-            /* REVIEW(c17): a client-supplied zero docisa reaches qerror(),
-               which abort()s -- one bad request kills the multi-user daemon. */
-            if (iszerotumbler(&((typevspec *)specset)->docisa))
+            /* Fixed: a client-supplied zero docisa reached qerror(), which
+               abort()s -- one bad request killed the multi-user daemon.  It
+               is now a failed request. */
+            if (iszerotumbler(&((typevspec *)specset)->docisa)) {
 #ifndef DISTRIBUTION
-                qerror("retrieve called with docisa 0\n");
-#else
-                gerror("");
+                fprintf(stderr, "retrieve called with docisa 0\n");
 #endif
+                return (FALSE);
+            }
             if (!(findorgl(taskptr, granf, &((typevspec *)specset)->docisa, &docorgl, type) /*BERT*/
                   && (ispansetptr = vspanset2ispanset(
                           taskptr, docorgl, ((typevspec *)specset)->vspanset, ispansetptr)))) {
