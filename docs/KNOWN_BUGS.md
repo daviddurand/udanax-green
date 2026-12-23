@@ -25,13 +25,13 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Overflow / silent truncation | 1 |
-| Logic errors | 27 |
+| Logic errors | 26 |
 | Server robustness / security | 13 |
 | Error handling / crash consistency | 13 |
 | Use-after-free / leaks / stale data | 5 |
 | Portability | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **62** |
+| **Total** | **61** |
 
 ## Overflow / silent truncation (1)
 
@@ -39,11 +39,10 @@ Results that need more digits than a tumbler holds (NPLACES = 11) are cut short 
 
 - `src/tumble.c:597` -- silent truncation when the result needs more than NPLACES digits, as in absadd().
 
-## Logic errors (27)
+## Logic errors (26)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
-- `src/cashedisk.c:67` -- returns the slot index, and 0 also means "not cached", so a block that hashes to slot 0 is never found in the cache.
 - `src/context.c:102` -- if c's start equals nextc's start, whereoncontext(nextc) is ONMYLEFTBORDER, which fails "< ONMYLEFTBORDER"; on the next iteration clist==nextc also gives ONMYLEFTBORDER, failing "> ONMYLEFTBORDER", and so on, so c fal...
 - `src/corediskout.c:336` -- packloaf() above already stored refcount 1, so this makes the new POOM orgl's refcount 2; the single deletefullcrumandgarbageddescendents() on replacement only drops it to 1, so old orgl loaves are never freed (disk s...
 - `src/corediskout.c:395` -- this passes the height-0 placeholder tempcbc, not the orgl apex just read into crum2, so the orgl's subtree is never visited and its descendants' refcounts are never decremented (disk leak).

@@ -370,7 +370,7 @@ static bool op_cached(char **in, char **out) {
 
     if (!parse_block(in[0], &block))
         return FALSE;
-    return want_bool("blockisinhash", blockisinhash(block) != 0, out[0]);
+    return want_bool("blockisinhash", blockisinhash(block) >= 0, out[0]);
 }
 
 static bool op_dropcache(char **in, char **out) {

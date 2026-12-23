@@ -329,16 +329,17 @@ scenario cache-collision
     rawread 357 22
 end
 
-# Block numbers that hash to slot 0 (multiples of 301) are never found in
-# the cache: blockisinhash() returns the slot index, and 0 means "not
-# cached".  Reads still return the right data (from disk).
+# Block numbers that hash to slot 0 (multiples of 301) are cached like any
+# other (0 used to mean "not cached").
 scenario cache-slot-zero
     open new
     allocmany 246 301
     rawwrite 301 33
     rawread 301 33
     diskread 301 33
-    xfail NEW-cashedisk.c:blockisinhash cached 301 true
+    cached 301 true
+    rawwrite 301 44
+    rawread 301 44
 end
 
 # Freeing a block drops it from the cache, so reading it aborts instead

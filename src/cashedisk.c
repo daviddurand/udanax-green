@@ -32,7 +32,7 @@ void inithash(void) {
 void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
     INT temp;
     /*fprintf(stderr,"actuallyreadrawloaffromhash %d \n",blocknumber);*/
-    if (temp = blockisinhash(blocknumber)) {
+    if ((temp = blockisinhash(blocknumber)) >= 0) {
         /* Fixed: a cache hit bypasses the goodblock() check done in
            actuallyreadrawloaf(), and diskfree() never invalidated the cache, so
            a freed block's stale contents were returned instead of an error.
@@ -47,7 +47,7 @@ void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber) 
 void writethruhash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
     INT temp;
 
-    if (temp = blockisinhash(blocknumber)) {
+    if ((temp = blockisinhash(blocknumber)) >= 0) {
         xhashtable[temp].urdloaf = *loafptr;
     }
     else {
@@ -64,10 +64,9 @@ void removefromhash(INT blocknumber) {
     if (xhashtable[temp].blocknumber == blocknumber)
         xhashtable[temp].blocknumber = -1;
 }
-/* REVIEW(c17): returns the slot index, and 0 also means "not cached", so a
-   block that hashes to slot 0 is never found in the cache.  Only costs
-   performance (writes go through to disk).  Found by tests/unit (xfail
-   NEW-cashedisk.c:blockisinhash). */
+/* The cache slot holding blocknumber, or -1 if it is not cached.
+   Fixed: "not cached" was 0, which is also a slot index, so a block that
+   hashes to slot 0 was never found in the cache. */
 INT blockisinhash(INT blocknumber) {
     INT temp;
     temp = hash(blocknumber);
@@ -75,7 +74,7 @@ INT blockisinhash(INT blocknumber) {
         return temp;
     }
     else {
-        return 0;
+        return -1;
     }
 }
 void addtohash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
