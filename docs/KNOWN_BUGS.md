@@ -27,12 +27,12 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Overflow / silent truncation | 5 |
 | Logic errors | 28 |
 | Server robustness / security | 12 |
-| Error handling / crash consistency | 11 |
+| Error handling / crash consistency | 13 |
 | Use-after-free / leaks / stale data | 5 |
 | Portability | 2 |
 | Undefined arithmetic | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **66** |
+| **Total** | **68** |
 
 ## Overflow / silent truncation (5)
 
@@ -50,8 +50,8 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 
 - `src/cashedisk.c:67` -- returns the slot index, and 0 also means "not cached", so a block that hashes to slot 0 is never found in the cache.
 - `src/context.c:102` -- if c's start equals nextc's start, whereoncontext(nextc) is ONMYLEFTBORDER, which fails "< ONMYLEFTBORDER"; on the next iteration clist==nextc also gives ONMYLEFTBORDER, failing "> ONMYLEFTBORDER", and so on, so c fal...
-- `src/corediskout.c:345` -- packloaf() above already stored refcount 1, so this makes the new POOM orgl's refcount 2; the single deletefullcrumandgarbageddescendents() on replacement only drops it to 1, so old orgl loaves are never freed (disk s...
-- `src/corediskout.c:405` -- this passes the height-0 placeholder tempcbc, not the orgl apex just read into crum2, so the orgl's subtree is never visited and its descendants' refcounts are never decremented (disk leak).
+- `src/corediskout.c:362` -- packloaf() above already stored refcount 1, so this makes the new POOM orgl's refcount 2; the single deletefullcrumandgarbageddescendents() on replacement only drops it to 1, so old orgl loaves are never freed (disk s...
+- `src/corediskout.c:427` -- this passes the height-0 placeholder tempcbc, not the orgl apex just read into crum2, so the orgl's subtree is never visited and its descendants' refcounts are never decremented (disk leak).
 - `src/correspond.c:50` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:233` -- pairset is the HEAD of the chain built by makespanpairsforispan, so pointing at its ->nextspanpair means the next iteration (and the final "*pairsetptr = NULL") overwrites the head's link, discarding every pair after ...
 - `src/correspond.c:263` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
@@ -94,11 +94,13 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/tumble.c:792` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:108` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (11)
+## Error handling / crash consistency (13)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
-- `src/corediskout.c:135` -- refusing is only the safe minimum: a crum whose sons do not fit in one block (possible only with very long tumblers, or text crums near GRANTEXTLENGTH with long addresses) cannot be written at all; that would need spl...
+- `src/corediskout.c:46` -- the daemon calls this whenever no client is connected. It rewrites the granf/spanf roots in place but not the header bitmap or the partial-free table (only diskallocexit() at a clean exit writes those), so from then u...
+- `src/corediskout.c:73` -- the two roots are rewritten in place one after the other (granf, then spanf, each at a fixed block), with no fsync and nothing marking the pair as complete; a crash between the two leaves a new granf with an old spanf...
+- `src/corediskout.c:152` -- refusing is only the safe minimum: a crum whose sons do not fit in one block (possible only with very long tumblers, or text crums near GRANTEXTLENGTH with long addresses) cannot be written at all; that would need spl...
 - `src/disk.c:253` -- a short read (e.g. file truncated by a crash) is treated as success, leaving the tail of *loafptr uninitialized; it is then cached in the hash and may be written back to disk.
 - `src/disk.c:367` -- a short write is treated as success, and the hash cache was already updated above, so the in-memory and on-disk copies can silently diverge.
 - `src/disk.c:400` -- when an existing file is opened the header is not rewritten, so hasenftops stays TRUE on disk for the whole session while blocks (granf/spanf tops, refcounts, partial blocks) are modified in place.
@@ -115,7 +117,7 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 Lifetime errors: freed or dangling memory, resource leaks, stale caches.
 
 - `src/alloc.c:171` -- validallocthinge() is a stub that always returns 1, so this check never fires.
-- `src/corediskout.c:60` -- granf/spanf->leftbroorfather are left pointing at this stack object after return (dangling if they outlive the call).
+- `src/corediskout.c:71` -- granf/spanf->leftbroorfather are left pointing at this stack object after return (dangling if they outlive the call).
 - `src/edit.c:21` -- passes the ADDRESS of the context's corecrum field (a pointer inside the typecrumcontext), not the crum itself, so freecrum operates on the context struct.
 - `src/multiloaf.c:227` -- the hash-table cell unlinked here is never freed (only the ordered-table cell is freed below): one cell leaks per partial allocation in a long-running backend.
 - `src/recombine.c:194` -- use-after-free / double free: takenephewnd() itself frees bro (disown + freecrum) once its last son is taken, after which this reads bro->numberofsons and then disowns and frees bro a second time.

@@ -43,6 +43,17 @@ static void indiskexit(void) {
 }
 
 /* Update disk copy of all enfilades, and reset core versions for multiuser */
+/* REVIEW(c17): crash-consistency: the daemon calls this whenever no client
+   is connected.  It rewrites the granf/spanf roots in place but not the
+   header bitmap or the partial-free table (only diskallocexit() at a clean
+   exit writes those), so from then until a clean exit the on-disk roots
+   reference blocks that the on-disk bitmap lists as free.  After a crash
+   the next start trusts that bitmap and reallocates them: writeloaf() of a
+   new block clears and overwrites it -> committed data silently destroyed.
+   Also, initkluge() re-reads granf/spanf without freeing the old in-core
+   trees (a leak per idle period); they stay on the reaper ring, and their
+   apexes' leftbroorfather still points at writeenfilades()'s dead stack
+   crum, which reap() would pass to orglwrite(). */
 void diskflush(void) {
 
     writeenfilades();
@@ -59,6 +70,12 @@ void writeenfilades(void) {
 
     /* REVIEW(c17): granf/spanf->leftbroorfather are left pointing at this
        stack object after return (dangling if they outlive the call). */
+    /* REVIEW(c17): crash-consistency: the two roots are rewritten in place
+       one after the other (granf, then spanf, each at a fixed block), with no
+       fsync and nothing marking the pair as complete; a crash between the two
+       leaves a new granf with an old spanf (and a torn root block if the OS
+       crashes mid-write).  The roots and the header are not one atomic
+       commit. */
     temporgl.leftbroorfather = NULL;
     temporgl.modified = TRUE;
     temporgl.cinfo.granstuff.orglstuff.orglincore = TRUE;
@@ -345,7 +362,12 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
             /* REVIEW(c17): possible bug: packloaf() above already stored refcount 1,
                so this makes the new POOM orgl's refcount 2; the single
                deletefullcrumandgarbageddescendents() on replacement only drops it to
-               1, so old orgl loaves are never freed (disk space leak). */
+               1, so old orgl loaves are never freed (disk space leak).  Fix only
+               together with copy-on-write checkpoints (docs/TODO.md item 1):
+               this leak is what keeps the committed state intact today -- once
+               old orgls reach refcount 0, changerefcount() tombstones or frees
+               them in place while the granf on disk still points at them, and a
+               crash before the next writeenfilades() loses those documents. */
             changerefcount(temploaf, 1);
             infoptr->granstuff.orglstuff.diskorglptr = temploaf;
             deletefullcrumandgarbageddescendents(olddiskptr, TRUE, (typediskloaf *)NULL,
