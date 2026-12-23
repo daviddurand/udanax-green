@@ -46,6 +46,12 @@ between big- and little-endian machines.
 | `backenddaemon` | `bed.c`, `socketbe.c` | FEBE                     | TCP (port 55146, or `port = N` in `./.backendrc`) |
 | `xumain`        | `xumain.c`   | `get1.c get2.c put.c` (human-readable) | terminal       |
 
+`backenddaemon [-d DEVICE]`: a front end's first line names how it wants to
+talk: `SOCKET` (use the TCP connection) or a device such as a tty.  A device
+is accepted only if it is exactly the `-d DEVICE` given at startup; anything
+else is refused and the client disconnected.  (Originally the daemon opened
+whatever path the client sent.)
+
 All other files in `src/` are the engine proper and are linked into every
 program.  Each program reads and writes `enf.enf` (and some log files) in the
 current directory.
@@ -72,11 +78,13 @@ into a container and runs the smoke tests for both word sizes.
 
 ## Known problems
 
-The port deliberately did **not** fix bugs in the original logic.  Suspected
-bugs and reliability problems are marked in the source with comments of the
-form
+The port initially did **not** fix bugs in the original logic; some have
+since been fixed (marked "Fixed:" in the source).  The remaining suspected
+bugs and reliability problems are classified in `docs/KNOWN_BUGS.md` and
+marked in the source with comments of the form
 
     /* REVIEW(c17): ... */
 
-List them with `grep -rn 'REVIEW(c17)' src headers`.  The compiler warnings
-that remain in a normal build all point at such annotated sites.
+List them with `grep -rn 'REVIEW(c17)' src headers`.  The build itself is
+warning-free (clang and gcc, both word sizes) with the warning set in the
+Makefile.

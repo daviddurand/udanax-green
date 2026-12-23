@@ -61,5 +61,6 @@ extern long noeatbrosnd;
 
 /* socketbe.c */
 extern int main_socket;
+extern char *alloweddevice;
 
 #endif /* XU_GLOBALS_H */

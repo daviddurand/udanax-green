@@ -36,7 +36,11 @@ INT n_players = 0;
 INT inputfds = 0;
 int nfds = 0;
 
-int main_socket = ERROR; /* socket to accept connections on */
+int main_socket = ERROR;
+
+/* The only device a client may ask the daemon to talk over instead of its
+   socket (backenddaemon -d DEVICE); NULL if none was configured. */
+char *alloweddevice = NULL; /* socket to accept connections on */
 
 void new_players(PLAYER players[], /* array of player info structures      */
                  INT *n_playersp,  /* number of players (incl comp)        */
@@ -138,27 +142,37 @@ void new_players(PLAYER players[], /* array of player info structures      */
                 if ((len = (int)strlen(devicename)) && devicename[len - 1] == '\n')
                     devicename[len - 1] = '\0';
 
-                /* REVIEW(c17): devicename comes straight from the remote
-                   client and is passed to fopen() for read and write: any
-                   network client can make the server open (and with "w",
-                   truncate) an arbitrary file the daemon can access. */
+                /* Fixed: the client's first line used to be passed straight to
+                   fopen() for reading and writing, so any network client could
+                   make the server open (and truncate) any file it can access.
+                   A client may now ask only for "SOCKET" or for the one device
+                   given on the command line (backenddaemon -d DEVICE), and the
+                   path opened is always the configured one. */
                 if (strcmp(devicename, "SOCKET")) {
-                    /*not socket */
-                    if ((taskptr->inp = players[*n_playersp].inp = fopen(devicename, "r")) ==
-                        NULL) {
-                        perror("fopen(devicename, r)");
+                    FILE *devin, *devout;
+
+                    if (alloweddevice == NULL || strcmp(devicename, alloweddevice)) {
+                        fprintf(stderr, "refusing device \"%s\" from new connection\n", devicename);
+                        fclose(players[*n_playersp].outp);
+                        fclose(players[*n_playersp].inp);
                         break;
                     }
-                    if ((taskptr->outp = players[*n_playersp].outp = fopen(devicename, "w")) ==
-                        NULL) {
-                        perror("fopen(devicename, w)");
+                    if ((devin = fopen(alloweddevice, "r")) == NULL) {
+                        perror("fopen(alloweddevice, r)");
                         break;
                     }
-                    if (close(s) != 0) {
-                        perror("close(s)");
+                    if ((devout = fopen(alloweddevice, "w")) == NULL) {
+                        perror("fopen(alloweddevice, w)");
+                        fclose(devin);
                         break;
                     }
-                    s = fileno(players[*n_playersp].inp);
+                    /* Fixed: only the socket's fd used to be closed, leaking
+                       the two FILEs fdopen()ed on it. */
+                    fclose(players[*n_playersp].outp);
+                    fclose(players[*n_playersp].inp);
+                    taskptr->inp = players[*n_playersp].inp = devin;
+                    taskptr->outp = players[*n_playersp].outp = devout;
+                    s = fileno(devin);
                     players[*n_playersp].socket = s;
                 }
                 if (!establishprotocol(taskptr->inp, taskptr->outp)) {

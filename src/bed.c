@@ -35,8 +35,16 @@ static tumbler currentaccount;
 static bool quitafteruser = FALSE;
 static bool mightbeblocked = FALSE;
 
-int main(void) /* inside temporary */
-{
+static void usage(const char *progname) {
+    fprintf(stderr,
+            "usage: %s [-d device]\n"
+            "  -d device  the one device (e.g. a tty) a front end may ask the\n"
+            "             daemon to talk over instead of its socket\n",
+            progname);
+    exit(2);
+}
+
+int main(int argc, char *argv[]) {
     typetask task;
     char buf[100];
     FILE *fd;
@@ -48,6 +56,20 @@ int main(void) /* inside temporary */
     INT s; /* for socket*/
     INT inputfds2;
     INT i;
+    int opt;
+
+    /* Parsed before stderr is redirected, so usage errors reach the user. */
+    while ((opt = getopt(argc, argv, "d:")) != -1) {
+        switch (opt) {
+            case 'd':
+                alloweddevice = optarg;
+                break;
+            default:
+                usage(argv[0]);
+        }
+    }
+    if (optind != argc)
+        usage(argv[0]);
 
     freopen("backenderror", "w", stderr);
     setbuf(stderr, NULL);
