@@ -73,6 +73,12 @@ if command -v nc >/dev/null 2>&1; then
     echo "port = $port" >.backendrc
     "$BUILD_DIR/backenddaemon" &
     pid=$!
+    # Wait until it is about to listen (start-up is slow with sanitizers).
+    n=0
+    while [ $n -lt 150 ] && ! grep -q 'calling bind' backenderror 2>/dev/null; do
+        sleep 0.1
+        n=$((n + 1))
+    done
     sleep 1
     # A login whose account does not parse must be refused (disconnected)
     # without taking the daemon down.

@@ -10,6 +10,12 @@
 #   ADDRESS_BITS=32|64   add -m32 / -m64; empty (default) = compiler's native
 #                        target.  Note: current macOS SDKs cannot link 32-bit
 #                        programs; ADDRESS_BITS=32 needs a platform that can.
+#   SANITIZE=1           build with -fsanitize=address,undefined (into
+#                        build/w<WORD>-a<ADDR>-san/)
+#   KNOWN_BUGS_OK=1      let 'unit'/'check' succeed when the only test
+#                        failures are expected ones (xfail cases: known,
+#                        not yet fixed bugs).  Without it any failing case
+#                        fails the target: success means "no bugs detected".
 #
 # Each configuration builds into its own directory, build/w<WORD>-a<ADDR>/,
 # so different configurations can coexist.
@@ -18,15 +24,20 @@
 #   all (default)  build all three programs
 #   check          build, then run the smoke tests and the unit tests
 #   unit           build and run the data-driven unit tests (tests/unit/)
+#   sanitize       'make check' with SANITIZE=1 (AddressSanitizer and
+#                  UndefinedBehaviorSanitizer)
 #   check32        build 32-bit-address versions (both word
 #                  sizes) with gcc in an i386 Linux container and run
-#                  'make check' (smoke + unit tests) there; needs Docker
+#                  'make check' (smoke + unit tests) there; needs Docker.
+#                  KNOWN_BUGS_OK is passed through.
 #   format         reformat sources with clang-format
 #   clean          remove build/ entirely
 #
 # Examples:
 #   make
 #   make WORD_BITS=64
+#   make check KNOWN_BUGS_OK=1
+#   make sanitize
 #   make CC=gcc ADDRESS_BITS=32       (e.g. on a Linux host with multilib)
 
 CC ?= cc
@@ -52,7 +63,22 @@ ARCH_FLAGS := -m$(ADDRESS_BITS)
 ADDR_TAG   := $(ADDRESS_BITS)
 endif
 
-BUILD_DIR := build/w$(WORD_BITS)-a$(ADDR_TAG)
+SANITIZE      ?=
+KNOWN_BUGS_OK ?=
+
+ifeq ($(SANITIZE),)
+SAN_TAG   :=
+SAN_FLAGS :=
+else
+SAN_TAG   := -san
+SAN_FLAGS := -fsanitize=address,undefined -fno-sanitize-recover=all \
+             -fno-omit-frame-pointer
+# Leak checking is off: the engine never frees its long-lived core.
+export ASAN_OPTIONS := detect_leaks=0
+export UBSAN_OPTIONS := print_stacktrace=1
+endif
+
+BUILD_DIR := build/w$(WORD_BITS)-a$(ADDR_TAG)$(SAN_TAG)
 OBJ_DIR   := $(BUILD_DIR)/obj
 
 SRC_DIR := src
@@ -74,8 +100,8 @@ endif
 # -std=c17 is strict ISO C, so POSIX functions (fdopen, select, ...) must be
 # requested explicitly or glibc leaves them undeclared.
 CPPFLAGS += -I$(INC_DIR) -DXU_WORD_BITS=$(WORD_BITS) -D_XOPEN_SOURCE=700
-CFLAGS   += $(CSTD) -fno-common $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS)
-LDFLAGS  += $(ARCH_FLAGS)
+CFLAGS   += $(CSTD) -fno-common $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS) $(SAN_FLAGS)
+LDFLAGS  += $(ARCH_FLAGS) $(SAN_FLAGS)
 DEPFLAGS  = -MMD -MP
 
 # ---------------------------------------------------------------------------
@@ -112,7 +138,7 @@ UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o
 # Rules
 # ---------------------------------------------------------------------------
 
-.PHONY: all check unit check32 format clean
+.PHONY: all check unit sanitize check32 format clean
 .DELETE_ON_ERROR:
 
 all: $(PROGRAMS)
@@ -141,20 +167,47 @@ $(BUILD_DIR)/%_test: $(UNIT_OBJ_DIR)/%_test.o $(UNIT_LIB_OBJS) $(FEBE_OBJS) $(EN
 $(UNIT_OBJ_DIR)/%.o: $(UNIT_DIR)/%.c | $(UNIT_OBJ_DIR)
 	$(CC) $(CPPFLAGS) -I$(UNIT_DIR) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
 
-# Shell fragment: run every unit-test driver on its data file; sets
-# $status to 1 if any of them fails.
+# Shell fragment: run every unit-test driver on its data file and set
+# $status to the worst driver exit status: 0 = every case passed, 1 = the
+# only failures are expected ones (xfail: known bugs), 2 = something
+# unexpected (FAIL, XPASS, driver error or crash).
 RUN_UNIT = status=0; \
 	for g in $(UNIT_GROUPS); do \
-	    ./$(BUILD_DIR)/$${g}_test $(UNIT_DIR)/data/$$g.txt || status=1; \
+	    ./$(BUILD_DIR)/$${g}_test $(UNIT_DIR)/data/$$g.txt; s=$$?; \
+	    if [ $$s -gt 2 ]; then s=2; fi; \
+	    if [ $$s -gt $$status ]; then status=$$s; fi; \
 	done
 
+# Shell fragment: report $status and exit with it.  Success means "no bugs
+# detected"; only-expected failures (1) count as success with KNOWN_BUGS_OK=1.
+VERDICT = case $$status in \
+	0) echo "RESULT ($(BUILD_DIR)): PASS -- every test passed, no bugs detected"; \
+	   exit 0;; \
+	1) if [ "$(KNOWN_BUGS_OK)" = 1 ]; then \
+	       echo "RESULT ($(BUILD_DIR)): PASS with KNOWN_BUGS_OK=1 --" \
+	            "the only failures are expected ones (known bugs)"; \
+	       exit 0; \
+	   fi; \
+	   echo "RESULT ($(BUILD_DIR)): FAIL -- all failures are expected (known bugs," \
+	        "xfail); set KNOWN_BUGS_OK=1 to accept them"; \
+	   exit 1;; \
+	*) echo "RESULT ($(BUILD_DIR)): FAIL -- UNEXPECTED failures (FAIL, XPASS or errors)"; \
+	   exit 2;; \
+	esac
+
 unit: $(UNIT_PROGS)
-	@$(RUN_UNIT); exit $$status
+	@$(RUN_UNIT); $(VERDICT)
 
 check: all $(UNIT_PROGS)
 	@./tests/smoke.sh $(BUILD_DIR); smoke=$$?; \
 	$(RUN_UNIT); \
-	if [ $$smoke -ne 0 ] || [ $$status -ne 0 ]; then exit 1; fi
+	if [ $$smoke -ne 0 ]; then status=2; fi; \
+	$(VERDICT)
+
+# The smoke and unit tests built with AddressSanitizer and
+# UndefinedBehaviorSanitizer, in their own build directory.
+sanitize:
+	$(MAKE) SANITIZE=1 check
 
 # 32-bit addresses cannot be linked on current macOS, so check32 builds the
 # current working tree inside an i386 Linux container (image built from
@@ -169,7 +222,9 @@ check32:
 	    cp -R /src /xu && cd /xu && rm -rf build && status=0; \
 	    for w in 32 64; do \
 	        echo "=== gcc, i386, WORD_BITS=$$w ADDRESS_BITS=32"; \
-	        make -s CC=gcc WORD_BITS=$$w ADDRESS_BITS=32 check || status=1; \
+	        make -s CC=gcc WORD_BITS=$$w ADDRESS_BITS=32 \
+	            KNOWN_BUGS_OK=$(KNOWN_BUGS_OK) check; s=$$?; \
+	        if [ $$s -gt $$status ]; then status=$$s; fi; \
 	    done; exit $$status'
 
 format:

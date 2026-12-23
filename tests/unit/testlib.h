@@ -27,11 +27,18 @@ typedef struct {
     bool (*fn)(char **in, char **out);
 } tl_op;
 
+/* Exit status of a driver (tl_main()'s result). */
+enum {
+    TL_EXIT_OK = 0,         /* every case passed: no bugs detected */
+    TL_EXIT_KNOWN_BUGS = 1, /* the only failures are expected (xfail) ones */
+    TL_EXIT_UNEXPECTED = 2  /* FAIL, XPASS or a driver/data-file error */
+};
+
 /*
  * Run the data file argv[1] against ops.  If use_tmpdir is TRUE each case /
  * scenario runs in a fresh temporary directory (its current directory),
  * removed afterwards.  setup (may be NULL) runs in the child before the
- * first step.  Returns the process exit status.
+ * first step.  Returns the process exit status (TL_EXIT_*).
  */
 int tl_main(int argc, char **argv, const tl_op *ops, bool use_tmpdir, void (*setup)(void));
 

@@ -19,13 +19,27 @@ Requires GNU Make and a C17 compiler (clang or gcc).
     make                 # build all programs (32-bit INT, native pointers)
     make check           # build, then run the smoke tests and unit tests
     make unit            # build and run only the unit tests (tests/unit/)
+    make sanitize        # 'make check' built with -fsanitize=address,undefined
     make WORD_BITS=64    # 64-bit INT
     make check32         # 32-bit-address builds + all tests in Docker
     make ADDRESS_BITS=32 # add -m32 (needs a platform that can link 32-bit)
     make clean
 
 Each configuration builds into its own directory,
-`build/w<WORD_BITS>-a<ADDRESS_BITS|native>/`, so they can coexist.
+`build/w<WORD_BITS>-a<ADDRESS_BITS|native>/` (with a `-san` suffix for
+`SANITIZE=1`, which `make sanitize` sets), so they can coexist.
+
+### Test results
+
+Success means **no bugs detected**: `make check` and `make unit` fail if any
+test fails, including the unit-test cases marked `xfail` that demonstrate
+known, not yet fixed bugs.  The output says whether the failures were all
+expected (`XFAIL`, known bugs) or include unexpected ones (`FAIL`, `XPASS`);
+see `tests/unit/README.md`.  To accept the known bugs and fail only on
+unexpected results, add `KNOWN_BUGS_OK=1`:
+
+    make check KNOWN_BUGS_OK=1
+    make check32 KNOWN_BUGS_OK=1     # passed through to the container
 
 ### Word and address sizes
 
@@ -80,7 +94,7 @@ current directory.
 
 | Compiler / platform              | WORD_BITS | Address | Run with         |
 |----------------------------------|-----------|---------|------------------|
-| Apple clang 21, macOS arm64      | 32, 64    | 64      | `make check`     |
+| Apple clang 21, macOS arm64      | 32, 64    | 64      | `make check`, `make sanitize` |
 | gcc 12, Debian i386 (container)  | 32, 64    | 32      | `make check32`   |
 
 `make check32` needs Docker; it builds an i386 Debian image from

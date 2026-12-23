@@ -713,17 +713,28 @@ int tl_main(int argc, char **argv, const tl_op *ops, bool use_tmpdir, void (*set
 
     if (argc != 2) {
         fprintf(stderr, "usage: %s DATAFILE\n", argv[0]);
-        return 2;
+        return TL_EXIT_UNEXPECTED;
     }
     datafile = argv[1];
     errors = readdata(datafile, ops);
     if (errors < 0)
-        return 2;
+        return TL_EXIT_UNEXPECTED;
     for (i = 0; i < nunits; ++i)
         rununit(&units[i], use_tmpdir, setup);
     base = strrchr(datafile, '/');
     base = base ? base + 1 : datafile;
-    printf("%s (WORD_BITS=%d): %d cases: %d passed, %d failed, %d xfail, %d xpass, %d skipped\n",
-           base, XU_WORD_BITS, nsteps, npass, nfail, nxfail, nxpass, nskip);
-    return (errors || nfail || nxpass) ? 1 : 0;
+    printf("%s (WORD_BITS=%d): %d cases: %d passed, %d failed (%d expected [known bugs], %d "
+           "unexpected), %d xpass, %d skipped",
+           base, XU_WORD_BITS, nsteps, npass, nxfail + nfail, nxfail, nfail, nxpass, nskip);
+    if (errors)
+        printf(", %d data file error%s", errors, errors == 1 ? "" : "s");
+    printf("\n");
+    /*
+     * Success means "no bugs detected": 0 only if every case passed; 1 if
+     * the only failures are expected ones (xfail: known bugs); 2 if anything
+     * unexpected happened (FAIL, XPASS, a malformed data file).
+     */
+    if (errors || nfail || nxpass)
+        return TL_EXIT_UNEXPECTED;
+    return nxfail ? TL_EXIT_KNOWN_BUGS : TL_EXIT_OK;
 }

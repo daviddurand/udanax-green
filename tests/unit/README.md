@@ -11,8 +11,9 @@ the data file only.
 
 `make unit` builds the drivers into the build directory of the current
 configuration (`build/w<WORD_BITS>-a<ADDR>/`) and runs them; `make check`
-runs the smoke tests and then the unit tests.  A driver can also be run by
-hand:
+runs the smoke tests and then the unit tests; `make sanitize` does the same
+with AddressSanitizer and UndefinedBehaviorSanitizer (in
+`build/w<WORD_BITS>-a<ADDR>-san/`).  A driver can also be run by hand:
 
     build/w32-anative/tumbler_test tests/unit/data/tumbler.txt
 
@@ -49,17 +50,34 @@ child process (the disk ones in a fresh temporary directory, because the
 engine uses `./enf.enf`), so an abort or crash only ends that case or
 scenario.  A driver prints one line per case that did not simply pass:
 
-* `FAIL` -- unexpected failure, crash or (for `abort` cases) no abort;
-  the reason follows on a `->` line, and the child's stderr is shown.
-* `XFAIL` -- an `xfail` case failed as expected (the known bug is still
-  there).
-* `XPASS` -- an `xfail` case passed: the bug has been fixed, so remove the
-  `xfail` prefix.  Counts as a failure.
+* `FAIL` -- an *unexpected* failure: a wrong result, a crash or (for
+  `abort` cases) no abort; the reason follows on a `->` line, and the
+  child's stderr is shown.
+* `XFAIL` -- an *expected* failure: an `xfail` case failed, i.e. the known
+  bug it names is still there.
+* `XPASS` -- an `xfail` case passed: the bug seems to have been fixed, so
+  the `xfail` prefix must be removed.  Counts as unexpected.
 * `SKIP` -- a scenario step that could not run because an earlier `xfail`
   step crashed.
 
-It ends with a summary line and exits non-zero if there was any `FAIL` or
-`XPASS`.
+Every case passes or fails; there is no third outcome.  A failure is
+either expected (`XFAIL`) or unexpected (`FAIL`).  The summary line says
+which, e.g.
+
+    tumbler.txt (WORD_BITS=32): 393 cases: 364 passed, 19 failed (19 expected [known bugs], 0 unexpected), 0 xpass, 10 skipped
+
+Success means **no bugs detected**.  A driver exits with
+
+* 0 -- every case passed (no failures, no XPASS);
+* 1 -- some cases failed, but all of them were expected (known bugs);
+* 2 -- something unexpected happened: a `FAIL`, an `XPASS`, or an error
+  in the driver or the data file.
+
+`make unit` and `make check` therefore fail whenever any case fails, and
+print a `RESULT` line saying whether all failures were expected.  With
+`KNOWN_BUGS_OK=1` (e.g. `make check KNOWN_BUGS_OK=1`, also passed through by
+`make check32`) a run whose only failures are expected ones counts as
+success; unexpected failures still fail.
 
 ## Adding a case
 
