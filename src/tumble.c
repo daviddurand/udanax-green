@@ -8,6 +8,20 @@
  */
 /* tumble.d -  tumbler arithmetic routines */
 
+/*
+ * Contracts.  The comment on each function below states which kinds of
+ * tumbler it takes and returns, in the terms of docs/TUMBLERS.md:
+ *   IA  I-address (point; single zero digits separate fields)
+ *   ID  I-displacement (width or offset in I-space)
+ *   VP  V-position (point; subspace.position, no zeros)
+ *   VD  V-displacement (width or offset in V-space; leading zeros only)
+ *   SK  span key (spantype.IA), DK doc-V key (IA.0.VP)
+ *   P / D  any point / any displacement; X  any kind
+ *   count  a plain integer
+ * "Same space" means both I or both V.  These are the expectations that
+ * validators and debug assertions (docs/TUMBLERS.md section 7) would check.
+ */
+
 #include "xanadu.h"
 /* EXTERNAL VARIABLE BEWARE!!*/
 tumbler ZEROTUMBLERvar;
@@ -16,6 +30,11 @@ static INT abscmp(tumbler *aptr, tumbler *bptr);
 
 /* ---------------- Routines to test tumblers -------------- */
 
+/*
+ * tumblereq(a, b) -- exact equality.
+ * Kinds: X, X -> bool, both of the same kind.  Both must be normalized (see
+ * tumblerjustify); sign counts.
+ */
 bool tumblereq(tumbler *a, tumbler *b) {
     register char *aptr = (char *)a; /*char * for cheating in compare loop*/
     register char *bptr = (char *)b;
@@ -30,6 +49,13 @@ bool tumblereq(tumbler *a, tumbler *b) {
     //  return (TRUE);
 }
 
+/*
+ * tumbleraccounteq(doc, account) -- is doc under account?
+ * Kinds: IA, IA -> bool.  TRUE if the digits agree up to and including
+ * account's second zero, i.e. doc has the same node and account fields
+ * (node.0.account.0...).  Assumes account = node.0.account; TRUE also when
+ * doc == account.
+ */
 bool tumbleraccounteq(tumbler *aptr, tumbler *bptr) {
     INT i, j;
 
@@ -47,6 +73,14 @@ bool tumbleraccounteq(tumbler *aptr, tumbler *bptr) {
     return (TRUE);
 }
 
+/*
+ * tumblercmp(a, b) -- total order: LESS, EQUAL or GREATER.
+ * Kinds: X, X (same kind; displacements may be negative).  Negative < zero <
+ * positive.  For equal signs the digits are compared lexicographically after
+ * aligning by level (more leading zeros = smaller; missing digits are 0).
+ * For addresses this is document order: an address precedes everything
+ * under it, and everything under a field precedes the next sibling.
+ */
 INT tumblercmp(register tumbler *aptr, register tumbler *bptr) {
     if (iszerotumbler(aptr)) {
         if (iszerotumbler(bptr))
@@ -61,6 +95,9 @@ INT tumblercmp(register tumbler *aptr, register tumbler *bptr) {
     return (aptr->sign ? LESS : GREATER);
 }
 #ifndef ExPeriMental
+/*
+ * abscmp(a, b) -- compare magnitudes, ignoring sign (internal).
+ */
 static INT abscmp(tumbler *aptr, tumbler *bptr) {
     register INT *a, *b;
     register INT i, cmp;
@@ -130,6 +167,13 @@ static INT abscmp(tumbler *aptr, tumbler *bptr) {
 
 #endif
 
+/*
+ * intervalcmp(left, right, x) -- where is x relative to [left, right)?
+ * Kinds: P, P, P, all of one space, left <= right.  Returns TOMYLEFT
+ * (x < left), ONMYLEFTBORDER (x == left), THRUME (left < x < right),
+ * ONMYRIGHTBORDER (x == right) or TOMYRIGHT (x > right).  [left, right) is a
+ * span: right = left + width.
+ */
 INT intervalcmp(tumbler *left, tumbler *right, tumbler *address) {
     register INT cmp;
 
@@ -156,6 +200,12 @@ INT intervalcmp(tumbler *left, tumbler *right, tumbler *address) {
 
 /* Whether *ptr is well formed; if verbose (and not DISTRIBUTION), say on
    stderr what is wrong.  Never aborts. */
+/*
+ * tumblerwellformed(t, verbose) -- structural validity, any kind.
+ * Normalized (mantissa[0] != 0 unless zero), exp <= 0, no negative zero, no
+ * digit that is negative as an INT.  Says nothing about the kind; the kind
+ * validators of docs/TUMBLERS.md section 7 would build on this.
+ */
 static bool tumblerwellformed(tumbler *ptr, bool verbose) {
     bool wrong;
     INT i;
@@ -198,10 +248,17 @@ static bool tumblerwellformed(tumbler *ptr, bool verbose) {
 }
 
 /* tumblercheckptr() without the abort (for printing; see put.c). */
+/*
+ * tumblerisvalid(t) -- tumblerwellformed() without messages or abort.
+ */
 bool tumblerisvalid(tumbler *ptr) {
     return (tumblerwellformed(ptr, FALSE));
 }
 
+/*
+ * tumblercheckptr(t, crum) / tumblercheck(t) -- tumblerwellformed(), but an
+ * invalid tumbler (and the crum, if given) is dumped and gerror() aborts.
+ */
 bool tumblercheckptr(tumbler *ptr, INT *crumptr) {
     if (!tumblerwellformed(ptr, TRUE)) {
 #ifndef DISTRIBUTION
@@ -229,6 +286,11 @@ bool tumblercheck(tumbler *ptr) {
 /* says whether there is no more than a single non-zero
  **  digit in mantissa
  */
+/*
+ * is1story(d) -- is d a single significant digit?
+ * Kinds: D -> bool (TRUE for zero).  Used to check that a width is a count
+ * at one level, whatever that level (exp is ignored).
+ */
 bool is1story(tumbler *tumblerptr) {
     INT i;
 
@@ -241,6 +303,10 @@ bool is1story(tumbler *tumblerptr) {
     return (TRUE);
 }
 
+/*
+ * nstories(t) -- number of significant digits (index of the last non-zero
+ * digit + 1); 1 for zero.  Any kind.
+ */
 INT nstories(tumbler *tumblerptr) {
     INT i;
 
@@ -252,6 +318,12 @@ INT nstories(tumbler *tumblerptr) {
     return (i + 1);
 }
 
+/*
+ * tumblerlength(t) -- nstories(t) - exp: the number of digit positions
+ * including leading zeros, i.e. the level of the last significant digit + 1.
+ * Any kind; for an IA or VP the number of digits of the address.  Callers
+ * use "tumblerlength(t) - 1" as "the last level of t".
+ */
 INT tumblerlength(tumbler *tumblerptr) {
     return (nstories(tumblerptr) - tumblerptr->exp);
 }
@@ -270,6 +342,11 @@ INT tumblerlength(tumbler *tumblerptr) {
  return (count);
  }*/
 
+/*
+ * lastdigitintumbler(t) -- the last significant digit.  Any kind; for a
+ * one-story D it is the count (widdiffs() checks the POOM invariant that a
+ * bottom crum's I and V widths have the same count).
+ */
 INT lastdigitintumbler(tumbler *tumblerptr) {
     INT n, digit;
 
@@ -280,6 +357,11 @@ INT lastdigitintumbler(tumbler *tumblerptr) {
 
 /* --------- Routines below set and change tumblers -------- */
 
+/*
+ * tumblerjustify(t) -- normalize in place: leading zero digits move into exp;
+ * zero becomes the canonical zero (exp 0, sign 0).  Any kind.  Every
+ * operation that can leave mantissa[0] == 0 must call it.
+ */
 void tumblerjustify(register tumbler *tumblerptr) {
     register INT i, j;
     INT shift;
@@ -305,6 +387,10 @@ void tumblerjustify(register tumbler *tumblerptr) {
      qerror ();
      */}
 
+/*
+ * partialtumblerjustify(t) -- tumblerjustify() for a caller that has already
+ * found mantissa[0] == 0.
+ */
 void partialtumblerjustify(register tumbler *tumblerptr) {
     register INT i, j;
     INT shift;
@@ -331,6 +417,9 @@ void partialtumblerjustify(register tumbler *tumblerptr) {
      qerror ();
      */}
 
+/*
+ * tumblercopy(from, to) -- *to = *from (same as movetumbler).  Any kind.
+ */
 void tumblercopy(tumbler *fromptr, tumbler *toptr) {
     /*movmem (fromptr, toptr, sizeof(tumbler));  */
     movetumbler(fromptr, toptr);
@@ -345,6 +434,10 @@ void tumblercopy(tumbler *fromptr, tumbler *toptr) {
  movetumbler (bptr, cptr);
  }*/
 
+/*
+ * tumblermax(a, b, c) -- c = the larger of a and b (b if equal).
+ * Kinds: X, X -> X, same kind.  c may alias a or b.
+ */
 void tumblermax(register tumbler *aptr, register tumbler *bptr, register tumbler *cptr) {
     if (tumblercmp(aptr, bptr) == GREATER)
         movetumbler(aptr, cptr);
@@ -352,6 +445,17 @@ void tumblermax(register tumbler *aptr, register tumbler *bptr, register tumbler
         movetumbler(bptr, cptr);
 }
 
+/*
+ * functiontumbleradd(a, d, c), normally called as tumbleradd() --
+ * c = a moved by displacement d (docs/TUMBLERS.md section 4).
+ * Kinds: P + D -> P, or D + D -> D, within one space.  With L the level of
+ * d's first significant digit: a's digits above L are kept, d's first digit
+ * is added at L, and the digits below L come from d (a's lower digits are
+ * dropped).  Not commutative: 1.1 + 0.13 = 1.14, 1.5 + 1.1 = 2.1,
+ * 1.5 + 1 = 2.  Zero is the identity on either side.  Signed: mixed signs go
+ * to strongsub()/weaksub().  c may alias a or d (but see the REVIEW note on
+ * aliasing below).  Result normalized; digits beyond NPLACES are dropped.
+ */
 void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
                         /*tightened somewhat */
                         register tumbler *aptr, register tumbler *bptr, register tumbler *cptr) {
@@ -402,6 +506,14 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
  }
  */}
 
+/*
+ * tumblersub(a, b, c) -- c = the displacement with b + c == a.
+ * Kinds: P - P -> D; P - D -> P; D - D -> D, within one space.
+ * 1.14 - 1.1 = 0.13, 2.1 - 1.5 = 1.1, 1.5 - 0.3 = 1.5 (since 0.3 + 1.5 =
+ * 1.5), 1.2 - 1.5 = -0.3.  Computed as a + (-b).  Invariant callers rely on:
+ * tumbleradd(b, c) == a (currently broken by the weaksub() bug).  c may
+ * alias a or b.  Result normalized.
+ */
 void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler *cptr) {
     tumbler temp;
     /*
@@ -439,6 +551,11 @@ void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler
 #ifndef ExPeRiMENATL
 #endif
 
+/*
+ * absadd(a, d, c) -- |a| moved by |d| (internal; the unsigned core of
+ * tumbleradd).  Same digit rule as tumbleradd; result positive and
+ * normalized; digits beyond NPLACES are dropped.
+ */
 void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
     register INT i, j;
     INT place;
@@ -539,6 +656,13 @@ int absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
 
 #endif
 
+/*
+ * strongsub(a, b, c) -- |a| - |b| for |a| > |b| (internal; used by
+ * tumbleradd for mixed signs).  If b is at a lower level than a's first
+ * digit the result is a (b + a = a).  Otherwise the common leading digits
+ * are skipped (each makes the result one level lower), the first differing
+ * digit is subtracted, and a's remaining digits follow.  Result positive.
+ */
 void strongsub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
     tumbler answer;
     register INT i, j;
@@ -575,6 +699,12 @@ void strongsub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
     return;
 }
 
+/*
+ * weaksub(x, y, c) -- |x| - |y| for |x| >= |y| (internal).  tumbleradd()
+ * uses it for mixed signs when the first operand of the addition is the
+ * smaller one (strongsub() when it is the larger).  It should give the same
+ * digit rule as strongsub(); see the REVIEW note below for what it does.
+ */
 /* REVIEW(c17): weaksub() subtracts only b's first digit and drops the rest,
    so functiontumbleradd()'s |a| <= |b| mixed-sign case is wrong: 1.2 + -1.5
    gives 0 (while -1.5 + 1.2 correctly gives -0.3), and -1.2 - -1.5 gives 0
@@ -605,6 +735,13 @@ void weaksub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
     movetumbler(&answer, cptr);
 }
 
+/*
+ * tumblerintdiff(a, b) -- the count of units between a and b: the first
+ * significant digit of a - b, its level ignored.
+ * Kinds: P, P -> count (or D, D).  Meaningful only when a - b is one-story,
+ * i.e. a and b differ at a single level (two positions in one text span,
+ * or I-width minus zero); otherwise the lower digits are silently lost.
+ */
 INT tumblerintdiff(tumbler *aptr, tumbler *bptr) {
     tumbler c;
 
@@ -612,6 +749,19 @@ INT tumblerintdiff(tumbler *aptr, tumbler *bptr) {
     return (c.mantissa[0]);
 }
 
+/*
+ * tumblerincrement(t, shift, n, c) -- c = t with count n added at level
+ * lastlevel(t) + shift (lastlevel = tumblerlength(t) - 1).  If t is zero, c
+ * is n at level shift (count -> one-story D).  n may be negative.  Distinct
+ * uses, by shift:
+ *   0   advance a point by n at its last level (P -> P)
+ *   1   first child in the same field: a version, a sub-node (IA -> IA)
+ *   2   first child across a field boundary, leaving a separator (IA -> IA)
+ *   -1  step the subspace digit of a V-position (VP -> VP, makegappm())
+ *   k from zero: a one-story displacement at level k (insertpm(),
+ *       tumbler2spanset())
+ * The target level must be in 0..NPLACES-1; otherwise gerror().
+ */
 void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register tumbler *cptr) {
     register INT idx;
 
@@ -644,6 +794,12 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
     tumblerjustify(cptr);
 }
 
+/*
+ * tumblertruncate(t, n, c) -- keep the first n digit positions of t
+ * (counting leading zeros) and zero the rest; zero if n <= the number of
+ * leading zeros.  Kinds: IA -> IA (address allocation cuts a found address
+ * back to hint length + depth).
+ */
 void tumblertruncate(tumbler *aptr, INT bint, tumbler *cptr) {
     tumbler answer;
     INT i;
@@ -660,6 +816,13 @@ void tumblertruncate(tumbler *aptr, INT bint, tumbler *cptr) {
     movetumbler(&answer, cptr);
 }
 
+/*
+ * prefixtumbler(t, n, c) -- c = n.t (prepend digit n).
+ * Kinds: IA -> SK with n = the span type (1..4: LINKFROMSPAN, LINKTOSPAN,
+ * LINKTHREESPAN, DOCISPAN); D -> D with n = 0 (the displacement one level
+ * deeper, for widths in the SK dimension).  Zero t gives n.  Built by
+ * adding n to t shifted down a level: a construction, not arithmetic.
+ */
 void prefixtumbler(tumbler *aptr, INT bint, tumbler *cptr) {
     tumbler temp1, temp2;
 
@@ -691,6 +854,11 @@ void prefixtumbler(tumbler *aptr, INT bint, tumbler *cptr) {
  }
  */
 
+/*
+ * beheadtumbler(t, c) -- drop the first digit (or, if t has leading zeros,
+ * one leading zero).  Kinds: SK -> IA (removes the span type); VP -> count
+ * at level 0 (makegappm(): 1.5 -> 5); D -> D one level higher.
+ */
 void beheadtumbler(tumbler *aptr, tumbler *bptr) {
     tumbler temp;
 
@@ -702,6 +870,11 @@ void beheadtumbler(tumbler *aptr, tumbler *bptr) {
     movetumbler(&temp, bptr);
 }
 
+/*
+ * docidandvstream2tumbler(doc, vp, c) -- c = doc.0.vp.
+ * Kinds: IA, VP -> DK (correspond.c).  Digits of vp that do not fit in
+ * NPLACES are dropped.
+ */
 void docidandvstream2tumbler(tumbler *docid, tumbler *vstream, tumbler *tumbleptr) {
     INT i, j;
 

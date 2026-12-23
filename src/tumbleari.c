@@ -7,6 +7,21 @@
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
 #include "xanadu.h"
+
+/*
+ * Disk encoding of integers and tumblers (docs/TUMBLERS.md).
+ *
+ * A humber encodes a count 0 <= n < 2^31: if n < 128 it is the single byte
+ * n; otherwise its first byte is 128 + k, where k (2..5) is its total
+ * length, followed by the k - 1 bytes of n, most significant first.  (129
+ * is also TUMBLERMINUS, a sign marker, unused: negative tumblers are not
+ * stored.)
+ *
+ * A vartumbler (a tumbler on disk) is a humber holding its total length
+ * (counting that humber), a humber holding -exp, and one humber per
+ * significant digit.  The format does not depend on XU_WORD_BITS; with
+ * 64-bit INT, values >= 2^31 cannot be stored (see humberput).
+ */
 /* Various integers relating to humbers */
 #define FIRSTCHAR 0x100
 #define SECONDCHAR 0x10000
@@ -18,6 +33,11 @@
 #define mlengthoflength(x) (UINT)((*(x)) < 128 ? 1 : lengthoflength(x))
 #define mexponentof(x) (humber)((x) + mlengthoflength(x))
 
+/*
+ * tumblerptrtofixed(p, t) -- decode the vartumbler at p into t; returns the
+ * number of bytes it occupies.  Any kind (the kind follows from where the
+ * tumbler was stored).
+ */
 INT tumblerptrtofixed(humber p, tumbler *tptr) {
     INT i;
     INT temp, temp2;
@@ -54,6 +74,11 @@ INT tumblerptrtofixed(humber p, tumbler *tptr) {
     return (temp);
 }
 
+/*
+ * tumblerfixedtoptr(t, p) -- encode t as a vartumbler at p; returns its
+ * length.  Any non-negative kind (a negative t is a gerror()).  Every digit
+ * must be < 2^31 (see humberput).
+ */
 INT tumblerfixedtoptr(tumbler *ptr, humber p) {
     UINT tumblerlength;
     UINT lengthofexponent;
@@ -98,6 +123,10 @@ vartumbleralloc(size)
         return(fooalloc(size));
 }
 */
+/*
+ * fooalloc(size) / foofree(p) -- allocate / free storage for humbers
+ * (tagged HUMBERTAG).
+ */
 humber fooalloc(UINT size) {
     return ((humber)eallocwithtag((unsigned)size, HUMBERTAG));
 }
@@ -106,6 +135,10 @@ void foofree(humber ptr) {
     efree((char *)ptr);
 }
 
+/*
+ * calculatetotallength(body) -- length of a vartumbler whose body (exponent
+ * and digits) is body bytes, including the humber that holds this total.
+ */
 /* REVIEW(c17): the length-of-length thresholds disagree between the encoder
    and decoders: humberput() uses 1 byte for values < 128, intlengthoflength()
    switches to 2 bytes at 127, calculatetotallength() uses "< FIRSTCHAR - 1"
@@ -135,6 +168,10 @@ UINT calculatetotallength(/* of tumbler ie adds length of exponent in length of 
         gerror("difficultly large length");
     return (333333);
 }
+/*
+ * humberput(n, p, len) -- encode count n (>= 0, < 2^31) as a humber at p;
+ * *len = bytes used (1 to 5); returns p.
+ */
 humber humberput(
     /*unsigned*/
     INT i, humber humberfoo, UINT *lengthofhumberptr) {
@@ -188,6 +225,11 @@ humber humberput(
     return (humberfoo);
 }
 
+/*
+ * humber3put(n, p, len) -- encode n (< 65536) as a humber that always takes
+ * 3 bytes, so a length written before the data it measures can be patched
+ * in place (the size at the start of a packed loaf).
+ */
 humber humber3put(
     /*unsigned*/
     INT i, humber humberfoo, UINT *lengthofhumberptr) {
@@ -229,6 +271,10 @@ humber humber3put(
     return (humberfoo);
 }
 
+/*
+ * functionintof(h) -- decode the humber at h (the intof() macro inlines the
+ * one-byte case).
+ */
 UINT functionintof(humber h) {
     INT k;
     INT i;
@@ -287,6 +333,10 @@ UINT functionintof(humber h) {
     return 0; /* for lint */
 }
 
+/*
+ * intlengthoflength(n) -- bytes humberput() would use for n (see the REVIEW
+ * note above calculatetotallength about the thresholds).
+ */
 UINT intlengthoflength(UINT i) {
     if (i < 127) {
         return (1);
@@ -307,6 +357,10 @@ UINT intlengthoflength(UINT i) {
     return (0);
 }
 
+/*
+ * lengthoflength(h) -- bytes of the length humber at the start of the
+ * vartumbler at h.
+ */
 UINT lengthoflength(humber ptr) { /* YUCK */
     int i;
     if (*ptr < 128)
@@ -338,14 +392,25 @@ UINT lengthoflength(humber ptr) { /* YUCK */
     }
 }
 
+/*
+ * exponentof(h) -- pointer to the exponent humber of the vartumbler at h.
+ */
 humber exponentof(humber ptr) {
     return (ptr + mlengthoflength(ptr));
 }
 
+/*
+ * lengthofexp(t) -- bytes of the exponent humber of t's in-memory vartumbler
+ * (t->xvartumbler).
+ */
 UINT lengthofexp(tumbler *ptr) {
     return (lengthof(mexponentof(ptr->xvartumbler))); /* ZZZ ECH 8-26-88 */
 }
 
+/*
+ * functionlengthof(h) -- total bytes of the humber or vartumbler at h (the
+ * lengthof() macro inlines the one-byte case).
+ */
 UINT functionlengthof(/* length of humber or vartumbler */
                       humber ptr) {
     int i;

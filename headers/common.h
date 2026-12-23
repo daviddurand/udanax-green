@@ -65,6 +65,15 @@ typedef struct structtumbler {
 
 extern tumbler ZEROTUMBLERvar; /* EXTERNAL BEWARE */
 
+/*
+ * Tumbler macros (kinds as in docs/TUMBLERS.md and src/tumble.c):
+ *   tumblerclear(t)     t = zero: the origin point or the null displacement
+ *   iszerotumbler(t)    is t zero (tests mantissa[0], so t must be
+ *                       normalized)
+ *   movetumbler(a, b)   *b = *a, any kind
+ *   macrotumblermax/min(a, b, c)  c = max/min(a, b), same kind
+ *   tumbleradd(a, d, c) functiontumbleradd(): point/displacement + displacement
+ */
 #define tumblerclear(tumblerptr) ((*(tumblerptr)) = ZEROTUMBLERvar)
 #define iszerotumbler(tumblerptr) (!((tumblerptr)->mantissa[0]))
 #define movetumbler(A, B) (*((tumbler *)(B)) = *((tumbler *)(A)))
