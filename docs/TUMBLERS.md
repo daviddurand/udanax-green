@@ -185,15 +185,26 @@ or a digit that does not fit in a `tdigit`, is an **overflow**:
 (These used to truncate silently, so different results could compare
 equal.)
 
-Subtraction `tumblersub(a, b)` is the displacement `d` with `b + d = a`:
-`1.14 - 1.1 = 0.13`, `2.1 - 1.5 = 1.1`, and `1.5 - 0.3 = 1.5`
-(`strongsub()` returns `a` when `b` is at a lower level, since
-`0.3 + 1.5 = 1.5`).  Results can be negative: `1.2 - 1.5` should be
-`-0.3` (the `weaksub()` bug makes it 0).  But adding a negative
-displacement is itself computed as a tumbler difference, not as a move
-backwards: `1.5 + -0.3 = 1.5 - 0.3 = 1.5`, not `1.2` (and `2.1 + -1.1 =
-1.1`).  So for `a < b` no `d` satisfies `b + d == a`; what a negative
-displacement should mean is an open question (section 8).
+Subtraction `tumblersub(a, b)` is the displacement `d` with `b + d = a`
+(`strongsub()`): `1.14 - 1.1 = 0.13`, `2.1 - 1.5 = 1.1`, and
+`1.5 - 0.3 = 1.5` (`b` at a lower level than `a`'s first digit: since
+`0.3 + 1.5 = 1.5`).  For `a < b` the result is negative:
+`a - b = -(b - a)`, so `1.2 - 1.5 = -0.3` and `1.7 - 2.3 = -1.3`.
+
+Adding a negative displacement **moves backwards**: `a + -d` is the
+shortest `x` with `x + d = a` (`weaksub()`).  With `L` the level of
+`d`'s first digit, `a`'s digits above `L` are kept and `d`'s first digit is
+subtracted from `a`'s digit at `L`; `a`'s digits below `L` must equal
+`d`'s (they are the ones `x + d` takes from `d`) and are dropped:
+`1.5 + -0.3 = 1.2`, `2.1 + -1.1 = 1`, `1.1.0.1.0.5 + -0.0.0.0.0.2 =
+1.1.0.1.0.3`.  The operands may come in either order and either may be the
+negative one; the result has the sign of the larger:
+`0.2 + -0.13 = -0.11`, `-0.13 + 0.2 = -0.11`.  When there is no such `x`
+-- `a`'s lower digits differ from `d`'s (`1.5 + -1.2`: every `x + 1.2`
+ends in `.2`), or `a`'s digit at `L` is smaller than `d`'s
+(`1.2 + -0.5`) -- the addition fails with `xu_fail(XU_EINPUT)`.
+(Until the fix, `a + -d` was the difference `a - d` when `|a| > |d|`:
+`1.5 + -0.3` gave `1.5`.)
 
 Kind rules (P = point, D = displacement of the same space):
 
@@ -213,13 +224,16 @@ mapping and `insertpm()`'s explicit width conversion.  Comparisons
 same kind.
 
 **Round-trip invariant.**  For every subtraction `d = a - b` the code relies
-on `b + d == a`.  This holds for `a > b`; for `a < b` it cannot hold with
-the current meaning of a negative displacement (above), and with a move
-backwards it holds only in some cases (section 8).  The `weaksub()` bug
-(`1.2 - 1.5` gives 0, `1.7 - 2.3` gives -1) breaks rearranging sections
-of unequal length.  `tumbleradd(&x, &d, &x)` (result aliased to the first
-operand) is common, e.g. applying rearrangement offsets; the sign bug it
-used to have is fixed.
+on `b + d == a`.  This holds for `a >= b`.  For `a < b` it holds when `a`
+has no digits below the first place where it differs from `b`:
+`1.2 - 1.5 = -0.3` and `1.5 + -0.3 = 1.2`.  Otherwise subtraction has
+dropped them and the move back cannot restore them: `1.2.4 - 1.5 = -0.3`
+but `1.5 + -0.3 = 1.2`, and `1.7 - 2.3 = -1.3` but `2.3 + -1.3 = 1`.
+Displacements at one level (plain counts, such as rearrangement offsets
+within a document's text) and V-positions within one subspace always
+qualify.  `tumbleradd(&x, &d, &x)` (result aliased to the first operand)
+is common, e.g. applying rearrangement offsets; the sign bug it used to
+have is fixed.
 
 ## 5. Operations by kind
 
@@ -305,19 +319,6 @@ Proposed assertion points (debug builds and tests):
 
 ## 8. Open questions
 
-* What adding a negative displacement means (section 4).  Today
-  `a + -d` is the tumbler difference `a - d` (so `1.5 + -0.3 = 1.5`); the
-  alternative is a move backwards, the inverse of addition: `b + -e` is
-  the shortest `x` with `x + e = b` (`1.5 + -0.3 = 1.2`).  That makes the
-  round-trip invariant hold for `a < b` only when `a` has no digits below
-  the first place where it differs from `b`, because addition drops the
-  first operand's lower digits and subtraction cannot recover them (with
-  `weaksub()` fixed): `1.2.4 - 1.5 = -0.3` and `1.5 + -0.3 = 1.2`; `1.7 - 2.3 = -1.3` and
-  `2.3 + -1.3 = 1`.  V-positions within one subspace (`1.x` vs `1.y`)
-  always qualify; positions in different subspaces or deeper than two
-  digits may not.
-  `weaksub()` cannot be fixed until this is decided, and rearrangement
-  (`edit.c`, untested) is where it matters.
 * The first document of a fresh `enf.enf` gets the account's own address
   (`1.1.0.1`) when the account has no granfilade entry (REVIEW note in
   `granf2.c`); related to how accounts are created (last item).
