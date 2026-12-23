@@ -152,11 +152,11 @@ void makeoffsetsfor3or4cuts(typeknives *knives, tumbler diff[]) {
 
     /* diff[0] is simply ignored */
     if (knives->nblades == 4) {
-        /* REVIEW(c17): possible wrong offset.  Swapping [c0,c1) with [c2,c3), section 1
+        /* REVIEW(c17): wrong offset.  Swapping [c0,c1) with [c2,c3), section 1
          * ([c0,c1)) should move to start c0+(c3-c2)+(c2-c1), i.e. diff c3-c1, but this
          * computes c2-c0.  The two agree only when c1-c0 == c3-c2; for unequal-length
-         * swaps section 1 would overlap section 2 or leave a gap.  (Sections 2 and 3 look
-         * right.)  Verify against the intended rearrange semantics. */
+         * swaps section 1 overlaps section 2 or the text after c3 and leaves a gap.
+         * (Sections 2 and 3 are right.)  Shown by tests/unit/data/engine-edit.txt. */
         tumblersub(&knives->blades[2], &knives->blades[0], &(diff[1]));
         tumblersub(&knives->blades[1], &knives->blades[0], &a);
         tumblersub(&knives->blades[3], &knives->blades[2], &b);
