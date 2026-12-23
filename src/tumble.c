@@ -198,7 +198,7 @@ INT intervalcmp(tumbler *left, tumbler *right, tumbler *address) {
  return(!(tumblerptr -> mantissa[0]));
  } */
 
-/* Whether *ptr is well formed; if verbose (and not DISTRIBUTION), say on
+/* Whether *ptr is well formed; if verbose (and DEBUG_TUMBLER), say on
    stderr what is wrong.  Never aborts. */
 /*
  * tumblerwellformed(t, verbose) -- structural validity, any kind.
@@ -210,7 +210,7 @@ static bool tumblerwellformed(tumbler *ptr, bool verbose) {
     bool wrong;
     INT i;
     wrong = FALSE;
-#ifdef DISTRIBUTION
+#if !DEBUG_TUMBLER
     verbose = FALSE;
 #endif
     if (ptr->exp > 0) {
@@ -261,7 +261,7 @@ bool tumblerisvalid(tumbler *ptr) {
  */
 bool tumblercheckptr(tumbler *ptr, INT *crumptr) {
     if (!tumblerwellformed(ptr, TRUE)) {
-#ifndef DISTRIBUTION
+#if DEBUG_TUMBLER
         dumptumbler(ptr);
         if (crumptr) {
             dump((typecorecrum *)crumptr);
@@ -270,10 +270,8 @@ bool tumblercheckptr(tumbler *ptr, INT *crumptr) {
         if (crumptr) {
             dumpwholetree((typecorecrum *)crumptr);
         }
-        gerror("  invalid tumbler\n");
-#else
-        gerror("");
 #endif
+        gerror("  invalid tumbler\n");
         return (FALSE);
     }
     return (TRUE);
@@ -797,13 +795,11 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
        default account) kills the multi-user daemon instead of failing the one
        request. */
     if (idx + rightshift >= NPLACES || idx + rightshift < 0) {
-#ifndef DISTRIBUTION
+#if DEBUG_TUMBLER
         dumptumbler(aptr);
         fprintf(stderr, " idx = %" XU_PRId "  rightshift = %" XU_PRId "\n", idx, rightshift);
-        gerror("tumblerincrement overflow\n");
-#else
-        gerror("");
 #endif
+        gerror("tumblerincrement overflow\n");
     }
     cptr->mantissa[idx + rightshift] += bint;
     tumblerjustify(cptr);

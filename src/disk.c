@@ -35,7 +35,7 @@ static char *findliveloaf(typeuberrawdiskloaf *loaf, typediskloafptr diskptr, co
     char *lp = findinsideloaf((typeuberdiskloaf *)loaf, diskptr.insidediskblocknumber);
 
     if (!lp || unterloafsize(lp, (char *)loaf + sizeof(*loaf)) <= 1) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
         fprintf(stderr, "%s: no live loaf %" XU_PRId ".%" XU_PRId "\n", who,
                 diskptr.diskblocknumber, diskptr.insidediskblocknumber);
 #endif
@@ -55,11 +55,7 @@ INT findnumberofdamnsons(typediskloafptr diskptr) {
     INT size;
 
     if (diskptr.diskblocknumber == DISKPTRNULL)
-#ifndef DISTRIBUTION
         gerror("null diskptr in changerefcount\n");
-#else
-        gerror("bad diskptr");
-#endif
     actuallyreadrawloaffromhash(&loaf, diskptr.diskblocknumber);
     loafp = findliveloaf(&loaf, diskptr, "findnumberofdamnsons");
     hgetfromloaf(&size, loafp);
@@ -78,11 +74,7 @@ INT changerefcount(typediskloafptr diskptr, INT delta) {
     INT size;
 
     if (diskptr.diskblocknumber == DISKPTRNULL)
-#ifndef DISTRIBUTION
         gerror("null diskptr in changerefcount\n");
-#else
-        gerror("bad diskptr");
-#endif
     actuallyreadrawloaffromhash(&loaf, diskptr.diskblocknumber);
     loafp = findliveloaf(&loaf, diskptr, "changerefcount");
     size = (INT)intof((humber)loafp);
@@ -225,18 +217,16 @@ void readloaf(typediskloaf *loafptr, typediskloafptr diskptr) {
 void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber) {
     /*fprintf(stderr,"entering actuallyreadloaf diskblocknumber = %d\n",blocknumber);*/
     if (!loafptr || blocknumber == DISKPTRNULL) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
         fprintf(stderr, "loafptr = %" XU_PRId "\n", blocknumber);
         if (loafptr)
             dumpsubtree((typecuc *)loafptr);
-        gerror("bad readloaf call\n");
-#else
-        gerror("bad call\n");
 #endif
+        gerror("bad readloaf call\n");
     }
     if (!enffileread) {
         if (close(enffiledes) != 0) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
             perror("close in readloaf");
 #endif
             gerror("close failed\n");
@@ -248,14 +238,14 @@ void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber) {
         enffileread = TRUE;
     }
     if (!goodblock(blocknumber)) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
         fprintf(stderr, "loaf = %" XU_PRIx "\n", blocknumber);
         fprintf(stderr, "unallocated block in readloaf.\n");
 #endif
         abort();
     }
     if (lseek(enffiledes, (long)blocknumber * NUMBYTESINLOAF, 0) < 0) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
         perror("lseek in readloaf");
 #endif
         gerror("lseek failed\n");
@@ -285,11 +275,7 @@ void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
     INT size, oldsize, number;
     /*fprintf(stderr,"entering writeloaf newloaf flag = %d diskblocknumber = %d insdiediskblocknumber = %d\n",newloaf,diskptr.diskblocknumber,diskptr.insidediskblocknumber);*/
     if (diskptr.insidediskblocknumber > 100 || diskptr.insidediskblocknumber < 0) {
-#ifndef DISTRIBUTION
         gerror("in write laof large diskblocknumber\n");
-#else
-        gerror("bad");
-#endif
     }
     /*dumphexstuff(loafptr);*/
     /* Fixed: the loaf's own length was not used, so a loaf over 1018 bytes
@@ -297,7 +283,7 @@ void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
        now refused. */
     size = (INT)intof((humber)loafptr);
     if (size <= 1 || size > MAXUNTERLOAFSPACE) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
         fprintf(stderr, "writeloaf: loaf of %" XU_PRId " bytes\n", size);
 #endif
         gerror("writeloaf: bad loaf size\n");

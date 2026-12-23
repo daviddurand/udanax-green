@@ -89,12 +89,10 @@ INT *falloc(unsigned nbytes) {
      errno = 0;
      } */
     if (ingrimreaper) {
-#ifndef DISTRIBUTION
+#if DEBUG_ALLOC
         fprintf(stderr, "really error in falloc called from under grimreaper\n");
-        gerror("falloc called from under grimreaper\n");
-#else
-        gerror("bad alloc");
 #endif
+        gerror("falloc called from under grimreaper\n");
     }
     if (!nbytes) {
         gerror("falloc called with nbytes = 0\n");
@@ -151,11 +149,7 @@ static HEADER *weresurethatthisisourmorecore(void) {
     temp = up->s.size = ((unsigned)allocsize) / sizeof(HEADER);
 
     if (temp == 0) {
-#ifndef DISTRIBUTION
         gerror("this dumb fucker doesnt do arithmetic right");
-#else
-        gerror("temp == 0");
-#endif
     }
     baseallocated.s.ptr = (HEADER *)cp;
     baseallocated.s.size = (unsigned)temp;

@@ -108,11 +108,7 @@ bool linksporglset2specset(typetask *taskptr, typeisa *homedoc, typesporglset sp
         specset = (typespecset)taskalloc(taskptr, sizeof(typespec));
         if (iszerotumbler(&((typesporgl *)sporglset)->sporgladdress)) {
             if (iszerotumbler(&((typesporgl *)sporglset)->sporglwidth))
-#ifndef DISTRIBUTION
                 gerror("zero wid I span in linksporglset2specset\n");
-#else
-                gerror("");
-#endif
             ((typeitemheader *)specset)->itemid = ISPANID;
             movetumbler(&((typesporgl *)sporglset)->sporglorigin, &((typeispan *)specset)->stream);
             movetumbler(&((typesporgl *)sporglset)->sporglwidth, &((typeispan *)specset)->width);
@@ -170,11 +166,7 @@ void sporglset2vspanset(typetask *taskptr, typeisa *homedoc, typesporglset *spor
         *sporglsetptr = (typesporglset)sporglptr;
         movetumbler(&sporglptr->sporglorigin, &ispan.stream);
         if (iszerotumbler(&sporglptr->sporglwidth))
-#ifndef DISTRIBUTION
             gerror("2 sporgl ispan width 0 in sporglset2vspanset\n");
-#else
-            gerror("");
-#endif
         movetumbler(&sporglptr->sporglwidth, &ispan.width);
         vspansetptr = ispan2vspanset(taskptr, orgl, &ispan, vspansetptr);
     }
@@ -200,12 +192,10 @@ void unpacksporgl(typesporglset sporglptr, tumbler *streamptr, tumbler *widthptr
         gerror("unpacksporgl - bad itemid\n");
     }
     if (iszerotumbler(widthptr)) {
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
         fprintf(stderr, "sporglitemid = %d\n", ((typeitemheader *)sporglptr)->itemid);
-        qerror("zero width in unpacksporgl\n");
-#else
-        gerror("");
 #endif
+        qerror("zero width in unpacksporgl\n");
     }
 }
 
@@ -216,11 +206,7 @@ void contextintosporgl(type2dcontext *context, tumbler *linkid, typesporgl *spor
     /* ^^^^^ zzz foo kluge 11/23/84 ^^^^^ */
     movetumbler(&context->totaloffset.dsas[index], &sporglptr->sporglorigin);
     if (iszerotumbler(&context->contextwid.dsas[index])) {
-#ifndef DISTRIBUTION
         gerror("zero wid in contextintosporgl");
-#else
-        gerror("");
-#endif
     }
     movetumbler(&context->contextwid.dsas[index], &sporglptr->sporglwidth);
 }

@@ -25,7 +25,7 @@ bool getnum(
     }
     if (!flag) {
         fprintf(taskptr->errp, "no number\n");
-#ifndef DISTRIBUTION
+#if DEBUG_FEBE
         if (c == '?' || c == 'h') {
             system("cat /usr3/xu/requests.j");
         }

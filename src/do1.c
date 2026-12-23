@@ -254,7 +254,7 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
 
     /* BERTMODEONLY to prevent recursive createnewversions */
     if (!doopen(taskptr, newisaptr, &newtp, WRITEBERT, BERTMODEONLY, user)) {
-#ifndef DISTRIBUTION
+#if DEBUG_FEBE
         fprintf(stderr, "\nisaptr-> ");
         dumptumbler(isaptr);
         fprintf(stderr, "\nwheretoputit-> ");
@@ -263,10 +263,8 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
         dumptumbler(newisaptr);
         fprintf(stderr, "\nnewtp: ");
         dumptumbler(&newtp);
-        gerror("Couldn't do internal doopen for new doc in docreatenewversion\n");
-#else
-        gerror("");
 #endif
+        gerror("Couldn't do internal doopen for new doc in docreatenewversion\n");
     }
     /* REVIEW(c17): possible: docopyinternal()'s result is ignored, so a
        failed copy still reports a successful (empty) new version. */

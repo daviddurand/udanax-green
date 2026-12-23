@@ -50,11 +50,7 @@ void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index) 
         next = (typecuc *)findrightbro((typecorecrum *)ptr);
         switch (deletecutsectionnd((typecorecrum *)ptr, &fgrasp, &knives)) {
             case -1:
-#ifndef DISTRIBUTION
                 gerror("deletend can't classify crum\n");
-#else
-                gerror("-1");
-#endif
             case 0:
                 break;
             case 1:
@@ -66,11 +62,7 @@ void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index) 
                 /* This will get set to modified in setwisp */
                 break;
             default:
-#ifndef DISTRIBUTION
                 gerror("unexpected cutsection\n");
-#else
-                gerror("");
-#endif
         }
     }
     setwispupwards(father, 1);
@@ -100,11 +92,7 @@ void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index) {
         i = rearrangecutsectionnd((typecorecrum *)ptr, &fgrasp, &knives);
         switch (i) {
             case -1:
-#ifndef DISTRIBUTION
                 gerror("rearrangend can't classify crum\n");
-#else
-                gerror("-1");
-#endif
             case 0:
             case 4: /* these never move */
                 break;
@@ -116,11 +104,7 @@ void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index) {
                 ivemodified((typecorecrum *)ptr);
                 break;
             default:
-#ifndef DISTRIBUTION
                 gerror("unexpected cutsection\n");
-#else
-                gerror("");
-#endif
         }
     }
     setwispupwards(father, 1); /* should do nothing, */

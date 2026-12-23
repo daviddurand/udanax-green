@@ -100,7 +100,6 @@ void putitem(typetask *taskptr, typeitem *itemptr) {
         case LINKID:
             putisa(taskptr, &((typelink *)itemptr)->/*link*/ address);
             break;
-#ifndef DISTRIBUTION
         case SPORGLID:
             fprintf(taskptr->outp, "sporgl address: ");
             putisa(taskptr, &((typesporgl *)itemptr)->sporgladdress);
@@ -110,7 +109,6 @@ void putitem(typetask *taskptr, typeitem *itemptr) {
             putisa(taskptr, &((typesporgl *)itemptr)->sporglwidth);
             fprintf(taskptr->outp, "\n");
             break;
-#endif
         default:
             error(taskptr, "illegal item id for putitem ");
             fprintf(taskptr->outp, "%p  %d\nd", itemptr, ((typeitemheader *)itemptr)->itemid);

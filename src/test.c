@@ -24,23 +24,18 @@
 static INT numfoo = NUMDISKBLOCKSINLOAF;
 
 void foo(char *msg) {
-#ifndef DISTRIBUTION
     if (debug)
         fputs(msg, stderr);
-#endif
 }
 
 void foospan(char *msg, typespan *span) {
-#ifndef DISTRIBUTION
     if (debug) {
         fputs(msg, stderr);
         dumpspan(span);
     }
-#endif
 }
 
 void foospanset(char *msg, typespan *spanset) {
-#ifndef DISTRIBUTION
     if (debug) {
         fputs(msg, stderr);
         if (!spanset) {
@@ -52,11 +47,9 @@ void foospanset(char *msg, typespan *spanset) {
             }
         }
     }
-#endif
 }
 
 void dumpspanset(typespan *spanset) {
-#ifndef DISTRIBUTION
     if (!spanset) {
         fprintf(stderr, "null spanset\n");
     }
@@ -65,78 +58,60 @@ void dumpspanset(typespan *spanset) {
             dumpspan(spanset);
         }
     }
-#endif
 }
 
 void foocrum(char *msg, typecorecrum *crumptr) {
-#ifndef DISTRIBUTION
     if (debug) {
         fputs(msg, stderr);
         dump(crumptr);
     }
-#endif
 }
 
 void foopointer(char *msg, const void *ptr) {
-#ifndef DISTRIBUTION
     if (debug)
         fprintf(stderr, "%s %p\n", msg, ptr);
-#endif
 }
 
 void foohex(char *msg, INT num) {
-#ifndef DISTRIBUTION
     if (debug)
         fprintf(stderr, "%s %" XU_PRIx "\n", msg, num);
-#endif
 }
 
 void foodec(char *msg, INT num) {
-#ifndef DISTRIBUTION
     if (debug)
         fprintf(stderr, "%s %" XU_PRId "\n", msg, num);
-#endif
 }
 
 void foocontext(char *msg, typecontext *context) {
-#ifndef DISTRIBUTION
     if (debug) {
         fputs(msg, stderr);
         dumpcontext(context);
     }
-#endif
 }
 
 void foocontextlist(char *msg, typecontext *context) {
-#ifndef DISTRIBUTION
     if (debug) {
         fputs(msg, stderr);
         dumpcontextlist(context);
     }
-#endif
 }
 
 void fooitemset(char *msg, typeitemset iptr) {
-#ifndef DISTRIBUTION
     if (debug) {
         fputs(msg, stderr);
         dumpitemset(iptr);
     }
-#endif
 }
 
 void fooitem(char *msg, typeitem *iptr) {
-#ifndef DISTRIBUTION
     if (debug) {
         fputs(msg, stderr);
         dumpitem(iptr);
         fprintf(stderr, "\n");
     }
-#endif
 }
 
 void footumbler(char *msg, tumbler *tptr) {
-#ifndef DISTRIBUTION
     if (debug) {
         fputs(msg, stderr);
         if (tptr)
@@ -145,11 +120,9 @@ void footumbler(char *msg, tumbler *tptr) {
             fprintf(stderr, "NULL");
         fprintf(stderr, "\n");
     }
-#endif
 }
 
 void foodsp(char *msg, typedsp *dptr, INT enftype) {
-#ifndef DISTRIBUTION
     if (debug) {
         fputs(msg, stderr);
         if (dptr)
@@ -158,11 +131,9 @@ void foodsp(char *msg, typedsp *dptr, INT enftype) {
             fprintf(stderr, "NULL");
         fprintf(stderr, "\n");
     }
-#endif
 }
 
 void foowid(char *msg, typewid *wptr, INT enftype) {
-#ifndef DISTRIBUTION
     if (debug) {
         fputs(msg, stderr);
         if (wptr)
@@ -171,11 +142,9 @@ void foowid(char *msg, typewid *wptr, INT enftype) {
             fprintf(stderr, "NULL");
         fprintf(stderr, "\n");
     }
-#endif
 }
 /* pass this the fullcrum to dump the entire (incore) enfilade */
 void dumpsubtree(typecuc *father) {
-#ifndef DISTRIBUTION
     typecorecrum *ptr;
 
     if (father->cenftype == POOM) {
@@ -187,10 +156,8 @@ void dumpsubtree(typecuc *father) {
         return;
     for (ptr = father->leftson; ptr; ptr = ptr->rightbro)
         dumpsubtree((typecuc *)ptr);
-#endif
 }
 void dumpwholesubtree(typecuc *father) {
-#ifndef DISTRIBUTION
     typecorecrum *ptr;
     fprintf(stderr, "dump whole subtree");
 
@@ -203,11 +170,9 @@ void dumpwholesubtree(typecuc *father) {
         return;
     for (ptr = findleftson(father); ptr; ptr = findrightbro(ptr))
         dumpwholesubtree((typecuc *)ptr);
-#endif
 }
 
 void assertspecisstring(typespecset specptr, char *string) {
-#ifndef DISTRIBUTION
     typetask taskfoo;
     typevstuffset vstuffset = NULL;
     INT i;
@@ -239,7 +204,6 @@ void assertspecisstring(typespecset specptr, char *string) {
     tfree(&taskfoo);
     debug = savedebug;
     fprintf(stderr, "assertspecisstring leaving \n");
-#endif
 }
 
 bool asserttreeisok(typecorecrum *ptr) {
@@ -253,7 +217,6 @@ bool asserttreeisok(typecorecrum *ptr) {
 }
 
 void assertsubtreeisok(typecorecrum *ptr) {
-#ifndef DISTRIBUTION
     typecorecrum *son;
 
     if (!ptr) {
@@ -280,11 +243,9 @@ void assertsubtreeisok(typecorecrum *ptr) {
          son = son->rightbro) {
         assertsubtreeisok(son);
     }
-#endif
 }
 
 void assertsonswispmatchesfather(typecuc *father) {
-#ifndef DISTRIBUTION
     typecorecrum *son;
     if (father->numberofsons == 0) {
         if (father->sonorigin.diskblocknumber != DISKPTRNULL) {
@@ -300,10 +261,8 @@ void assertsonswispmatchesfather(typecuc *father) {
         /*fprintf(stderr,*/ gerror(
             /**/ "father didn't match sons wid and disp\n");
     }
-#endif
 }
 void assertwidsarepositive(typecorecrum *ptr) {
-#ifndef DISTRIBUTION
     INT nstreams, i;
     INT enftype;
     enftype = ptr->cenftype;
@@ -318,20 +277,16 @@ void assertwidsarepositive(typecorecrum *ptr) {
     for (i = 0; i < nstreams; ++i) {
         tumblercheckptr(&(ptr->cdsp.dsas[i]), (INT *)ptr);
     }
-#endif
 }
 
 void dumpwholetree(typecorecrum *ptr) {
-#ifndef DISTRIBUTION
     fprintf(stderr, "dump whole tree\n");
     for (; !isfullcrum(ptr); ptr = (typecorecrum *)findfather(ptr))
         ;
     dumpwholesubtree((typecuc *)ptr);
-#endif
 }
 
 int checkwholesubtree(typecuc *father) {
-#ifndef DISTRIBUTION
     typecorecrum *ptr;
     return (0);
 #ifdef UndEfIneD
@@ -350,7 +305,6 @@ int checkwholesubtree(typecuc *father) {
         if (checkwholesubtree(ptr))
             return (1);
     return (0);
-#endif
 #endif
 }
 
@@ -373,7 +327,6 @@ int check(typecuc *ptr) {
 }
 /* dump a core crum */
 void dump(typecorecrum *ptr) {
-#ifndef DISTRIBUTION
     fprintf(stderr, "\n");
     dumphedr(ptr);
     if (ptr->height) {
@@ -387,18 +340,14 @@ void dump(typecorecrum *ptr) {
     else {
         dumpinfo(&((typecbc *)ptr)->cinfo, ptr->cenftype);
     }
-#endif
 }
 
 void yesdump(/* because dbx has a builtin dump   name conflict*/
              typecorecrum *ptr) {
-#ifndef DISTRIBUTION
     dump(ptr);
-#endif
 }
 /* dump a corecrumhedr */
 void dumphedr(typecorecrumhedr *ptr) {
-#ifndef DISTRIBUTION
     char *temp;
     char *full;
 
@@ -426,11 +375,9 @@ void dumphedr(typecorecrumhedr *ptr) {
             ptr->leftbroorfather, ptr->rightbro);
     dumpdsp(&ptr->cdsp, ptr->cenftype);
     dumpwid(&ptr->cwid, ptr->cenftype);
-#endif
 }
 
 void dumpwid(typewid *widptr, INT enftype) {
-#ifndef DISTRIBUTION
     INT i, nstreams;
 
     nstreams = widsize(enftype);
@@ -441,11 +388,9 @@ void dumpwid(typewid *widptr, INT enftype) {
         puttumbler(stderr, &widptr->dsas[i]);
     }
     fprintf(stderr, " >\n");
-#endif
 }
 
 void dumpdsp(typewid *dspptr, INT enftype) {
-#ifndef DISTRIBUTION
     INT i, nstreams;
 
     /*if (enftype == GRAN)
@@ -458,11 +403,9 @@ void dumpdsp(typewid *dspptr, INT enftype) {
         puttumbler(stderr, &dspptr->dsas[i]);
     }
     fprintf(stderr, " >\n");
-#endif
 }
 
 void dumpinfo(typegranbottomcruminfo *infoptr, INT enftype) {
-#ifndef DISTRIBUTION
     if (enftype == GRAN) {
         switch (infoptr->infotype) {
             case GRANTEXT:
@@ -494,11 +437,9 @@ void dumpinfo(typegranbottomcruminfo *infoptr, INT enftype) {
         puttumbler(stderr, &((type2dbottomcruminfo *)infoptr)->homedoc);
         fprintf(stderr, "\n");
     }
-#endif
 }
 
 void dumptumbler(tumbler *tumblerptr) {
-#ifndef DISTRIBUTION
     INT i;
     if (!tumblerptr) {
         fprintf(stderr, "NULL POINTER TO TUMBLER");
@@ -518,11 +459,9 @@ void dumptumbler(tumbler *tumblerptr) {
             gerror("dumptumbler");
         }
     }
-#endif
 }
 
 void displaycutspm(typeknives *knivesptr) {
-#ifndef DISTRIBUTION
     INT i;
 
     fprintf(stderr, "%" XU_PRIx " cuts:", knivesptr->nblades);
@@ -531,11 +470,9 @@ void displaycutspm(typeknives *knivesptr) {
         puttumbler(stderr, &knivesptr->blades[i]);
     }
     fprintf(stderr, "\n");
-#endif
 }
 
 void dumphint(typehint *hintptr) {
-#ifndef DISTRIBUTION
     fprintf(stderr, "\nHINT\n");
     fprintf(stderr, "  supertype: %" XU_PRId "\n", hintptr->supertype);
     fprintf(stderr, "  subtype:   %" XU_PRId "\n", hintptr->subtype);
@@ -543,11 +480,9 @@ void dumphint(typehint *hintptr) {
     fprintf(stderr, "  isa:       ");
     puttumbler(stderr, &hintptr->hintisa);
     fprintf(stderr, "\n");
-#endif
 }
 
 void examine(typetask *taskptr) {
-#ifndef DISTRIBUTION
     char c;
     typeisa orglisa;
     typeorgl orgl;
@@ -580,11 +515,9 @@ void examine(typetask *taskptr) {
         default:
             return;
     }
-#endif
 }
 
 void showorgl(typetask *taskptr) {
-#ifndef DISTRIBUTION
     typeorgl orgl = NULL;
     typeisa orglisa;
 
@@ -595,31 +528,25 @@ void showorgl(typetask *taskptr) {
     else {
         showsubtree((typecorecrum *)orgl);
     }
-#endif
 }
 
 void showsubtree(typecorecrum *father) {
-#ifndef DISTRIBUTION
     INT temp;
     /*        temp = debug;
      debug = 5; */
     dumpwholesubtree((typecuc *)father);
     /*        debug = temp;*/
-#endif
 }
 
 void showistream(typecuc *granfptr) {
-#ifndef DISTRIBUTION
     INT temp;
     /*        temp = debug;
      debug = 5; */
     dumpistreamgr(granfptr);
     /*        debug = temp;*/
-#endif
 }
 
 void showspanf(typecuc *spanfptr) {
-#ifndef DISTRIBUTION
     typedsp offset;
     INT enfheight;
 
@@ -627,11 +554,9 @@ void showspanf(typecuc *spanfptr) {
     enfheight = spanfptr->height;
     fprintf(stderr, "\n");
     doshowspanf((typecorecrum *)spanfptr, &offset, enfheight);
-#endif
 }
 
 void doshowspanf(typecorecrum *crumptr, typedsp *offsetptr, INT enfheight) {
-#ifndef DISTRIBUTION
     typecorecrum *ptr;
     typedsp loffset;
     showspanfcrum(crumptr, offsetptr, enfheight);
@@ -640,11 +565,9 @@ void doshowspanf(typecorecrum *crumptr, typedsp *offsetptr, INT enfheight) {
     dspadd(offsetptr, &crumptr->cdsp, &loffset, crumptr->cenftype);
     for (ptr = findleftson((typecuc *)crumptr); ptr; ptr = ptr->rightbro)
         doshowspanf(ptr, &loffset, enfheight);
-#endif
 }
 
 void showspanfcrum(typecorecrum *crumptr, typedsp *offsetptr, INT enfheight) {
-#ifndef DISTRIBUTION
     INT depth;
     typedsp lstream;
 
@@ -666,11 +589,9 @@ void showspanfcrum(typecorecrum *crumptr, typedsp *offsetptr, INT enfheight) {
     if (crumptr->height == 0)
         puttumbler(stderr, &((type2dcbc *)crumptr)->c2dinfo.homedoc);
     fprintf(stderr, "\n\n");
-#endif
 }
 
 void dumpmem(char *loc, unsigned count) {
-#ifndef DISTRIBUTION
     INT i;
 
     fprintf(stderr, " loc = %p\n", loc);
@@ -683,11 +604,9 @@ void dumpmem(char *loc, unsigned count) {
             fprintf(stderr, "\n");
     }
     fprintf(stderr, "\n");
-#endif
 }
 
 void dumpgranfwids(typetask *taskptr) {
-#ifndef DISTRIBUTION
     tumbler subtreewid;
     INT fullheight;
 
@@ -704,13 +623,11 @@ void dumpgranfwids(typetask *taskptr) {
             abort();
     }
     fprintf(stderr, "\n");
-#endif
     return;
 }
 
 void showgranwids(/* down is distance from top */
                   typecorecrum *crum, INT down, tumbler *retptr) {
-#ifndef DISTRIBUTION
     typecorecrum *ptr;
     tumbler subtreewid;
     INT i;
@@ -757,22 +674,18 @@ void showgranwids(/* down is distance from top */
     }
     else
         movetumbler(&crum->cwid.dsas[WIDTH], retptr);
-#endif
 }
 
 void dumppoomwisps(typecorecrum *orgl) {
-#ifndef DISTRIBUTION
     INT fullheight;
 
     /*fullheight = orgl->height;*/
     showpoomwisps((typecuc *)orgl, 0);
     fprintf(stderr, "\n");
-#endif
 }
 
 void showpoomwisps(/* down is distance from top */
                    typecuc *crum, INT down) {
-#ifndef DISTRIBUTION
     typecorecrum *ptr;
     INT i;
 
@@ -798,23 +711,19 @@ void showpoomwisps(/* down is distance from top */
             fprintf(stderr, " disksonloaf = %" XU_PRIx " ", crum->sonorigin.diskblocknumber);
         }
     }
-#endif
 }
 
 #define TABSTOP 20
 
 void dumpistreamgr(typecuc *crumptr) {
-#ifndef DISTRIBUTION
     tumbler offset;
     if (debug < 5)
         return;
     tumblerclear(&offset);
     dodumpistreamgr(crumptr, &offset);
-#endif
 }
 
 void dodumpistreamgr(typecuc *crumptr, tumbler *offsetptr) {
-#ifndef DISTRIBUTION
     typecorecrum *ptr;
     if (crumptr->height == 0) {
         dumpmoleculegr(offsetptr, (typecbc *)crumptr);
@@ -823,11 +732,9 @@ void dodumpistreamgr(typecuc *crumptr, tumbler *offsetptr) {
     }
     for (ptr = findleftson(crumptr); ptr; ptr = ptr->rightbro)
         dodumpistreamgr((typecuc *)ptr, offsetptr);
-#endif
 }
 
 void dumpmoleculegr(tumbler *offsetptr, typecbc *cbcptr) {
-#ifndef DISTRIBUTION
     INT i;
     tumbler localoffset;
     /*        fprintf(stderr,"\n");
@@ -862,11 +769,9 @@ void dumpmoleculegr(tumbler *offsetptr, typecbc *cbcptr) {
      dumpwid (&cbcptr->cwid, GRAN);
      }
      */
-#endif
 }
 
 void dumpisagr(tumbler *offsetptr) {
-#ifndef DISTRIBUTION
     INT i, j, k;
     tumbler offset;
     movetumbler(offsetptr, &offset);
@@ -884,11 +789,9 @@ void dumpisagr(tumbler *offsetptr) {
         puttumbler(stderr, &offset);
     while (i--)
         fprintf(stderr, " ");
-#endif
 }
 
 typecorecrum *checkenftypes(typecuc *father, char *message) {
-#ifndef DISTRIBUTION
     typecorecrum *ptr;
     if (grimreaper == NULL)
         fprintf(stderr, "grimreaper tests null");
@@ -919,11 +822,9 @@ typecorecrum *checkenftypes(typecuc *father, char *message) {
      }
      return (father);
      */
-#endif
 }
 
 typecorecrum *checkthebleedingcrum(typecorecrum *crumptr) {
-#ifndef DISTRIBUTION
     if (grimreaper == NULL)
         fprintf(stderr, "grimreaper tests null");
     return (crumptr);
@@ -952,7 +853,6 @@ typecorecrum *checkthebleedingcrum(typecorecrum *crumptr) {
      }
      return (crumptr);
      */
-#endif
 }
 
 void teststack(void) {
@@ -962,7 +862,6 @@ void teststack(void) {
 }
 
 char *enftypestring(INT type) {
-#ifndef DISTRIBUTION
     static char errbuf[160];
     /*  char * sprintf();  -- already defined in stdio.h 1998/04/29 ADP */
 
@@ -977,11 +876,10 @@ char *enftypestring(INT type) {
             sprintf(errbuf, "bad enftype %" XU_PRId, type);
             return ((char *)errbuf);
     }
-        /* REVIEW(c17): with DISTRIBUTION defined this function (and likewise
-       checkwholesubtree, checkenftypes, checkthebleedingcrum) falls off the
-       end without a return value; using the result is undefined behavior.
-       Latent only, since the Makefile does not define DISTRIBUTION. */
-#endif
+    /* Fixed: with DISTRIBUTION defined this function (and likewise
+       checkwholesubtree, checkenftypes, checkthebleedingcrum) had an empty
+       body and fell off the end without a return value; these functions
+       are now always compiled. */
 }
 
 typecorecrum *sonoriginok(typecorecrum *father) {
@@ -1006,7 +904,6 @@ typecorecrum *sonoriginok(typecorecrum *father) {
 }
 
 void dumpcontextlist(typecontext *context) {
-#ifndef DISTRIBUTION
     fprintf(stderr, "contextlist :\n");
     if (!context) {
         fprintf(stderr, "  contextlist NULL\n");
@@ -1015,11 +912,9 @@ void dumpcontextlist(typecontext *context) {
     for (; context; context = context->nextcontext) {
         dumpcontext(context);
     }
-#endif
 }
 
 void dumpcontext(typecontext *context) {
-#ifndef DISTRIBUTION
 
     fprintf(stderr, "  context %p:\n", context);
     if (context == NULL) {
@@ -1035,11 +930,9 @@ void dumpcontext(typecontext *context) {
         fprintf(stderr, "    contextinfo ");
         dumpinfo((typegranbottomcruminfo *)&context->contextinfo, context->contexttype);
     }
-#endif
 }
 
 void dumpitemset(typeitemset itemset) {
-#ifndef DISTRIBUTION
     if (itemset == NULL)
         fprintf(stderr, "  \nitemset empty\n");
     for (; itemset; itemset = (typeitemset)((typeitemheader *)itemset)->next) {
@@ -1048,11 +941,9 @@ void dumpitemset(typeitemset itemset) {
               ((typeitemheader *)itemset)->next->itemid == TEXTID))
             putc('\n', stderr);
     }
-#endif
 }
 
 void dumpitem(typeitem *itemptr) {
-#ifndef DISTRIBUTION
     INT bugger = debug;
 
     debug = 0;
@@ -1096,11 +987,9 @@ void dumpitem(typeitem *itemptr) {
             break;
     }
     debug = bugger;
-#endif
 }
 
 void dumpspan(typespan *spanptr) {
-#ifndef DISTRIBUTION
     if (!spanptr) {
         fprintf(stderr, "null span ptr\n");
         return;
@@ -1111,25 +1000,19 @@ void dumpspan(typespan *spanptr) {
     fprintf(stderr, "   span width: ");
     puttumbler(stderr, &spanptr->width);
     fprintf(stderr, "\n");
-#endif
 }
 
 void dumptext(typetext *textptr) {
-#ifndef DISTRIBUTION
     write(2, textptr->string, textptr->length);
-#endif
 }
 
 void ioinfo(typetask *taskptr) {
-#ifndef DISTRIBUTION
     fprintf(stderr, "Total reads = %" XU_PRId ",  total writes = %" XU_PRId "\n", nolread,
             nolwrote); /* Fixed: printed 'nowread', which was never incremented */
-#endif
     return;
 }
 
 void showenfilades(typetask *taskptr) {
-#ifndef DISTRIBUTION
     char c;
 
     prompt(taskptr, "\ngranf (g), spanf (s) or orgl (o) ? ");
@@ -1150,11 +1033,9 @@ void showenfilades(typetask *taskptr) {
         default:
             break;
     }
-#endif
 }
 
 char *itemidstring(typeitem *item) {
-#ifndef DISTRIBUTION
     switch (((typeitemheader *)item)->itemid) {
         case TEXTID:
             return ("TEXTID");
@@ -1171,12 +1052,10 @@ char *itemidstring(typeitem *item) {
         case SPORGLID:
             return ("SPORGLID");
     }
-#endif
     return (NULL); /* for lint ?*/
 }
 
 void checkitem(char *msg, typeitem *ptr) {
-#ifndef DISTRIBUTION
     char buf[100];
 
     checkpointer(msg, (char *)ptr);
@@ -1206,7 +1085,6 @@ void checkitem(char *msg, typeitem *ptr) {
         if (((typevspec *)ptr)->vspanset && ((typevspec *)ptr)->vspanset->itemid != VSPANID)
             gerror("vspanset doesn't have proper itemid.\n");
     }
-#endif
 }
 
 void checkpointer(char *msg, char *ptr) {
@@ -1240,14 +1118,11 @@ void checkpointer(char *msg, char *ptr) {
 }
 
 void dumpspanpairset(typespanpairset spanpairset) {
-#ifndef DISTRIBUTION
     for (; spanpairset; spanpairset = spanpairset->nextspanpair)
         dumpspanpair(spanpairset);
-#endif
 }
 
 void dumpspanpair(typespanpair *spanpair) {
-#ifndef DISTRIBUTION
     fprintf(stderr, "stream1:  ");
     dumptumbler(&spanpair->stream1);
     fprintf(stderr, "\nstream2:  ");
@@ -1255,10 +1130,8 @@ void dumpspanpair(typespanpair *spanpair) {
     fprintf(stderr, "\nwidth:  ");
     dumptumbler(&spanpair->widthofspan);
     fprintf(stderr, "\n");
-#endif
 }
 void dumphexstuff(char *ptr) {
-#ifndef DISTRIBUTION
     int i;
     fprintf(stderr, "\n");
 
@@ -1267,11 +1140,9 @@ void dumphexstuff(char *ptr) {
         fprintf(stderr, "%x ", *(ptr + i) & 0xff);
     }
     fprintf(stderr, "\n");
-#endif
 }
 
 void checknumofsons(typecuc *ptr) {
-#ifndef DISTRIBUTION
     int i;
     typecuc *np;
     i = 0;
@@ -1287,11 +1158,9 @@ void checknumofsons(typecuc *ptr) {
         }
         /*  gerror(*/ fprintf(stderr, "numberofson mismach in checknumofsons\n");
     }
-#endif
 }
 
 void nchecknumofsons(typecuc *ptr) {
-#ifndef DISTRIBUTION
     int i;
     typecuc *np;
     i = 0;
@@ -1307,5 +1176,4 @@ void nchecknumofsons(typecuc *ptr) {
         }
         /*gerror(*/ fprintf(stderr, "numberofson mismach in nchecknumofsons\n");
     }
-#endif
 }

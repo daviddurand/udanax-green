@@ -33,7 +33,7 @@ bool specset2ispanset(typetask *taskptr, typespec *specset, typeispanset *ispans
                abort()s -- one bad request killed the multi-user daemon.  It
                is now a failed request. */
             if (iszerotumbler(&((typevspec *)specset)->docisa)) {
-#ifndef DISTRIBUTION
+#if DEBUG_FEBE
                 fprintf(stderr, "retrieve called with docisa 0\n");
 #endif
                 return (FALSE);
@@ -46,7 +46,7 @@ bool specset2ispanset(typetask *taskptr, typespec *specset, typeispanset *ispans
         }
     }
     /*zzz   *ispansetptr = NULL;  */
-#ifndef DISTRIBUTION
+#if DEBUG_FEBE
     fooitemset("specset2ispanset\nISPANSET\n", (typeitemset)(*save));
 #endif
     return (TRUE);
@@ -92,15 +92,7 @@ void validhint(typehint *hintptr) {
         (hintptr->atomtype > 2) || (hintptr->subtype < hintptr->supertype) ||
         ((hintptr->subtype - hintptr->supertype) > 1) ||
         ((hintptr->subtype == ATOM) == !hintptr->atomtype)) {
-#ifndef DISTRIBUTION
-        /*fprintf (stderr,"bad hint: supertype = %d  subtype = %d  atomtype = %d\n",
-         hintptr->supertype, hintptr->subtype, hintptr->atomtype);
-         fprintf (stderr,"hintisa = ");
-         puttumbler (stderr, &hintptr->hintisa);*/
         gerror("bad hint");
-#else
-        gerror("");
-#endif
     }
 }
 
@@ -135,7 +127,7 @@ bool insertendsetsinorgl(typetask *taskptr, tumbler *linkisaptr, typeorgl link, 
         }
     }
     else {
-#ifndef DISTRIBUTION
+#if DEBUG_FEBE
         fprintf(stderr, "leaving INSERTENDSETSINORGL 4\n");
         fprintf(stderr, " threevsa ptr= %p threesporglset ptr = %p threesvsa = \n", threevsa,
                 threesporglset);
@@ -181,25 +173,25 @@ bool setlinkvsas(tumbler *fromvsaptr, tumbler *tovsaptr, tumbler *threevsaptr) {
 
 bool ispansetandspecsets2spanpairset(typetask *taskptr, typeispanset ispanset, typespecset specset1,
                                      typespecset specset2, typespanpairset *pairsetptr) {
-#ifndef DISTRIBUTION
+#if DEBUG_FEBE
     fprintf(stderr, "entering ispansetandspecsets2spanpairset\n");
 #endif
     if (ispanset == NULL) {
         *pairsetptr = NULL;
-#ifndef DISTRIBUTION
+#if DEBUG_FEBE
         fprintf(stderr, "ispanset NULL, no relation\n");
 #endif
     }
     else {
         restrictspecsetsaccordingtoispans(taskptr, ispanset, &specset1, &specset2);
         makespanpairset(taskptr, ispanset, specset1, specset2, pairsetptr);
-#ifndef DISTRIBUTION
+#if DEBUG_FEBE
         foo("after makespanpairset\n");
         if (debug)
             dumpspanpairset(*pairsetptr);
 #endif
     }
-#ifndef DISTRIBUTION
+#if DEBUG_FEBE
     fprintf(stderr, "leaving ispansetandspecsets2spanpairset\n");
 #endif
     return (TRUE);

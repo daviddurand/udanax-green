@@ -117,23 +117,21 @@ void grimlyreap(void) {
     ingrimreaper = TRUE;
     /* REVIEW(c17): several problems with this block.  (1) After the
        post-increment reaplevel is >= 2 whenever the outer test is true, so the
-       "Recursive grimreaper call" message can never print.  (2) In a
-       DISTRIBUTION build the inner if disappears and "if (!grimreaper)" below
-       becomes the body of "if (reaplevel++)", so the NULL check only runs on
-       recursive calls.  (3) reaplevel is decremented only on the successful
-       reap path, so every other exit leaks a level and it grows forever. */
-    if (reaplevel++)
-#ifndef DISTRIBUTION
+       "Recursive grimreaper call" message can never print.  (2) reaplevel
+       is decremented only on the successful reap path, so every other exit
+       leaks a level and it grows forever.
+       Fixed: without the debug output (formerly a DISTRIBUTION build) the
+       inner if disappeared and "if (!grimreaper)" below became the body of
+       "if (reaplevel++)"; the outer if now has braces. */
+    if (reaplevel++) {
+#if DEBUG_ALLOC
         if (reaplevel == 1) {
             fprintf(stderr, "Recursive grimreaper call.\n");
         }
 #endif
+    }
     if (!grimreaper)
-#ifndef DISTRIBUTION
         gerror("nothing to reap!\n");
-#else
-            gerror("memory fouled\n");
-#endif
     reapnumber = 0;
     timesaroundreaper = 0;
     for (ptr = grimreaper; grimreaper; grimreaper = (typecorecrum *)grimreaper->nextcrum) {
@@ -146,11 +144,7 @@ void grimlyreap(void) {
             xgrabmorecore();
             break;
             /*
-             #ifndef DISTRIBUTION
              gerror ("I'm getting bored in grimlyreap.\n");
-             #else
-             gerror ("memory fouled\n");
-             #endif
              */
         }
         if (grimreaper->age == RESERVED) {
@@ -180,11 +174,7 @@ bool isreapable(int *fuckinap, typecorecrum *localreaper) {
 
     *fuckinap = 0;
     if (!localreaper)
-#ifndef DISTRIBUTION
         gerror("localreaper NULL\n");
-#else
-        gerror("memory fouled\n");
-#endif
     if (localreaper->age < OLD || localreaper->age == RESERVED) {
         *fuckinap = 1;
         return (FALSE);
@@ -196,7 +186,7 @@ bool isreapable(int *fuckinap, typecorecrum *localreaper) {
         }
         if (localreaper->modified) {
             if (!((typecuc *)localreaper)->leftson) {
-#ifndef DISTRIBUTION
+#if DEBUG_ALLOC
                 dump(localreaper);
                 fprintf(stderr, "in isreapable modified and no son in apex");
 #endif
@@ -243,15 +233,11 @@ bool isreapable(int *fuckinap, typecorecrum *localreaper) {
     }
     /*if height == 0 and not cinfo.orglincore return TRUE */
     if (!localreaper) {
-#ifndef DISTRIBUTION
         gerror("in isreapable localreaper is NULL\n");
-#else
-        gerror("memory fouled\n");
-#endif
     }
     father = weakfindfather(localreaper);
     if (!father) {
-#ifndef DISTRIBUTION
+#if DEBUG_ALLOC
         fprintf(stderr, "in isreapable no father !! \n");
 #endif
         return (FALSE);
@@ -312,11 +298,7 @@ void reap(typecorecrum *localreaper) {
     typecuc *temp;
 
     if (!localreaper)
-#ifndef DISTRIBUTION
         gerror("localreaper NULL0\n");
-#else
-        gerror("memory fouled\n");
-#endif
     ++nreapings;
     if (localreaper->isapex) {
         temp = (typecuc *)localreaper->leftbroorfather;
@@ -326,20 +308,12 @@ void reap(typecorecrum *localreaper) {
         }
         orglwrite((typecbc *)temp);
         if (!localreaper)
-#ifndef DISTRIBUTION
             gerror("localreaper NULL2\n");
-#else
-            gerror("memory fouled\n");
-#endif
         return;
     }
     temp = weakfindfather(localreaper);
     if (!temp)
-#ifndef DISTRIBUTION
         gerror("localreaper doesn't have a father\n");
-#else
-        gerror("memory fouled\n");
-#endif
     if (!temp->leftson) {
         grimreaper = grimreaper->nextcrum;
         return;
@@ -350,11 +324,7 @@ void reap(typecorecrum *localreaper) {
 void testforrejuvinate(register typecorecrum *ptr) {
     if (ptr->age == RESERVED) {
         if (!reservnumber)
-#ifndef DISTRIBUTION
             gerror("There shouldn't be any more reserved.\n");
-#else
-            gerror("memory mess\n");
-#endif
         --reservnumber;
     }
 }
@@ -363,12 +333,10 @@ void funcrejuvinate(/* inner if is testing very useful test */
                     register typecorecrum *ptr) {
     if (ptr->age == RESERVED) {
         if (!reservnumber) {
-#ifndef DISTRIBUTION
+#if DEBUG_ALLOC
             dump(ptr);
-            gerror("There shouldn't be any more reserved.\n");
-#else
-            gerror("memory mess\n");
 #endif
+            gerror("There shouldn't be any more reserved.\n");
         }
         --reservnumber;
     }
@@ -377,18 +345,14 @@ void funcrejuvinate(/* inner if is testing very useful test */
 
 /* protect a crum and its ancestors from being grimly reaped */
 void reserve(typecorecrum *ptr) {
-#ifndef DISTRIBUTION
+#if DEBUG_ALLOC
     foopointer("reserve\n", ptr);
 #endif
     if (ptr->age != RESERVED) {
         ++reservnumber;
     }
     else {
-#ifndef DISTRIBUTION
         gerror("reserve already reserved \n");
-#else
-        gerror("arg!\n");
-#endif
     }
     ptr->age = RESERVED;
 }
@@ -407,23 +371,19 @@ void testforreservedness(char *msg) {
         }
 
     if (numreserved) {
-#ifndef DISTRIBUTION
+#if DEBUG_ALLOC
         fprintf(stderr,
                 "numreserved = %s:  There are %" XU_PRId
                 " reserved crums. (reservnumber = %" XU_PRId ")\n",
                 msg, numreserved, reservnumber);
-        gerror("This isn't supposed to be the case.\n");
-#else
-        gerror("arg!\n");
 #endif
+        gerror("This isn't supposed to be the case.\n");
     }
     if (reservnumber) {
-#ifndef DISTRIBUTION
+#if DEBUG_ALLOC
         fprintf(stderr, "reservnumber = %" XU_PRId "\n", reservnumber);
-        gerror("reservnumber is incorrect.\n");
-#else
-        gerror("arg!\n");
 #endif
+        gerror("reservnumber is incorrect.\n");
     }
 }
 
@@ -432,11 +392,7 @@ void subtreefree(typecorecrum *ptr) {
     typecorecrum *p, *right;
 
     if (!ptr)
-#ifndef DISTRIBUTION
         gerror("boom in subtreefree called with ptr == NULL");
-#else
-        gerror("boom\n");
-#endif
     if (ptr->height > 0) {
         for (p = ((typecuc *)ptr)->leftson; p; p = right) {
             right = p->rightbro;
@@ -452,11 +408,7 @@ void subtreefree(typecorecrum *ptr) {
 
 void freecrum(typecorecrum *ptr) {
     if (ptr->age == RESERVED)
-#ifndef DISTRIBUTION
         gerror("freecrum called with RESERVED crum.\n");
-#else
-        gerror("pow\n");
-#endif
     if (grimreaper == ptr) {
         grimreaper = grimreaper->nextcrum;
     }
@@ -485,22 +437,13 @@ void loaffree(typecuc *father) {
 }
 
 void orglfree(typecuc *ptr) {
-#ifndef DISTRIBUTION
     if (!ptr)
         qerror("orglfree called with no orglptr.\n");
     if (!ptr->isapex)
         gerror("Orglfree called with non-fullcrum.\n");
-#else
-    if (!ptr || !ptr->isapex)
-        gerror("bad call\n");
-#endif
     if (((typecbc *)ptr->leftbroorfather)->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber ==
         DISKPTRNULL)
-#ifndef DISTRIBUTION
         qerror("orglfree called with unwritten-out orgl.\n");
-#else
-        gerror("arg!\n");
-#endif
     ((typecbc *)ptr->leftbroorfather)->cinfo.granstuff.orglstuff.orglincore = FALSE;
     ((typecbc *)ptr->leftbroorfather)->cinfo.granstuff.orglstuff.orglptr = NULL;
     subtreefree((typecorecrum *)ptr);
@@ -566,12 +509,10 @@ typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allo
                 crumsize = sizeof(/*typecbc*/ type2dcbc);
                 break;
             default:
-#ifndef DISTRIBUTION
+#if DEBUG_ALLOC
                 fprintf(stderr, " enftype = %" XU_PRId "\n", enftype);
-                gerror("createcrum illegal enftype");
-#else
-                gerror("bad type\n");
 #endif
+                gerror("createcrum illegal enftype");
                 break;
         }
     }

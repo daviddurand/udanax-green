@@ -11,9 +11,6 @@
 #include "xanadu.h"
 #include "enf.h"
 
-#ifdef DISTRIBUTION
-char granf2err[] = "g2error\n";
-#endif
 static void klugefindisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr,
                                             typeisa *isaptr);
 static void findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr);
@@ -22,7 +19,7 @@ typeorgl fetchorglgr(typetask *taskptr, typegranf fullcrumptr, typeisa *address)
     typecrumcontext *context;
     typecuc *ret;
 
-#ifndef DISTRIBUTION
+#if DEBUG_GRANF
     if (debug) {
         fprintf(stderr, "fetchorglgr ");
         dumptumbler(address);
@@ -48,41 +45,27 @@ typeorgl fetchorglgr(typetask *taskptr, typegranf fullcrumptr, typeisa *address)
      * check inside the GRANORGL branch. */
     if (!context->corecrum->cinfo.granstuff.orglstuff.orglptr &&
         context->corecrum->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber == DISKPTRNULL) {
-#ifndef DISTRIBUTION
         gerror("No orgl core ptr when diskptr is null.\n");
-#else
-        gerror(granf2err);
-#endif
     }
 
     if (context->corecrum->cinfo.infotype == GRANORGL) {
         if (!context->corecrum->cinfo.granstuff.orglstuff.orglincore) {
             if (context->corecrum->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber ==
                 DISKPTRNULL) {
-#ifndef DISTRIBUTION
                 gerror("fetchorglgr null diskorglptr\n");
-#else
-                gerror(granf2err);
-#endif
             }
             inorgl(context->corecrum);
         }
         ret = context->corecrum->cinfo.granstuff.orglstuff.orglptr;
         if (!ret) {
-#ifndef DISTRIBUTION
             gerror("fetchorglgr null orglptr\n");
-#else
-            gerror(granf2err);
-#endif
         }
     }
     else {
-#ifndef DISTRIBUTION
+#if DEBUG_GRANF
         dump((typecorecrum *)context->corecrum);
-        qerror("I should have found an orgl in fetchorglgr\n");
-#else
-        gerror(granf2err);
 #endif
+        qerror("I should have found an orgl in fetchorglgr\n");
     }
     crumcontextfree(context);
     rejuvinate((typecorecrum *)ret);
@@ -146,7 +129,7 @@ bool findisatoinsertgr(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr)
             tumblerjustify(isaptr);
             return (TRUE);
         }
-#ifndef DISTRIBUTION
+#if DEBUG_GRANF
         fprintf(stderr, "nothing at hintisa\n");
 #endif
         return (FALSE);
@@ -275,16 +258,16 @@ typevstuffset *ispan2vstuffset(typetask *taskptr, typegranf fullcrumptr, typeisp
     movetumbler(&ispanptr->stream, &lowerbound);
     tumbleradd(&lowerbound, &ispanptr->width, &upperbound);
     context = retrieveinspan((typecuc *)fullcrumptr, &lowerbound, &upperbound, WIDTH);
-#ifndef DISTRIBUTION
+#if DEBUG_GRANF
     foocontextlist("retrieveinspan returning\n", context);
 #endif
 
     for (temp = context; temp; temp = temp->nextcontext) {
-#ifndef DISTRIBUTION
+#if DEBUG_GRANF
         foocontext("passing context temp =", temp);
 #endif
         if (context2vstuff(taskptr, temp, ispanptr, &vstuffset)) {
-#ifndef DISTRIBUTION
+#if DEBUG_GRANF
             foopointer("vstuffsetptr = ", vstuffsetptr);
             foopointer("vstuffset = ", vstuffset);
             foopointer("&vstuffset->next = ", &((typeitemheader *)vstuffset)->next);

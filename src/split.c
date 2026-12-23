@@ -18,16 +18,12 @@ bool splitcrumupwards(typecuc *father) {
 
     splitsomething = FALSE;
     if (father->height <= 0)
-#ifndef DISTRIBUTION
         gerror("splitcrumupwards on bottom crum\n");
-#else
-        gerror("");
-#endif
     for (; toomanysons(father); father = (typecuc *)findfather((typecorecrum *)father)) {
         if (isfullcrum((typecorecrum *)father)) {
             levelpush(father);
             splitcrum((typecuc *)findleftson(father));
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
             fprintf(stderr, "splitcrumupwards split something\n");
             asserttreeisok((typecorecrum *)father);
 #endif
@@ -41,7 +37,7 @@ bool splitcrumupwards(typecuc *father) {
         splitcrum(father);
         splitsomething = TRUE;
     }
-#ifndef DISTRIBUTION
+#if CHECK_ENF
     asserttreeisok((typecorecrum *)father);
 #endif
     return (splitsomething);
@@ -60,11 +56,7 @@ void splitcrum(typecuc *father) {
             splitcrumsp(father);
             break;
         default:
-#ifndef DISTRIBUTION
             gerror("splitcrum: bad enftype\n");
-#else
-            gerror("");
-#endif
     }
     setwispupwards(father, 0);
 }
@@ -129,11 +121,7 @@ void peelcrumoffnd(typecorecrum *ptr) {
     INT ofatherage, optrage;
     /* fprintf(stderr,"peelcrumoffnd\n");       */
     if (isfullcrum(ptr)) {
-#ifndef DISTRIBUTION
         gerror("peeloffcurmnd called with fullcrum");
-#else
-        gerror("");
-#endif
     }
     father = findfather(ptr);
     ofatherage = father->age;

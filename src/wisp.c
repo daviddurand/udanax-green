@@ -46,11 +46,7 @@ void dspsub(typedsp *a, typewisp *b, typedsp *c, INT enftype) {
  case SPAN:
  return (DSPSIZESP);
  default:
- #ifndef DISTRIBUTION
  gerror ("dspsize: bad enftype\n");
- #else
- gerror("");
- #endif
  }
  return (-1);
  }
@@ -67,11 +63,7 @@ void dspsub(typedsp *a, typewisp *b, typedsp *c, INT enftype) {
  case SPAN:
  return (WIDSIZESP);
  default:
- #ifndef DISTRIBUTION
  gerror ("widsize: bad enftype\n");
- #else
- gerror("");
- #endif
  }
  return (-1);
  }
@@ -100,7 +92,7 @@ int setwispupwards(typecuc *ptr, INT testflag) {
     if (ntimeschanged) {
         ivemodified((typecorecrum *)oldptr);
     }
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     if (testflag) {
         asserttreeisok((typecorecrum *)oldptr);
     }
@@ -126,12 +118,8 @@ bool setwisp(typecorecrum *ptr) {
         case POOM:
             return (setwispnd((typecuc *)ptr));
         default:
-#ifndef DISTRIBUTION
             gerror("setwisp: bad enftype\n");
             break;
-#else
-            gerror("");
-#endif
     }
     return (-1); /* Oh, the things one has to do to make computers happy */
 }
@@ -177,15 +165,11 @@ bool setwispnd(typecuc *father) {
 
     /* remember original so can tell if changed */
     if ((ptr = findleftson(father)) == NULL) {
-#ifndef DISTRIBUTION
         gerror("in setwispnd null findleftson\n");
         clear(&father->cdsp, sizeof(father->cdsp));
         clear(&father->cwid, sizeof(father->cwid));
         ivemodified((typecorecrum *)father);
         return (TRUE);
-#else
-        gerror("");
-#endif
     }
     /* find new upper-left corner */
     movewisp(&ptr->cdsp, &mindsp);

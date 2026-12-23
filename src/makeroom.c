@@ -14,7 +14,7 @@ void makeroomonleftnd(typecuc *father, typedsp *offset, typewid *origin, typedsp
     tumbler base;
     INT i;
     INT savedebug;
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     savedebug = debug;
     /*if(!is1story(offset)){ debug = TRUE; } */
     foo("entering makeroomonleftnd\n");
@@ -22,25 +22,25 @@ void makeroomonleftnd(typecuc *father, typedsp *offset, typewid *origin, typedsp
     prologuend((typecorecrum *)father, offset, grasp, (typedsp *)NULL);
     for (i = 0; i < widsize(father->cenftype); ++i) {
         if (tumblercmp(&origin->dsas[i], &grasp->dsas[i]) == LESS) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
             footumbler(" origin = ", &origin->dsas[i]);
             footumbler(" grasp = ", &grasp->dsas[i]);
 #endif
             tumblersub(&grasp->dsas[i], &origin->dsas[i], &base);
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
             footumbler(" base = ", &base);
             footumbler(" origin = ", &origin->dsas[i]);
             footumbler(" offset = ", &offset->dsas[i]);
 #endif
             tumblersub(&origin->dsas[i], &offset->dsas[i], &newdsp.dsas[i]);
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
             footumbler(" newdsp = ", &newdsp.dsas[i]);
 #endif
             expandcrumleftward((typecorecrum *)father, &newdsp.dsas[i], &base, i);
             prologuend((typecorecrum *)father, offset, grasp, (typedsp *)NULL);
         }
     }
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     foo("leaving makeroomonleftnd\n");
     debug = savedebug;
 #endif
@@ -48,23 +48,23 @@ void makeroomonleftnd(typecuc *father, typedsp *offset, typewid *origin, typedsp
 
 void expandcrumleftward(typecorecrum *crumptr, tumbler *newdsp, tumbler *base, INT index) {
     typecorecrum *ptr;
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     foo("entering expandcrum leftward \n");
 #endif
     movetumbler(newdsp, &crumptr->cdsp.dsas[index]);
     tumbleradd(base, &crumptr->cwid.dsas[index], &crumptr->cwid.dsas[index]);
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     footumbler("in expandcrumleftward cwid = ", &crumptr->cwid.dsas[index]);
 #endif
     ptr = findleftson((typecuc *)crumptr);
     for (; ptr; ptr = (typecorecrum *)findrightbro(ptr)) {
         tumbleradd(base, &ptr->cdsp.dsas[index], &ptr->cdsp.dsas[index]);
         ivemodified(ptr);
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
         footumbler("in expandcrumleftward cdsp = ", &crumptr->cdsp.dsas[index]);
 #endif
     }
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     foo("leaveing expandcrum leftward \n");
 #endif
 }

@@ -48,7 +48,7 @@ void intersectlinksets(typetask *taskptr, typelinkset linkset1, typelinkset link
     typelinkset temp2;
     typelinkset temp3;
     INT olddebug = debug;
-#ifndef DISTRIBUTION
+#if DEBUG_SPANF
     if (debug) {
         fprintf(stderr, "\nINTERSECTLINKSETS\n");
         fooitemset("", (typeitemset)linkset1);
@@ -69,7 +69,7 @@ void intersectlinksets(typetask *taskptr, typelinkset linkset1, typelinkset link
         *linkset4ptr = NULL;
 
     if (*linkset4ptr) {
-#ifndef DISTRIBUTION
+#if DEBUG_SPANF
         if (debug) {
             fprintf(stderr, "*linkset4ptr = %p\n", *linkset4ptr);
         }
@@ -93,7 +93,7 @@ void intersectlinksets(typetask *taskptr, typelinkset linkset1, typelinkset link
         temp1 = linkset3;
         linkset3 = NULL;
     }
-#ifndef DISTRIBUTION
+#if DEBUG_SPANF
     if (debug) {
         fprintf(stderr, "temp1 = %p, linkset2 = %p, linkset3 = %p\n", temp1, linkset2, linkset3);
     }
@@ -128,7 +128,7 @@ void intersectlinksets(typetask *taskptr, typelinkset linkset1, typelinkset link
 
 typelink *makelinkitem(typetask *taskptr, typeisa *linkisa) {
     typelink *link;
-#ifndef DISTRIBUTION
+#if DEBUG_SPANF
     footumbler("makelinkitem", linkisa);
 #endif
     link = (typelink *)taskalloc(taskptr, sizeof(typelink));

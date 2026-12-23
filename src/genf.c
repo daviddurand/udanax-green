@@ -99,22 +99,14 @@ bool isemptyenfilade(typecuc *ptr) {
             return (iszerolock(ptr->cwid.dsas, (unsigned)widsize(ptr->cenftype)) &&
                     iszerolock(ptr->cdsp.dsas, (unsigned)dspsize(ptr->cenftype)));
         default:
-#ifndef DISTRIBUTION
             gerror("isempytenfilade - bad enftype");
-#else
-            gerror("");
-#endif
     }
 }
 
 /* Just does pointer following */
 typecuc *functionweakfindfather(typecorecrum *ptr) {
     if (!ptr) {
-#ifndef DISTRIBUTION
         gerror("weakfindfater called with NULL\n");
-#else
-        gerror("");
-#endif
     }
     if (isfullcrum(ptr)) /* what about spanf*/
         return (NULL);
@@ -207,12 +199,10 @@ typecorecrum *findleftson(register typecuc *ptr) {
         if (oldage != RESERVED)
             reserve((typecorecrum *)ptr);
         if (ptr->sonorigin.diskblocknumber == 0) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
             dump((typecorecrum *)ptr);
-            gerror("trying to read 0 block\n");
-#else
-            gerror("");
 #endif
+            gerror("trying to read 0 block\n");
         }
         inloaf(ptr);
         /* THIS IS A REAL REJUVINATE FOR A RESERVE*/
@@ -249,16 +239,12 @@ void levelpush(typecuc *fullcrumptr) {
     typecuc *new;
     typediskloafptr temploafptr;
 
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     fprintf(stderr, "in levelpush");
     /*checkwholesubtree(fullcrumptr);*/
 #endif
     if (!isfullcrum((typecorecrum *)fullcrumptr))
-#ifndef DISTRIBUTION
         gerror("Levelpush not called with fullcrum.");
-#else
-        gerror("");
-#endif
     new = (typecuc *)createcrum((INT)fullcrumptr->height, (INT)fullcrumptr->cenftype);
     new->isleftmost = TRUE;
 
@@ -271,7 +257,7 @@ void levelpush(typecuc *fullcrumptr) {
     setwispupwards(new, 1);
     ivemodified((typecorecrum *)new);
     ivemodified((typecorecrum *)fullcrumptr); /* is this redundant*/
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     fprintf(stderr, "leaving levelpush");
 #endif
 }
@@ -304,11 +290,7 @@ void levelpull(typecuc *fullcrumptr) {
     return;
     /*
      if (!isfullcrum (fullcrumptr))
-     #ifndef DISTRIBUTION
      gerror ("Levelpull not called with fullcrum.");
-     #else
-     gerror("");
-     #endif
      if (fullcrumptr->numberofsons > 1)
      return;
      if (fullcrumptr->height <= 1)
@@ -333,20 +315,16 @@ void disown(typecorecrum *crumptr) {
     typecuc *father;
 
     if (isfullcrum(crumptr)) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
         dump(crumptr);
-        gerror("can't disownnomodify fullcrum\n");
-#else
-        gerror("");
 #endif
+        gerror("can't disownnomodify fullcrum\n");
     }
     if (!(father = weakfindfather(crumptr))) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
         dump(crumptr);
-        gerror("disownnomodify called without a father.\n");
-#else
-        gerror("");
 #endif
+        gerror("disownnomodify called without a father.\n");
     }
     disownnomodify(crumptr);
     ivemodified((typecorecrum *)father);
@@ -357,20 +335,16 @@ void disownnomodify(typecorecrum *crumptr) {
     typecorecrum *left, *right;
 
     if (isfullcrum(crumptr)) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
         dump(crumptr);
-        gerror("can't disownnomodify fullcrum\n");
-#else
-        gerror("");
 #endif
+        gerror("can't disownnomodify fullcrum\n");
     }
     if (!(father = weakfindfather((typecorecrum *)crumptr))) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
         dump((typecorecrum *)crumptr);
-        gerror("disownnomodify called without a father.\n");
-#else
-        gerror("");
 #endif
+        gerror("disownnomodify called without a father.\n");
     }
     right = findrightbro(crumptr);
     father->numberofsons -= 1;
@@ -402,17 +376,9 @@ void adopt(typecorecrum *new, INT relative, typecorecrum *old) {
     typecorecrum *left, *right;
 
     if (!new || !old)
-#ifndef DISTRIBUTION
         qerror("adopt with NULL\n");
-#else
-        gerror("");
-#endif
     if (new == old)
-#ifndef DISTRIBUTION
         qerror("adopt with both crums same.\n");
-#else
-        gerror("");
-#endif
     /*  if (isfullcrum(new))
      qerror ("adopt called with fullcrum\n");
      */
@@ -433,42 +399,26 @@ void adopt(typecorecrum *new, INT relative, typecorecrum *old) {
             break;
         case RIGHTBRO:
             if (new->height != old->height)
-#ifndef DISTRIBUTION
                 qerror("adopt 1\n");
-#else
-                gerror("");
-#endif
             left = old;
             father = findfather(left);
             right = findrightbro(left);
             break;
         case LEFTBRO:
             if (new->height != old->height)
-#ifndef DISTRIBUTION
                 qerror("adopt 2\n");
-#else
-                gerror("");
-#endif
             right = old;
             father = findfather(right);
             left = findleftbro(right);
             break;
         default:
-#ifndef DISTRIBUTION
             qerror("bad relative\n");
-#else
-            gerror("");
-#endif
     }
 
     if (!father)
-#ifndef DISTRIBUTION
         qerror("adopt without a father!\n");
-#else
-        gerror("");
-#endif
     if (father->height != new->height + 1) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
         fprintf(stderr, "father =\n");
         dump((typecorecrum *)father);
         fprintf(stderr, "\nnew =\n");
@@ -476,10 +426,8 @@ void adopt(typecorecrum *new, INT relative, typecorecrum *old) {
         fprintf(stderr, "\nold =\n");
         dump(old);
         fprintf(stderr, "relative = %" XU_PRId "\n", relative);
-        qerror("height mismatch in adopt\n");
-#else
-        gerror("");
 #endif
+        qerror("height mismatch in adopt\n");
     }
     if (left) {
         left->rightbro = new;

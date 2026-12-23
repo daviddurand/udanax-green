@@ -296,11 +296,7 @@ void shellsort(typecorecrum *v[], INT n) {
 
     tumbler tarray[100], *tarrayp[100], *temptp;
     if (n > 100) {
-#ifndef DISTRIBUTION
         gerror("fatal error in shellsort in be under recombine - n > 100");
-#else
-        gerror("sort crash");
-#endif
     }
     for (i = 0; i < n; i++) { /* build up a list of sumps of disp[0] and dsp[1]*/
         /* for compare crums diagonally hack */
@@ -335,7 +331,7 @@ void fixincoresubtreewids(typecuc *ptr) {
         fixincoresubtreewids((typecuc *)son);
     }
     if (setwisp((typecorecrum *)ptr)) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
         fprintf(stderr, "fixing %p \n", ptr);
 #endif
     }

@@ -33,11 +33,9 @@ static int primes[] = {3,   7,   11,  17,  37,  41,  59,  71,  97,  103,
 
 static conscell *berttable[NUMBEROFBERTTABLE];
 
-#ifndef DISTRIBUTION
 static char *bertModeNames[] = {"BADMODE", "ONLY", "COPYIF", "COPY"};
 static char *bertTypeNames[] = {"NOBERT", "READBERT", "WRITEBERT"};
 static char bertMsgBuf[256] = "";
-#endif
 
 /*  checkforopen
     Returns:  >0 for sufficiently open
@@ -110,7 +108,7 @@ void logbertmodified(tumbler *tp, int connection) {
 void incrementopen(tumbler *tp, int connection) {
     conscell *p;
     bertentry *bert;
-#ifndef DISTRIBUTION
+#if DEBUG_BERT
     fprintf(stderr, "incrementopen:  user = %d  tp = ", connection);
     dumptumbler(tp);
     fprintf(stderr, "\n");
@@ -127,7 +125,7 @@ void addtoopen(tumbler *tp, int connection, int created, int type) {
     int hash;
     conscell *consp;
     bertentry *ptr;
-#ifndef DISTRIBUTION
+#if DEBUG_BERT
     /* Fixed: 'type' (client-supplied) indexed bertTypeNames[] unchecked;
        doopen() now validates it, and this is a backstop. */
     fprintf(stderr, "addtoopen:  user = %d  type = %s  created = %d  tp = ", connection,
@@ -158,7 +156,7 @@ bool removefromopen(tumbler *tp, int connection) {
     conscell *temp;
     bertentry *bert;
     int status;
-#ifndef DISTRIBUTION
+#if DEBUG_BERT
     fprintf(stderr, "removefromopen:  user = %d  tp = ", connection);
     dumptumbler(tp);
     fprintf(stderr, "\n");
@@ -199,7 +197,7 @@ void exitbert(int connection) {
     conscell *p, *oldptr, *next;
     bertentry *bert;
     int i;
-#ifndef DISTRIBUTION
+#if DEBUG_BERT
     fprintf(stderr, "exitbert:  user = %d\n", connection);
 #endif
     /* Fixed: oldptr was reset only once (not per bucket), so a match at the
@@ -329,28 +327,28 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
 }
 
 bool doclose(typetask *taskptr, tumbler *tp, int connection) {
-#ifndef DISTRIBUTION
+#if DEBUG_BERT
     fprintf(stderr, "doclose: user = %d  tp = ", connection);
     dumptumbler(tp);
     fprintf(stderr, "\n");
 #endif
-    if (!removefromopen(tp, connection))
-#ifndef DISTRIBUTION
-        fprintf(stderr, "Bert was not open!\n")
+    if (!removefromopen(tp, connection)) {
+#if DEBUG_BERT
+        fprintf(stderr, "Bert was not open!\n");
 #endif
-            ;
+    }
     return TRUE; /* for now, so as to not upset front-end */
 }
 
 void dobertexit(int connection) {
-#ifndef DISTRIBUTION
+#if DEBUG_BERT
     fprintf(stderr, "dobertexit: user = %d\n", connection);
 #endif
     exitbert(connection);
 }
 
 void deleteversion(tumbler *tp) {
-#ifndef DISTRIBUTION
+#if DEBUG_BERT
     fprintf(stderr, "deleteversion: tp = ");
     dumptumbler(tp);
     fprintf(stderr, "\n");

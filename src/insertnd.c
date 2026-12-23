@@ -21,23 +21,17 @@ void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
     INT olddiff, newdiff;
     tumbler oldwid;
 #ifdef UndEfInEd
-#ifndef xDISTRIBUTION
     foo("insertnd\n");
     if ((ntaskorcommand % 100) == 0) { /* do only 1/n of the time */
         fprintf(stderr, "entering insertnd\n");
         asserttreeisok(fullcrumptr);
     }
 #endif
-#endif
 
     olddiff = widdiffs(fullcrumptr);
     oldheight = fullcrumptr->height;
     if (iszerotumbler(&width->dsas[index]))
-#ifndef DISTRIBUTION
         gerror("zero width in insertnd\n");
-#else
-        gerror("");
-#endif
     tumblercopy(&fullcrumptr->cwid.dsas[V], &oldwid);
     switch (fullcrumptr->cenftype) {
 
@@ -55,14 +49,10 @@ void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
             /*fixincoresubtreewids(fullcrumptr);// a temp kluge zzz till we find where setwisp isnt called//*/
             break;
         default:
-#ifndef DISTRIBUTION
             gerror("insertnd: bad enftype\n");
-#else
-            gerror("");
-#endif
     }
     if (/*TRUE||*/ bothertorecombine || (fullcrumptr->height != oldheight)) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
         if (!bothertorecombine) {
             fprintf(stderr, "insertnd recombineing and notbothertorecombine\n");
         }
@@ -70,7 +60,7 @@ void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
         recombine(fullcrumptr);
     }
     newdiff = widdiffs(fullcrumptr);
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     if (FALSE && (fullcrumptr->cenftype == POOM) && olddiff != newdiff) {
         fprintf(stderr, "insertnd  possible error dumping widdiffs%" XU_PRId " %" XU_PRId "\n\r",
                 olddiff, newdiff);
@@ -79,7 +69,7 @@ void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
         asserttreeisok((typecorecrum *)fullcrumptr);
     }
 #endif
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     if (FALSE && fullcrumptr->cenftype == POOM &&
         tumblereq(&oldwid, &fullcrumptr->cwid.dsas[V])) { /* remember links this code doesnt work*/
         fprintf(stderr, "insertnd no change after insert\n");
@@ -107,7 +97,7 @@ void makegappm(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid
     typewid foffset, fgrasp;
     INT i /*,enfheight*/;
 
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     foo("makegappm\n");
     checkwholesubtree(fullcrumptr);
 #endif
@@ -133,12 +123,10 @@ void makegappm(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid
             case 2:
                 break;
             case -1: /* THRUME*/
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
                 dump(ptr);
-                gerror("makegappm can't classify crum\n");
-#else
-                gerror("");
 #endif
+                gerror("makegappm can't classify crum\n");
                 break;
             case 1: /*9-17-87 fix */
                 tumbleradd(&ptr->cdsp.dsas[V], &width->dsas[V], &ptr->cdsp.dsas[V]);
@@ -146,17 +134,13 @@ void makegappm(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid
                 ivemodified(ptr);
                 break;
             default:
-#ifndef DISTRIBUTION
                 gerror("unexpected cutsection\n");
-#else
-                gerror("");
-#endif
                 break;
         }
     }
     setwidnd(father);
     setwispupwards(findfather((typecorecrum *)father), 1);
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     foo("leaving makegappm\n");
 #endif
 }
@@ -177,15 +161,11 @@ INT doinsertnd(typecuc *father, typewid *origin, typewid *width, type2dbottomcru
                INT index) {
     typedsp offset;
 
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     foo("doinsertnd\n");
 #endif
     if (iszerotumbler(&width->dsas[index]))
-#ifndef DISTRIBUTION
-        /*q*/ gerror("zero width in doinsertnd\n");
-#else
-        gerror("");
-#endif
+        gerror("zero width in doinsertnd\n");
     if (isemptyenfilade(father)) {
         firstinsertionnd(father, origin, width, infoptr);
         return (FALSE);
@@ -214,11 +194,7 @@ INT insertmorend(typecuc *father, typedsp *offset, typewid *origin, typewid *wid
     INT temp;
 
     if (iszerotumbler(&width->dsas[index]))
-#ifndef DISTRIBUTION
         gerror("zero width in insertmorend\n");
-#else
-        gerror("");
-#endif
     makeroomonleftnd(father, offset, origin, &grasp);
     if (father->height == 1) {
         return (insertcbcnd(father, &grasp, origin, width, infoptr));
@@ -238,7 +214,7 @@ INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin, typewid *width
     typecorecrum *ptr, *new;
     bool splitsomething;
 
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     foo("insertcbcnd\n");
 #endif
     for (ptr = findleftson(father); ptr; ptr = findrightbro(ptr)) {
@@ -258,11 +234,7 @@ INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin, typewid *width
     adopt(new, SON, (typecorecrum *)father);
     dspsub(origin, grasp, &new->cdsp, (INT)father->cenftype);
     if (iszerolock((tumbler *)width, 2))
-#ifndef DISTRIBUTION
         gerror("zero width in insertnd\n");
-#else
-        gerror("");
-#endif
     movewisp(width, &new->cwid);
     move2dinfo(infoptr, &((type2dcbc *)new)->c2dinfo);
     ivemodified(new);
@@ -280,11 +252,7 @@ typecorecrum *findsontoinsertundernd(typecuc *father, typedsp *grasp, typewid *o
     tumbler spanend, sonstart;
 
     if (iszerotumbler(&width->dsas[index]))
-#ifndef DISTRIBUTION
         gerror("width is zero in findsontoinsertundernd\n");
-#else
-        gerror("");
-#endif
     tumbleradd(&origin->dsas[index], &width->dsas[index], &spanend);
     ptr = nearestonleft = findleftson(father);
     for (; ptr; ptr = findrightbro(ptr)) {

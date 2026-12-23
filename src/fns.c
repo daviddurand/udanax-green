@@ -44,12 +44,11 @@ void copy(/* kluged unix version for speed */
     (void)getcopy(taskptr, &docisa, &vsa, &localspecset);
     (void)putcopy(taskptr);
     if (!docopy(taskptr, &docisa, &vsa, /*& ECH according to lint*/
-                &localspecset))         /* zzz aug 21 1999 reg ? this may cause trouble **/
-#ifndef DISTRIBUTION
+                &localspecset)) {       /* zzz aug 21 1999 reg ? this may cause trouble **/
+#if DEBUG_FEBE
         fprintf(stderr, "copy failed \n");
-#else
-        ;
 #endif
+    }
 }
 #endif
 
@@ -79,12 +78,11 @@ void insert(/* cheating version for unix zzz */
         return;
     }
     putinsert(taskptr);
-    if (!doinsert(taskptr, &docisa, &vsa, textset))
-#ifndef DISTRIBUTION
+    if (!doinsert(taskptr, &docisa, &vsa, textset)) {
+#if DEBUG_FEBE
         fprintf(stderr, "requestfailed in insert\n");
-#else
-        ;
 #endif
+    }
 }
 
 void createlink(typetask *taskptr) {
@@ -150,12 +148,11 @@ void rearrange(/* speed hack for unix */
         return;
     }
     putrearrange(taskptr);
-    if (!dorearrange(taskptr, &docisa, &cutseq))
-#ifndef DISTRIBUTION
+    if (!dorearrange(taskptr, &docisa, &cutseq)) {
+#if DEBUG_FEBE
         fprintf(stderr, "rearrange failed \n");
-#else
-        ;
 #endif
+    }
 }
 
 void retrievev(typetask *taskptr) {
@@ -213,7 +210,7 @@ void findnextnlinksfromtothree(typetask *taskptr) {
 }
 
 void navigateonht(typetask *taskptr) {
-#ifndef DISTRIBUTION
+#if DEBUG_FEBE
     error(taskptr, "GACK !  (historical trace)\n");
 #endif
     /*
@@ -305,12 +302,11 @@ void deletevspan(/* kluged unix version for speed */
         return;
     }
     putdeletevspan(taskptr);
-    if (!dodeletevspan(taskptr, &docisa, &vspan))
-#ifndef DISTRIBUTION
+    if (!dodeletevspan(taskptr, &docisa, &vspan)) {
+#if DEBUG_FEBE
         fprintf(stderr, "deletevspan failed \n");
-#else
-        ;
 #endif
+    }
 }
 
 void retrieveendsets(typetask *taskptr) {

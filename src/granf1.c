@@ -17,21 +17,17 @@ bool findorgl(/*BERT*/
     int temp;
 
     if (/*backenddaemon &&*/ (temp = checkforopen(isaptr, type, user)) <= 0) {
-#ifndef DISTRIBUTION
         if (!isxumain) {
+#if DEBUG_GRANF
             fprintf(stderr, "orgl for ");
             dumptumbler(isaptr);
             fprintf(stderr, " not open in findorgl temp = %d\n", temp);
-            return FALSE;
+#endif
             /*gerror("Temporary crash in findorgl\n");*/
             /* ECH ?? or should I simply return FALSE? */
-        }
-#else
-        if (!isxumain) {
             *orglptr = NULL;
             return FALSE;
         }
-#endif
     }
     *orglptr = fetchorglgr(taskptr, granfptr, isaptr);
     return (*orglptr ? TRUE : FALSE);
@@ -51,7 +47,7 @@ bool ispanset2vstuffset(typetask *taskptr, typegranf granfptr, typeispanset ispa
                         typevstuffset *vstuffsetptr) {
     typevstuffset *save;
     save = vstuffsetptr;
-#ifndef DISTRIBUTION
+#if DEBUG_GRANF
     if (debug) {
         fprintf(stderr, "\n\nISPANSET2VSTUFFSET\n");
         fooitemset("", (typeitemset)ispanset);
@@ -61,7 +57,7 @@ bool ispanset2vstuffset(typetask *taskptr, typegranf granfptr, typeispanset ispa
     for (; ispanset; ispanset = ispanset->next) {
         vstuffsetptr = ispan2vstuffset(taskptr, granfptr, ispanset, vstuffsetptr);
     }
-#ifndef DISTRIBUTION
+#if DEBUG_GRANF
     if (debug)
         fooitemset("", (typeitemset)(*save));
 #endif

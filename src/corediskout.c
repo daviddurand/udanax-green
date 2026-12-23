@@ -104,7 +104,7 @@ static void hputwiddsp(typecuc *ptr, char **loafptrptr) {
  int n;
  char *ptr;
  {
- #ifndef DISTRIBUTION
+ #if DEBUG_DISK
  int i;
 
  for (i = 0; i < n; i++) {
@@ -141,7 +141,7 @@ static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int refcount, in
     int size = varpackloafinto(father, xloafptr, refcount, flag);
 
     if (size > MAXUNTERLOAFSPACE) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
         fprintf(stderr, "packloaf: %s loaf of height %d needs more than %d bytes\n",
                 enftypestring(father->cenftype), father->height, size);
 #endif
@@ -160,21 +160,17 @@ static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int refcount
     loafptr = scratch;
     if (!flag) {
         if (!father || father->height == 0 || !loafptr) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
             dump((typecorecrum *)father);
-            gerror("bad packloaf call\n");
-#else
-            gerror("");
 #endif
+            gerror("bad packloaf call\n");
         }
         if (father->leftson && toomanysons(father)) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
             fprintf(stderr, "PANIC:  %s(%d), %" XU_PRId " sons\n", enftypestring(father->cenftype),
                     father->height, father->numberofsons);
-            qerror("Too many sons in packloaf\n");
-#else
-            gerror("");
 #endif
+            qerror("Too many sons in packloaf\n");
         }
         /*      tempptr = loafptr;*/
         loafptr += 3; /*make room for loaflength*/
@@ -200,20 +196,10 @@ static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int refcount
         movmem(scratch, xloafptr, ret);
 
         if (father->sonorigin.diskblocknumber == 0) {
-#ifndef DISTRIBUTION
-            /*dump (ptr); */
             gerror("trying to write 0 block\n");
-#else
-            gerror("");
-#endif
         }
         if (father->sonorigin.diskblocknumber == DISKPTRNULL) {
-#ifndef DISTRIBUTION
-            /*dump (ptr); */
             gerror("trying to write DSKPTRNULL block\n");
-#else
-            gerror("");
-#endif
         }
 
         return ((int)ret); /* < one loaf */
@@ -227,20 +213,16 @@ static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int refcount
             hputinloaf(((typecuc *)ptr)->sonorigin.insidediskblocknumber, loafptr, &temp);
 
             if (((typecuc *)ptr)->sonorigin.diskblocknumber == 0) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
                 dump(ptr);
-                gerror("trying to write 0 block\n");
-#else
-                gerror("");
 #endif
+                gerror("trying to write 0 block\n");
             }
             if (((typecuc *)ptr)->sonorigin.diskblocknumber == DISKPTRNULL) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
                 dump(ptr);
-                gerror("trying to write DISKPTRNULL block\n");
-#else
-                gerror("");
 #endif
+                gerror("trying to write DISKPTRNULL block\n");
             }
         }
         else {
@@ -295,12 +277,10 @@ void hputinfo(typecbc *ptr, char **loafptrptr) {
             return;
         }
         else {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
             fprintf(stderr, "weird infotype in hputinfo %" XU_PRId " \n", ptr->cinfo.infotype);
-            gerror("weird infotype in hputinfo\n");
-#else
-            gerror("");
 #endif
+            gerror("weird infotype in hputinfo\n");
             return;
         }
     }
@@ -323,11 +303,7 @@ void orglwrite(typecbc *orglcbcptr) {
     typetask task;
 
     if (!orglcbcptr) {
-#ifndef DISTRIBUTION
         gerror("in orglwrite passed NULL\n");
-#else
-        gerror("");
-#endif
     }
     inittask(&task);
     orglwritepart2(&task, orglcbcptr);
@@ -348,11 +324,7 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
 
     loaf = zzzeroloaf;
     if (!orglcbcptr)
-#ifndef DISTRIBUTION
         gerror("orglwrite argh!");
-#else
-        gerror("");
-#endif
     infoptr = &orglcbcptr->cinfo;
     orglptr = infoptr->granstuff.orglstuff.orglptr;
     if (!orglcbcptr->modified && orglptr) {
@@ -488,21 +460,15 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
     /*fprintf(stderr,"entering subtreewriterecurs \n");*/
 
     if (!father || !father->height)
-#ifndef DISTRIBUTION
         gerror("Bad subtreewrite call\n");
-#else
-        gerror("");
-#endif
     /* this, of course, assumes modified is set right */
     if (!father->modified) {
         if (father->sonorigin.diskblocknumber == DISKPTRNULL) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
             fprintf(stderr, "insubtreewriterecurs sonorigin == -1\n");
             dumpsubtree(father);
-            gerror("in subtreewriterecurs");
-#else
-            gerror("");
 #endif
+            gerror("in subtreewriterecurs");
         }
         loaffree(father);
         return;
@@ -522,14 +488,12 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
         if (ptr->height == 0 && ptr->cenftype == GRAN && ptr->cinfo.infotype != GRANTEXT &&
             ptr->cinfo.infotype != GRANORGL && ptr->cinfo.infotype != GRANORGL &&
             ptr->cinfo.infotype != GRANNULL) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
             fprintf(stderr, "bad infotypein subtreewriterecursive  = %" XU_PRId "\n",
                     ptr->cinfo.infotype);
             dump((typecorecrum *)ptr);
-            gerror("subtreewriterecurs\n");
-#else
-            gerror("");
 #endif
+            gerror("subtreewriterecurs\n");
         }
         if (ptr->height != 0) {
             subtreewriterecurs(taskptr, (typecuc *)ptr);
@@ -557,14 +521,12 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
 
 void checkmodifiednotthere(typecuc *father, char *string) {
     return;
-#ifndef DISTRIBUTION
 #ifdef UnDeFineD
     if (father->modified && (!father->leftson) /*&&father->sonor.diskblocknumber== DISKPTRNULL*/) {
         dump(father);
         fprintf(stderr, "in %s subtreewrite", string);
         gerror("in   subtreewriterecurs bad crum\n");
     }
-#endif
 #endif
 }
 static typeuberdiskloaf zzzerouberloaf;
@@ -576,11 +538,7 @@ static void uniqueoutloaf(typecuc *father, int refcount) {
     INT newloaf;
     /*fprintf(stderr,"entering uniqueoutloaf\n");*/
     if (!father->modified) {
-#ifndef DISTRIBUTION
         gerror("uniqueoutloaf called with not modified\n");
-#else
-        gerror("");
-#endif
     }
     loaf = zzzerouberloaf;
     if ((!father->leftson) && father->sonorigin.diskblocknumber != DISKPTRNULL) {

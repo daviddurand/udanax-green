@@ -42,11 +42,7 @@ bool insertspanf(typetask *taskptr, typespanf spanfptr, typeisa *isaptr, typespo
             movetumbler(isaptr, &linfo.homedoc);
         }
         else
-#ifndef DISTRIBUTION
             gerror("insertspanf - bad itemid\n");
-#else
-            gerror("");
-#endif
         movetumbler(&lstream, &crumorigin.dsas[SPANRANGE]);
         movetumbler(&lwidth, &crumwidth.dsas[SPANRANGE]);
         insertnd(taskptr, (typecuc *)spanfptr, &crumorigin, &crumwidth, &linfo, SPANRANGE);
@@ -66,7 +62,7 @@ bool findlinksfromtothreesp(typetask *taskptr, typespanf spanfptr, typespecset f
     typelinkset tolinkset;
     typelinkset threelinkset;
     INT olddebug = debug;
-#ifndef DISTRIBUTION
+#if DEBUG_SPANF
     /*debug = isxumain;*/
     if (debug) {
         fprintf(stderr, "findlinksfromtothreesp fromset = %p, toset = %p, threeset = %p\n",
@@ -171,7 +167,7 @@ bool finddocscontainingsp(typetask *taskptr, typespanset ispanset, typelinkset *
     typelinkset *headptr;
     typelink document;
     typespan docspace;
-#ifndef DISTRIBUTION
+#if DEBUG_SPANF
     if (debug) {
         fprintf(stderr, "\nFINDDOCSCONTAININGsp\n");
         fooitemset("", (typeitemset)ispanset);
@@ -198,7 +194,7 @@ bool finddocscontainingsp(typetask *taskptr, typespanset ispanset, typelinkset *
         }
         contextfree(context);
     }
-#ifndef DISTRIBUTION
+#if DEBUG_SPANF
     if (debug)
         fooitemset("", (typeitemset)(*headptr));
 #endif
@@ -214,7 +210,7 @@ bool retrieveendsetsfromspanf(typetask *taskptr, typespecset specset, typespecse
     typesporglset tosporglset;
     typesporglset threesporglset;
     bool temp;
-#ifndef DISTRIBUTION
+#if DEBUG_SPANF
     if (debug) {
         fprintf(stderr, "retrieveendsetsfromspanf\n");
         fooitemset("", (typeitemset)specset);

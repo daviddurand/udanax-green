@@ -40,7 +40,7 @@ int main(void) {
     sprintf(buf, "ln%d.%d.%d:%d", local->tm_mon + 1, local->tm_mday, local->tm_hour, local->tm_min);
     //interfaceinput = fopen(buf, "w");
     /*
-     #ifndef DISTRIBUTION
+     #if DEBUG_FEBE
      sprintf(buf,"febe%d.%d.%d:%d",local->tm_mon+1,local->tm_mday,local->tm_hour,local->tm_min);
      febelog = fopen(buf, "w");
      #endif

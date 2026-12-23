@@ -61,11 +61,7 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
     INT size;
 
     if (!uloafptr || !father || father->height <= 0) {
-#ifndef DISTRIBUTION
         gerror("bad varunpackloaf call\n");
-#else
-        gerror("");
-#endif
     }
     xloafptr = lookinsideloaffor(insidediskblocknumber, uloafptr);
     loafp = (char *)xloafptr;
@@ -74,26 +70,22 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
     hgetfromloaf(&isapex, loafp);
     /*fprintf(stderr,"isapex = %d\n",isapex);*/
     if (isapex /*ISAPEX*/) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
         dumphexstuff((char *)uloafptr);
         dumphexstuff((char *)xloafptr);
-        gerror("attempt to read apex in varumpackloaf\n");
-#else
-        gerror("");
 #endif
+        gerror("attempt to read apex in varumpackloaf\n");
     }
     hgetfromloaf(&height, loafp);
 
     if (height != father->height - 1) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
         dump((typecorecrum *)father);
         dumphexstuff((char *)uloafptr);
         fprintf(stderr, "next thing = %" XU_PRId "\n", intof((humber)loafp));
         fprintf(stderr, "father height = %d %" XU_PRId "\n", father->height, height);
-        gerror("height mismatch in varunpackloaf\n");
-#else
-        gerror("");
 #endif
+        gerror("height mismatch in varunpackloaf\n");
     }
 #ifdef glurg
     father->modified = FALSE;
@@ -101,11 +93,7 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
     hgetfromloaf(&enftype, loafp);
 
     if (enftype != father->cenftype) {
-#ifndef DISTRIBUTION
         gerror("enftype mismatch in varunpackloaf\n");
-#else
-        gerror("");
-#endif
     }
     hgetfromloaf(&numberofsonstoread, loafp);
     hgetfromloaf(&refcount, loafp);
@@ -120,22 +108,18 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
             hgetfromloaf(&ptr->sonorigin.insidediskblocknumber, loafp);
 
             if (ptr->sonorigin.diskblocknumber == 0) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
                 dumphexstuff(loafp);
                 dump((typecorecrum *)ptr);
                 dumphexstuff((char *)uloafptr);
-                gerror("trying to read 0 block\n");
-#else
-                gerror("");
 #endif
+                gerror("trying to read 0 block\n");
             }
             if (ptr->sonorigin.diskblocknumber == DISKPTRNULL) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
                 dump((typecorecrum *)ptr);
-                gerror("trying to read DISKPTRNULL block\n");
-#else
-                gerror("");
 #endif
+                gerror("trying to read DISKPTRNULL block\n");
             }
         }
         else {
@@ -149,17 +133,9 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
 void inloaf(typecuc *father) {
     typediskloaf loaf;
     if (father->height == 0)
-#ifndef DISTRIBUTION
         gerror("inloaf on bottom crum\n");
-#else
-        gerror("");
-#endif
     if (father->leftson)
-#ifndef DISTRIBUTION
         gerror("Its already got sons, and we aren't going to use pseudo-crums!\n");
-#else
-        gerror("");
-#endif
     readloaf(&loaf, father->sonorigin);
     unpackloaf(father->sonorigin.insidediskblocknumber, &loaf, father);
     /*nchecknumofsons(father);*/
@@ -203,20 +179,16 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     hgetfromloaf(&temp, loafp);
     ptr->sonorigin.diskblocknumber = temp;
     if (ptr->sonorigin.diskblocknumber == 0) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
         dump((typecorecrum *)ptr);
-        gerror("trying to write 0 block\n");
-#else
-        gerror("");
 #endif
+        gerror("trying to write 0 block\n");
     }
     if (ptr->sonorigin.diskblocknumber == DISKPTRNULL) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
         dump((typecorecrum *)ptr);
-        gerror("trying to write DSKPTRNULL block\n");
-#else
-        gerror("");
 #endif
+        gerror("trying to write DSKPTRNULL block\n");
     }
     hgetfromloaf(&temp, loafp);
     ptr->sonorigin.insidediskblocknumber = temp;
@@ -341,15 +313,7 @@ void hgetinfo(/*this assumes ptr crum is ok except for info*/
 
  fprintf(stderr,"in finmoveinfo bad case  = %d\n",toptr->cinfo.infotype);
 
- ifndef DISTRIBUTION
-
  gerror("in finmoveinfo bad case  ");
-
- else
-
- gerror("");
-
- endif
 
  return;
 

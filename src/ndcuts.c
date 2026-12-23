@@ -24,7 +24,7 @@ void makecutsnd(typecuc *fullcrumptr, typeknives *knives) {
         clear(&offset, sizeof(offset));
         makecutsdownnd(fullcrumptr, &offset, knives);
     }
-#ifndef DISTRIBUTION
+#if CHECK_ENF
     asserttreeisok((typecorecrum *)fullcrumptr);
 #endif
 }
@@ -122,23 +122,23 @@ void makecutsbackuptohere(typecuc *ptr, typewid *offset, typeknives *knives) {
     if (!isfullcrum((typecorecrum *)ptr)) {
         if (toomanysons(ptr)) {
             while (toomanysons(ptr)) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
                 fprintf(stderr, "setwispupwards 4\n");
 #endif
                 /**/ setwispupwards(ptr, 0); /**/
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
                 fprintf(stderr, "toomanysons peel\n");
 #endif
                 peeloffcorrectson((typecorecrum *)ptr, knives);
             }
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
             fprintf(stderr, "calling makecutsbackuptohere\n");
 #endif
             makecutsbackuptohere(ptr, offset, knives);
         }
     }
     else if (toomanysons(ptr)) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
         fprintf(stderr, "________________toomanysons in fullcrum\n");
 #endif
     }
@@ -166,7 +166,7 @@ void makeithcutonson(typecorecrum *ptr, typewid *offset, typecorecrum *son, type
                      typeknives *knives, INT i) {
     INT temp;
     if (!crumiscutbyithknife((typecuc *)ptr, offset, knives, i)) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
         fprintf(stderr, "foo return in makeithcutonson\n");
 #endif
         return;
@@ -178,7 +178,7 @@ void makeithcutonson(typecorecrum *ptr, typewid *offset, typecorecrum *son, type
             /**/ setwispupwards((typecuc *)ptr, 1); /**/
             /*prologuend(ptr,offset,grasp,NULL);*/
             if (((typecuc *)ptr)->numberofsons == 0) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
                 displaycutspm(knives);
                 dumpwid(offset, ptr->cenftype);
                 fprintf(stderr, "sons went away\n");
@@ -191,24 +191,18 @@ void makeithcutonson(typecorecrum *ptr, typewid *offset, typecorecrum *son, type
         }
         (void)findleftson((typecuc *)ptr); /* make sure its in core*/
         if (((typecuc *)ptr)->numberofsons == 0) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
             displaycutspm(knives);
             dumpwid(offset, ptr->cenftype);
             fprintf(stderr, "____sons went away\n");
             dump(ptr);
             check((typecuc *)ptr);
-            gerror("sons went away");
-#else
-            gerror("");
 #endif
+            gerror("sons went away");
         }
     }
     else if (temp == THRUME) {
-#ifndef DISTRIBUTION
         gerror("makecutsbackuptohere crum not cut");
-#else
-        gerror("");
-#endif
     }
 }
 
@@ -280,18 +274,10 @@ void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle) {
     typedsp offset;
 
     if (!roomformoresons((typecuc *)newuncle)) {
-#ifndef DISTRIBUTION
         gerror("noroomfor more  sons for newuncle\n");
-#else
-        gerror("");
-#endif
     }
     if (isfullcrum(ptr)) {
-#ifndef DISTRIBUTION
         gerror("peeloffcurmnd called with fullcrum");
-#else
-        gerror("");
-#endif
     }
     ivemodified(ptr); /* to set father->modified*/
     father = findfather(ptr);
@@ -336,11 +322,7 @@ void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle) {
     setwispupwards((typecuc *)newuncle, 0);
     setwispupwards(father, 1);
     if (toomanysons((typecuc *)newuncle)) {
-#ifndef DISTRIBUTION
         gerror("toomany sons for newuncle\n");
-#else
-        gerror("");
-#endif
     }
     /*fprintf(stderr,"calling fixincoresubtreewids\n");*/
     /*fixincoresubtreewids(findfullcrum(ptr));*/
@@ -388,34 +370,24 @@ void slicecbcpm(typecorecrum *ptr, typewid *offset, typecorecrum *new, tumbler *
 
     prologuend(ptr, offset, &grasp, /*&reach*/ (typedsp *)NULL);
     if (whereoncrum(ptr, offset, cut, index) != THRUME)
-#ifndef DISTRIBUTION
         gerror("Why are you trying to slice me?\n");
-#else
-        gerror("");
-#endif
     if (!lockis1story(ptr->cwid.dsas, (unsigned)widsize(enftype)))
-#ifndef DISTRIBUTION
         gerror("Not one story in POOM wid\n");
-#else
-        gerror("");
-#endif
 
     tumblersub(cut, &grasp.dsas[index], &localcut);
 
     if (localcut.exp != ptr->cwid.dsas[index].exp) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
         dump(ptr);
         dump(new);
         dumptumbler(cut);
         dumptumbler(&localcut);
         dumpwholetree(ptr);
-        gerror("Oh well, I thought I understood this1\n");
-#else
-        gerror("");
 #endif
+        gerror("Oh well, I thought I understood this1\n");
     }
     if (!is1story(&localcut)) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
         fprintf(stderr, "\nin slicecbcpm  ptr \n");
         dump(ptr);
         fprintf(stderr, "\nin slicecbcpm new  \n");
@@ -430,17 +402,11 @@ void slicecbcpm(typecorecrum *ptr, typewid *offset, typecorecrum *new, tumbler *
         dumptumbler(&localcut);
         fprintf(stderr, "\nin slicecbcpm wholedamn tree  \n");
         dumpwholetree(ptr);
-        gerror("Oh well, I thought I understood this2\n");
-#else
-        gerror("");
 #endif
+        gerror("Oh well, I thought I understood this2\n");
     }
     if (tumblerlength(cut) != tumblerlength(&ptr->cwid.dsas[index]))
-#ifndef DISTRIBUTION
         gerror("level mismatch\n");
-#else
-        gerror("");
-#endif
 
     movewisp(&ptr->cwid, &newwid);
     /* REVIEW(c17): possible: this sets the width in EVERY dimension to the cut offset
@@ -474,57 +440,41 @@ void slicecbcpm(typecorecrum *ptr, typewid *offset, typecorecrum *new, tumbler *
  tumbler localcut;
  typewid newwid;
  INT enftype, i;
- #ifndef DISTRIBUTION
+ #if DEBUG_ENF
  fprintf(stderr,"entering slicecpcpm \n");
  #endif
  enftype = ptr->cenftype;
 
  prologuend (ptr, offset, &grasp, //&reach// NULL);
  if (whereoncrum (ptr, offset, cut, index) != THRUME)
- #ifndef DISTRIBUTION
  gerror ("Why are you trying to slice me?\n");
- #else
- gerror("");
- #endif
  if (!lockis1story (ptr->cwid.dsas, widsize(enftype)))
- #ifndef DISTRIBUTION
  gerror ("Not one story in POOM wid\n");
- #else
- gerror("");
- #endif
 
  tumblersub (cut, &grasp.dsas[index], &localcut);
 
  if (localcut.exp != ptr->cwid.dsas[index].exp ) {
- #ifndef DISTRIBUTION
+ #if DEBUG_ENF
  dump(ptr);
  dump(new);
  dumptumbler(cut);
  dumptumbler(&localcut);
  dumpwholetree(ptr);
- gerror ("Oh well, I thought I understood this1\n");
- #else
- gerror("");
  #endif
+ gerror ("Oh well, I thought I understood this1\n");
  }
  if (!is1story (&localcut)) {
- #ifndef DISTRIBUTION
+ #if DEBUG_ENF
  dump(ptr);
  dump(new);
  dumptumbler(cut);
  dumptumbler(&localcut);
  dumpwholetree(ptr);
- gerror ("Oh well, I thought I understood this2\n");
- #else
- gerror("");
  #endif
+ gerror ("Oh well, I thought I understood this2\n");
  }
  if (tumblerlength (cut) != tumblerlength (&ptr->cwid.dsas[index]))
- #ifndef DISTRIBUTION
  gerror ("level mismatch\n");
- #else
- gerror("");
- #endif
 
  movewisp (&ptr->cwid, &newwid);
  for (i = 0; i < widsize(enftype); i++) {// I really don't understand this loop //

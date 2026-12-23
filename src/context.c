@@ -154,11 +154,7 @@ INT whereoncontext(register typecontext *ptr, tumbler *address,
             tumbleradd(&left, &ptr->contextwid.dsas[index], &right);
             break;
         default:
-#ifndef DISTRIBUTION
             gerror("whereoncontext: bad enftype\n");
-#else
-            gerror("");
-#endif
     }
     return (intervalcmp(&left, &right, address));
 }
@@ -166,7 +162,7 @@ INT whereoncontext(register typecontext *ptr, tumbler *address,
 typecontext *makecontextfromcbc(typecbc *crumptr, typewid *offsetptr) {
     typecontext *context;
 
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     if (debug) {
         foo("make contextfromcbc crum is ");
         dump((typecorecrum *)crumptr);
@@ -185,7 +181,7 @@ typecontext *makecontextfromcbc(typecbc *crumptr, typewid *offsetptr) {
                (INT)crumptr->cenftype);
     context->nextcontext = NULL;
     rejuvinate((typecorecrum *)crumptr);
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     if (debug) {
         dumpcontext(context);
     }
@@ -248,11 +244,7 @@ INT index2itemid(INT index, typecontext *context) {
         case SPAN:
             return (ISPANID);
         default:
-#ifndef DISTRIBUTION
             gerror("index2itemid bad enftype");
-#else
-            gerror("");
-#endif
             return (0 /* for lint*/);
     }
 }
@@ -262,7 +254,7 @@ bool context2vstuff(typetask *taskptr, typecontext *context, typeispan *ispanptr
     typevstuffset vstuffset;
     INT contextinfotype;
 
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     foo("context2stuff\n");
 #endif
     contextinfotype = context->contextinfo.granbottomcruminfo.infotype;
@@ -272,7 +264,7 @@ bool context2vstuff(typetask *taskptr, typecontext *context, typeispan *ispanptr
         case GRANTEXT:
             vstuffset = (typevstuffset)taskalloc(taskptr, sizeof(typetext));
             ((typeitemheader *)vstuffset)->next = NULL;
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
             foocontext("context after item= ", context);
 #endif
             ((typeitemheader *)vstuffset)->itemid = TEXTID;
@@ -283,7 +275,7 @@ bool context2vstuff(typetask *taskptr, typecontext *context, typeispan *ispanptr
         case GRANORGL:
             vstuffset = (typevstuffset)taskalloc(taskptr, sizeof(typeaddress));
             ((typeitemheader *)vstuffset)->next = NULL;
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
             foocontext("context after item= ", context);
 #endif
             ((typeitemheader *)vstuffset)->itemid = ADDRESSID;
@@ -303,13 +295,13 @@ void context2vtext(typecontext *context, typeispan *ispanptr, typevstuffset vstu
     INT i, vtlength, textlength;
 
     movetumbler(&context->totaloffset.dsas[WIDTH], &crumistart);
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     footumbler("crumistart = ", &crumistart);
 #endif
     tumblerincrement(&crumistart, 0,
                      (INT)context->contextinfo.granbottomcruminfo.granstuff.textstuff.textlength,
                      &crumiend);
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     footumbler("crumiend = ", &crumiend);
 #endif
     movetumbler(&ispanptr->stream, &ispanstart);
@@ -317,14 +309,14 @@ void context2vtext(typecontext *context, typeispan *ispanptr, typevstuffset vstu
     i = 0;
     vtlength = context->contextinfo.granbottomcruminfo.granstuff.textstuff.textlength;
     if (tumblercmp(&crumistart, &ispanstart) == LESS) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
         foo("first if\n\ti = tumblerintdiff (&ispanstart, &crumistart)\n");
 #endif
         i = tumblerintdiff(&ispanstart, &crumistart);
         vtlength -= i;
     }
     if (tumblercmp(&crumiend, &ispanend) == GREATER) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
         foo("second if\n\tvtlength -= tumblerintdiff (&crumiend, &ispanend)\n");
 #endif
         vtlength -= tumblerintdiff(&crumiend, &ispanend);

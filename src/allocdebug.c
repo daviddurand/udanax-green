@@ -12,7 +12,6 @@
 
 void lookatalloc2(/*baseallocated is statics in alloc.d*/
                   HEADER *abaseallocated) {
-#ifndef DISTRIBUTION
     register HEADER *p;
     unsigned allocated = 0, unallocated = 0, maxunallocatedblock = 0; /*in header units*/
     p = abaseallocated->s.ptr;
@@ -31,12 +30,10 @@ void lookatalloc2(/*baseallocated is statics in alloc.d*/
     fprintf(stderr, " allocated = %zu unallocated = %zu maxunallocatedblock = %zu\n",
             allocated * sizeof(HEADER), unallocated * sizeof(HEADER),
             maxunallocatedblock * sizeof(HEADER));
-#endif
 }
 
 void analyzeanddebug(/* ptr to thing with alloc header and tag header */
                      char *ptr) {
-#ifndef DISTRIBUTION
     tagtype tag;
     char *tagptr;
     HEADER *allocptr;
@@ -125,5 +122,4 @@ void analyzeanddebug(/* ptr to thing with alloc header and tag header */
                 break;
         }
     }
-#endif
 }

@@ -15,7 +15,7 @@ void restrictspecsetsaccordingtoispans(typetask *taskptr, typeispanset ispanset,
                                        typespecset *specset1, typespecset *specset2) {
     typespecset s1;
     typespecset s2;
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     fooitemset("entering retrievespecsetsaccordingtoispans \n", (typeitemset)(*specset1));
     fooitemset("\n specset2 = \n", (typeitemset)(*specset2));
 #endif
@@ -29,7 +29,7 @@ void restrictspecsetsaccordingtoispans(typetask *taskptr, typeispanset ispanset,
     removespansnotinoriginal(taskptr, s2, specset2);
     tfreeitemset(taskptr, /**specset2*/ (typeitemset)s2);
     /*  *specset2 = s2;       */
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     fooitemset("leaving retrievespecsetsaccordingtoispans \n", (typeitemset)(*specset1));
     fooitemset("\n specset2 = \n", (typeitemset)(*specset2));
 #endif
@@ -40,7 +40,7 @@ void restrictvspecsetovercommonispans(typetask *taskptr, typeispanset ispanset, 
     typeorgl versionorgl;
     typevspec *s1;
     typevspanset docvspanset;
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     fooitemset("entering restrictspecsetovercommonispans \n", (typeitemset)ispanset);
     fooitemset("\nspecset = \n", (typeitemset)specset);
 #endif
@@ -52,11 +52,7 @@ void restrictvspecsetovercommonispans(typetask *taskptr, typeispanset ispanset, 
          * ispanset is silently ignored.  Needs a local cursor reset per ispan. */
         for (; specset; specset = (typespecset)((typeitemheader *)specset)->next) {
             if (!findorgl(taskptr, granf, &((typevspec *)specset)->docisa, &versionorgl, READBERT))
-#ifndef DISTRIBUTION
                 gerror("restrictvspecset\n");
-#else
-                gerror("");
-#endif
             docvspanset = NULL;
             if (ispan2vspanset(taskptr, versionorgl, ispanset, &docvspanset)) {
                 s1 = (typevspec *)taskalloc(taskptr, sizeof(typevspec));
@@ -69,7 +65,7 @@ void restrictvspecsetovercommonispans(typetask *taskptr, typeispanset ispanset, 
         }
     }
     *newspecsetptr = NULL;
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     fooitemset("leaving restrictspecsetovercommonispans \n", (typeitemset)ispanset);
     fooitemset("\nspecset = \n", (typeitemset)specset);
     fooitemset("\n newspecset = \n", (typeitemset)(*newspecsetptr));
@@ -81,15 +77,11 @@ void removespansnotinoriginal(typetask *taskptr, typespecset original, typespecs
     typespecset new;
     typevspanset newspanset;
     typevspec *okspec, *first, **nextptr;
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     foo("entering removespansnotinoriginal\n");
 #endif
     if (!newptr || !*newptr || !original)
-#ifndef DISTRIBUTION
         gerror("Bad removespans call\n");
-#else
-        gerror("");
-#endif
 
     first = NULL;
     nextptr = NULL;
@@ -115,7 +107,7 @@ void removespansnotinoriginal(typetask *taskptr, typespecset original, typespecs
     if (nextptr) /* Fixed: NULL when no spec intersected 'original' */
         *nextptr = NULL;
     *newptr = (typespecset)first;
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     fooitemset("leaving removespansnotinoriginal\n", (typeitemset)(*newptr));
 #endif
 }
@@ -123,17 +115,13 @@ void removespansnotinoriginal(typetask *taskptr, typespecset original, typespecs
 bool intersectspansets(typetask *taskptr, typespanset set1, typespanset set2, typespanset *set3,
                        INT spantype) {
     typespan *p;
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     foo("entering intersectspansets");
 #endif
 
     if (!set1 || !set2 || !set3)
-#ifndef DISTRIBUTION
         gerror("Bad intersectspansets call\n");
-#else
-        gerror("");
-#endif
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     foo("dumping set1\n");
     foospanset("", set1);
     foo("dumping set2\n");
@@ -146,7 +134,7 @@ bool intersectspansets(typetask *taskptr, typespanset set1, typespanset set2, ty
                 set3 = &(*set3)->next;
         }
     }
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     foo("leaving intersectspansets");
     foo("dumping set3\n");
     foospanset("", (typespan *)set3);
@@ -219,7 +207,7 @@ bool spanintersection(typespan *aptr, typespan *bptr, typespan *cptr) {
                     /*movetumbler (&aptr->width, &cptr->width);*/
             }
     }
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     foospan("in spanintersection \n aspan = ", aptr);
     foospan("\n bspan = ", bptr);
     foospan("\n cspan = ", cptr);
@@ -231,7 +219,7 @@ void makespanpairset(typetask *taskptr, typeispanset ispanset, typespecset specs
                      typespecset specset2, typespanpairset *pairsetptr) {
     tumbler iwidth;
     typespanpairset pairset;
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     foo("entering makespanpairset");
     fooitemset("ispanset = \n", (typeitemset)ispanset);
     fooitemset("specset1 = \n", (typeitemset)specset1);
@@ -250,7 +238,7 @@ void makespanpairset(typetask *taskptr, typeispanset ispanset, typespecset specs
         pairsetptr = &pairset->nextspanpair;
     }
     *pairsetptr = NULL;
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     foo("leaving makespanpairset");
 #endif
 }
@@ -261,7 +249,7 @@ void makespanpairsforispan(typetask *taskptr, tumbler *iwidth, typespecset *spec
     typespan *span1, *span2;
     tumbler sum;
     INT cmp;
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     foo("entering makespanpairsforispan\n");
     fooitemset("\n*specset1ptr = \n", (typeitemset)(*specset1ptr));
     fooitemset("\n*specset2ptr = \n", (typeitemset)(*specset2ptr));
@@ -315,7 +303,7 @@ void makespanpairsforispan(typetask *taskptr, tumbler *iwidth, typespecset *spec
         }
         pairsetptr = &(*pairsetptr)->nextspanpair;
     }
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     foo("leaving makespanpairsforispan\n");
 #endif
 }

@@ -33,14 +33,11 @@ static INT freespaceof(const freediskentry *e) {
 }
 
 void dumpincoretables(void) {
-#ifndef DISTRIBUTION
     dumpfdorderedtable();
     dumpfdhashtable();
-#endif
 }
 
 void dumpfdhashtable(void) {
-#ifndef DISTRIBUTION
     INT i;
     freediskconscell *ptr;
     fprintf(stderr, "dumping fdhashtable\n");
@@ -53,11 +50,9 @@ void dumpfdhashtable(void) {
         }
     }
     fprintf(stderr, "exiting dumping fdhashtable\n");
-#endif
 }
 
 void dumpfdorderedtable(void) {
-#ifndef DISTRIBUTION
     INT i;
     freediskconscell *ptr;
     fprintf(stderr, "dumping fdorderedtable\n");
@@ -71,14 +66,11 @@ void dumpfdorderedtable(void) {
         }
     }
     fprintf(stderr, "exiting dumping fdorderedtable\n");
-#endif
 }
 
 void dumpfreediskentry(freediskentry *ptr) {
-#ifndef DISTRIBUTION
     fprintf(stderr, "partialdiskblocknumber = %" XU_PRId " freespaceinloaf = %d\n",
             (INT)diskntohl(ptr->partialdiskblocknumber), diskntohs(ptr->freespaceinloaf));
-#endif
 }
 
 void initincorealloctables(void) /* since these tables are extern i.e. initialized, this
@@ -148,11 +140,7 @@ void readpartialdiskalloctablefromdisk(void) {
         }
         first = FALSE;
         if (diskntohl(loaf.numberofentrysinthisblock) > (INT)NFREEENTRYS)
-#ifndef DISTRIBUTION
             gerror("numberofentrysinthisblock too big!\n");
-#else
-            gerror("FOO");
-#endif
         for (i = 0; i < diskntohl(loaf.numberofentrysinthisblock); i++) {
             addtofreediskstructures(&(loaf.freeentryarray[i]));
         }
@@ -233,11 +221,7 @@ void changefreediskstructures(freediskentry *diskentry, INT newsize) {
         oldptr = ptr;
     }
     if (newptr == NULL) {
-#ifndef DISTRIBUTION
         gerror("in hashfromdiskblock not found\n");
-#else
-        gerror("FOO");
-#endif
     }
     if (oldptr == 0) {
         /* REVIEW(c17): the hash-table cell unlinked here is never freed (only the
@@ -325,11 +309,7 @@ static freediskconscell *hashfromdiskblock(INT diskblocknumber) {
             return (ptr);
         }
     }
-#ifndef DISTRIBUTION
     gerror("in hashfromdiskblock not found\n");
-#else
-    gerror("");
-#endif
     return NULL; /* keep lint quiet */
 }
 
@@ -374,7 +354,7 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
     typediskloafptr dlp;
     typeuberdiskloaf loaf;
 
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
     if (size != 1010 && size > 990) {
         fprintf(stderr, "partialdiskalloc size = %" XU_PRId "\n", size);
     }
@@ -385,7 +365,7 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
        fdorderedtable[] out of bounds, and writeloaf() then truncated the loaf
        to fit.  Such a loaf cannot be stored: refuse it. */
     if (size <= 0 || size > MAXUNTERLOAFSPACE) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
         fprintf(stderr, "partialdiskalloc: loaf of %" XU_PRId " bytes\n", size);
 #endif
         gerror("partialdiskalloc: loaf does not fit in a block\n");
@@ -404,14 +384,12 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
     }
     else {
         if (size >= freespaceof(freeentry)) {
+#if DEBUG_DISK
             dumpincoretables();
-#ifndef DISTRIBUTION
             fprintf(stderr, "size = %" XU_PRId " number = %" XU_PRId "\n ", size,
                     (INT)diskntohl(freeentry->partialdiskblocknumber));
-            gerror("partialdiskalloc  found loaf too small\n");
-#else
-            gerror("");
 #endif
+            gerror("partialdiskalloc  found loaf too small\n");
         }
         dlp.diskblocknumber = diskntohl(freeentry->partialdiskblocknumber);
         actuallyreadrawloaffromhash((typeuberrawdiskloaf *)&loaf,
@@ -419,11 +397,7 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
         dlp.insidediskblocknumber =
             findandallocateinsidediskblocknumber(dlp.diskblocknumber, size, &loaf);
         if (dlp.insidediskblocknumber > 100) {
-#ifndef DISTRIBUTION
             gerror("partialdiskalloc insidediskblocknumber >100\n");
-#else
-            gerror("");
-#endif
         }
         changefreediskstructures(freeentry, freespaceof(freeentry) - size);
         *newloafp = FALSE;
@@ -449,11 +423,7 @@ void deletefromfreediskstructures(freediskentry *diskentry) {
         oldptr = ptr;
     }
     if (newptr == NULL) {
-#ifndef DISTRIBUTION
         gerror("in hashfromdiskblock not found\n");
-#else
-        gerror("");
-#endif
     }
     if (oldptr == 0) {
         fdhashtable[temp] = newptr->next;
@@ -524,11 +494,7 @@ INT deallocateinloaf(typeuberdiskloaf *loafp, INT insidediskblocknumber) {
         *lp = 1;
         return (temp - 1);
     }
-#ifndef DISTRIBUTION
     gerror("in deallocateinloaf couldnt deallocate\n");
-#else
-    gerror("");
-#endif
     return 0;
 }
 
@@ -556,7 +522,7 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
     /* Fixed: this test was only compiled without DISTRIBUTION; with it, a
        negative temp went on to the movmem() below as a huge size. */
     if (temp < 0) {
-#ifndef DISTRIBUTION
+#if DEBUG_DISK
         dumphexstuff(lp);
         dumphexstuff((char *)loafp);
         /* Fixed: printed the uninitialized 'n' (and never printed size). */
@@ -605,7 +571,6 @@ INT findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
     loafp->numberofunterloafs = diskhtons(loaftemp);
     temp = (INT)sizeof(typeuberrawdiskloaf) - (INT)(lp - (char *)loafp) - size;
     fprintf(stderr, "3temp = %d\n", temp);
-#ifndef DISTRIBUTION
     if (temp < 0) {
         dumphexstuff(lp);
         dumphexstuff(loafp);
@@ -617,7 +582,6 @@ INT findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
         gerror("expression negative in findandallocateinsidediskblocknumber");
         return (insideblocknumber);
     }
-#endif
     fprintf(
         stderr,
         "movmem lp = %x, lp+size = %x, sizeof(typeuberrawdiskloaf)-(lp -(char *)loafp)-size = %d\n",

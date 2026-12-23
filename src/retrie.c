@@ -18,11 +18,7 @@ typecrumcontext *retrievecrums(typecuc *fullcrumptr, tumbler *address, INT index
     if (fullcrumptr->cenftype == GRAN)
         return (findcbcseqcrum((typecorecrum *)fullcrumptr, &offset, address));
     else {
-#ifndef DISTRIBUTION
         gerror("retrivecrum - bad enftype\n");
-#else
-        gerror("");
-#endif
         return (NULL); /* for lint*/
     }
 }
@@ -40,11 +36,7 @@ typecontext *retrieve(typecuc *fullcrumptr, tumbler *address,
         case POOM:
             return (findcbcnd((typecorecrum *)fullcrumptr, &offset, address, index));
         default:
-#ifndef DISTRIBUTION
             gerror("retrieve - bad enftype\n");
-#else
-            gerror("");
-#endif
             return (NULL);
     }
 }
@@ -98,12 +90,7 @@ typecontext *retrieveinarea(typecuc *fullcrumptr, tumbler *span1start, tumbler *
                             span2start, span2end, index2, &context, infoptr);
             break;
         default:
-#ifndef DISTRIBUTION
-            /*fprintf (stderr, "%s\n", enftypestring (fullcrumptr->cenftype));*/
             gerror("retrieveinarea - wrong enftype\n");
-#else
-            gerror("");
-#endif
     }
     /*foo("leaving retrieveinarea\n");*/
 
@@ -125,11 +112,7 @@ typecontext *retrieveinspan(typecuc *fullcrumptr, tumbler *spanstart, tumbler *s
             }
             return (context);
         default:
-#ifndef DISTRIBUTION
             gerror("retrieveinspan - wrong enftype\n");
-#else
-            gerror("");
-#endif
             return (NULL);
     }
 }
@@ -151,11 +134,7 @@ typecontext *findlastcbcseq(typecorecrum *fullcrumptr) {
             return (c);
         }
     }
-#ifndef DISTRIBUTION
     gerror("in findlastcbcseq couldn't find anything \n");
-#else
-    gerror("");
-#endif
     return (NULL); /* for lint*/
 }
 
@@ -167,11 +146,7 @@ typecontext *findlastcbcseq(typecorecrum *fullcrumptr) {
 typecrumcontext *findcbcseqcrum(typecorecrum *ptr, typedsp *offsetptr, tumbler *address) {
 
     if (!ptr)
-#ifndef DISTRIBUTION
         gerror("findcbcseqcrum called with NULL ptr.");
-#else
-        gerror("NULL");
-#endif
     for (; getrightbro(ptr); ptr = ptr->rightbro) {
         if (whereoncrum(ptr, offsetptr, address, WIDTH) <= THRUME)
             break;
@@ -232,7 +207,7 @@ void findcbcinarea2d(typecorecrum *crumptr, typedsp *offsetptr, tumbler *span1st
     typedsp localoffset;
     typecontext *context;
 
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
     /*foo(" entering findcbcinarea2d\n");*/
     /*footumbler("span1start = ",span1start);*/
     /*footumbler("span1end = ",span1end);*/
@@ -275,7 +250,7 @@ bool crumqualifies2d(/* NOTE in retrieves this is ---40% -- of cpu*/
     /*foocrum("entering crumqualifies2d\n",crumptr);*/
     if ((crumptr->height == 0) && infoptr &&
         !tumblereq(&infoptr->homedoc, &(((type2dcbc *)crumptr)->c2dinfo.homedoc))) {
-#ifndef DISTRIBUTION
+#if DEBUG_ENF
         fprintf(stderr, "mumble homedoc");
 #endif
         /*foo("returningfalse case a");*/
@@ -394,29 +369,16 @@ INT whereoncrum(/*speed up by subsuming intervalcmp*/
                 return (TOMYRIGHT);
             }
             /*      intervalcmppart2(&right,address);*/
-            /*#ifndef DISTRIBUTION
-        gerror("whereoncrum:can't get here\n");
-#else
-    gerror("");
-#endif
-*/
+            /*gerror("whereoncrum:can't get here\n");*/
             /*
                 tumbleradd(&offset->dsas[index],&ptr->cdsp.dsas[index], &left);
                 tumbleradd (&left, &ptr->cwid.dsas[index], &right);
             return (intervalcmp (&left, &right, address));
 */
         default:
-#ifndef DISTRIBUTION
             gerror("whereoncrum: bad enftype\n");
-#else
-            gerror("");
-#endif
     }
-#ifndef DISTRIBUTION
     gerror("whereoncrum: can't get here either\n");
-#else
-    gerror("");
-#endif
     return (0); /* for lint */
 }
 /*

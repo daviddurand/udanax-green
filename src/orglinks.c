@@ -79,7 +79,7 @@ bool insertpm(typetask *taskptr, tumbler *orglisa, typeorgl orgl, tumbler *vsapt
     tumbler zero;
     INT shift, inc;
 
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     if (debug) {
         fprintf(stderr, "\nINSERTpm  vsa ");
         dumptumbler(vsaptr);
@@ -88,30 +88,26 @@ bool insertpm(typetask *taskptr, tumbler *orglisa, typeorgl orgl, tumbler *vsapt
     }
 #endif
     if (iszerotumbler(vsaptr)) {
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
         fprintf(stderr, "insertpm inserting at 0 ---punt zzzz?");
 #endif
         return (FALSE);
     }
     tumblerclear(&zero);
     if (tumblercmp(vsaptr, &zero) == LESS)
-#ifndef DISTRIBUTION
         gerror("insertpm called with negative vsa.\n");
-#else
-        gerror("");
-#endif
     logbertmodified(orglisa, user);
     for (; sporglset; sporglset = (typesporglset)sporglset->xxxxsporgl.next) {
         unpacksporgl(sporglset, &lstream, &lwidth, &linfo);
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
         footumbler("lstream = ", &lstream);
 #endif
         movetumbler(&lstream, &crumorigin.dsas[I]);
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
         footumbler("lwidth = ", &lwidth);
 #endif
         movetumbler(&lwidth, &crumwidth.dsas[I]);
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
         footumbler("vsaptr = ", vsaptr);
 #endif
         movetumbler(vsaptr, &crumorigin.dsas[V]);
@@ -123,16 +119,12 @@ bool insertpm(typetask *taskptr, tumbler *orglisa, typeorgl orgl, tumbler *vsapt
          * the V and I extents of the new crum would disagree. */
         inc = tumblerintdiff(&lwidth, &zero);
         tumblerincrement(&zero, shift, inc, &crumwidth.dsas[V]);
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
         footumbler("crumwidth = ", &crumwidth.dsas[V]);
 #endif
         if (iszerotumbler(&crumwidth.dsas[V]))
-#ifndef DISTRIBUTION
             gerror("crum width 0 in insertpm\n");
-#else
-            gerror("");
-#endif
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
         if (debug) {
             fprintf(stderr, "    crumorigin: ");
             dumpwid(&crumorigin, POOM);
@@ -311,7 +303,7 @@ typespanset *permute(typetask *taskptr, typeorgl orgl, typespanset restrictionsp
                      INT restrictionindex, typespanset *targspansetptr, INT targindex) {
     typespanset *save;
     save = targspansetptr;
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     foo("entering permute\n");
     foospanset("targspanset ", *targspansetptr);
     foospanset("restrictionset is ", restrictionspanset);
@@ -322,7 +314,7 @@ typespanset *permute(typetask *taskptr, typeorgl orgl, typespanset restrictionsp
         targspansetptr = span2spanset(taskptr, orgl, restrictionspanset, restrictionindex,
                                       targspansetptr, targindex);
     }
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     foospanset("leaving permute\n", *save);
     /*checkpointer ("targspansetptr(permute): ", targspansetptr);*/
 #endif
@@ -334,17 +326,17 @@ typespanset *span2spanset(typetask *taskptr, typeorgl orgl, typespanset restrict
     typecontext *context, *c;
     typespan foundspan;
     typespan *nextptr = NULL; /* set whenever context != NULL */
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     foo("entering span2spanset\n");
 #endif
 
     context = retrieverestricted((typecuc *)orgl, restrictionspanptr, restrictionindex,
                                  (typespan *)NULL, targindex, (typeisa *)NULL);
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     foocontextlist("in sapan2spanset after retrieverestrictec context =", context);
 #endif
     for (c = context; c; c = c->nextcontext) {
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
         foocontext("in span2spanset loop  ", c);
 #endif
         context2span(c, restrictionspanptr, restrictionindex, &foundspan, targindex);
@@ -354,7 +346,7 @@ typespanset *span2spanset(typetask *taskptr, typeorgl orgl, typespanset restrict
     if (!context) {
         return (targspansetptr);
     }
-#ifndef DISTRIBUTION
+#if DEBUG_LINKS
     foocontext("leaving span2spanset returning context = \n", context);
 #endif
     contextfree(context);
@@ -372,15 +364,10 @@ typespanset *span2spanset(typetask *taskptr, typeorgl orgl, typespanset restrict
 typeitem *onitemlist(typetask *taskptr, typeitem *itemptr, typeitemset *itemsetptr) {
     typeitem *temp, *newitem;
     /*foo("entering onitemlist\n");*/
-#ifndef DISTRIBUTION
     if (!itemsetptr)
         gerror("Null itemsetptr\n");
     if (!itemptr)
         gerror("Null itemptr\n");
-#else
-    if (!itemsetptr || !itemptr)
-        gerror("");
-#endif
     switch (((typeitemheader *)itemptr)->itemid) { /* allocate and copy to proper sized item*/
         case TEXTID:
             newitem = (typeitem *)taskalloc(taskptr, sizeof(typetext));
@@ -426,19 +413,18 @@ typeitem *onitemlist(typetask *taskptr, typeitem *itemptr, typeitemset *itemsetp
     else {
         /* this loop advances the ptr ot the end of the list */
         for (temp = *itemsetptr;
-#ifndef DISTRIBUTION
+#if CHECK_LINKS
              checkitem("onitem2.5: ", temp),
             checkitem("onitem2.75: ", (typeitem *)(((typeitemheader *)temp)->next)),
 #endif
             temp && ((typeitemheader *)temp)->next;
-             temp = (typeitem *)((typeitemheader *)temp)->next)
-#ifndef DISTRIBUTION
+             temp = (typeitem *)((typeitemheader *)temp)->next) {
+#if CHECK_LINKS
             if (debug) {
                 checkitem("onitem3: ", temp);
             }
-#else
-            ;
 #endif
+        }
         ((typeitemheader *)temp)->next = (typeitemheader *)newitem;
     }
     return (newitem);

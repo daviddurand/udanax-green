@@ -108,7 +108,7 @@ void new_players(PLAYER players[], /* array of player info structures      */
             }
             else {
                 block = FALSE;
-#ifndef DISTRIBUTION
+#if DEBUG_FEBE
                 fprintf(stderr, "accepted connection from %d ", s);
 #endif
                 /*read ttyname and open socket for it;*/
@@ -169,7 +169,7 @@ void new_players(PLAYER players[], /* array of player info structures      */
 
                 taskptr->outp = temp; /* Now make output go to right place */
 
-#ifndef DISTRIBUTION
+#if DEBUG_FEBE
                 /* Fixed: printed a tumbler * with %s (garbage output). */
                 puttumbler(stderr, &(players[*n_playersp].account));
                 fprintf(stderr, "\n");
