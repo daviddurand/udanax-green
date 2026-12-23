@@ -1,9 +1,12 @@
 # Planned work
 
 Tasks that have been discussed but are not specific bugs in the code
-(those are `REVIEW(c17)` notes, listed in `docs/KNOWN_BUGS.md`).  Roughly
-in the order they build on each other.  When a task is done, remove it
-(the git history keeps the record).
+(those are `REVIEW(c17)` notes, listed in `docs/KNOWN_BUGS.md`), grouped
+by topic.  The order in which we intend to do them is in `docs/PLAN.md`.
+
+Item numbers are permanent (`PLAN.md` and commit messages refer to them):
+a new item gets the next unused number, wherever it is placed, and a done
+item is deleted, leaving a gap.  The git history keeps the record.
 
 ## Error handling, durability and recovery
 
@@ -29,8 +32,25 @@ order:
    the root locations and free-space tables live in a header switched
    atomically (e.g. two alternating header slots with a sequence number and
    checksum, written after an fsync of the data).  Recovery reads the
-   newest valid header; blocks written after it are simply free.  First
-   step: analyse whether a crash at an arbitrary point is safe today.
+   newest valid header; blocks written after it are simply free.
+   Analysis (2026-12-23; notes in `corediskout.c`, `disk.c`, `multiloaf.c`,
+   `diskalloc.c`): a process crash in `backend` is survivable today only
+   because of the POOM refcount=2 leak; the daemon's idle `diskflush()` and
+   the unpaired root writes are real crash windows; nothing is ever
+   fsynced.  Changes, roughly in order: two header slots (sequence number,
+   checksum, root pointers, free-table pointer, format version; never
+   re-initialize silently); roots written to new loaves like other nodes
+   instead of the fixed `GRANFDISKLOCATION` / `SPANFDISKLOCATION`; pack new
+   loaves only into blocks allocated since the last checkpoint; **replace
+   the in-block reference counts by reachability** (decided 2026-12-23:
+   free space is what is not reachable from the checkpoint's roots,
+   computed by a mark-and-sweep at checkpoint time -- this removes
+   `changerefcount()` / `changeunterrefcount()` and their known bugs and
+   changes the loaf format); release freed space only after the next
+   checkpoint is durable; bitmap / free table saved as part of the
+   checkpoint (or derived from the sweep); fsync and short-read/write
+   checks; the daemon's idle flush becomes a real checkpoint.  Needs the
+   disk write/delete tests of item 18 first.
 2. **A checkpoint after every editing request** (correctness first,
    I/O-heavy): at the end of each request that changed something, write
    all modified crums and switch the header.  No disk writes in the middle
@@ -159,8 +179,11 @@ order:
 
 ## Tests
 
-18. **Engine-level tests** for the code that is still untested: the 2D
-    enfilade cutting and retrieval paths (`ndcuts.c`, `retrie.c` -- two
+18. **Engine-level tests** for the code that is still untested: reading
+    and writing enfilades to disk (`subtreewrite()`, `orglwrite()`,
+    `writeenfilades()`, reading back through `inloaf()` etc., and the
+    delete paths such as `deletefullcrumandgarbageddescendents()`) -- needed
+    before item 1; the 2D enfilade cutting and retrieval paths (`ndcuts.c`, `retrie.c` -- two
     fixes there have no test), rearrangement (`edit.c`), correspondence
     (`correspond.c`), links and the spanfilade.
 19. **Protocol-level tests**: scripted FEBE sessions (insert, retrieve,
@@ -187,4 +210,17 @@ order:
 23. **Remove dead code**: `#if 0` / `#ifdef UnDeFineD` / `if (FALSE && ...)`
     blocks, commented-out old logic (as opposed to debugging statements,
     item 12), debugging code in `test.c` that nothing calls, and unused
-    globals and functions.
+    globals and functions.  Makes the analysis for the other items simpler.
+
+## Error handling (continued)
+
+24. **Request-level error propagation.**  A structure through which an
+    error detected while a request is still only reading and checking
+    (bad client input, tumbler overflow, address-space limits) reaches the
+    request handler with a status code, instead of `gerror()` aborting
+    deep in the engine.  For now the handler still aborts (the same crash
+    as today, but decided in one place and with a classified reason);
+    later, with item 2, it answers "request failed".  Errors after the
+    request has started to change state abort at once.  Prerequisite for
+    fixing the known bugs (tumbler overflow first) in the way item 3
+    describes.

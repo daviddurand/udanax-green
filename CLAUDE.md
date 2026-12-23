@@ -2,7 +2,9 @@
 
 C17 port of the 1980s Udanax Green backend.  Read `README.md` first; the
 tumbler model is in `docs/TUMBLERS.md`, remaining bugs in
-`docs/KNOWN_BUGS.md`, planned work in `docs/TODO.md`.
+`docs/KNOWN_BUGS.md`, planned work in `docs/TODO.md` (item numbers are
+permanent), and the order we are doing it in `docs/PLAN.md` -- take the
+next step from there, and remove its line (and the TODO item) when done.
 
 ## Ground rules
 
