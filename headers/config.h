@@ -124,4 +124,7 @@ _Static_assert(sizeof(xu_int) * CHAR_BIT == XU_WORD_BITS, "INT has the wrong wid
 _Static_assert(sizeof(void *) * CHAR_BIT == XU_ADDRESS_BITS, "pointer has the wrong width");
 _Static_assert(CHAR_BIT == 8, "8-bit bytes are assumed throughout (humbers, disk loaves)");
 
+/* Debugging output and consistency-check switches (DEBUG_*, CHECK_*). */
+#include "debug.h"
+
 #endif /* XU_CONFIG_H */

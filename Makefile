@@ -12,13 +12,25 @@
 #                        programs; ADDRESS_BITS=32 needs a platform that can.
 #   SANITIZE=1           build with -fsanitize=address,undefined (into
 #                        build/w<WORD>-a<ADDR>-san/)
+#   DEBUG=all|none|AREA,...
+#                        debugging output (DEBUG_<AREA> in headers/debug.h);
+#                        default all.  Areas: tumbler alloc disk enf granf
+#                        spanf links bert febe.
+#   CHECK=all|none|AREA,...
+#                        expensive consistency checks (CHECK_<AREA>), same
+#                        areas; default all.  Cheap assert()s are always on
+#                        unless CPPFLAGS has -DNDEBUG.
+#                        'check' and 'unit' always test with DEBUG=all
+#                        CHECK=all ('check' also compiles DEBUG=none
+#                        CHECK=none, so the quiet build keeps compiling).
 #   KNOWN_BUGS_OK=1      let 'unit'/'check' succeed when the only test
 #                        failures are expected ones (xfail cases: known,
 #                        not yet fixed bugs).  Without it any failing case
 #                        fails the target: success means "no bugs detected".
 #
-# Each configuration builds into its own directory, build/w<WORD>-a<ADDR>/,
-# so different configurations can coexist.
+# Each configuration builds into its own directory, build/w<WORD>-a<ADDR>/
+# (plus -san, and -d<DEBUG>-c<CHECK> unless both are 'all'), so different
+# configurations can coexist.
 #
 # Targets:
 #   all (default)  build all three programs
@@ -84,7 +96,28 @@ export ASAN_OPTIONS := detect_leaks=0
 export UBSAN_OPTIONS := print_stacktrace=1
 endif
 
-BUILD_DIR := build/w$(WORD_BITS)-a$(ADDR_TAG)$(SAN_TAG)
+# DEBUG / CHECK: 'all', 'none' or a comma- or space-separated list of areas.
+DEBUG ?= all
+CHECK ?= all
+AREAS := tumbler alloc disk enf granf spanf links bert febe
+comma := ,
+empty :=
+space := $(empty) $(empty)
+areas_of = $(sort $(subst $(comma),$(space),$(1)))
+upper    = $(shell echo '$(1)' | tr a-z A-Z)
+# $(call switch_flags,DEBUG,<value>) -> -D flags for headers/debug.h
+switch_flags = $(if $(filter all,$(2)),-D$(1)_ALL=1,$(if $(filter none,$(2)),-D$(1)_ALL=0,\
+               -D$(1)_ALL=0 $(foreach a,$(call areas_of,$(2)),-D$(1)_$(call upper,$(a))=1)))
+$(foreach v,DEBUG CHECK,$(if $(filter-out all none $(AREAS),$(call areas_of,$($(v)))),\
+    $(error $(v) must be all, none or a list of: $(AREAS))))
+ifeq ($(call areas_of,$(DEBUG) $(CHECK)),all)
+DBG_TAG :=
+else
+DBG_TAG := -d$(subst $(space),+,$(call areas_of,$(DEBUG)))-c$(subst $(space),+,$(call areas_of,$(CHECK)))
+endif
+DBG_FLAGS := $(call switch_flags,DEBUG,$(DEBUG)) $(call switch_flags,CHECK,$(CHECK))
+
+BUILD_DIR := build/w$(WORD_BITS)-a$(ADDR_TAG)$(SAN_TAG)$(DBG_TAG)
 OBJ_DIR   := $(BUILD_DIR)/obj
 
 SRC_DIR := src
@@ -95,7 +128,8 @@ OPTFLAGS ?= -O1 -g
 WARNINGS ?= -Wall -Wno-unused-variable -Wno-unused-but-set-variable \
             -Wno-unused-function -Wno-parentheses -Wno-dangling-else \
             -Werror=implicit-function-declaration -Werror=implicit-int \
-            -Wsign-compare -Wstrict-prototypes -Wshadow -Wunreachable-code
+            -Wsign-compare -Wstrict-prototypes -Wshadow -Wunreachable-code \
+            -Wundef
 # Extra diagnostics that only clang understands (gcc 12 rejects them).
 CLANG_WARNINGS := -Wconditional-uninitialized -Wshorten-64-to-32 \
                   -Wmissing-variable-declarations
@@ -105,7 +139,8 @@ WARNINGS += $(CLANG_WARNINGS)
 endif
 # -std=c17 is strict ISO C, so POSIX functions (fdopen, select, ...) must be
 # requested explicitly or glibc leaves them undeclared.
-CPPFLAGS += -I$(INC_DIR) -DXU_WORD_BITS=$(WORD_BITS) -D_XOPEN_SOURCE=700
+CPPFLAGS += -I$(INC_DIR) -DXU_WORD_BITS=$(WORD_BITS) -D_XOPEN_SOURCE=700 \
+            $(DBG_FLAGS)
 CFLAGS   += $(CSTD) -fno-common $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS) $(SAN_FLAGS)
 LDFLAGS  += $(ARCH_FLAGS) $(SAN_FLAGS)
 DEPFLAGS  = -MMD -MP
@@ -201,14 +236,23 @@ VERDICT = case $$status in \
 	   exit 2;; \
 	esac
 
+# Tests always run with every debugging switch and check on; with other
+# DEBUG / CHECK settings 'unit' and 'check' re-run make with DEBUG=all
+# CHECK=all.
+ifeq ($(DBG_TAG),)
 unit: $(UNIT_PROGS)
 	@$(RUN_UNIT); $(VERDICT)
 
 check: all $(UNIT_PROGS)
+	@$(MAKE) --no-print-directory -s DEBUG=none CHECK=none all
 	@./tests/smoke.sh $(BUILD_DIR); smoke=$$?; \
 	$(RUN_UNIT); \
 	if [ $$smoke -ne 0 ]; then status=2; fi; \
 	$(VERDICT)
+else
+unit check:
+	@$(MAKE) --no-print-directory DEBUG=all CHECK=all $@
+endif
 
 # The smoke and unit tests built with AddressSanitizer and
 # UndefinedBehaviorSanitizer, in their own build directory.
