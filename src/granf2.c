@@ -108,6 +108,7 @@ bool createorglgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
 
     if (!findisatoinsertgr((typecuc *)fullcrumptr, hintptr, isaptr))
         return (FALSE);
+    (void)xu_changephase(); /* the new address is known; now insert it */
     locinfo.infotype = GRANORGL;
     locinfo.granstuff.orglstuff.orglptr = createenf(POOM);
     reserve((typecorecrum *)locinfo.granstuff.orglstuff.orglptr);

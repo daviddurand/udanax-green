@@ -76,6 +76,22 @@ else
     fail "backend -l (transcript: $(od -c transcript 2>&1 | head -3))"
 fi
 
+# --- backend: an address overflow reaches the request dispatcher ------------
+# Versions of versions of 1.1.0.1.0.1 (the second document: the first gets
+# the account's own address, see granf2.c) until the next one would need a
+# 12th digit.  The overflow is detected in the request's read phase and
+# reported by dorequest() (which still aborts, for now).
+mkdir "$TMP/backend3" && cd "$TMP/backend3" || exit 1
+d=0.1.1.0.1.0.1
+req='\nP0~11~11~'
+for k in 1 2 3 4 5 6; do req="$req""13~$d~"; d="$d.1"; done
+printf "$req"'16~' | with_timeout 10 "$BUILD_DIR/backend" >/dev/null 2>&1
+if grep -q 'request 13 failed (tumbler overflow)' backenderror 2>/dev/null; then
+    pass "backend reports an address overflow at the request level"
+else
+    fail "backend overflow (backenderror: $(tail -2 backenderror 2>&1))"
+fi
+
 # --- backend: insert and retrieve, and a retrieve with document 0 -----------
 # create (11~), open it for writing (35~ doc~2~1~), insert "hello world" at
 # 1.1, retrieve 1.3 width 0.4, past the end, the whole text; then a

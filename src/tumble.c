@@ -657,9 +657,9 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
        from client requests: allocating an address deeper than NPLACES digits
        (e.g. a version of a version of a document, or a sub-account, under the
        default account) kills the multi-user daemon instead of failing the one
-       request.  It is now an xu_fail(), which reaches the dispatcher only if
-       the request is in its read phase (headers/xuerror.h); the dispatcher
-       still aborts for now. */
+       request.  It is now an xu_fail(): for the requests that allocate
+       addresses it happens in the read phase and reaches the dispatcher,
+       which still aborts for now (docs/TODO.md item 3). */
     if (idx + rightshift >= NPLACES || idx + rightshift < 0) {
 #if DEBUG_TUMBLER
         dumptumbler(aptr);

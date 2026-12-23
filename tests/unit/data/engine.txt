@@ -30,7 +30,8 @@
 #   reservedleftson          findleftson() of the RESERVED granf apex,
 #                            whose sons are on disk, loads them
 #   xufail PHASE CODE RESULT a request that enters PHASE (read, change,
-#                            readchange, nofail) and calls xu_fail(CODE)
+#                            readchange, readchangeread, nofail) and calls
+#                            xu_fail(CODE)
 #                            (input, overflow, limit): xu_runrequest()
 #                            returns RESULT (ok or a code), or it aborts.
 #                            PHASE outside / after: xu_fail() with no
@@ -110,6 +111,9 @@ scenario xufail-change-phase-aborts
 end
 scenario xufail-read-then-change-aborts
     xufail readchange input abort
+end
+scenario xufail-no-return-to-the-read-phase
+    xufail readchangeread input abort
 end
 scenario xufail-outside-a-request-aborts
     xufail outside overflow abort

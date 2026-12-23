@@ -17,8 +17,11 @@
  *
  * Every request starts in the change phase, so code that has not been
  * converted behaves as before.  A request handler that has been checked
- * calls xu_readphase() at its start and xu_changephase() just before its
- * first change (it returns TRUE, so it can be part of an && chain).
+ * calls xu_readphase() at its start (in fns.c, once per request), and the
+ * code that makes the first change calls xu_changephase() just before it
+ * (it returns TRUE, so it can be part of an && chain).  The phases only go
+ * one way: after xu_changephase(), xu_readphase() has no effect until the
+ * next request.
  *
  * For now the dispatcher (dorequest()) still aborts when a request fails;
  * later, once an abort leaves no partial change behind (docs/TODO.md items

@@ -264,6 +264,11 @@ static void xf_request(typetask *taskptr) {
         xu_readphase();
         (void)xu_changephase();
     }
+    else if (!strcmp(xf_phase, "readchangeread")) {
+        xu_readphase();
+        (void)xu_changephase();
+        xu_readphase(); /* must not reopen the read phase */
+    }
     /* "change": the default phase of a request */
     if (strcmp(xf_phase, "nofail") != 0)
         xu_fail(xf_code, "test failure in phase %s", xf_phase);

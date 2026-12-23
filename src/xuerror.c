@@ -9,6 +9,7 @@
    threaded and runs one request at a time. */
 static jmp_buf *requestjmp; /* NULL: no request */
 static bool inreadphase;
+static bool changing; /* the request has entered its change phase */
 static char failmessage[256];
 static xu_status failcode;
 
@@ -47,17 +48,19 @@ _Noreturn void xu_fail(xu_status code, const char *fmt, ...) {
 }
 
 void xu_readphase(void) {
-    inreadphase = requestjmp != NULL;
+    inreadphase = requestjmp != NULL && !changing;
 }
 
 bool xu_changephase(void) {
     inreadphase = FALSE;
+    changing = requestjmp != NULL;
     return TRUE;
 }
 
 void xu_resetrequest(void) {
     requestjmp = NULL;
     inreadphase = FALSE;
+    changing = FALSE;
 }
 
 xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr) {
@@ -70,6 +73,7 @@ xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr) {
     }
     requestjmp = &here;
     inreadphase = FALSE; /* every request starts in the change phase */
+    changing = FALSE;
     fn(taskptr);
     xu_resetrequest();
     return XU_OK;

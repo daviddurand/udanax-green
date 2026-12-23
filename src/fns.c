@@ -17,6 +17,7 @@ void finddocscontaining(typetask *taskptr) {
     typespecset specset;
     typelinkset addressset;
 
+    xu_readphase(); /* reads and checks only; no change */
     if (getfinddocscontaining(taskptr, &specset) &&
         dofinddocscontaining(taskptr, specset, &addressset))
         putfinddocscontaining(taskptr, (typeitemset)addressset);
@@ -72,6 +73,7 @@ void createlink(typetask *taskptr) {
     typeisa docisa, linkisa;
     typespecset fromspecset, tospecset, threespecset;
 
+    xu_readphase(); /* until the new address is known (createorglgr()) */
     if (getcreatelink(taskptr, &docisa, &fromspecset, &tospecset, &threespecset) &&
         docreatelink(taskptr, &docisa, fromspecset, tospecset, threespecset, &linkisa)) {
         putcreatelink(taskptr, &linkisa);
@@ -85,6 +87,7 @@ void followlink(typetask *taskptr) {
     typespecset specset;
     INT whichend;
 
+    xu_readphase(); /* reads and checks only; no change */
     if (getfollowlink(taskptr, &linkisa, &whichend) &&
         dofollowlink(taskptr, &linkisa, &specset, whichend)) {
         putfollowlink(taskptr, specset);
@@ -97,6 +100,7 @@ void retrievedocvspanset(typetask *taskptr) {
     typeisa docisa;
     typevspanset vspanset;
 
+    xu_readphase(); /* reads and checks only; no change */
     if (getretrievedocvspanset(taskptr, &docisa) &&
         doretrievedocvspanset(taskptr, &docisa, &vspanset))
         putretrievedocvspanset(taskptr, &vspanset);
@@ -127,6 +131,7 @@ void retrievev(typetask *taskptr) {
     typespecset specset;
     typevstuffset vstuffset;
 
+    xu_readphase(); /* reads and checks only; no change */
     if (getretrievev(taskptr, &specset) && doretrievev(taskptr, specset, &vstuffset))
         putretrievev(taskptr, &vstuffset);
     else
@@ -138,6 +143,7 @@ void findlinksfromtothree(typetask *taskptr) {
     typeispanset homeset;
     typelinkset linkset;
 
+    xu_readphase(); /* reads and checks only; no change */
     if (getfindlinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset, &homeset) &&
         dofindlinksfromtothree(taskptr, fromvspecset, tovspecset, threevspecset,
                                (typeispan *)NULL /*homeset*/, &linkset))
@@ -151,6 +157,7 @@ void findnumoflinksfromtothree(typetask *taskptr) {
     typeispanset homeset;
     INT numberoflinks;
 
+    xu_readphase(); /* reads and checks only; no change */
     if (getfindnumoflinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset,
                                      &homeset) &&
         dofindnumoflinksfromtothree(taskptr, (typespecset *)fromvspecset, (typespecset *)tovspecset,
@@ -167,6 +174,7 @@ void findnextnlinksfromtothree(typetask *taskptr) {
     typelinkset nextlinkset;
     INT n;
 
+    xu_readphase(); /* reads and checks only; no change */
     if (getfindnextnlinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset, &homeset,
                                      &lastlink, &n) &&
         dofindnextnlinksfromtothree(taskptr, (typevspec *)fromvspecset, (typevspec *)tovspecset,
@@ -187,6 +195,7 @@ void showrelationof2versions(typetask *taskptr) {
     typespecset version1, version2;
     typespanpairset relation;
 
+    xu_readphase(); /* reads and checks only; no change */
     if (getshowrelationof2versions(taskptr, &version1, &version2) &&
         doshowrelationof2versions(taskptr, version1, version2, &relation))
         putshowrelationof2versions(taskptr, relation);
@@ -197,6 +206,7 @@ void showrelationof2versions(typetask *taskptr) {
 void createnewdocument(typetask *taskptr) {
     typeisa newdocisa;
 
+    xu_readphase(); /* until the new address is known (createorglgr()) */
     getcreatenewdocument();
     if (docreatenewdocument(taskptr, &newdocisa))
         putcreatenewdocument(taskptr, &newdocisa);
@@ -207,6 +217,7 @@ void createnewdocument(typetask *taskptr) {
 void createnewversion(typetask *taskptr) {
     typeisa originaldocisa, newdocisa;
 
+    xu_readphase(); /* until the new address is known (createorglgr()) */
     if (getcreatenewversion(taskptr, &originaldocisa) &&
         docreatenewversion(taskptr, &originaldocisa, &originaldocisa, &newdocisa))
         putcreatenewversion(taskptr, &newdocisa);
@@ -218,6 +229,7 @@ void retrievedocvspan(typetask *taskptr) {
     typeisa docisa;
     typevspan vspan;
 
+    xu_readphase(); /* reads and checks only; no change */
     if (getretrievedocvspan(taskptr, &docisa) && doretrievedocvspan(taskptr, &docisa, &vspan))
         putretrievedocvspan(taskptr, &vspan);
     else
@@ -246,6 +258,7 @@ void deletevspan(/* kluged unix version for speed */
 void retrieveendsets(typetask *taskptr) {
     typespecset specset, fromset, toset, threeset;
 
+    xu_readphase(); /* reads and checks only; no change */
     if (getretrieveendsets(taskptr, &specset) &&
         doretrieveendsets(taskptr, specset, &fromset, &toset, &threeset)) {
 
@@ -268,6 +281,7 @@ void xaccount(typetask *taskptr) {
 void createnode_or_account(typetask *taskptr) {
     tumbler t;
 
+    xu_readphase(); /* until the new address is known (createorglgr()) */
     if (getcreatenode_or_account(taskptr, &t) && docreatenode_or_account(taskptr, &t)) {
         putcreatenode_or_account(taskptr, &t);
     }
