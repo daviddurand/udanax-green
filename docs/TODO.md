@@ -213,7 +213,3 @@ order:
     daemon drops a client when writing to it fails; free-table entries
     larger than a block are dropped with a warning.  Some become request
     failures with item 3.
-23. **Remove dead code**: `#if 0` / `#ifdef UnDeFineD` / `if (FALSE && ...)`
-    blocks, commented-out old logic (as opposed to debugging statements,
-    item 12), debugging code in `test.c` that nothing calls, and unused
-    globals and functions.  Makes the analysis for the other items simpler.
