@@ -421,3 +421,17 @@ scenario rearrange-two-cuts
     xfail NEW-get2fe.c:request-resync febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
     xfail NEW-get2fe.c:request-resync febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
 end
+
+# COPY (2~doc~vsa~specset~) is not in the request table (init.c), so it
+# answers "?", and the rest of the request is then read as further
+# requests.  Here "hello" is copied from 1.1.0.1.0.1 to the end of
+# 1.1.0.1.0.2.
+scenario copy
+    init
+    febe 11~11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 35~0.1.1.0.1.0.1~0~
+    febe 11~35~0.1.1.0.1.0.2~2~1~0~0.1.1.0.1.0.2~0.1.1~1~t4~say\s 11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.2~0~
+    xfail NEW-init.c:copy febe 2~0.1.1.0.1.0.2~0.1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 2~
+    xfail NEW-init.c:copy febe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.9~ 5~1~t9~say\shello
+    xfail NEW-init.c:copy febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~1~v~0.1.1.0.1.0.2~1~0.1.1~1.9~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.2.0.1.5~1.5~
+end

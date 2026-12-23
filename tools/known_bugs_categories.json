@@ -53,6 +53,7 @@
   "broken (only used by commented-out debug code): each new node is never": "Logic errors",
   "possible: ISPAN items from the caller's specset are linked into the re": "Logic errors",
   "wrong offset. Swapping [c0,c1) with [c2,c3), section 1 ([c0,c1)) shoul": "Logic errors",
+  "COPY is missing (in the original too): copy() in fns.c is never called": "Logic errors",
   "when a request's arguments do not parse (here: a count other than 3 or": "Server robustness / security",
   "the cuts are not checked. They should be V-positions in one subspace, ": "Server robustness / security",
   "sortknives() does not always sort. After a swap it does --i to step ba": "Logic errors",
