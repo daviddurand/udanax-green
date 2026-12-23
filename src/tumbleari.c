@@ -40,7 +40,7 @@
  */
 INT tumblerptrtofixed(humber p, tumbler *tptr) {
     INT i;
-    INT temp, temp2;
+    INT temp;
     humber humberEnd;
     register humber mantissadigitptr;
     humber tempexp;

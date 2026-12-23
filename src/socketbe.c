@@ -29,7 +29,6 @@
 /* These two are set in rcfile.c, possibly from the .backendrc file */
 
 int fdtoplayer[FD_SETSIZE];
-static tumbler defaultaccount = {NULL, 0, 0, 0, {1, 1, 0, 14}}; /* 1.1.0.14 */
 
 PLAYER player[MAX_PLAYERS]; /* player information   */
 INT n_players = 0;
@@ -66,7 +65,6 @@ void new_players(PLAYER players[], /* array of player info structures      */
     struct sockaddr_in from;          /* connection acceptor */
     socklen_t fromlen = sizeof(from); /* was INT; accept() wants socklen_t */
     struct timeval t;                 /* don't let select() run forever */
-    INT i;
     FILE *temp;
     char devicename[100];
     int len;
@@ -271,7 +269,6 @@ int open_sock(void) /* Open the main socket. */
 {
     int s;
     struct sockaddr_in sockaddr;
-    struct hostent *host;
 
     if ((s = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
         perror("socket()");

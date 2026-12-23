@@ -231,29 +231,19 @@ void sporglset2linkset(typetask *taskptr, typecuc *spanfptr, typesporglset sporg
 void sporglset2linksetinrange(typetask *taskptr, typecuc *spanfptr, typesporglset sporglset,
                               typelinkset *linksetptr, typeispan *orglrange, INT spantype) {
     typespan range;
-    type2dbottomcruminfo linfo;
-    type2dbottomcruminfo *infoptr;
     typecontext *context, *c;
     typeisa linksa;
 
-    infoptr = &linfo;
     for (; sporglset; sporglset = (typesporglset)((typeitemheader *)sporglset)->next) {
-        if (FALSE /*trying to kluge links followable thru versions */
-            && ((typeitemheader *)sporglset)->itemid == SPORGLID) {
-            infoptr = &linfo;
-            movetumbler(&((typesporgl *)sporglset)->sporgladdress, &linfo.homedoc);
-        }
-        else
-            infoptr = NULL;
         if (orglrange) {
             prefixtumbler(&orglrange->stream, spantype, &range.stream);
             prefixtumbler(&orglrange->width, 0, &range.width);
             context = retrieverestricted(spanfptr, (typespan *)sporglset, SPANRANGE, &range,
-                                         ORGLRANGE, (typeisa *)infoptr);
+                                         ORGLRANGE, (typeisa *)NULL);
         }
         else {
             context = retrieverestricted(spanfptr, (typespan *)sporglset, SPANRANGE,
-                                         (typespan *)NULL, ORGLRANGE, (typeisa *)infoptr);
+                                         (typespan *)NULL, ORGLRANGE, (typeisa *)NULL);
         }
         for (c = context; c; c = c->nextcontext) {
             beheadtumbler(&c->totaloffset.dsas[ORGLRANGE], &linksa);

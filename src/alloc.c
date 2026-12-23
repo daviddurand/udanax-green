@@ -25,8 +25,7 @@ void lookatalloc(void) {
 }
 
 INT checkalloc(char *c) {
-    HEADER *r, *oldr;
-    unsigned size, oldsize;
+    HEADER *r;
 
     if (!flag) {
         return 0;
@@ -34,10 +33,7 @@ INT checkalloc(char *c) {
     if (debug && *c) {
         fprintf(stderr, "%s", c);
     }
-    oldsize = 0;
-    for (oldr = r = base.s.ptr; flag && (r != &base) && (r != (HEADER *)zzalloctop);
-         r = r + r->s.size) {
-        size = r->s.size;
+    for (r = base.s.ptr; flag && (r != &base) && (r != (HEADER *)zzalloctop); r = r + r->s.size) {
         validallocthinge((char *)r);
         if (r->s.size == 0 && r != (HEADER *)zzalloctop) {
             fprintf(stderr, "checkalloc glorphed with ptr = %p bottom = %p top = %p\n", r,
@@ -46,8 +42,6 @@ INT checkalloc(char *c) {
             gerror("found zero size in alloced stuff");
             return (1);
         }
-        oldr = r;
-        oldsize = size;
     }
     return (TRUE);
 }
@@ -59,7 +53,6 @@ void checkallocedptr(char *ptr, char *string) {
     }
 }
 INT validallocthinge(char *ptr) {
-    HEADER *p;
     return (1);
     /*
 if(!flag){

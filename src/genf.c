@@ -161,14 +161,6 @@ typecorecrum *funcfindrightbro(register typecorecrum *ptr) {
     return (ptr);
 }
 
-typecorecrum *weakfindrightbro(typecorecrum *ptr) {
-    if (!ptr->rightbro) {
-        return (NULL);
-    }
-    ptr = ptr->rightbro;
-    return (ptr);
-}
-
 typecorecrum *findrightmostbro(typecorecrum *leftbro) {
     typecorecrum *temp;
 
@@ -475,7 +467,4 @@ void ivemodified(typecorecrum *ptr) {
 _Noreturn void qerror(char *message) {
     fprintf(stderr, "Error: %s\n", message);
     abort();
-}
-void nferror(char *message) {
-    fprintf(stderr, " Non Fatal Error %s\n", message);
 }

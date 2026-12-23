@@ -549,7 +549,7 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
 
 void checkmodifiednotthere(typecuc *father, char *string) {
     return;
-#ifdef UnDeFineD
+#if 0 /* disabled check, kept for docs/TODO.md item 11 */
     if (father->modified && (!father->leftson) /*&&father->sonor.diskblocknumber== DISKPTRNULL*/) {
         dump(father);
         fprintf(stderr, "in %s subtreewrite", string);
@@ -583,9 +583,6 @@ static void uniqueoutloaf(typecuc *father, int refcount) {
     (void)humber3put(size, (humber)&loaf, &temp);
     /*dumphexstuff(&loaf);*/
     /*  loaf.numberofunterloafs = 1;*/
-    if (FALSE && newloaf) {
-        addallocatedloaftopartialallocedtables(father->sonorigin, size);
-    }
     /*dumphexstuff(&loaf);*/
     /*fprintf(stderr,"height in uniqueoutloaf = %d\n",father->height);*/
     writeloaf((typediskloaf *)&loaf, father->sonorigin, newloaf);

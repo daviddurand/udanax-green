@@ -37,10 +37,6 @@ static void usage(const char *progname) {
 
 int main(int argc, char *argv[]) {
     typetask task;
-    char buf[100];
-    FILE *fd;
-    struct tm *local;
-    long clock;
 
     FILE *transcript = NULL;
     int opt;

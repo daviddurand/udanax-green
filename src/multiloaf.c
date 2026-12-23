@@ -300,19 +300,6 @@ void adjustfreespaceinblock(INT diskblocknumber, INT delta) {
     changefreediskstructures(e, newsize);
 }
 
-static freediskconscell *hashfromdiskblock(INT diskblocknumber) {
-    INT temp;
-    freediskconscell *ptr;
-    temp = fdhash(diskblocknumber);
-    for (ptr = fdhashtable[temp]; ptr; ptr = ptr->next) {
-        if (diskntohl(ptr->stuff->partialdiskblocknumber) == diskblocknumber) {
-            return (ptr);
-        }
-    }
-    gerror("in hashfromdiskblock not found\n");
-    return NULL; /* keep lint quiet */
-}
-
 INT fdhash(INT diskblocknumber) {
     /* Fixed: unsigned arithmetic instead of signed-overflow wraparound, as in
        hash(); in-memory only. */
@@ -452,33 +439,8 @@ void deletefromfreediskstructures(freediskentry *diskentry) {
     free((char *)newptr);
 }
 
-#ifdef UnDEfiNed
-int newpartialdiskfree(typediskloafptr diskloaf) {
-    typeuberdiskloaf loaf;
-    freediskconscell *ptr;
-    INT number;
-    INT temp;
-
-    actuallyreadrawloaffromhash((typeuberrawdiskloaf *)&loaf, diskloaf.diskblocknumber);
-    number = numberofliveunterloafs(&loaf);
-    if (number == 1) {
-        ptr = hashfromdiskblock(diskloaf.diskblocknumber);
-        diskfree(diskloaf.diskblocknumber); /* was just diskloaf ECH */
-        deletefromfreediskstructures(ptr->stuff);
-    }
-    else {
-        ptr = hashfromdiskblock(diskloaf.diskblocknumber);
-        temp = deallocateinloaf(&loaf, diskloaf.insidediskblocknumber);
-        changefreediskstructures(ptr->stuff /*ECH 8-26-88 BAD BUG (no->stuff)*/,
-                                 (INT)diskntohs(ptr->stuff->freespaceinloaf) + temp);
-        actuallywriteloaf(/*3377,*/ (typeuberrawdiskloaf *)&loaf, diskloaf.diskblocknumber);
-    }
-}
-#endif
 INT deallocateinloaf(typeuberdiskloaf *loafp, INT insidediskblocknumber) {
     char *lp;
-    UINT number, n;
-    INT i;
     UINT temp;
 
     lp = findinsideloaf(loafp, insidediskblocknumber);
@@ -500,7 +462,7 @@ INT deallocateinloaf(typeuberdiskloaf *loafp, INT insidediskblocknumber) {
 
 int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuberdiskloaf *loafp) {
     char *lp;
-    INT number, n;
+    INT number;
     INT i;
     INT temp;
     short loaftemp;
@@ -543,55 +505,6 @@ int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuber
     /*dumphexstuff(loafp);*/
     return ((int)i);
 }
-#ifdef UNdEfInED
-INT findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuberdiskloaf *loafp) {
-    char *lp;
-    UINT number, n = 999999;
-    INT insideblocknumber;
-    UINT temp;
-    short loaftemp;
-
-    fprintf(stderr,
-            "findandallocateinsidediskblocknumber(diskblocknumber = %d, size = %d, loafp = %x)\n",
-            diskblocknumber, size, loafp);
-
-    lp = /*(char*) &loafp->fakepartialuberloaf;*/ (char *)loafp + 6;
-    number = diskntohs(loafp->numberofunterloafs);
-    fprintf(stderr, "number = %d\n", number);
-    for (insideblocknumber = 0; insideblocknumber < number; insideblocknumber++) {
-        fprintf(stderr, "insideblocknumber = %d ", insideblocknumber);
-        /*  n = lengthof((humber)//loafp//lp);*/
-        temp = intof((humber)lp);
-        lp += temp + n;
-    }
-    fprintf(stderr, "2temp = %d lp = %x insideblocknumber = %d n = %d ", temp, lp,
-            insideblocknumber, n);
-    fprintf(stderr, "(lp - loafp) = %d ", lp - (char *)loafp);
-    loaftemp = diskntohs(loafp->numberofunterloafs) + 1;
-    loafp->numberofunterloafs = diskhtons(loaftemp);
-    temp = (INT)sizeof(typeuberrawdiskloaf) - (INT)(lp - (char *)loafp) - size;
-    fprintf(stderr, "3temp = %d\n", temp);
-    if (temp < 0) {
-        dumphexstuff(lp);
-        dumphexstuff(loafp);
-        fprintf(stderr, "3temp = %d lp = %x ", temp, lp);
-        fprintf(stderr, "(lp - loafp) = %d ", lp - (char *)loafp);
-        fprintf(stderr, "expression = %d diskblocknumber = %d number = %d\n", temp, diskblocknumber,
-                number);
-        dumpincoretables();
-        gerror("expression negative in findandallocateinsidediskblocknumber");
-        return (insideblocknumber);
-    }
-    fprintf(
-        stderr,
-        "movmem lp = %x, lp+size = %x, sizeof(typeuberrawdiskloaf)-(lp -(char *)loafp)-size = %d\n",
-        lp, lp + size, sizeof(typeuberrawdiskloaf) - (lp - (char *)loafp) - size);
-    movmem(lp, lp + size, sizeof(typeuberrawdiskloaf) - (lp - (char *)loafp) - size);
-    fprintf(stderr, "findandallocateinsidediskblocknumber = %d\n", insideblocknumber);
-    /*dumphexstuff(loafp);*/
-    return insideblocknumber;
-}
-#endif
 /*
  * The number of bytes the unterloaf at lp occupies: a live loaf starts with
  * its size (a 3-byte humber), a dead one is the 1-byte tombstone humber 1

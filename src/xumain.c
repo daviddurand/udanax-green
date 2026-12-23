@@ -28,8 +28,6 @@ static typetask *taskptrx;
 int main(void) /* inside temporary */
 {
     typetask task;
-    FILE *fd;
-    INT i = 0;
 
     setbuf(stderr, NULL);
     debug = FALSE;

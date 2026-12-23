@@ -13,9 +13,10 @@
 
 bool specset2ispanset(typetask *taskptr, typespec *specset, typeispanset *ispansetptr, int type) {
     typeorgl docorgl;
-    typeispanset *save;
+#if DEBUG_FEBE
+    typeispanset *save = ispansetptr;
+#endif
 
-    save = ispansetptr;
     *ispansetptr = NULL;
     for (; specset; specset = (typespec *)((typeitemheader *)specset)->next) {
         /* REVIEW(c17): possible: ISPAN items from the caller's specset are
@@ -86,6 +87,8 @@ void makehint(INT typeabove, INT typebelow, INT typeofatom, typeisa *isaptr, typ
     movetumbler(isaptr, &hintptr->hintisa);
 }
 
+/* Not called anywhere: a ready-made hint validator for docs/TODO.md item 6
+   (validators and debug assertions). */
 void validhint(typehint *hintptr) {
     if ((hintptr->supertype < NODE) || (hintptr->supertype > DOCUMENT) ||
         (hintptr->subtype < ACCOUNT) || (hintptr->subtype > ATOM) || (hintptr->atomtype < 0) ||

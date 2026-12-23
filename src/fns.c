@@ -35,23 +35,6 @@ void copy(typetask *taskptr) {
         putrequestfailed(taskptr);
 }
 
-#ifdef UnDEfined
-void copy(/* kluged unix version for speed */
-          typetask *taskptr) {
-    typeisa docisa, vsa;
-    typespecset localspecset;
-
-    (void)getcopy(taskptr, &docisa, &vsa, &localspecset);
-    (void)putcopy(taskptr);
-    if (!docopy(taskptr, &docisa, &vsa, /*& ECH according to lint*/
-                &localspecset)) {       /* zzz aug 21 1999 reg ? this may cause trouble **/
-#if DEBUG_FEBE
-        fprintf(stderr, "copy failed \n");
-#endif
-    }
-}
-#endif
-
 /*void insert (taskptr)
  typetask *taskptr;
  {

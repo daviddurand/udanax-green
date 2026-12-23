@@ -125,8 +125,8 @@ INC_DIR := headers
 
 CSTD     := -std=c17
 OPTFLAGS ?= -O1 -g
-WARNINGS ?= -Wall -Wno-unused-variable -Wno-unused-but-set-variable \
-            -Wno-unused-function -Wno-parentheses -Wno-dangling-else \
+WARNINGS ?= -Wall \
+            -Wno-parentheses -Wno-dangling-else \
             -Werror=implicit-function-declaration -Werror=implicit-int \
             -Wsign-compare -Wstrict-prototypes -Wshadow -Wunreachable-code \
             -Wundef

@@ -280,27 +280,3 @@ bool getcutseq(typetask *taskptr, typecutseq *cutseqptr) {
     }
     return (TRUE);
 }
-
-bool getboolset(typetask *taskptr, typeboolsetnode **boolsetptr) {
-    bool disjunct;
-    typeboolsetnode *boolset;
-
-    for (;;) {
-        prompt(taskptr, "any disjunctions? ");
-        if (!getbool(taskptr, &disjunct))
-            return (FALSE);
-        if (!disjunct) {
-            *boolsetptr = NULL;
-            return (TRUE);
-        }
-        boolset = (typeboolsetnode *)taskalloc(taskptr, sizeof(typeboolsetnode));
-        prompt(taskptr, "enter disjunction=> ");
-        if (!getspanset(taskptr, &boolset->val, ISPANID))
-            return (FALSE);
-        /*zzz  &  zzz*/
-        boolset->itemid = NODEID;
-        *boolsetptr = boolset;
-        boolsetptr = &boolset->next;
-    }
-    return (FALSE);
-}

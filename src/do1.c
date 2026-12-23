@@ -68,9 +68,6 @@ bool docopyinternal(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, type
             /*      &&  ht stuff */);
 }
 
-static typespec spec, spec2, spec3;
-static typevstuffset uppervstuffset;
-static tumbler fivetumbler = {NULL, 0, 0, 0, {500 /*100*/}};
 bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextset textset) {
     typehint hint;
     typespanset ispanset;
@@ -147,29 +144,6 @@ bool dodeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
     return (findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
             deletevspanpm(taskptr, docisaptr, docorgl, vspanptr)
             /*&& TRUE*/ /* ht stuff */);
-}
-
-bool domakelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset,
-                typespecset tospecset, typeisa *linkisaptr) {
-    typehint hint;
-    tumbler linkvsa, fromvsa, tovsa;
-    typespanset ispanset;
-    typesporglset fromsporglset;
-    typesporglset tosporglset;
-    typeorgl link;
-
-    makehint(DOCUMENT, ATOM, LINKATOM, docisaptr, &hint);
-    return (createorglingranf(taskptr, granf, &hint, linkisaptr) &&
-            tumbler2spanset(taskptr, linkisaptr, &ispanset) &&
-            findnextlinkvsa(taskptr, docisaptr, &linkvsa) &&
-            docopy(taskptr, docisaptr, &linkvsa, (typespecset)ispanset) &&
-            findorgl(taskptr, granf, linkisaptr, &link, WRITEBERT) &&
-            specset2sporglset(taskptr, fromspecset, &fromsporglset, NOBERTREQUIRED) &&
-            specset2sporglset(taskptr, tospecset, &tosporglset, NOBERTREQUIRED) &&
-            setlinkvsas(&fromvsa, &tovsa, NULL) &&
-            insertendsetsinorgl(taskptr, linkisaptr, link, &fromvsa, fromsporglset, &tovsa,
-                                tosporglset, NULL, NULL) &&
-            insertendsetsinspanf(taskptr, spanf, linkisaptr, fromsporglset, tosporglset, NULL));
 }
 
 bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset,

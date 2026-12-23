@@ -31,25 +31,8 @@ void makecutsnd(typecuc *fullcrumptr, typeknives *knives) {
 
 void makecutsdownnd(typecuc *fullcrumptr, typewid *offset, typeknives *knives) {
     typecuc *ptr;
-    typecorecrum *sonptr, *son;
-    INT n;
 
     ptr = fullcrumptr;
-    for (; (knives->nblades > 1) && FALSE && ptr->height;) {
-        for (n = 0, son = findleftson(ptr); son; son = findrightbro(son)) {
-            if (crumiscut((typecuc *)son, offset, knives)) {
-                n++;
-                sonptr = son;
-            }
-        }
-        if (n == 1) {
-            prologuend((typecorecrum *)ptr, offset, offset, (typedsp *)NULL);
-            ptr = (typecuc *)sonptr;
-        }
-        else {
-            break;
-        }
-    } /*now we're at intersection*/
     makecutsbackuptohere(ptr, offset, knives);
     if (toomanysons(ptr)) {
         /*fprintf(stderr,"found toomany sons in makecutsdownnd\n");*/

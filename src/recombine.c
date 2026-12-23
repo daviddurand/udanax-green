@@ -128,7 +128,6 @@ void recombinend(typecuc *father) {
         levelpull(father);
 }
 bool randomness(double probability) {
-    static float i = 0;
     return (TRUE);
     /*
      i += probability;

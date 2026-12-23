@@ -47,12 +47,6 @@ void nullfun(typetask *taskptr) {
 
 void init(bool safe) {
     INT i;
-    /* Debugging stuff */
-    time_t start_time; /* Fixed: was long, passed where time_t * is expected */
-    struct tm *tm;
-
-    start_time = time(NULL);
-    tm = gmtime(&start_time);
     for (i = 0; i < NREQUESTS; ++i)
         requestfns[i] = nullfun;
 

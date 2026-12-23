@@ -318,26 +318,3 @@ typespanpair *makespanpair(typetask *taskptr, tumbler *doc1, tumbler *start1, tu
     movetumbler(width, &spanpair->widthofspan);
     return (spanpair);
 }
-
-INT spansubtract(/* no negative spans (whatever they may be) */
-                 typespan *aptr, typespan *bptr,
-                 typespan *cptr /* all returned tumbler values are positive */
-) {
-    INT cmp;
-
-    cmp = tumblercmp(&aptr->width, &bptr->width);
-    switch (cmp) {
-        case EQUAL:
-            tumblerclear(&cptr->stream);
-            tumblerclear(&cptr->width);
-            break;
-        case GREATER:
-            tumbleradd(&aptr->stream, &bptr->width, &cptr->stream);
-            tumblersub(&aptr->width, &bptr->width, &cptr->width);
-            break;
-        case LESS:
-            tumbleradd(&bptr->stream, &aptr->width, &cptr->stream);
-            tumblersub(&bptr->width, &aptr->width, &cptr->width);
-    }
-    return (cmp);
-}

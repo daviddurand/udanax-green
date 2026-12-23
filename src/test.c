@@ -21,8 +21,6 @@
 #include "enf.h"
 #include "coredisk.h"
 
-static INT numfoo = NUMDISKBLOCKSINLOAF;
-
 void foo(char *msg) {
     if (debug)
         fputs(msg, stderr);
@@ -49,17 +47,6 @@ void foospanset(char *msg, typespan *spanset) {
     }
 }
 
-void dumpspanset(typespan *spanset) {
-    if (!spanset) {
-        fprintf(stderr, "null spanset\n");
-    }
-    else {
-        for (; spanset; spanset = spanset->next) {
-            dumpspan(spanset);
-        }
-    }
-}
-
 void foocrum(char *msg, typecorecrum *crumptr) {
     if (debug) {
         fputs(msg, stderr);
@@ -70,11 +57,6 @@ void foocrum(char *msg, typecorecrum *crumptr) {
 void foopointer(char *msg, const void *ptr) {
     if (debug)
         fprintf(stderr, "%s %p\n", msg, ptr);
-}
-
-void foohex(char *msg, INT num) {
-    if (debug)
-        fprintf(stderr, "%s %" XU_PRIx "\n", msg, num);
 }
 
 void foodec(char *msg, INT num) {
@@ -133,16 +115,6 @@ void foodsp(char *msg, typedsp *dptr, INT enftype) {
     }
 }
 
-void foowid(char *msg, typewid *wptr, INT enftype) {
-    if (debug) {
-        fputs(msg, stderr);
-        if (wptr)
-            dumpwid(wptr, enftype);
-        else
-            fprintf(stderr, "NULL");
-        fprintf(stderr, "\n");
-    }
-}
 /* pass this the fullcrum to dump the entire (incore) enfilade */
 void dumpsubtree(typecuc *father) {
     typecorecrum *ptr;
@@ -175,7 +147,6 @@ void dumpwholesubtree(typecuc *father) {
 void assertspecisstring(typespecset specptr, char *string) {
     typetask taskfoo;
     typevstuffset vstuffset = NULL;
-    INT i;
     INT savedebug;
     fprintf(stderr, "assertspecisstring entering \n");
     savedebug = debug;
@@ -246,7 +217,6 @@ void assertsubtreeisok(typecorecrum *ptr) {
 }
 
 void assertsonswispmatchesfather(typecuc *father) {
-    typecorecrum *son;
     if (father->numberofsons == 0) {
         if (father->sonorigin.diskblocknumber != DISKPTRNULL) {
             return;
@@ -287,9 +257,9 @@ void dumpwholetree(typecorecrum *ptr) {
 }
 
 int checkwholesubtree(typecuc *father) {
-    typecorecrum *ptr;
     return (0);
-#ifdef UndEfIneD
+#if 0 /* disabled check, kept for docs/TODO.md item 11 */
+    typecorecrum *ptr;
     if (!father)
         return (0);
     if (check(father)) {
@@ -310,7 +280,7 @@ int checkwholesubtree(typecuc *father) {
 
 int check(typecuc *ptr) {
     return (0);
-#ifdef UnDeeFiNeD
+#if 0 /* disabled check, kept for docs/TODO.md item 11 */
     if (ptr->height == 0) {
         return (0);
     }
@@ -342,10 +312,6 @@ void dump(typecorecrum *ptr) {
     }
 }
 
-void yesdump(/* because dbx has a builtin dump   name conflict*/
-             typecorecrum *ptr) {
-    dump(ptr);
-}
 /* dump a corecrumhedr */
 void dumphedr(typecorecrumhedr *ptr) {
     char *temp;
@@ -472,20 +438,8 @@ void displaycutspm(typeknives *knivesptr) {
     fprintf(stderr, "\n");
 }
 
-void dumphint(typehint *hintptr) {
-    fprintf(stderr, "\nHINT\n");
-    fprintf(stderr, "  supertype: %" XU_PRId "\n", hintptr->supertype);
-    fprintf(stderr, "  subtype:   %" XU_PRId "\n", hintptr->subtype);
-    fprintf(stderr, "  atomtype:  %" XU_PRId "\n", hintptr->atomtype);
-    fprintf(stderr, "  isa:       ");
-    puttumbler(stderr, &hintptr->hintisa);
-    fprintf(stderr, "\n");
-}
-
 void examine(typetask *taskptr) {
     char c;
-    typeisa orglisa;
-    typeorgl orgl;
 
     prompt(taskptr, "\nspanf (s), orgl (o) or istream (i) ? ");
     c = getc(taskptr->inp);
@@ -531,7 +485,6 @@ void showorgl(typetask *taskptr) {
 }
 
 void showsubtree(typecorecrum *father) {
-    INT temp;
     /*        temp = debug;
      debug = 5; */
     dumpwholesubtree((typecuc *)father);
@@ -539,7 +492,6 @@ void showsubtree(typecorecrum *father) {
 }
 
 void showistream(typecuc *granfptr) {
-    INT temp;
     /*        temp = debug;
      debug = 5; */
     dumpistreamgr(granfptr);
@@ -591,24 +543,8 @@ void showspanfcrum(typecorecrum *crumptr, typedsp *offsetptr, INT enfheight) {
     fprintf(stderr, "\n\n");
 }
 
-void dumpmem(char *loc, unsigned count) {
-    INT i;
-
-    fprintf(stderr, " loc = %p\n", loc);
-    for (i = 0; count--; ++loc, (i + 1 < 64 ? ++i : (i = 0))) {
-        if ((*loc & 0x7f) < ' ')
-            fprintf(stderr, "%c", '.');
-        else
-            fprintf(stderr, "%c", *loc);
-        if (i == 63)
-            fprintf(stderr, "\n");
-    }
-    fprintf(stderr, "\n");
-}
-
 void dumpgranfwids(typetask *taskptr) {
     tumbler subtreewid;
-    INT fullheight;
 
     /*fullheight = ((typecorecrum *)granf)->height;*/
     showgranwids((typecorecrum *)granf, 0, &subtreewid);
@@ -677,7 +613,6 @@ void showgranwids(/* down is distance from top */
 }
 
 void dumppoomwisps(typecorecrum *orgl) {
-    INT fullheight;
 
     /*fullheight = orgl->height;*/
     showpoomwisps((typecuc *)orgl, 0);
@@ -735,8 +670,6 @@ void dodumpistreamgr(typecuc *crumptr, tumbler *offsetptr) {
 }
 
 void dumpmoleculegr(tumbler *offsetptr, typecbc *cbcptr) {
-    INT i;
-    tumbler localoffset;
     /*        fprintf(stderr,"\n");
      dumpisagr (offsetptr);
      if (cbcptr->cinfo.infotype == GRANTEXT) {
@@ -792,7 +725,6 @@ void dumpisagr(tumbler *offsetptr) {
 }
 
 typecorecrum *checkenftypes(typecuc *father, char *message) {
-    typecorecrum *ptr;
     if (grimreaper == NULL)
         fprintf(stderr, "grimreaper tests null");
     return ((typecorecrum *)father);
@@ -855,12 +787,6 @@ typecorecrum *checkthebleedingcrum(typecorecrum *crumptr) {
      */
 }
 
-void teststack(void) {
-    INT testloc;
-
-    /*      checkalloc ("");*/
-}
-
 char *enftypestring(INT type) {
     static char errbuf[160];
     /*  char * sprintf();  -- already defined in stdio.h 1998/04/29 ADP */
@@ -880,27 +806,6 @@ char *enftypestring(INT type) {
        checkwholesubtree, checkenftypes, checkthebleedingcrum) had an empty
        body and fell off the end without a return value; these functions
        are now always compiled. */
-}
-
-typecorecrum *sonoriginok(typecorecrum *father) {
-    return (father); /*
-     if (!father)
-     return (father);
-     if (father->height == 0)
-     return (father);
-     if (father->sonorigin.diskblocknumber == -1)
-     return (father);
-     if (goodblock (father->sonorigin.diskblocknumber))
-     return (father);
-     dumpsubtree (father);
-     fprintf(stderr,"enter y to procede\n");
-     if(getchar() == 'y') {
-     getchar();
-     return(father);
-     }
-     gerror ("Bad Sonorigin.\n");
-     return(NULL);// for lint//
-     */
 }
 
 void dumpcontextlist(typecontext *context) {
@@ -1035,28 +940,7 @@ void showenfilades(typetask *taskptr) {
     }
 }
 
-char *itemidstring(typeitem *item) {
-    switch (((typeitemheader *)item)->itemid) {
-        case TEXTID:
-            return ("TEXTID");
-        case ISPANID:
-            return ("ISPANID");
-        case VSPANID:
-            return ("VSPANID");
-        case VSPECID:
-            return ("VSPECID");
-        case NODEID:
-            return ("NODEID");
-        case ADDRESSID:
-            return ("ADDRESSID");
-        case SPORGLID:
-            return ("SPORGLID");
-    }
-    return (NULL); /* for lint ?*/
-}
-
 void checkitem(char *msg, typeitem *ptr) {
-    char buf[100];
 
     checkpointer(msg, (char *)ptr);
     if (!ptr)

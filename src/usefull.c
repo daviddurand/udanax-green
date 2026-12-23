@@ -27,19 +27,6 @@ void setmem(register char *addr, register unsigned count, int byte) {
     }
 }
 
-void mymovmem(register char *source, register char *dest, register unsigned count) {
-    if (source > dest) {
-        while (count--)
-            *dest++ = *source++;
-    }
-    else {
-        source += count;
-        dest += count;
-        while (count--)
-            *--dest = *--source;
-    }
-}
-
 /*movmem(source,dest,count)
  char *source,*dest;
  int count;

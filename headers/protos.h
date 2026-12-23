@@ -116,7 +116,6 @@ void makespanpairsforispan(typetask *taskptr, tumbler *iwidth, typespecset *spec
                            typespecset *specset2ptr, typespanpairset *pairsetptr);
 typespanpair *makespanpair(typetask *taskptr, tumbler *doc1, tumbler *start1, tumbler *doc2,
                            tumbler *start2, tumbler *width);
-INT spansubtract(typespan *aptr, typespan *bptr, typespan *cptr);
 
 /* credel.c */
 INT *eallocwithtag(unsigned nbytes, tagtype tag);
@@ -149,7 +148,6 @@ INT findnumberofdamnsons(typediskloafptr diskptr);
 INT changerefcount(typediskloafptr diskptr, INT delta);
 bool initenffile(void);
 void closediskfile(void);
-void dieandclosefiles(void);
 void warning(char *message);
 
 /* diskalloc.c */
@@ -174,8 +172,6 @@ void checkspecandstringbefore(void);
 void copyspecset(typetask *taskptr, typespec *specptr, typespec *newptr);
 void copyspanset(typetask *taskptr, typespan *spanptr, typespan **newptrptr);
 bool dodeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr);
-bool domakelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset,
-                typespecset tospecset, typeisa *linkisaptr);
 bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset,
                   typespecset tospecset, typespecset threespecset, typeisa *linkisaptr);
 bool dofollowlink(typetask *taskptr, typeisa *linkisaptr, typespecset *specsetptr, INT whichend);
@@ -272,7 +268,6 @@ typecorecrum *findleftbro(typecorecrum *ptr);
 typecorecrum *findleftmostbro(typecorecrum *ptr);
 typecorecrum *weakfindleftmostbro(typecorecrum *ptr);
 typecorecrum *funcfindrightbro(typecorecrum *ptr);
-typecorecrum *weakfindrightbro(typecorecrum *ptr);
 typecorecrum *findrightmostbro(typecorecrum *leftbro);
 typecorecrum *findleftson(typecuc *ptr);
 typecorecrum *findrightmostson(typecuc *ptr);
@@ -286,7 +281,6 @@ void disownnomodify(typecorecrum *crumptr);
 void adopt(typecorecrum *new, INT relative, typecorecrum *old);
 void ivemodified(typecorecrum *ptr);
 _Noreturn void qerror(char *message);
-void nferror(char *message);
 
 /* get1.c -- xumain front end; alternates define the same functions */
 bool getfinddocscontaining(typetask *taskptr, typespecset *specsetptr);
@@ -344,7 +338,6 @@ bool getspan(typetask *taskptr, typespan *spanptr, int id);
 bool gettextset(typetask *taskptr, typetextset *textsetptr);
 bool gettext(typetask *taskptr, typetext *textptr);
 bool getcutseq(typetask *taskptr, typecutseq *cutseqptr);
-bool getboolset(typetask *taskptr, typeboolsetnode **boolsetptr);
 
 /* get2fe.c -- FEBE front end; alternates define the same functions */
 void pushc(typetask *taskptr, int c);
@@ -630,9 +623,7 @@ void tfreeitemset(typetask *taskptr, typeitemset itemset);
 void foo(char *msg);
 void foospan(char *msg, typespan *span);
 void foospanset(char *msg, typespan *spanset);
-void dumpspanset(typespan *spanset);
 void foocrum(char *msg, typecorecrum *crumptr);
-void foohex(char *msg, INT num);
 void foopointer(char *msg, const void *ptr);
 void foodec(char *msg, INT num);
 void foocontext(char *msg, typecontext *context);
@@ -641,7 +632,6 @@ void fooitemset(char *msg, typeitemset iptr);
 void fooitem(char *msg, typeitem *iptr);
 void footumbler(char *msg, tumbler *tptr);
 void foodsp(char *msg, typedsp *dptr, INT enftype);
-void foowid(char *msg, typewid *wptr, INT enftype);
 void dumpsubtree(typecuc *father);
 void dumpwholesubtree(typecuc *father);
 void assertspecisstring(typespecset specptr, char *string);
@@ -653,14 +643,12 @@ void dumpwholetree(typecorecrum *ptr);
 int checkwholesubtree(typecuc *father);
 int check(typecuc *ptr);
 void dump(typecorecrum *ptr);
-void yesdump(typecorecrum *ptr);
 void dumphedr(typecorecrumhedr *ptr);
 void dumpwid(typewid *widptr, INT enftype);
 void dumpdsp(typewid *dspptr, INT enftype);
 void dumpinfo(typegranbottomcruminfo *infoptr, INT enftype);
 void dumptumbler(tumbler *tumblerptr);
 void displaycutspm(typeknives *knivesptr);
-void dumphint(typehint *hintptr);
 void examine(typetask *taskptr);
 void showorgl(typetask *taskptr);
 void showsubtree(typecorecrum *father);
@@ -668,7 +656,6 @@ void showistream(typecuc *granfptr);
 void showspanf(typecuc *spanfptr);
 void doshowspanf(typecorecrum *crumptr, typedsp *offsetptr, INT enfheight);
 void showspanfcrum(typecorecrum *crumptr, typedsp *offsetptr, INT enfheight);
-void dumpmem(char *loc, unsigned count);
 void dumpgranfwids(typetask *taskptr);
 void showgranwids(typecorecrum *crum, INT down, tumbler *retptr);
 void dumppoomwisps(typecorecrum *orgl);
@@ -679,9 +666,7 @@ void dumpmoleculegr(tumbler *offsetptr, typecbc *cbcptr);
 void dumpisagr(tumbler *offsetptr);
 typecorecrum *checkenftypes(typecuc *father, char *message);
 typecorecrum *checkthebleedingcrum(typecorecrum *crumptr);
-void teststack(void);
 char *enftypestring(INT type);
-typecorecrum *sonoriginok(typecorecrum *father);
 void dumpcontextlist(typecontext *context);
 void dumpcontext(typecontext *context);
 void dumpitemset(typeitemset itemset);
@@ -690,7 +675,6 @@ void dumpspan(typespan *spanptr);
 void dumptext(typetext *textptr);
 void ioinfo(typetask *taskptr);
 void showenfilades(typetask *taskptr);
-char *itemidstring(typeitem *item);
 void checkitem(char *msg, typeitem *ptr);
 void checkpointer(char *msg, char *ptr);
 void dumpspanpairset(typespanpairset spanpairset);
@@ -745,7 +729,6 @@ humber mantissaof(humber ptr);
 
 /* usefull.c */
 void setmem(char *addr, unsigned count, int byte);
-void mymovmem(char *source, char *dest, unsigned count);
 
 /* wisp.c */
 void dspadd(typedsp *a, typewisp *b, typedsp *c, INT enftype);

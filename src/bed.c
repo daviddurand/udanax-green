@@ -50,13 +50,11 @@ static void usage(const char *progname) {
 int main(int argc, char *argv[]) {
     typetask task;
     char buf[100];
-    FILE *fd;
     struct tm *local;
     long clock;
     /* unique parameter to above */
     /* if broken pipe, release port (I hope) */
 
-    INT s; /* for socket*/
     fd_set inputfds2;
     INT i;
     int opt;

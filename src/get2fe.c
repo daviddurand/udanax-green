@@ -202,7 +202,6 @@ bool getspan(typetask *taskptr, typespan *spanptr, int id) {
 
 bool getcutseq(typetask *taskptr, typecutseq *cutseqptr) {
     INT ncuts, i;
-    tumbler cutaddress;
     /*fprintf (logfile, " cutseq"); */
     if (!(getnumber(taskptr, &ncuts) && (ncuts == 3 || ncuts == 4)))
         return (FALSE);

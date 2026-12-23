@@ -13,8 +13,9 @@ void makeroomonleftnd(typecuc *father, typedsp *offset, typewid *origin, typedsp
     typedsp newdsp;
     tumbler base;
     INT i;
-    INT savedebug;
 #if DEBUG_ENF
+    INT savedebug;
+
     savedebug = debug;
     /*if(!is1story(offset)){ debug = TRUE; } */
     foo("entering makeroomonleftnd\n");

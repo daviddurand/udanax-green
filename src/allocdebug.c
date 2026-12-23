@@ -36,8 +36,6 @@ void analyzeanddebug(/* ptr to thing with alloc header and tag header */
                      char *ptr) {
     tagtype tag;
     char *tagptr;
-    HEADER *allocptr;
-    allocptr = (HEADER *)ptr;
     tagptr = ptr + sizeof(HEADER);
     tag = *tagptr;
     ptr = tagptr + TAGSLOTSIZE;

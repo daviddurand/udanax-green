@@ -182,10 +182,6 @@ static void klugefindisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hint
      tumblertruncate (&lowerbound, hintlength + depth, isaptr);
      tumblerincrement(isaptr,tumblerlength(isaptr)==hintlength?depth:0,1,isaptr);
      */
-#ifdef UnDeFIned
-    tumblercopy(/*&*/ hintptr /*->hintisa*/,
-                isaptr); /* ECH 8-30-88 was hintptr, not &hintptr->hintisa */
-#endif
     tumblercopy(&hintptr->hintisa, isaptr);
 }
 

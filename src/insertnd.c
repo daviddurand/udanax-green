@@ -9,8 +9,6 @@
 
 #include "crum.h"
 
-static INT widdiffs(typecuc *crumptr);
-
 /* use with SPAN and POOM */
 
 void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origin is vsa fo crum*/
@@ -18,21 +16,17 @@ void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
               type2dbottomcruminfo *infoptr, INT index) {
     INT bothertorecombine;
     INT oldheight;
-    INT olddiff, newdiff;
-    tumbler oldwid;
-#ifdef UndEfInEd
+
+#if 0 /* disabled check, kept for docs/TODO.md item 11 */
     foo("insertnd\n");
     if ((ntaskorcommand % 100) == 0) { /* do only 1/n of the time */
         fprintf(stderr, "entering insertnd\n");
         asserttreeisok(fullcrumptr);
     }
 #endif
-
-    olddiff = widdiffs(fullcrumptr);
     oldheight = fullcrumptr->height;
     if (iszerotumbler(&width->dsas[index]))
         gerror("zero width in insertnd\n");
-    tumblercopy(&fullcrumptr->cwid.dsas[V], &oldwid);
     switch (fullcrumptr->cenftype) {
 
         case POOM:
@@ -61,34 +55,6 @@ void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
 #endif
         recombine(fullcrumptr);
     }
-    newdiff = widdiffs(fullcrumptr);
-#if DEBUG_ENF
-    if (FALSE && (fullcrumptr->cenftype == POOM) && olddiff != newdiff) {
-        fprintf(stderr, "insertnd  possible error dumping widdiffs%" XU_PRId " %" XU_PRId "\n\r",
-                olddiff, newdiff);
-        dump /*wholesubtree*/ ((typecorecrum *)fullcrumptr);
-        fprintf(stderr, "insertnd not match after insert asserting \n");
-        asserttreeisok((typecorecrum *)fullcrumptr);
-    }
-#endif
-#if DEBUG_ENF
-    if (FALSE && fullcrumptr->cenftype == POOM &&
-        tumblereq(&oldwid, &fullcrumptr->cwid.dsas[V])) { /* remember links this code doesnt work*/
-        fprintf(stderr, "insertnd no change after insert\n");
-        dumptumbler(&oldwid);
-        dumpwholesubtree(fullcrumptr);
-        gerror("insertnd no change after insert");
-    }
-#endif
-}
-
-static INT widdiffs(typecuc *crumptr) {
-    INT i, v;
-    if (crumptr->cenftype != POOM)
-        return (0);
-    i = lastdigitintumbler(&crumptr->cwid.dsas[I]);
-    v = lastdigitintumbler(&crumptr->cwid.dsas[V]);
-    return (i - v);
 }
 
 void makegappm(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid *width) {

@@ -33,9 +33,9 @@ static int primes[] = {3,   7,   11,  17,  37,  41,  59,  71,  97,  103,
 
 static conscell *berttable[NUMBEROFBERTTABLE];
 
-static char *bertModeNames[] = {"BADMODE", "ONLY", "COPYIF", "COPY"};
+#if DEBUG_BERT
 static char *bertTypeNames[] = {"NOBERT", "READBERT", "WRITEBERT"};
-static char bertMsgBuf[256] = "";
+#endif
 
 /*  checkforopen
     Returns:  >0 for sufficiently open

@@ -94,7 +94,6 @@ INT tumblercmp(register tumbler *aptr, register tumbler *bptr) {
         return (aptr->sign ? abscmp(bptr, aptr) : abscmp(aptr, bptr));
     return (aptr->sign ? LESS : GREATER);
 }
-#ifndef ExPeriMental
 /*
  * abscmp(a, b) -- compare magnitudes, ignoring sign (internal).
  */
@@ -131,41 +130,6 @@ static INT abscmp(tumbler *aptr, tumbler *bptr) {
     }
     return (EQUAL);
 }
-#else
-static INT abscmp(tumbler *aptr, tumbler *bptr) {
-    register INT *a, *b;
-    register INT i, cmp;
-
-    if (aptr->exp != bptr->exp) {
-        if (aptr->exp < bptr->exp) {
-            return (LESS);
-        }
-        else {
-            return (GREATER);
-        }
-    }
-    else {
-        a = (INT *)aptr->mantissa;
-        b = (INT *)bptr->mantissa;
-        for (i = NPLACES; i--;) {
-            cmp = *a - *b;
-            if (cmp == 0) { /* this is an efficiency hack */
-                a++;
-                b++;
-                continue;
-            }
-            else if (cmp < 0) {
-                return (LESS); /* a < b */
-            }
-            else { /* if (cmp > 0) */
-                return (GREATER);
-            }
-        }
-    }
-    return (EQUAL);
-}
-
-#endif
 
 /*
  * intervalcmp(left, right, x) -- where is x relative to [left, right)?
@@ -546,8 +510,6 @@ void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler
      }
      */
 }
-#ifndef ExPeRiMENATL
-#endif
 
 /*
  * absadd(a, d, c) -- |a| moved by |d| (internal; the unsigned core of
@@ -556,7 +518,6 @@ void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler
  */
 void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
     register INT i, j;
-    INT place;
     INT temp;
     register tdigit *ansmant;
     register tdigit *bmant, *amant;
@@ -616,51 +577,6 @@ void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
     movetumbler(&answer, cptr);
     return;
 }
-
-#ifdef OlDVeRsIon
-int absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
-    register INT i, j;
-    INT place;
-    INT temp;
-    register tdigit *ansmant;
-    register tdigit *bmant, *amant;
-    tumbler answer;
-
-    i = j = 0;
-    amant = aptr->mantissa;
-    bmant = bptr->mantissa;
-    tumblerclear(&answer);
-    ansmant = answer.mantissa;
-    if (aptr->exp == bptr->exp) {
-        answer.exp = aptr->exp;
-        ansmant[0] = amant[0] + bmant[0];
-        i = j = 1;
-    }
-    else if (aptr->exp > bptr->exp) {
-        answer.exp = aptr->exp;
-        temp = aptr->exp - bptr->exp;
-        while (i < temp) {
-            ansmant[j++] = amant[i++];
-        }
-        ansmant[j++] = amant[i++] + bmant[0];
-        i = 1;
-    }
-    else {
-        answer.exp = bptr->exp;
-        temp = bptr->exp - aptr->exp;
-        while (i <= temp) {
-            ansmant[j++] = bmant[i++];
-        }
-    }
-
-    while (j <= NPLACES - 1) {
-        ansmant[j++] = bmant[i++];
-    }
-    movetumbler(&answer, cptr);
-    return;
-}
-
-#endif
 
 /*
  * strongsub(a, b, c) -- |a| - |b| for |a| > |b| (internal; used by

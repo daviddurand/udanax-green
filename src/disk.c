@@ -110,7 +110,6 @@ INT changeunterrefcount(typediskloaf *wholeloafp, char *originalloafp, INT delta
     UINT refcount;
     INT foo;
     UINT oldlength, newlength, dummylength, dummy;
-    INT lengthdif;
     INT size;
     char *refcountloafp;
 
@@ -141,7 +140,6 @@ INT changeunterrefcount(typediskloaf *wholeloafp, char *originalloafp, INT delta
         else {
             /*fprintf(stderr,"changeunterrefcount C \n");*/
             /*fprintf(stderr,"changeunterrefcoun bt oldlength = %d newlength = %d\n",oldlength,newlength);*/
-            lengthdif = newlength - oldlength;
             if (newlength > oldlength) {
                 /*fprintf(stderr,"changeunterrefcount D \n");*/
                 movmem(loafp, loafp - oldlength + newlength,
@@ -421,10 +419,6 @@ void closediskfile(void) {
         perror("close in closediskfile");
         gerror("close failed");
     }
-}
-
-void dieandclosefiles(void) {
-    abort();
 }
 
 void warning(char *message) {

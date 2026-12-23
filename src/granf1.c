@@ -45,8 +45,9 @@ bool createorglingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr,
 
 bool ispanset2vstuffset(typetask *taskptr, typegranf granfptr, typeispanset ispanset,
                         typevstuffset *vstuffsetptr) {
-    typevstuffset *save;
-    save = vstuffsetptr;
+#if DEBUG_GRANF
+    typevstuffset *save = vstuffsetptr;
+#endif
 #if DEBUG_GRANF
     if (debug) {
         fprintf(stderr, "\n\nISPANSET2VSTUFFSET\n");

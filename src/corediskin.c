@@ -87,9 +87,6 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
 #endif
         gerror("height mismatch in varunpackloaf\n");
     }
-#ifdef glurg
-    father->modified = FALSE;
-#endif
     hgetfromloaf(&enftype, loafp);
 
     if (enftype != father->cenftype) {
