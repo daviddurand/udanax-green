@@ -466,9 +466,12 @@ void dumpinfo(typegranbottomcruminfo *infoptr, INT enftype) {
     if (enftype == GRAN) {
         switch (infoptr->infotype) {
             case GRANTEXT:
-                /* REVIEW(c17): textstring is length-counted (textlength), not
-                   NUL-terminated; %s over-reads, past the array when full. */
-                fprintf(stderr, "text:  %s\n", infoptr->granstuff.textstuff.textstring);
+                /* Fixed: textstring is length-counted (textlength), not
+                   NUL-terminated, but was printed with %s, which over-read
+                   (past the array when full). */
+                fprintf(stderr, "text:  %.*s\n",
+                        (int)min(infoptr->granstuff.textstuff.textlength, GRANTEXTLENGTH),
+                        infoptr->granstuff.textstuff.textstring);
                 break;
             case GRANORGL:
                 /* Fixed: passed the whole typediskloafptr struct to %x. */

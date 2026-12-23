@@ -137,18 +137,17 @@ typecontext *retrieveinspan(typecuc *fullcrumptr, tumbler *spanstart, tumbler *s
 typecontext *findlastcbcseq(typecorecrum *fullcrumptr) {
     typecorecrum *ptr;
     typecontext *c;
-    tumbler offset;
-    tumblerclear(&offset);
+    /* Fixed: offset was a single tumbler passed as a typewid (two tumblers);
+       makecontextfromcbc()'s movewisp() read a whole typewid from it,
+       overrunning this stack variable (found by AddressSanitizer on
+       re-open).  The granf uses just the first dimension. */
+    typewid offset;
+    clear(&offset, sizeof(offset));
     for (ptr = fullcrumptr; ptr; ptr = findleftson((typecuc *)ptr)) {
         for (; getrightbro(ptr); ptr = ptr->rightbro)
-            tumbleradd(&offset, &ptr->cwid.dsas[WIDTH], &offset);
+            tumbleradd(&offset.dsas[WIDTH], &ptr->cwid.dsas[WIDTH], &offset.dsas[WIDTH]);
         if (ptr->height == 0) {
-            /* REVIEW(c17): offset is a single tumbler but is passed as a typewid
-               (two tumblers); makecontextfromcbc's movewisp() reads a whole
-               typewid from it, overrunning this stack variable (found by
-               AddressSanitizer on re-open).  Harmless only because the granf
-               uses just the first dimension. */
-            c = makecontextfromcbc((typecbc *)ptr, (typewid *)&offset);
+            c = makecontextfromcbc((typecbc *)ptr, &offset);
             return (c);
         }
     }
@@ -240,20 +239,13 @@ void findcbcinarea2d(typecorecrum *crumptr, typedsp *offsetptr, tumbler *span1st
     /*footumbler("span2start = ",span2start);*/
     /*footumbler("span2end = ",span2end);*/
     /*foodsp("offset = ",offsetptr,crumptr->cenftype);*/
-    /* REVIEW(c17): any non-NULL infoptr aborts the server here (both build modes), yet
-     * retrieverestricted() turns any non-NULL docisaptr into one.  All current callers
-     * pass NULL (sporgl.c's homedoc restriction is disabled with "FALSE &&"), but
-     * re-enabling that or adding a docisa caller turns into a hard crash. */
-    if (infoptr) {
-        fprintf(
-            stderr,
-            "not NULL infoptr versions mumble specialcase 11/27/84 shouldent happen till we try something fancier\n");
-        gerror("findcbcinarea2d");
-    }
-#else
-    if (infoptr)
-        gerror("!NULL");
 #endif
+    /* Fixed: any non-NULL infoptr aborted the server here (both build modes),
+     * yet retrieverestricted() turns any non-NULL docisaptr into one.  No
+     * current caller passes one (sporgl.c's homedoc restriction is disabled
+     * with "FALSE &&"), but re-enabling that would have been a hard crash.
+     * The restriction is implemented: crumqualifies2d() skips bottom crums
+     * whose homedoc differs from infoptr->homedoc. */
     for (; crumptr; crumptr = getrightbro(crumptr)) {
         if (!crumqualifies2d(crumptr, offsetptr, span1start, span1end, index1, span2start, span2end,
                              index2, (type2dbottomcruminfo *)infoptr)) {

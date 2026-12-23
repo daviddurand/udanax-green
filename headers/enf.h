@@ -254,6 +254,10 @@ typedef struct struct2dcontext {
     typewid contextwid;
     type2dbottomcruminfo context2dinfo;
 } type2dcontext;
+/* A type2dcontext is allocated as a typecontext and used through either. */
+_Static_assert(sizeof(type2dcontext) <= sizeof(typecontext) &&
+                   offsetof(type2dcontext, context2dinfo) == offsetof(typecontext, contextinfo),
+               "type2dcontext must be a prefix of typecontext");
 
 typedef struct structcrumcontext {
     struct structcrumcontext *nextcrumcontext;
