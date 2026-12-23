@@ -65,7 +65,9 @@ tumbler model is in `docs/TUMBLERS.md`, remaining bugs in
 ## Navigating and changing code
 
 - Use the LSP tool (clangd, via the `clangd-lsp` plugin) for definitions,
-  references and call hierarchies -- it resolves macros such as
+  references and call hierarchies -- whenever reading code, including
+  analysis and answering questions, not only when refactoring; grep is for
+  text (comments, strings, REVIEW notes).  It resolves macros such as
   `tumbleradd` -> `functiontumbleradd`, which grep does not.  It needs
   `compile_commands.json`: run `make compdb` in a fresh checkout and after
   adding source files (the file is not committed).  LSP positions are
