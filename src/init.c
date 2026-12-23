@@ -57,9 +57,8 @@ void init(bool safe) {
     requestfns[IOINFO] = ioinfo;
     requestfns[SETMAXIMUMSETUPSIZE] = setmaximumsetupsize;
     /* REVIEW(c17): COPY is missing (in the original too): copy() in fns.c is
-       never called, so a COPY request gets nullfun()'s "?" and the rest of
-       it is read as further requests.  Found by tests/unit (xfail
-       NEW-init.c:copy). */
+       never called, so a COPY request gets nullfun()'s "?".  Found by
+       tests/unit (xfail NEW-init.c:copy). */
     requestfns[INSERT] = insert;
     requestfns[RETRIEVEDOCVSPANSET] = retrievedocvspanset;
     requestfns[REARRANGE] = rearrange;

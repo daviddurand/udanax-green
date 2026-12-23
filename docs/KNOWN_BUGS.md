@@ -26,12 +26,12 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 |---|---|
 | Overflow / silent truncation | 1 |
 | Logic errors | 28 |
-| Server robustness / security | 15 |
+| Server robustness / security | 14 |
 | Error handling / crash consistency | 14 |
 | Use-after-free / leaks / stale data | 5 |
 | Portability | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **66** |
+| **Total** | **65** |
 
 ## Overflow / silent truncation (1)
 
@@ -59,7 +59,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/edit.c:240` -- sortknives() does not always sort. After a swap it does --i to step back, but the loop's ++i brings it straight back to the same pair, so a blade that must move more than one place stays where it is: cuts given as 1.1...
 - `src/granf2.c:41` -- this reads the orglstuff arm of the granstuff union before infotype is checked.
 - `src/granf2.c:172` -- when the hint's address has no entry in the granfilade (e.g. the default account 1.1.0.1 of a fresh enf.enf), the new orgl gets the hint's address itself, so the first document created gets the account's own address 1...
-- `src/init.c:59` -- COPY is missing (in the original too): copy() in fns.c is never called, so a COPY request gets nullfun()'s "?" and the rest of it is read as further requests.
+- `src/init.c:59` -- COPY is missing (in the original too): copy() in fns.c is never called, so a COPY request gets nullfun()'s "?".
 - `src/ndcuts.c:60` -- the GRAN case is only half handled.  slicecbcpm treats the crum as 2D: it never splits the text in cinfo.textstuff, and its move2dinfo punning copies just sizeof(tumbler) bytes of the GRAN cinfo union via the type2dcb...
 - `src/ndcuts.c:230` -- the original note also doubted whether peeling ptr's LEFTMOST son onto a RIGHT brother keeps the enfilade ordered; newpeelcrumoffnd() recomputes the son's displacement relative to its new father, which is what nd enfi...
 - `src/ndcuts.c:395` -- this sets the width in EVERY dimension to the cut offset measured in dimension 'index'.
@@ -72,19 +72,18 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/sporgl.c:20` -- the caller's ISPANID item is spliced into the result list in place, so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL) overwrites that item's ->next and corrupts/truncates the caller's spe...
 - `src/tumble.c:577` -- weaksub() subtracts only b's first digit and drops the rest, so functiontumbleradd()'s |a| <= |b| mixed-sign case is wrong: 1.2 + -1.5 gives 0 (while -1.5 + 1.2 correctly gives -0.3), and -1.2 - -1.5 gives 0 instead o...
 
-## Server robustness / security (15)
+## Server robustness / security (14)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
-- `src/be.c:145` -- crash if the front end disconnects during the handshake (e.g. input "P0~" then EOF): establishprotocol() runs before init(), so granf and spanf are still NULL and diskexit() -> writeenfilades() dereferences them (SIGS...
+- `src/be.c:147` -- crash if the front end disconnects during the handshake (e.g. input "P1~" then EOF): establishprotocol() runs before init(), so granf and spanf are still NULL and diskexit() -> writeenfilades() dereferences them (SIGS...
 - `src/bed.c:102` -- unchecked -- if the log cannot be created (e.g. an unwritable current directory) interfaceinput is NULL, and the unguarded fprintf(interfaceinput, ...) calls in get1fe.c crash the daemon on the first editing request.
 - `src/bed.c:137` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
 - `src/bed.c:163` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
 - `src/bed.c:226` -- this handler calls stdio, writeenfilades() and exit(), none of which are async-signal-safe; it can corrupt state if the signal arrives in the middle of a request or a malloc.
 - `src/do1.c:29` -- the cuts are not checked. They should be V-positions in one subspace, at the level of the text (two digits, 1.n); anything else goes straight into rearrangend(): a cut before the text (1, i.e. 1.0), at 0, a displaceme...
 - `src/do1.c:231` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
-- `src/get2fe.c:43` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
-- `src/get2fe.c:200` -- when a request's arguments do not parse (here: a count other than 3 or 4), the handler answers "?" but the rest of the request stays in the input and is read as further requests, each answered with more "?"s or acted ...
+- `src/get2fe.c:40` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
 - `src/socketbe.c:141` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
 - `src/socketbe.c:154` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
 - `src/socketbe.c:255` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.

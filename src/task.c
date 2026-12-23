@@ -23,6 +23,9 @@ void inittask(typetask *taskptr) {
        so pullc() could return a garbage character first. */
     taskptr->charinbuff = FALSE;
     taskptr->charbuff = 0;
+    taskptr->framed = FALSE;
+    taskptr->reqbuf = NULL;
+    taskptr->reqcap = taskptr->reqlen = taskptr->reqpos = 0;
 }
 
 bool getaccount(typetask *taskptr, typeisa *accountptr) {

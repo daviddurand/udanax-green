@@ -108,7 +108,17 @@ typedef struct structtask {
     tumbler account;
     bool charinbuff;
     char charbuff;
+    /* The FEBE request being parsed (getrequest() reads a whole
+       length-prefixed request; pullc() then reads from it). */
+    bool framed;  /* pullc() reads from reqbuf */
+    char *reqbuf; /* malloc'ed, reqcap bytes */
+    INT reqcap;
+    INT reqlen; /* bytes in the request */
+    INT reqpos; /* next byte for pullc() */
 } typetask;
+
+/* Largest FEBE request accepted (its length prefix). */
+#define MAXREQUESTSIZE (1L << 20)
 
 /* Request-level errors: xu_fail() etc. (needs typetask). */
 #include "xuerror.h"

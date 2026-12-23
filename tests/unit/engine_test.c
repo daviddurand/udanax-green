@@ -173,9 +173,40 @@ static bool op_init(char **in, char **out) {
     return TRUE;
 }
 
-/* Run the FEBE requests REQ (escaped as above) and expect the output OUT. */
-static bool op_febe(char **in, char **out) {
-    char req[4096], expect[4096], *got = NULL;
+/* Build the FEBE input for REQUESTS: requests separated by '|' (a literal
+   '|' is written \|), each unescaped and sent as "LENGTH:request". */
+static size_t framerequests(const char *requests, char *buf, size_t size) {
+    char piece[16384], body[16384];
+    size_t n = 0, len, plen;
+    const char *s = requests;
+
+    buf[0] = '\0';
+    for (;;) {
+        plen = 0;
+        for (; *s && *s != '|' && plen + 2 < sizeof(piece); ++s) {
+            if (*s == '\\' && s[1])
+                piece[plen++] = *s++;
+            piece[plen++] = *s;
+        }
+        piece[plen] = '\0';
+        len = unescape(piece, body, sizeof(body));
+        if (n + len + 24 >= size)
+            break;
+        n += (size_t)snprintf(buf + n, size - n, "%zu:", len);
+        memcpy(buf + n, body, len);
+        n += len;
+        if (*s != '|')
+            break;
+        ++s;
+    }
+    return n;
+}
+
+/* Run the FEBE requests REQ and expect the output OUT; febe frames each
+   request (see framerequests()), feberaw sends REQ (escaped as above) as it
+   is, to test the framing itself. */
+static bool runfebe(char **in, char **out, bool raw) {
+    char req[16384], expect[16384], *got = NULL;
     size_t reqlen, gotlen = 0;
     FILE *inp, *outp;
     INT request;
@@ -186,7 +217,7 @@ static bool op_febe(char **in, char **out) {
         tl_fail("febe before init");
         return FALSE;
     }
-    reqlen = unescape(in[0], req, sizeof(req));
+    reqlen = raw ? unescape(in[0], req, sizeof(req)) : framerequests(in[0], req, sizeof(req));
     unescape(out[0] ? out[0] : "", expect, sizeof(expect));
     inp = tmpfile();
     outp = tmpfile();
@@ -217,6 +248,14 @@ static bool op_febe(char **in, char **out) {
     fclose(inp);
     fclose(outp);
     return ok;
+}
+
+static bool op_febe(char **in, char **out) {
+    return runfebe(in, out, FALSE);
+}
+
+static bool op_feberaw(char **in, char **out) {
+    return runfebe(in, out, TRUE);
 }
 
 /* diskflush(): write everything and reload the granf/spanf tops from disk. */
@@ -333,11 +372,17 @@ static bool op_xufail(char **in, char **out) {
 }
 
 static const tl_op ops[] = {
-    {"ealloc", 2, 0, op_ealloc}, {"dumpinfo", 2, 1, op_dumpinfo},
-    {"vtext", 4, 1, op_vtext},   {"context2d", 0, 0, op_context2d},
-    {"init", 0, 0, op_init},     {"febe", 1, 1, op_febe},
-    {"flush", 0, 0, op_flush},   {"reservedleftson", 0, 0, op_reservedleftson},
-    {"xufail", 2, 1, op_xufail}, {NULL, 0, 0, NULL},
+    {"ealloc", 2, 0, op_ealloc},
+    {"dumpinfo", 2, 1, op_dumpinfo},
+    {"vtext", 4, 1, op_vtext},
+    {"context2d", 0, 0, op_context2d},
+    {"init", 0, 0, op_init},
+    {"febe", 1, 1, op_febe},
+    {"feberaw", 1, 1, op_feberaw},
+    {"flush", 0, 0, op_flush},
+    {"reservedleftson", 0, 0, op_reservedleftson},
+    {"xufail", 2, 1, op_xufail},
+    {NULL, 0, 0, NULL},
 };
 
 int main(int argc, char **argv) {

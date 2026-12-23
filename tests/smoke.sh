@@ -56,11 +56,16 @@ else
     echo "$out" | sed 's/^/    /'
 fi
 
+# fr REQUEST: REQUEST with its FEBE length prefix ("LENGTH:REQUEST").
+fr() {
+    printf '%d:%s' "${#1}" "$1"
+}
+
 # --- backend: FEBE protocol on stdin/stdout ---------------------------------
-# handshake (P0~), create document (11~), quit (16~)
+# handshake (P1~), create document (11~), quit (16~)
 mkdir "$TMP/backend" && cd "$TMP/backend" || exit 1
-out=$(printf '\nP0~11~16~' | with_timeout 10 "$BUILD_DIR/backend" 2>&1)
-if [ "$out" = "$(printf '\nP0~11~0.1.1.0.1~16~')" ]; then
+out=$(printf '\nP1~%s%s' "$(fr 11~)" "$(fr 16~)" | with_timeout 10 "$BUILD_DIR/backend" 2>&1)
+if [ "$out" = "$(printf '\nP1~11~0.1.1.0.1~16~')" ]; then
     pass "backend completes FEBE handshake and creates a document"
 else
     fail "backend (got: $(printf '%s' "$out" | od -c | head -3))"
@@ -68,7 +73,8 @@ fi
 
 # --- backend -l: protocol transcript -----------------------------------------
 mkdir "$TMP/backendlog" && cd "$TMP/backendlog" || exit 1
-printf '\nP0~11~16~' | with_timeout 10 "$BUILD_DIR/backend" -l transcript >/dev/null 2>&1
+printf '\nP1~%s%s' "$(fr 11~)" "$(fr 16~)" |
+    with_timeout 10 "$BUILD_DIR/backend" -l transcript >/dev/null 2>&1
 if grep -q '^fe:' transcript 2>/dev/null && grep -q '^be:' transcript &&
    grep -q '0\.1\.1\.0\.1~' transcript; then
     pass "backend -l writes a protocol transcript"
@@ -83,9 +89,9 @@ fi
 # reported by dorequest() (which still aborts, for now).
 mkdir "$TMP/backend3" && cd "$TMP/backend3" || exit 1
 d=0.1.1.0.1.0.1
-req='\nP0~11~11~'
-for k in 1 2 3 4 5 6; do req="$req""13~$d~"; d="$d.1"; done
-printf "$req"'16~' | with_timeout 10 "$BUILD_DIR/backend" >/dev/null 2>&1
+req="$(fr 11~)$(fr 11~)"
+for k in 1 2 3 4 5 6; do req="$req$(fr "13~$d~")"; d="$d.1"; done
+printf '\nP1~%s%s' "$req" "$(fr 16~)" | with_timeout 10 "$BUILD_DIR/backend" >/dev/null 2>&1
 if grep -q 'request 13 failed (tumbler overflow)' backenderror 2>/dev/null; then
     pass "backend reports an address overflow at the request level"
 else
@@ -99,11 +105,12 @@ fi
 # aborting the backend (do2.c), and quit.
 mkdir "$TMP/backend2" && cd "$TMP/backend2" || exit 1
 d=0.1.1.0.1~
-out=$( (printf '\nP0~11~35~%s2~1~0~%s0.1.1~1~t11~hello world' "$d" "$d"
-    printf '5~1~v~%s1~0.1.3~1.4~5~1~v~%s1~0.1.20~1.3~5~1~v~%s1~0.1.1~1.30~' "$d" "$d" "$d"
-    printf '5~1~v~0~1~0.1.1~1.13~16~') |
+out=$( (printf '\nP1~'
+    fr 11~; fr "35~${d}2~1~"; fr "0~${d}0.1.1~1~t11~hello world"
+    fr "5~1~v~${d}1~0.1.3~1.4~"; fr "5~1~v~${d}1~0.1.20~1.3~"; fr "5~1~v~${d}1~0.1.1~1.30~"
+    fr 5~1~v~0~1~0.1.1~1.13~; fr 16~) |
     with_timeout 10 "$BUILD_DIR/backend" 2>&1)
-expect=$(printf '\nP0~11~%s35~%s0~5~1~t4~llo 5~0~5~1~t11~hello world?16~' "$d" "$d")
+expect=$(printf '\nP1~11~%s35~%s0~5~1~t4~llo 5~0~5~1~t11~hello world?16~' "$d" "$d")
 if [ "$out" = "$expect" ]; then
     pass "backend inserts and retrieves text, fails a retrieve from document 0"
 else
@@ -140,7 +147,7 @@ if command -v nc >/dev/null 2>&1; then
     sleep 1
     # A login whose account does not parse must be refused (disconnected)
     # without taking the daemon down.
-    if (printf 'SOCKET\n34~x\n'; sleep 1) | with_timeout 5 nc localhost "$port" >/dev/null 2>&1; then
+    if (printf 'SOCKET\n%s\n' "$(fr 34~x)"; sleep 1) | with_timeout 5 nc localhost "$port" >/dev/null 2>&1; then
         pass "backenddaemon disconnects a client with a malformed account"
     else
         fail "backenddaemon did not disconnect a client with a malformed account"
@@ -151,8 +158,8 @@ if command -v nc >/dev/null 2>&1; then
     # that arrive together sit unseen in the FILE buffer (see the
     # REVIEW(c17) note in bed.c).
     # The OPEN (35~) with type 7 is invalid and must just fail ('?').
-    out=$( (printf 'SOCKET\n34~1.1.0.1~\n\nP0~'; sleep 1; printf '11~'; sleep 1
-        printf '35~1.1.0.1~7~1~'; sleep 1; printf '16~'; sleep 1) |
+    out=$( (printf 'SOCKET\n%s\n\nP1~' "$(fr 34~1.1.0.1~)"; sleep 1; fr 11~; sleep 1
+        fr 35~1.1.0.1~7~1~; sleep 1; fr 16~; sleep 1) |
         with_timeout 10 nc localhost "$port" 2>&1)
     if kill -0 "$pid" 2>/dev/null; then
         alive=yes
@@ -161,7 +168,7 @@ if command -v nc >/dev/null 2>&1; then
     fi
     kill "$pid" 2>/dev/null
     wait "$pid" 2>/dev/null
-    if [ "$alive" = yes ] && [ "$out" = "$(printf '\nP0~11~1.1.0.1~?16~')" ]; then
+    if [ "$alive" = yes ] && [ "$out" = "$(printf '\nP1~11~1.1.0.1~?16~')" ]; then
         pass "backenddaemon accepts a client, creates a document, rejects a bad OPEN"
     else
         fail "backenddaemon (alive=$alive, got: $(printf '%s' "$out" | od -c | head -3))"
@@ -232,9 +239,10 @@ start_daemon() {
 
 # A normal, paced session: login, handshake, create a document, quit.
 daemon_works() {
-    out=$(febe "$port" 's:SOCKET\n34~1.1.0.1~\n\nP0~' 'r:1' 's:11~' 'r:2' 's:16~' 'r:2')
+    out=$(febe "$port" "s:SOCKET\\n$(fr 34~1.1.0.1~)\\n\\nP1~" 'r:1' "s:$(fr 11~)" 'r:2' \
+        "s:$(fr 16~)" 'r:2')
     case $out in
-        "$(printf '\nP0~11~')"*16~) return 0 ;;
+        "$(printf '\nP1~11~')"*16~) return 0 ;;
     esac
     return 1
 }
@@ -247,8 +255,8 @@ stop_daemon() {
 # Clients that go away at awkward moments must be dropped without taking
 # the daemon down or hanging it.
 for bad in 'login:s:SOCKET\n' \
-    'handshake:s:SOCKET\n34~1.1.0.1~' \
-    'request:s:SOCKET\n34~1.1.0.1~\n\nP0~11~'; do
+    "handshake:s:SOCKET\\n$(fr 34~1.1.0.1~)" \
+    "request:s:SOCKET\\n$(fr 34~1.1.0.1~)\\n\\nP1~$(fr 11~)"; do
     what=${bad%%:*}
     start_daemon "daemon-eof-$what"
     febe "$port" "${bad#*:}" c >/dev/null

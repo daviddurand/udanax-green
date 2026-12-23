@@ -24,7 +24,12 @@
 #   init                     initialize the engine as backend does
 #                            (account 1.1.0.1, enf.enf in the scenario's
 #                            directory)
-#   febe REQUESTS OUTPUT     run FEBE requests; the replies are OUTPUT
+#   febe REQUESTS OUTPUT     run FEBE requests, separated by | (a literal
+#                            | is written \|), each sent with its length
+#                            prefix ("LENGTH:request"); the replies are
+#                            OUTPUT
+#   feberaw BYTES OUTPUT     send BYTES as they are (no length prefixes),
+#                            to test the framing itself
 #   flush                    diskflush(): write everything, reload the
 #                            granf/spanf tops from disk
 #   reservedleftson          findleftson() of the RESERVED granf apex,
@@ -79,7 +84,7 @@ end
 
 scenario insert-flush-retrieve
     init
-    febe 11~35~0.1.1.0.1~2~1~0~0.1.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1~35~0.1.1.0.1~0~
+    febe 11~|35~0.1.1.0.1~2~1~|0~0.1.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1~35~0.1.1.0.1~0~
     febe 5~1~v~0.1.1.0.1~1~0.1.3~1.4~ 5~1~t4~llo\s
     flush
     # The granf apex is reserved while its sons are still on disk: this
@@ -127,4 +132,32 @@ scenario xufail-outside-a-request-aborts
 end
 scenario xufail-state-reset-after-a-failed-request
     xufail after limit abort
+end
+
+# ------------------------------------------------- request framing
+
+# Requests are length-prefixed ("LENGTH:request"); whatever a handler does
+# not read of a request is discarded, so a request that fails to parse, or
+# has extra arguments, cannot make its rest be read as further requests.
+scenario framing-discards-the-rest-of-a-request
+    init
+    febe 11~11~ 11~0.1.1.0.1~                  # the second 11~ is ignored
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 3~0.1.1.0.1~2~0.1.5~0.1.10~ ?         # 2 cuts: fails, rest dropped
+    febe 5~1~v~ ?                              # too short
+    febe 11~ 11~0.1.1.0.1.0.2~
+end
+scenario framing-raw
+    init
+    feberaw 3:11~\n\n3:11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~   # newlines between
+    feberaw 0:3:11~ 11~0.1.1.0.1.0.2~          # an empty request: no reply
+end
+# A stream that cannot be followed ends the connection (frontenddied()).
+scenario framing-no-length
+    init
+    feberaw 11~ abort
+end
+scenario framing-too-long
+    init
+    feberaw 99999999:11~ abort
 end

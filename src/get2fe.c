@@ -27,33 +27,110 @@ void pushc(typetask *taskptr, int c) {
     }
 }
 
-char pullc(typetask *taskptr) {
+/* Read one byte of the FEBE stream, outside any request buffer: EOF means
+   the front end has gone; the FEBE transcript (-l) records every byte. */
+static char readbyte(typetask *taskptr) {
     int temp; /* a character from getc() */
+
+    temp = getc(taskptr->inp);
+    if (temp == EOF) {
+        fprintf(stderr, "EOF on user %d in pullc\n", user);
+        frontenddied(); /* does longjmp in backenddaemon, exit in backend */
+    }
+    /* REVIEW(c17): possible -- stripping bit 7 silently corrupts any
+       8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice). */
+    temp &= 0x7f;
+    if (febelog && febelog != nulllog) {
+        putc(temp, febelog);
+    }
+    return (temp);
+}
+
+/*
+ * pullc(taskptr) -- the next character of the request.  Inside a request
+ * read by getrequest() it comes from the request's buffer, and past its
+ * end pullc() returns '\0' (which no parser accepts), so a request that is
+ * too short fails instead of reading the next one.  Outside a request (the
+ * handshake) it reads the stream.
+ */
+char pullc(typetask *taskptr) {
+    char c;
 
     if (taskptr->charinbuff) {
         taskptr->charinbuff = FALSE;
         return (taskptr->charbuff);
     }
-    else {
-        temp = getc(taskptr->inp);
-        if (temp == EOF) {
-            fprintf(stderr, "EOF on user %d in pullc\n", user);
-            frontenddied(); /* does longjmp in backenddaemon, exit in backend */
+    if (taskptr->framed) {
+        if (taskptr->reqpos >= taskptr->reqlen) {
+            return ('\0');
         }
-        /* REVIEW(c17): possible -- stripping bit 7 silently corrupts any
-           8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice). */
-        temp &= 0x7f;
-        if (logstuff && interfaceinput && interfaceinput != nulllog) {
-            if (temp == WORDELIM)
-                putc('\n', interfaceinput);
-            else
-                putc(temp, interfaceinput);
-        }
-        if (febelog && febelog != nulllog) {
-            putc(temp, febelog);
-        }
-        return (temp);
+        c = taskptr->reqbuf[taskptr->reqpos++];
     }
+    else {
+        c = readbyte(taskptr);
+    }
+    if (logstuff && interfaceinput && interfaceinput != nulllog) {
+        if (c == WORDELIM)
+            putc('\n', interfaceinput);
+        else
+            putc(c, interfaceinput);
+    }
+    return (c);
+}
+
+/* A FEBE stream that cannot be read as requests: give up on the client. */
+static void protocolviolation(typetask *taskptr, const char *what) {
+    fprintf(stderr, "FEBE protocol violation from user %d: %s\n", user, what);
+    (void)taskptr;
+    frontenddied(); /* does longjmp in backenddaemon, exit in backend */
+}
+
+/*
+ * readrequest(taskptr) -- read the next request, "LENGTH:" followed by
+ * LENGTH bytes (newlines before LENGTH are skipped), into the task's
+ * request buffer, and make pullc() read from it.  Whatever a handler does
+ * not read of a request is discarded, so a request that fails to parse
+ * (or has extra arguments) cannot make the rest of it be read as further
+ * requests.  A malformed prefix or a request longer than MAXREQUESTSIZE
+ * ends the connection: the stream can no longer be followed.
+ */
+static void readrequest(typetask *taskptr) {
+    char c;
+    long len;
+    INT i;
+    bool digits;
+
+    if (taskptr->framed && taskptr->reqpos < taskptr->reqlen) {
+        fprintf(stderr, "user %d: %" XU_PRId " unread bytes at the end of a request ignored\n",
+                user, taskptr->reqlen - taskptr->reqpos);
+    }
+    taskptr->framed = FALSE;
+    taskptr->charinbuff = FALSE;
+    while ((c = readbyte(taskptr)) == '\n')
+        ;
+    len = 0;
+    digits = FALSE;
+    for (; isdigit((unsigned char)c); c = readbyte(taskptr)) {
+        len = len * 10 + (c - '0');
+        digits = TRUE;
+        if (len > MAXREQUESTSIZE)
+            protocolviolation(taskptr, "request too long");
+    }
+    if (!digits || c != ':')
+        protocolviolation(taskptr, "expected a request length (\"LENGTH:\")");
+    if (len > taskptr->reqcap) {
+        char *buf = realloc(taskptr->reqbuf, (size_t)len);
+
+        if (buf == NULL)
+            gerror("no memory for a FEBE request\n");
+        taskptr->reqbuf = buf;
+        taskptr->reqcap = (INT)len;
+    }
+    for (i = 0; i < (INT)len; ++i)
+        taskptr->reqbuf[i] = readbyte(taskptr);
+    taskptr->reqlen = (INT)len;
+    taskptr->reqpos = 0;
+    taskptr->framed = TRUE;
 }
 
 bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
@@ -197,14 +274,10 @@ bool getspan(typetask *taskptr, typespan *spanptr, int id) {
     return (gettumbler(taskptr, &spanptr->stream) && gettumbler(taskptr, &spanptr->width));
 }
 
-/* REVIEW(c17): when a request's arguments do not parse (here: a count other
-   than 3 or 4), the handler answers "?" but the rest of the request stays
-   in the input and is read as further requests, each answered with more
-   "?"s or acted on, until the stream happens to line up again or ends
-   (then the backend treats the client as dead).  The same holds for every
-   get...() failure and for unknown request numbers (nullfun()): the
-   protocol has no way to skip to the end of a request.  Found by
-   tests/unit (xfail NEW-get2fe.c:request-resync). */
+/* Fixed: when a request's arguments did not parse (here: a count other
+   than 3 or 4), the rest of the request stayed in the input and was read as
+   further requests.  Requests are now length-prefixed and read whole by
+   getrequest() (readrequest()), so the rest is discarded. */
 bool getcutseq(typetask *taskptr, typecutseq *cutseqptr) {
     INT ncuts, i;
     /*fprintf (logfile, " cutseq"); */
@@ -277,7 +350,7 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
     bool flag;
 
     /*fprintf (logfile, "\nrequest "); */
-    taskptr->charinbuff = FALSE;
+    readrequest(taskptr);
     num = 0;
     flag = FALSE;
     while (c = pullc(taskptr)) {

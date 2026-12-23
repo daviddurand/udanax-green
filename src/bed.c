@@ -255,9 +255,10 @@ bool establishprotocol(FILE *inp, FILE *outp) {
     }
     while ((ch = getc(inp)) == '\n')
         putc(ch, stderr);
-    if (ch == 'P' && getc(inp) == '0' && getc(inp) == '~') {
+    /* Protocol 1: requests are length-prefixed (see readrequest()). */
+    if (ch == 'P' && getc(inp) == '1' && getc(inp) == '~') {
         if (!feof(inp)) { /* Don't send to a dead pipe */
-            xuputstring("\nP0~", outp);
+            xuputstring("\nP1~", outp);
             fflush(outp);
             return TRUE;
         }

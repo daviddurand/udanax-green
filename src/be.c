@@ -125,12 +125,14 @@ bool establishprotocol(FILE *inp, FILE *outp) {
     /* Fixed: charinbuff was never initialized, so pullc() could return a
        garbage pushed-back character during the handshake. */
     temptask.charinbuff = FALSE;
+    temptask.framed = FALSE;
     while ((ch = pullc(&temptask)) != '\n')
         ;
     while ((ch = pullc(&temptask)) == '\n')
         ;
-    if (ch == 'P' && pullc(&temptask) == '0' && pullc(&temptask) == '~') {
-        xuputstring("\nP0~", temptask.outp);
+    /* Protocol 1: requests are length-prefixed (see readrequest()). */
+    if (ch == 'P' && pullc(&temptask) == '1' && pullc(&temptask) == '~') {
+        xuputstring("\nP1~", temptask.outp);
         sendresultoutput(&temptask);
         return TRUE;
     }
@@ -143,7 +145,7 @@ bool establishprotocol(FILE *inp, FILE *outp) {
 
 void frontenddied(void) {
     /* REVIEW(c17): crash if the front end disconnects during the handshake
-       (e.g. input "P0~" then EOF): establishprotocol() runs before init(),
+       (e.g. input "P1~" then EOF): establishprotocol() runs before init(),
        so granf and spanf are still NULL and diskexit() -> writeenfilades()
        dereferences them (SIGSEGV; UBSan: corediskout.c writeenfilades).
        After the first request the same path exits normally. */
