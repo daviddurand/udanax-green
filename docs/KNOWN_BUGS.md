@@ -24,15 +24,15 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 25 |
+| Logic errors | 24 |
 | Server robustness / security | 14 |
 | Error handling / crash consistency | 13 |
 | Use-after-free / leaks / stale data | 5 |
 | Portability | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **60** |
+| **Total** | **59** |
 
-## Logic errors (25)
+## Logic errors (24)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
@@ -40,8 +40,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/corediskout.c:336` -- packloaf() above already stored refcount 1, so this makes the new POOM orgl's refcount 2; the single deletefullcrumandgarbageddescendents() on replacement only drops it to 1, so old orgl loaves are never freed (disk s...
 - `src/corediskout.c:395` -- this passes the height-0 placeholder tempcbc, not the orgl apex just read into crum2, so the orgl's subtree is never visited and its descendants' refcounts are never decremented (disk leak).
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
-- `src/correspond.c:227` -- pairset is the HEAD of the chain built by makespanpairsforispan, so pointing at its ->nextspanpair means the next iteration (and the final "*pairsetptr = NULL") overwrites the head's link, discarding every pair after ...
-- `src/correspond.c:257` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
+- `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
 - `src/credel.c:97` -- several problems with this block. (1) After the post-increment reaplevel is >= 2 whenever the outer test is true, so the "Recursive grimreaper call" message can never print.
 - `src/credel.c:595` -- these extra chunks lie outside zzallocbot..zzalloctop and baseallocated, so checkalloc()/lookatalloc() never see them.
 - `src/disk.c:140` -- this repeats the test above, so it is dead code; the shrinking case (newlength < oldlength) never moves the following bytes, and humberput() below then writes a shorter refcount, leaving a stale byte that misaligns ev...

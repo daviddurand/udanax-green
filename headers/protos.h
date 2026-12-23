@@ -112,8 +112,9 @@ bool comparespans(typetask *taskptr, typespan *span1, typespan *span2, typespan 
 bool spanintersection(typespan *aptr, typespan *bptr, typespan *cptr);
 void makespanpairset(typetask *taskptr, typeispanset ispanset, typespecset specset1,
                      typespecset specset2, typespanpairset *pairsetptr);
+struct spanpairlist;
 void makespanpairsforispan(typetask *taskptr, tumbler *iwidth, typespecset *specset1ptr,
-                           typespecset *specset2ptr, typespanpairset *pairsetptr);
+                           typespecset *specset2ptr, struct spanpairlist *list);
 typespanpair *makespanpair(typetask *taskptr, tumbler *doc1, tumbler *start1, tumbler *doc2,
                            tumbler *start2, tumbler *width);
 

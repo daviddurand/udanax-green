@@ -209,10 +209,49 @@ bool spanintersection(typespan *aptr, typespan *bptr, typespan *cptr) {
     return (TRUE);
 }
 
+/* The span pairs built so far: where the next one goes, and the last one
+   with the addresses where it ends in each document. */
+struct spanpairlist {
+    typespanpairset *tail;
+    typespanpair *last;
+    tumbler end1, end2;
+};
+
+/* Append the pair (doc1 start1, doc2 start2, width) to the list -- or, when
+   it continues the last pair in both documents, extend that one, so that
+   content that is sequential in both appears as one pair. */
+static void addspanpair(typetask *taskptr, struct spanpairlist *list, tumbler *doc1,
+                        tumbler *start1, tumbler *doc2, tumbler *start2, tumbler *width) {
+    typespanpair *pair;
+    tumbler end;
+
+    pair = makespanpair(taskptr, doc1, start1, doc2, start2, width);
+    if (list->last && tumblereq(&pair->stream1, &list->end1) &&
+        tumblereq(&pair->stream2, &list->end2)) {
+        tumbleradd(&list->last->widthofspan, width, &list->last->widthofspan);
+        tfreeexplicit(taskptr, (char *)pair);
+    }
+    else {
+        pair->nextspanpair = NULL;
+        *list->tail = pair;
+        list->tail = &pair->nextspanpair;
+        list->last = pair;
+    }
+    tumbleradd(start1, width, &end);
+    docidandvstream2tumbler(doc1, &end, &list->end1);
+    tumbleradd(start2, width, &end);
+    docidandvstream2tumbler(doc2, &end, &list->end2);
+}
+
+/* Fixed: after each ispan this pointed at the HEAD of the chain just built
+   (pairsetptr = &pairset->nextspanpair), so the next ispan overwrote the
+   head's link and every pair after the first of the previous ispan was
+   lost; an ispan with no pairs dereferenced NULL.  Pairs are now appended
+   at the tail of the whole set (and sequential ones merged). */
 void makespanpairset(typetask *taskptr, typeispanset ispanset, typespecset specset1,
                      typespecset specset2, typespanpairset *pairsetptr) {
     tumbler iwidth;
-    typespanpairset pairset;
+    struct spanpairlist list;
 #if DEBUG_LINKS
     foo("entering makespanpairset");
     fooitemset("ispanset = \n", (typeitemset)ispanset);
@@ -220,25 +259,19 @@ void makespanpairset(typetask *taskptr, typeispanset ispanset, typespecset specs
     fooitemset("specset2 = \n", (typeitemset)specset2);
 #endif
     *pairsetptr = NULL;
+    list.tail = pairsetptr;
+    list.last = NULL;
     for (; ispanset; ispanset = ispanset->next) {
         movetumbler(&ispanset->width, &iwidth);
-        makespanpairsforispan(taskptr, &iwidth, &specset1, &specset2, &pairset);
-        *pairsetptr = pairset;
-        /* REVIEW(c17): pairset is the HEAD of the chain built by makespanpairsforispan, so
-         * pointing at its ->nextspanpair means the next iteration (and the final
-         * "*pairsetptr = NULL") overwrites the head's link, discarding every pair after
-         * the first.  Also if makespanpairsforispan produced no pairs, pairset is NULL and
-         * this dereferences NULL.  Should advance to the tail of the chain. */
-        pairsetptr = &pairset->nextspanpair;
+        makespanpairsforispan(taskptr, &iwidth, &specset1, &specset2, &list);
     }
-    *pairsetptr = NULL;
 #if DEBUG_LINKS
     foo("leaving makespanpairset");
 #endif
 }
 
 void makespanpairsforispan(typetask *taskptr, tumbler *iwidth, typespecset *specset1ptr,
-                           typespecset *specset2ptr, typespanpairset *pairsetptr) {
+                           typespecset *specset2ptr, struct spanpairlist *list) {
     typevspec *spec1, *spec2;
     typespan *span1, *span2;
     tumbler sum;
@@ -248,7 +281,6 @@ void makespanpairsforispan(typetask *taskptr, tumbler *iwidth, typespecset *spec
     fooitemset("\n*specset1ptr = \n", (typeitemset)(*specset1ptr));
     fooitemset("\n*specset2ptr = \n", (typeitemset)(*specset2ptr));
 #endif
-    *pairsetptr = NULL;
     tumblerclear(&sum);
     spec1 = (typevspec *)*specset1ptr;
     span1 = spec1->vspanset;
@@ -262,8 +294,8 @@ void makespanpairsforispan(typetask *taskptr, tumbler *iwidth, typespecset *spec
         switch (cmp) {
             case LESS:
             case EQUAL:
-                *pairsetptr = makespanpair(taskptr, &spec1->docisa, &span1->stream, &spec2->docisa,
-                                           &span2->stream, &span1->width);
+                addspanpair(taskptr, list, &spec1->docisa, &span1->stream, &spec2->docisa,
+                            &span2->stream, &span1->width);
                 tumbleradd(&sum, &span1->width, &sum);
                 if (cmp == EQUAL)
                     span2 = span2->next;
@@ -274,8 +306,8 @@ void makespanpairsforispan(typetask *taskptr, tumbler *iwidth, typespecset *spec
                 span1 = span1->next;
                 break;
             case GREATER:
-                *pairsetptr = makespanpair(taskptr, &spec1->docisa, &span1->stream, &spec2->docisa,
-                                           &span2->stream, &span2->width);
+                addspanpair(taskptr, list, &spec1->docisa, &span1->stream, &spec2->docisa,
+                            &span2->stream, &span2->width);
                 tumbleradd(&sum, &span2->width, &sum);
                 tumbleradd(&span1->stream, &span2->width, &span1->stream);
                 tumblersub(&span1->width, &span2->width, &span1->width);
@@ -295,7 +327,6 @@ void makespanpairsforispan(typetask *taskptr, tumbler *iwidth, typespecset *spec
             if (spec2)
                 span2 = spec2->vspanset;
         }
-        pairsetptr = &(*pairsetptr)->nextspanpair;
     }
 #if DEBUG_LINKS
     foo("leaving makespanpairsforispan\n");
