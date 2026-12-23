@@ -404,3 +404,20 @@ scenario rearrange-cut-below-a-character
     xfail NEW-edit.c:cut-checks febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
     xfail NEW-edit.c:cut-checks febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
 end
+
+# Only 3 or 4 cuts are accepted.  getcutseq() fails after reading the count,
+# and the rest of the request is read as further requests (here the client
+# then appears to have died).
+scenario rearrange-two-cuts
+    init
+    febe 11~11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    xfail NEW-get2fe.c:request-resync febe 3~0.1.1.0.1.0.1.1~2~0.1.5~0.1.10~ ?
+    xfail NEW-get2fe.c:request-resync febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    xfail NEW-get2fe.c:request-resync febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    xfail NEW-get2fe.c:request-resync febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+end

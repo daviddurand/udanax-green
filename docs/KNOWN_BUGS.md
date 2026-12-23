@@ -26,12 +26,12 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 |---|---|
 | Overflow / silent truncation | 1 |
 | Logic errors | 27 |
-| Server robustness / security | 14 |
+| Server robustness / security | 15 |
 | Error handling / crash consistency | 13 |
 | Use-after-free / leaks / stale data | 5 |
 | Portability | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **63** |
+| **Total** | **64** |
 
 ## Overflow / silent truncation (1)
 
@@ -71,7 +71,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/sporgl.c:20` -- the caller's ISPANID item is spliced into the result list in place, so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL) overwrites that item's ->next and corrupts/truncates the caller's spe...
 - `src/tumble.c:577` -- weaksub() subtracts only b's first digit and drops the rest, so functiontumbleradd()'s |a| <= |b| mixed-sign case is wrong: 1.2 + -1.5 gives 0 (while -1.5 + 1.2 correctly gives -0.3), and -1.2 - -1.5 gives 0 instead o...
 
-## Server robustness / security (14)
+## Server robustness / security (15)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
@@ -83,6 +83,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/do1.c:29` -- the cuts are not checked. They should be V-positions in one subspace, at the level of the text (two digits, 1.n); anything else goes straight into rearrangend(): a cut before the text (1, i.e. 1.0), at 0, a displaceme...
 - `src/do1.c:231` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
 - `src/get2fe.c:43` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
+- `src/get2fe.c:200` -- when a request's arguments do not parse (here: a count other than 3 or 4), the handler answers "?" but the rest of the request stays in the input and is read as further requests, each answered with more "?"s or acted ...
 - `src/socketbe.c:141` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
 - `src/socketbe.c:154` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
 - `src/socketbe.c:255` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.

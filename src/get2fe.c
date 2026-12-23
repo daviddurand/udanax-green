@@ -197,6 +197,14 @@ bool getspan(typetask *taskptr, typespan *spanptr, int id) {
     return (gettumbler(taskptr, &spanptr->stream) && gettumbler(taskptr, &spanptr->width));
 }
 
+/* REVIEW(c17): when a request's arguments do not parse (here: a count other
+   than 3 or 4), the handler answers "?" but the rest of the request stays
+   in the input and is read as further requests, each answered with more
+   "?"s or acted on, until the stream happens to line up again or ends
+   (then the backend treats the client as dead).  The same holds for every
+   get...() failure and for unknown request numbers (nullfun()): the
+   protocol has no way to skip to the end of a request.  Found by
+   tests/unit (xfail NEW-get2fe.c:request-resync). */
 bool getcutseq(typetask *taskptr, typecutseq *cutseqptr) {
     INT ncuts, i;
     /*fprintf (logfile, " cutseq"); */
