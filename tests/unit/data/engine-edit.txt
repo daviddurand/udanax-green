@@ -259,3 +259,67 @@ scenario rearrange-all-past-the-end
     febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
     febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
 end
+
+# Cuts given out of order are sorted (rearrangend() calls sortknives()), so
+# the result should not depend on the order.  sortknives() steps back only
+# one place after a swap, which the loop's ++i undoes, so some orders are
+# left unsorted.
+scenario rearrange-unsorted-3-cuts
+    init
+    febe 11~11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    # = 1.1 1.5 1.10
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.10~0.1.5~0.1.1~ 3~
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    xfail NEW-edit.c:sortknives febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~splacA\sdiement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    xfail NEW-edit.c:sortknives febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~3~0.1.1.0.1.0.1.0.1.5~0.1.1.0.1.0.1.1.0.1.1~1.5~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.6~1.4~0.1.1.0.1.0.1.0.1.10~0.1.1.0.1.0.1.1.0.1.10~1.216~
+end
+
+scenario rearrange-unsorted-4-cuts
+    init
+    febe 11~11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    # = 1.1 1.5 1.15 1.20
+    febe 3~0.1.1.0.1.0.1.1~4~0.1.20~0.1.1~0.1.15~0.1.5~ 3~
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    xfail NEW-edit.c:sortknives febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~\ssayssplacementA\sdi\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    xfail NEW-edit.c:sortknives febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~4~0.1.1.0.1.0.1.0.1.15~0.1.1.0.1.0.1.1.0.1.1~1.5~0.1.1.0.1.0.1.0.1.5~0.1.1.0.1.0.1.1.0.1.6~1.10~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.16~1.4~0.1.1.0.1.0.1.0.1.20~0.1.1.0.1.0.1.1.0.1.20~1.206~
+end
+
+scenario rearrange-duplicate-4-cuts
+    init
+    febe 11~11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    # = 1.5 1.5 1.10 1.10: nothing to move
+    febe 3~0.1.1.0.1.0.1.1~4~0.1.10~0.1.5~0.1.10~0.1.5~ 3~
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~3~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.4~0.1.1.0.1.0.1.0.1.5~0.1.1.0.1.0.1.1.0.1.5~1.5~0.1.1.0.1.0.1.0.1.10~0.1.1.0.1.0.1.1.0.1.10~1.216~
+end
+
+scenario rearrange-reversed-3-cuts
+    init
+    febe 11~11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    # = 1.1 1.3 1.16
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.16~0.1.3~0.1.1~ 3~
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    xfail NEW-edit.c:sortknives febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    xfail NEW-edit.c:sortknives febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~3~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.210~
+end

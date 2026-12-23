@@ -25,13 +25,13 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Overflow / silent truncation | 1 |
-| Logic errors | 26 |
+| Logic errors | 27 |
 | Server robustness / security | 13 |
 | Error handling / crash consistency | 13 |
 | Use-after-free / leaks / stale data | 5 |
 | Portability | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **61** |
+| **Total** | **62** |
 
 ## Overflow / silent truncation (1)
 
@@ -39,7 +39,7 @@ Results that need more digits than a tumbler holds (NPLACES = 11) are cut short 
 
 - `src/tumble.c:597` -- silent truncation when the result needs more than NPLACES digits, as in absadd().
 
-## Logic errors (26)
+## Logic errors (27)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
@@ -56,6 +56,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/do1.c:95` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
 - `src/edit.c:155` -- wrong offset. Swapping [c0,c1) with [c2,c3), section 1 ([c0,c1)) should move to start c0+(c3-c2)+(c2-c1), i.e. diff c3-c1, but this computes c2-c0.
+- `src/edit.c:240` -- sortknives() does not always sort. After a swap it does --i to step back, but the loop's ++i brings it straight back to the same pair, so a blade that must move more than one place stays where it is: cuts given as 1.1...
 - `src/granf2.c:41` -- this reads the orglstuff arm of the granstuff union before infotype is checked.
 - `src/granf2.c:172` -- when the hint's address has no entry in the granfilade (e.g. the default account 1.1.0.1 of a fresh enf.enf), the new orgl gets the hint's address itself, so the first document created gets the account's own address 1...
 - `src/ndcuts.c:60` -- the GRAN case is only half handled.  slicecbcpm treats the crum as 2D: it never splits the text in cinfo.textstuff, and its move2dinfo punning copies just sizeof(tumbler) bytes of the GRAN cinfo union via the type2dcb...

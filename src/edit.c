@@ -237,6 +237,12 @@ INT deletecutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives) {
     return (0);
 }
 
+/* REVIEW(c17): sortknives() does not always sort.  After a swap it does --i
+   to step back, but the loop's ++i brings it straight back to the same pair,
+   so a blade that must move more than one place stays where it is: cuts
+   given as 1.16 1.3 1.1 come out as 1.3 1.1 1.16.  rearrangend() then
+   computes its offsets from unsorted cuts and moves the wrong text (or
+   none).  Found by tests/unit (xfail NEW-edit.c:sortknives). */
 void sortknives(typeknives *knifeptr) {
     tumbler temp;
     INT i;

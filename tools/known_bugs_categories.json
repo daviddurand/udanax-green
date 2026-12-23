@@ -53,6 +53,7 @@
   "broken (only used by commented-out debug code): each new node is never": "Logic errors",
   "possible: ISPAN items from the caller's specset are linked into the re": "Logic errors",
   "wrong offset. Swapping [c0,c1) with [c2,c3), section 1 ([c0,c1)) shoul": "Logic errors",
+  "sortknives() does not always sort. After a swap it does --i to step ba": "Logic errors",
   "possible: this reads the orglstuff arm of the granstuff union before i": "Logic errors",
   "possible: the GRAN case is only half handled. slicecbcpm treats the cr": "Logic errors",
   "the original note also doubted whether peeling ptr's LEFTMOST son onto": "Logic errors",
