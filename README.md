@@ -24,11 +24,26 @@ Requires GNU Make and a C17 compiler (clang or gcc).
     make check32         # 32-bit-address builds + all tests in Docker
     make ADDRESS_BITS=32 # add -m32 (needs a platform that can link 32-bit)
     make compdb          # write compile_commands.json for clangd / clang tools
+    make DEBUG=none CHECK=none   # without debugging output and checks
+    make DEBUG=disk,enf          # debugging output for some areas only
     make clean
 
 Each configuration builds into its own directory,
 `build/w<WORD_BITS>-a<ADDRESS_BITS|native>/` (with a `-san` suffix for
-`SANITIZE=1`, which `make sanitize` sets), so they can coexist.
+`SANITIZE=1`, which `make sanitize` sets, and `-d<DEBUG>-c<CHECK>` unless
+both are `all`), so they can coexist.
+
+### Debugging output and consistency checks
+
+`headers/debug.h` has a compile-time switch per functional area (`tumbler`,
+`alloc`, `disk`, `enf`, `granf`, `spanf`, `links`, `bert`, `febe`):
+`DEBUG_<AREA>` for diagnostic output and `CHECK_<AREA>` for expensive
+consistency checks.  The Makefile's `DEBUG` and `CHECK` variables (`all`,
+`none` or a comma-separated list of areas) set them; both default to `all`
+for now.  `make check` and `make unit` always test with everything on, and
+`make check` also compiles the `DEBUG=none CHECK=none` configuration.  Cheap
+invariants use plain `assert()`.  (These replace the original
+`#ifndef DISTRIBUTION` blocks.)
 
 ### Test results
 
@@ -70,7 +85,12 @@ between big- and little-endian machines.
 | `backenddaemon` | `bed.c`, `socketbe.c` | FEBE                     | TCP (port 55146, or `port = N` in `./.backendrc`) |
 | `xumain`        | `xumain.c`   | `get1.c get2.c put.c` (human-readable) | terminal       |
 
-`backenddaemon [-d DEVICE]`: a front end's first line names how it wants to
+`backend [-l LOGFILE]` and `backenddaemon [-d DEVICE] [-l LOGFILE]`: `-l`
+appends a transcript of the protocol traffic to LOGFILE (`fe:` sections are
+what the front end sent, `be:` sections the replies; the daemon labels each
+request with its user number).
+
+`backenddaemon`: a front end's first line names how it wants to
 talk: `SOCKET` (use the TCP connection) or a device such as a tty.  A device
 is accepted only if it is exactly the `-d DEVICE` given at startup; anything
 else is refused and the client disconnected.  (Originally the daemon opened
@@ -83,6 +103,7 @@ current directory.
 ## Layout
 
     headers/config.h   word/address size configuration
+    headers/debug.h    DEBUG_<AREA> / CHECK_<AREA> switches
     headers/protos.h   prototypes for every external function
     headers/*.h        type definitions (common.h, enf.h, xanadu.h, coredisk.h, ...)
     src/               sources

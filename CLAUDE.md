@@ -45,6 +45,23 @@ tumbler model is in `docs/TUMBLERS.md`, remaining bugs in
 - Code style: `make format` (4-space indents, braces as in the existing
   code, closing braces on their own line).
 
+## Debugging output and checks
+
+- Debugging output goes under `#if DEBUG_<AREA>`, expensive consistency
+  checks under `#if CHECK_<AREA>` (areas and rules in `headers/debug.h`).
+  Always `#if`, never `#ifdef` (`-Wundef` catches misspellings).  Choose
+  the area by what the code inspects, not by file.
+- Cheap local invariants: plain `assert()`.  Never use `assert()` or a
+  `CHECK_` switch to validate client input or `enf.enf` contents.
+- Functions that print or check are always compiled; only call sites are
+  conditional.  A conditional block must never be the sole body of an
+  `if`/`else`/`for` -- use braces, so the build without it behaves the
+  same apart from output.
+- Fatal errors keep their detailed message unconditionally; state dumps
+  before them go under `DEBUG_<AREA>`.
+- Tests always run with everything on; `make check` also compiles
+  `DEBUG=none CHECK=none`.
+
 ## Navigating and changing code
 
 - Use the LSP tool (clangd, via the `clangd-lsp` plugin) for definitions,
