@@ -1,123 +1,307 @@
-# How the engine uses tumblers
+# Tumblers: kinds, operations and contracts
 
-Notes reconstructed from how the rest of the code calls the tumbler
-operations in `src/tumble.c`.  They explain the intended behaviour where the
-arithmetic itself is ambiguous, and are the basis for the expectations in
-`tests/unit/data/tumbler.txt`.
+This is a model of how the engine uses tumblers, reconstructed from the
+callers of the operations in `src/tumble.c` and `src/tumbleari.c`.  The
+arithmetic itself does not say what a tumbler *means*; the code that calls
+it does.  The model is meant to be the specification for
 
-A tumbler is a sequence of non-negative digits plus a sign
-(`struct structtumbler` in `headers/common.h`).  Leading zero digits are not
-stored: they are counted by a negative exponent (`0.0.5` is `exp -2`,
-mantissa `5`).  Tumblers are used in two different roles, and zero digits
-mean different things in each.
+* comments on every tumbler function (its expected argument and result
+  kinds), and
+* validator functions and debug assertions (section 7) that check those
+  expectations at run time,
 
-## 1. Addresses: zero digits separate fields
+and it is the basis for the expectations in `tests/unit/data/tumbler.txt`.
 
-Permanent ("I-space") addresses have a field structure
+Function and file names refer to the sources at the time of writing;
+section 8 lists what is inferred rather than certain.
+
+## 1. Representation
+
+A tumbler (`struct structtumbler`, `headers/common.h`) is a sign, an
+exponent and up to `NPLACES` (11) digits:
+
+    sign      0 or 1 (negative)
+    exp       <= 0: the number of leading zero digits, negated
+    mantissa  digits; mantissa[0] is the first significant digit
+
+so `0.0.5` is `exp -2, mantissa {5}`, and `1.1.0.1` is
+`exp 0, mantissa {1,1,0,1}`.  A normalized tumbler has `mantissa[0] != 0`
+unless it is zero (`tumblerjustify()` normalizes).  The zero tumbler (all
+digits 0, `exp 0`) is written `0`.
+
+Throughout, a *level* (or *story*) is a digit position counted from the
+first digit: digit 0 is level 0.  `tumblerlength(t)` is the index of the
+last significant digit plus one (`nstories(t) - exp`).
+
+`xvartumbler` and `varandnotfixed` are unused in-memory fields (the
+latter is only ever set to 0).
+
+## 2. Spaces and kinds
+
+The engine works in two coordinate spaces:
+
+* **I-space** -- permanent ("invariant") addresses of everything stored:
+  nodes, accounts, documents and the atoms (characters, links) inside
+  them.  The granfilade is ordered by I-address.
+* **V-space** -- the current ("virtual") arrangement of one document: the
+  positions at which its content is seen.  The POOM maps V to I.
+
+In each space a tumbler is either a **point** (a location) or a
+**displacement** (a difference of locations: a width, or an offset of a
+node relative to its parent).  Together with two kinds of composite key
+and plain integer counts, this gives:
+
+| Kind | Symbol | Example | Sign | Zero digits |
+|---|---|---|---|---|
+| I-address (point) | IA | `1.1.0.1.0.1.0.1.13` | never negative | single zeros separate fields |
+| I-displacement | ID | `0.0.0.0.0.0.0.0.13`, `0.0.0.1.0.1` | may be negative (rare) | leading zeros = level; after the first significant digit, digits come from an address and may include separators |
+| V-position (point) | VP | `1.13`, `2.1` | never negative | none |
+| V-displacement (width/offset) | VD | `0.13`, `1.1` | may be negative | leading zeros only |
+| Span key (spanfilade) | SK | `1.1.1.0.1.0.1` | never negative | as IA, after the prefix digit |
+| Doc-V key | DK | `1.1.0.1.0.1.0.1.13` | never negative | IA, separator, VP |
+| Count | (INT) | `13` | may be negative | -- |
+
+The **zero tumbler** is both the origin point of a space and the null
+displacement; validators must accept it as either.
+
+### 2.1 I-addresses (IA)
 
     node . 0 . account . 0 . document . 0 . atomtype . position
 
-and a field may itself have several digits (sub-nodes, sub-accounts,
-versions).  A zero digit is a **field separator**, so a field never
-contains a zero.
+A field is one or more non-zero digits (sub-nodes, sub-accounts and
+versions add digits to a field); a single zero digit separates fields, so
+an address has at most three zeros, never two adjacent, and its first
+digit is not zero.  Evidence:
 
-Evidence:
-
-* `findisatoinsertnonmolecule()` (`granf2.c`) allocates a child under a
-  parent with `depth = 1` when parent and child are the same kind
+* `findisatoinsertnonmolecule()` (`granf2.c`) allocates a child with
+  `depth = 1` when parent and child are the same kind
   (`supertype == subtype`: a node under a node, a version under a
   document) and `depth = 2` when crossing a level (a document under an
-  account).  It then uses `tumblerincrement(..., depth, 1)`: a shift of 2
-  leaves a zero digit between the fields.  So account `1.1.0.1` gets first
-  document `1.1.0.1.0.1`, while a version of that document is
-  `1.1.0.1.0.1.1` (same field, no separator).  Creating a node or account
-  uses `makehint(NODE, NODE, ...)`, i.e. depth 1.
-* `findisatoinsertmolecule()` puts the atoms of a document at
-  `doc.0.atomtype.N`: text at `doc.0.1.N` (`TEXTATOM` = 1) and links at
-  `doc.0.2.N` (`LINKATOM` = 2).  Consecutive characters get consecutive
-  last digits (`inserttextgr()` increments the last digit by the text
-  length).
-* `tumbleraccounteq(doc, account)` compares digit by digit and answers
-  TRUE at the **second** zero: "same account" means the same node and
-  account fields.
-* `docidandvstream2tumbler()` builds the composite key `doc.0.vstream`,
-  again with a zero separator.
-* Ordering: `tumblercmp()` is lexicographic on the digit string (shorter
-  tumblers zero-extended).  Because of the separators, everything under
-  account `1.1.0.1` (`1.1.0.1.0.x...`) sorts after `1.1.0.1` and before any
-  sub-account `1.1.0.1.1`, so one ordered address space (the granfilade)
-  holds the whole hierarchy.
+  account), then `tumblerincrement(..., depth, 1)`: a shift of 2 leaves a
+  separator.  Account `1.1.0.1` -> first document `1.1.0.1.0.1`; version
+  `1.1.0.1.0.1.1`.  Nodes and accounts are made with
+  `makehint(NODE, NODE, ...)`, i.e. depth 1 (no separator between a node
+  and its sub-nodes; the node/account boundary is not visible in the
+  address itself).
+* `findisatoinsertmolecule()` puts atoms at `doc.0.atomtype.N`: text at
+  `doc.0.1.N` (`TEXTATOM` = 1), links at `doc.0.2.N` (`LINKATOM` = 2).
+  Consecutive characters have consecutive last digits.
+* `tumbleraccounteq(doc, account)` compares digits up to the second zero:
+  "same account" = same node and account fields.
+* Ordering (`tumblercmp`) is lexicographic, shorter tumblers zero-extended.
+  With single-zero separators everything under `1.1.0.1` (`1.1.0.1.0.x`)
+  sorts after `1.1.0.1` and before the sub-account `1.1.0.1.1`, so one
+  ordered space holds the whole hierarchy.
 
-The spanfilade's ORGLRANGE dimension prefixes an address with one digit
-giving the kind of span (`prefixtumbler(isa, spantype)`: `LINKFROMSPAN`=1,
-`LINKTOSPAN`=2, `LINKTHREESPAN`=3, `DOCISPAN`=4) -- no separator -- and
-strips it again with `beheadtumbler()`.
+Capacity: an atom address uses 4 + digits-per-field digits (e.g. 9 for
+`1.1.0.1.0.1.0.1.13`); deep versions or long node/account fields can
+exceed `NPLACES` (11).
 
-## 2. Document ("V-space") addresses: subspace.position
+### 2.2 V-positions (VP)
 
-Within a document the first digit selects a subspace and the second is the
-position: text at `1.N`, links at `2.N` (`findnextlinkvsa()` starts links
-at `2.1`; `findvsatoappend()` treats `2` as the start of link space).  A
-link document's own V-space holds its endsets at `1.1` (from), `2.1` (to)
-and `3.1` (three) (`setlinkvsas()`).  V-addresses contain no zero
-separators.
+    subspace . position
 
-`makegappm()` (`insertnd.c`) finds the end of the current subspace with
-`tumblerincrement(position, -1, 1, ...)`: a **negative** shift that steps
-the subspace digit (`1.5` -> `2.5`, then normalised to `2.1`), so inserting
-text shifts only the text subspace, not the links.  Negative shifts are
-therefore legitimate as long as the digit they address exists.
+Within a document the first digit selects a subspace -- `1` text, `2`
+links -- and the second is the position, counted from 1.  A link's own
+V-space holds its endsets at `1.1` (from), `2.1` (to), `3.1` (three)
+(`setlinkvsas()`).  No zero digits.  In practice V-positions have exactly
+two digits: `makegappm()` (`insertnd.c`) relies on it (see `tumblerincrement`
+with shift -1 below).
 
-## 3. Widths and displacements: zeros are just digits
+### 2.3 Displacements (ID, VD)
 
-A span is `(stream, width)`, and widths and relative positions (`cdsp`,
-`cwid`) are **displacements**.  For these, leading zeros are only the
-exponent -- they say at which level the displacement acts -- and carry no
-field meaning.
+A displacement says "move by N at level L": its leading zeros are the
+exponent (the level), not separators.  Widths of spans and of enfilade
+nodes (`cwid`) and node offsets relative to their parent (`cdsp`) are
+displacements.
 
-* A width is normally "one-story": a single significant digit at some
-  level.  Text at `1.1` with 13 characters has V-width `0.13`.
-  `insertpm()` (`orglinks.c`) converts an I-width to a V-width by taking
-  the count with `tumblerintdiff(width, 0)` (the first digit, exponent
-  ignored) and placing it at the V-address's last level with
-  `tumblerincrement(0, tumblerlength(vsa) - 1, count)`.  `ndcuts.c` checks
-  `is1story` on widths before cutting.
-* `tumblerintdiff(a, b)` returns the first digit of `a - b` **ignoring its
-  exponent**: callers use it as "how many positions apart at the lowest
-  level", for two addresses that differ only in their last digit.
-* A width at a higher level covers whole subtrees: `spanf1.c` uses width
-  `1` (mantissa `{1}`, exp 0) from `1` to mean "all of subspace 1".
-  `prefixtumbler(width, 0)` moves a width one level deeper.
+* A V-displacement is normally **one-story** (a single significant digit):
+  13 characters from `1.1` is `0.13`.  A difference of V-positions in
+  different subspaces is two-story (`2.1 - 1.5 = 1.1`).  Since V-positions
+  have no zeros, a VD has no zero after its first significant digit.
+* An I-displacement can have separators after its first significant digit,
+  because subtraction copies the larger address's remaining digits: from
+  `1.1.0.1.0.5.0.1.3` to `1.1.0.2.0.1` is `0.0.0.1.0.1`.
+* Displacements may be negative: rearrangement adds negative offsets
+  (section 4).
+* A displacement at a higher level covers whole subtrees: `spanf1.c`
+  uses width `1` from `1` to mean "all of subspace 1", and
+  `tumbler2spanset()` makes a one-unit span at an address's last level.
 
-## 4. The arithmetic: position + displacement
+### 2.4 Composite keys
 
-`tumbleradd(a, d)` (`absadd()` for equal signs) is "position `a` moved by
-displacement `d`", and is **not commutative**:
+* **Span key (SK)** -- the spanfilade's ORGLRANGE dimension:
+  `spantype . IA`, built by `prefixtumbler(ia, spantype)` and taken apart by
+  `beheadtumbler()`.  `LINKFROMSPAN` = 1, `LINKTOSPAN` = 2,
+  `LINKTHREESPAN` = 3, `DOCISPAN` = 4.  No separator after the prefix.
+  Widths in this dimension are deepened with `prefixtumbler(width, 0)`.
+* **Doc-V key (DK)** -- `docidandvstream2tumbler(doc, vp)` = `doc . 0 . vp`
+  (`correspond.c`).
 
-* digits of `a` above `d`'s first significant level are kept,
-* `d`'s first significant digit is added at that level,
-* the remaining (lower) digits are taken from `d`; `a`'s lower digits are
-  discarded.
+### 2.5 Counts
 
-So `1.1 + 0.13 = 1.14`, `1.5 + 1.1 = 2.1`, and `1.5 + 1 = 2` (moving one
-subspace forward lands at its start).
+Plain integers (`INT`) that tumblers convert to and from:
+`tumblerintdiff()` returns one, `tumblerincrement()` adds one at a level,
+and text lengths become I- and V-widths through them.
 
-`tumblersub(a, b)` is the displacement `d` with `b + d = a`:
-`1.14 - 1.1 = 0.13`, `2.1 - 1.5 = 1.1`, and `1.5 - 0.3 = 1.5` (`strongsub()`
-returns `a` unchanged when `b` is at a lower level, because `0.3 + 1.5 =
-1.5`).
+## 3. Where each kind lives
 
-**Negative results are needed.**  `makeoffsetsfor3or4cuts()` (`edit.c`)
-computes rearrangement offsets as differences of cut positions and adds
-them in place to node displacements; for a 4-cut swap,
-`diff[2] = (c3 - c2) - (c1 - c0)` is negative whenever the second section
-is shorter than the first, and 3-cut moves negate a difference explicitly.
-So `1.2 - 1.5` should be `-0.3` (`1.5 + -0.3 = 1.2`) -- exactly the case
-that `weaksub()` currently gets wrong (see its REVIEW note), which breaks
-rearranging sections of unequal length.  The same derivation confirms the
-REVIEW note in `makeoffsetsfor3or4cuts()`: section 1 should move by
-`c3 - c1`, not `c2 - c0`.
+| Place | Kind |
+|---|---|
+| Request arguments: document, account, link, node ids | IA |
+| Request arguments: V-spans (`typevspan`: stream, width) | VP, VD |
+| I-spans (`typeispan`) | IA, ID |
+| Sporgls (`typesporgl`): origin, width, address | IA, ID, IA |
+| Granfilade (GRAN, dimension `WIDTH`): `cwid`; `cdsp` is not stored (found by walking) | ID |
+| POOM dimension `I` / `V`: `cdsp`, `cwid` | ID / VD |
+| Spanfilade dimension `ORGLRANGE` / `SPANRANGE`: `cdsp`, `cwid` | SK displacements / ID |
+| Context `totaloffset`, retrieval results, crum grasp and reach | the dimension's point kind |
+| Bottom-crum `homedoc` (2D info) | IA |
+| `typetask.account`, `PLAYER.account` | IA (node.0.account) |
 
-`tumbleradd(&x, &d, &x)` (result aliased to the first operand) is common,
-e.g. applying those offsets; that is why the in-place sign bug in
-`functiontumbleradd()` matters.
+A dimension's point = origin (zero) + the sum of the `cdsp`s from the root,
+and a node's reach = its grasp + its `cwid`.
+
+POOM invariant: a bottom crum's I-width and V-width contain the same count
+(`widdiffs()` in `insertnd.c` checks their last digits): one atom per
+position.
+
+## 4. Arithmetic
+
+Addition is "point (or displacement) moved by a displacement", and is **not
+commutative**.  `tumbleradd(a, d)` (`absadd()` for equal signs), with `L` the
+level of `d`'s first significant digit:
+
+* digits of `a` above level `L` are kept,
+* `d`'s first significant digit is added to `a`'s digit at level `L`,
+* the digits below `L` are taken from `d`; `a`'s lower digits are dropped.
+
+So `1.1 + 0.13 = 1.14`, `1.5 + 1.1 = 2.1`, `1.5 + 1 = 2`, `1.5.3 + 0.2 = 1.7`.
+
+Subtraction `tumblersub(a, b)` is the displacement `d` with `b + d = a`:
+`1.14 - 1.1 = 0.13`, `2.1 - 1.5 = 1.1`, and `1.5 - 0.3 = 1.5`
+(`strongsub()` returns `a` when `b` is at a lower level, since
+`0.3 + 1.5 = 1.5`).  Results can be negative: `1.2 - 1.5 = -0.3`
+(`1.5 + -0.3 = 1.2`).
+
+Kind rules (P = point, D = displacement of the same space):
+
+| Expression | Result | Used for |
+|---|---|---|
+| P + D | P | reach = grasp + width; absolute = parent + cdsp (`whereoncrum`, `prologuend`) |
+| D + D | D | parent width = children's widths composed in order (`setwidseq`); accumulating offsets |
+| P - P | D | width = reach - grasp; relative = absolute - parent |
+| P - D | P | relative/absolute conversion of the other operand |
+| D - D | D | rearrangement offsets, e.g. `(c3 - c2) - (c1 - c0)` (may be negative) |
+| -D | D | `edit.c` negates offsets by flipping `sign` |
+| P + P, D - P, -P | **invalid** | |
+
+Points of different spaces never mix (I with V) except through the POOM
+mapping and `insertpm()`'s explicit width conversion.  Comparisons
+(`tumblercmp`, `tumblereq`, max/min, `intervalcmp`) take two tumblers of the
+same kind.
+
+**Round-trip invariant.**  For every subtraction `d = a - b` the code relies
+on `b + d == a`.  This holds for the cases above and is violated by the
+current `weaksub()` bug (`1.2 - 1.5` gives 0), which breaks rearranging
+sections of unequal length.  The in-place sign bug in
+`functiontumbleradd()` matters because `tumbleradd(&x, &d, &x)` (result
+aliased to the first operand) is common, e.g. applying rearrangement
+offsets.
+
+## 5. Operations by kind
+
+| Operation | Arguments -> result | Notes |
+|---|---|---|
+| `tumblerclear`, `iszerotumbler`, `movetumbler`, `tumblercopy` | any | zero is the origin and the null displacement |
+| `tumblercmp`, `tumblereq` | X, X -> order | same kind; lexicographic |
+| `tumblermax`, `tumblermin` (and `macro...`) | X, X -> X | same kind; `lockmax`/`lockmin` over all dimensions of a wisp |
+| `intervalcmp(left, right, x)` | P, P, P -> position | is `x` before/at/inside/at end/after `[left, right)` |
+| `tumbleradd` / `functiontumbleradd` | P,D -> P; D,D -> D | section 4; result may alias either argument |
+| `tumblersub` | P,P -> D; P,D -> P; D,D -> D | section 4 |
+| `absadd`, `strongsub`, `weaksub` | internal | magnitude helpers of add/sub; callers outside `tumble.c` should not use them |
+| `tumblerincrement(t, shift, n)` | see below | adds count `n` at level `lastlevel(t) + shift` |
+| `tumblerintdiff(a, b)` | P, P -> count | first digit of `a - b`, exponent ignored: only meaningful when `a - b` is one-story, i.e. `a` and `b` differ only at one level |
+| `is1story` | D -> bool | is the displacement a single digit |
+| `nstories`, `tumblerlength`, `lastdigitintumbler` | any -> count | digit-position queries; `lastdigitintumbler` of a one-story D is its count |
+| `tumblerjustify`, `partialtumblerjustify` | any | normalization after construction |
+| `tumbleraccounteq(doc, account)` | IA, IA -> bool | same node and account fields |
+| `tumblertruncate(t, n)` | IA -> IA | keep the first `n` digits (address allocation) |
+| `prefixtumbler(t, n)` | IA -> SK; D -> D (`n` = 0) | prepend digit `n`; implemented by addition, but it is construction |
+| `beheadtumbler(t)` | SK -> IA; VP -> count-at-level-0 | drop the first digit |
+| `docidandvstream2tumbler(doc, vp)` | IA, VP -> DK | `doc.0.vp` |
+| `tumblercheck`, `tumblercheckptr` | any | structural check (normalization, digit signs); aborts |
+| `humberput`, `intof`, `lengthof`, `tumblerfixedtoptr`, `tumblerptrtofixed` | digit / any tumbler | disk encoding; digits must be < 2^31 |
+
+`tumblerincrement(t, shift, n)` covers several distinct uses, which a
+validator would distinguish by the caller's intent:
+
+| shift | Meaning | Kind | Example |
+|---|---|---|---|
+| 0 | advance a point by `n` at its last level | P -> P | `doc.0.1.5 -> doc.0.1.18` after 13 characters |
+| 1 | first child in the same field (version, sub-node) | IA -> IA | `1.1.0.1.0.1 -> 1.1.0.1.0.1.1` |
+| 2 | first child across a field boundary (adds a separator) | IA -> IA | `1.1.0.1 -> 1.1.0.1.0.1` |
+| `length - 1` from zero | make a one-story displacement at a given level | count -> D | `insertpm()`, `tumbler2spanset()` |
+| -1 | step the subspace digit of a V-position | VP -> VP | `makegappm()`: `1.5 -> 2.5` |
+
+The target level `lastlevel(t) + shift` must be in `0 .. NPLACES-1`.
+
+## 6. Conversions
+
+* **I-width -> V-width** (`insertpm()`, `orglinks.c`): count =
+  `tumblerintdiff(iwidth, 0)`; V-width = count at level
+  `tumblerlength(vsa) - 1`.  Valid only if the I-width is one-story (the
+  REVIEW note there).
+* **V-span -> I-spans** and back go through the POOM (`retrieve...`,
+  `context2span()`), which converts offsets between the dimensions with
+  `tumblerintdiff()` -- again one-story differences.
+* **Origin + displacement -> point**: the root of an enfilade starts at
+  the origin, so its `cwid` is also the reach of the whole tree;
+  `fetchorglgr()` compares the granfilade root's width directly with an
+  address on that basis.
+
+## 7. Validators and assertions (specification)
+
+Proposed validator predicates, each accepting zero:
+
+| Predicate | Checks |
+|---|---|
+| `isvalidiaddress(t)` | not negative, normalized, `exp == 0`, no two adjacent zeros, at most 3 zeros, does not end in 0 |
+| `isvalidvposition(t)` | not negative, `exp == 0`, no zero digits (in practice 2 digits; subspace 1..3) |
+| `isvaliddisplacement(t)` | normalized; for VD: no zero after the first significant digit |
+| `isonestory(t)` | (`is1story`) a single significant digit |
+| `isvalidspankey(t)` | first digit 1..4, rest a valid IA |
+
+Proposed assertion points (debug builds and tests):
+
+1. **Request boundaries** (`get1fe.c`/`get2fe.c` and `get1.c`/`get2.c`):
+   document and account ids are IA; V-spans are (VP, VD) -- reject the
+   request otherwise instead of failing deep inside.
+2. **Address allocation** (`granf2.c`): every allocated address is a valid
+   IA and lies under its hint (`tumbleraccounteq` / prefix check).
+3. **Arithmetic**: after `tumblersub(a, b, d)` assert `b + d == a`; after
+   `tumbleradd` of a point, the result is a valid point of the same space;
+   points are never negative.
+4. **`tumblerintdiff`**: assert `a - b` is one-story.
+5. **`insertpm` conversion**: assert the I-width is one-story and the POOM
+   invariant (equal I and V counts) for the new crum.
+6. **`tumblerincrement`**: target level in range; for shift 1 or 2 the
+   argument is an IA; for shift -1 a VP.
+7. **Enfilade consistency** (cheap enough for debug builds, ideal for
+   tests): for every node, `cwid` equals the composition of its children's
+   `cwid`s; POOM bottom crums satisfy the I/V count invariant.
+
+## 8. Open questions
+
+* Whether V-positions are always exactly two digits, or deeper
+  V-positions (`1.2.3`) were meant to be allowed; `makegappm()` assumes two.
+* Whether I-displacements are ever legitimately negative (V-displacements
+  are, in rearrangement).
+* `nstories(0)` is 1 and `tumblerlength(0)` follows from it; callers
+  appear not to depend on either for the zero tumbler.
+* The node/account boundary is not marked in an address (both are made
+  with depth 1); `tumbleraccounteq()` treats the first zero as the
+  node/account separator, which matches only if accounts are created as
+  `node.0.account` -- `docreatenode_or_account()` uses
+  `makehint(NODE, NODE, ...)`, so how an account's first separator is
+  produced needs checking.
