@@ -70,7 +70,10 @@ tumbler model is in `docs/TUMBLERS.md`, remaining bugs in
   text (comments, strings, REVIEW notes).  It resolves macros such as
   `tumbleradd` -> `functiontumbleradd`, which grep does not.  It needs
   `compile_commands.json`: run `make compdb` in a fresh checkout and after
-  adding source files (the file is not committed).  LSP positions are
+  adding source files (the file is not committed).  Caveat: `be.c`,
+  `bed.c` and `xumain.c` each define `main()`, `xanadu()` and other
+  same-named functions, and clangd's call hierarchy has been seen to miss
+  calls made from them; for those, cross-check with grep.  LSP positions are
   line/column: look them up freshly; they go stale after edits.
 - For structured edits across many files use Coccinelle (`spatch`, semantic
   patches); for single sites, ordinary edits.  clang-tidy and clang-query are
