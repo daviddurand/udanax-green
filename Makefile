@@ -130,7 +130,7 @@ PROGRAMS := $(BUILD_DIR)/backend $(BUILD_DIR)/backenddaemon $(BUILD_DIR)/xumain
 # end like 'backend', with stubs.c standing in for be.c.
 UNIT_DIR      := tests/unit
 UNIT_OBJ_DIR  := $(OBJ_DIR)/unit
-UNIT_GROUPS   := tumbler disk
+UNIT_GROUPS   := tumbler disk engine
 UNIT_PROGS    := $(addprefix $(BUILD_DIR)/,$(addsuffix _test,$(UNIT_GROUPS)))
 UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o
 

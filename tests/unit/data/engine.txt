@@ -1,0 +1,90 @@
+# Unit tests for engine pieces above the disk layer: the core allocator
+# (src/credel.c), retrieval contexts (src/context.c), debugging dumps
+# (src/test.c), crums whose sons are on disk (src/genf.c), and FEBE
+# requests run against a whole, initialized engine.  Run by
+# build/.../engine_test.
+#
+# FORMAT as in disk.txt: "scenario NAME" ... "end" blocks, each run in its
+# own child process in a fresh empty directory; every step is a case;
+# prefixes "xfail REF", "w32"/"w64"; a last token "abort" means the step
+# must abort().  Strings cannot contain blanks: write \s for a space, \n
+# for a newline, \\ for a backslash.  Tumblers as in tumbler.txt.
+#
+# OPERATIONS
+#   ealloc COUNT SIZE        COUNT ealloc(SIZE)s before any crum exists
+#                            (nothing to reap: core must be grabbed)
+#   dumpinfo TEXT LEN OUT    dumpinfo() of a text crum holding TEXT (then
+#                            'X' up to GRANTEXTLENGTH, no NUL) with
+#                            textlength LEN prints "text:  OUT"
+#   vtext START TEXT ISTART IWIDTH OUT|none
+#                            context2vtext() for a text crum at I-address
+#                            START holding TEXT, restricted to the ispan
+#                            ISTART + IWIDTH, gives OUT (or no text)
+#   context2d                a POOM context can be used as a typecontext
+#   init                     initialize the engine as backend does
+#                            (account 1.1.0.1, enf.enf in the scenario's
+#                            directory)
+#   febe REQUESTS OUTPUT     run FEBE requests; the replies are OUTPUT
+#   flush                    diskflush(): write everything, reload the
+#                            granf/spanf tops from disk
+#   reservedleftson          findleftson() of the RESERVED granf apex,
+#                            whose sons are on disk, loads them
+
+# ---------------------------------------------------------- the allocator
+
+# With nothing to reap, ealloc() used to fall through to grimlyreap(),
+# which aborted ("nothing to reap!"), instead of grabbing more core.
+scenario ealloc-beyond-the-first-pool
+    ealloc 10 100
+    ealloc 50000 100                # 5 MB: more than the 3 MB first pool
+    ealloc 1000 4000
+end
+
+# -------------------------------------------------------------- dumpinfo
+
+# Text in a crum is length-counted; it used to be printed with %s.
+scenario dumpinfo-prints-only-the-text
+    dumpinfo abc 3 abc
+    dumpinfo hello\sworld 5 hello
+end
+
+# -------------------------------------------------------------- contexts
+
+scenario context2vtext
+    vtext 1.1 hello\sworld 1.1 0.11 hello\sworld
+    vtext 1.1 hello\sworld 1.3 0.4 llo\s
+    vtext 1.1 hello\sworld 1.9 0.10 rld
+    vtext 1.1 hello\sworld 1.1 0.30 hello\sworld
+    # No overlap used to give a bogus length (|negative|), and an offset
+    # past the text read (and wrote) beyond the buffers.
+    vtext 1.1 hello\sworld 1.20 0.3 none
+    vtext 1.5 hello\sworld 1.1 0.1 none
+    vtext 1.1 hello\sworld 1.2000 0.5 none
+end
+
+# A 2D context was allocated with the smaller type2dcontext (only an
+# overflow under make sanitize).
+scenario context-2d-is-a-full-context
+    context2d
+end
+
+# ------------------------------------------------------ the whole engine
+
+scenario insert-flush-retrieve
+    init
+    febe 11~35~0.1.1.0.1~2~1~0~0.1.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1~35~0.1.1.0.1~0~
+    febe 5~1~v~0.1.1.0.1~1~0.1.3~1.4~ 5~1~t4~llo\s
+    flush
+    # The granf apex is reserved while its sons are still on disk: this
+    # used to abort in reserve().
+    reservedleftson
+    febe 5~1~v~0.1.1.0.1~1~0.1.1~1.11~ 5~1~t11~hello\sworld
+end
+
+# A vspec naming document 0 used to reach qerror() (abort).
+scenario retrieve-from-document-0
+    init
+    febe 11~ 11~0.1.1.0.1~
+    febe 5~1~v~0~1~0.1.1~1.13~ ?
+    febe 11~ 11~0.1.1.0.1.0.1~           # the engine still works
+end

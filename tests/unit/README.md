@@ -8,6 +8,7 @@ the data file only.
 |---------|------------------|--------------------|--------|
 | tumbler | `tumbler_test.c` | `data/tumbler.txt` | `tumble.c` (compare, add, subtract, increment, justify, ...), `tumbleari.c` (humber and vartumbler encoding) |
 | disk    | `disk_test.c`    | `data/disk.txt`    | `diskalloc.c` (bitmap, header), `multiloaf.c` (several loaves per block, partial-free tables), `disk.c` (readloaf/writeloaf, refcounts), `cashedisk.c` (block cache) |
+| engine  | `engine_test.c`  | `data/engine.txt`  | `credel.c` (core allocator), `context.c` (retrieval contexts), `test.c` (dumps), `genf.c` (sons on disk), and FEBE requests run against a whole, initialized engine |
 
 `make unit` builds the drivers into the build directory of the current
 configuration (`build/w<WORD_BITS>-a<ADDR>/`) and runs them; `make check`
@@ -95,8 +96,10 @@ driver; a new group needs a driver `<group>_test.c`, a data file
 
 ## Not covered
 
-Cases whose failure is memory corruption rather than a wrong value (the
-out-of-bounds REVIEW notes in `absadd`, `strongsub`, `weaksub`,
-`goodblock(-1)`, `partialdiskalloc` with a loaf over 1018 bytes,
-`deallocateinloaf`) are left out: the result would depend on what happens
-to lie next to the buffer.  They need a build with AddressSanitizer.
+Some cases only show their bug as memory corruption rather than a wrong
+value (e.g. `context2d` in `engine.txt`, or exponent differences of
+NPLACES and more in `tumbler.txt` before they were fixed).  They pass in
+a normal build either way; run `make sanitize` (AddressSanitizer and
+UndefinedBehaviorSanitizer) to check them.  The daemon's behaviour with
+clients that disconnect, and with descriptors above 32, is tested by
+`tests/smoke.sh`.

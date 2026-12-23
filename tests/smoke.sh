@@ -66,6 +66,38 @@ else
     fail "backend (got: $(printf '%s' "$out" | od -c | head -3))"
 fi
 
+# --- backend: insert and retrieve, and a retrieve with document 0 -----------
+# create (11~), open it for writing (35~ doc~2~1~), insert "hello world" at
+# 1.1, retrieve 1.3 width 0.4, past the end, the whole text; then a
+# retrieve whose vspec names document 0, which must fail ('?') instead of
+# aborting the backend (do2.c), and quit.
+mkdir "$TMP/backend2" && cd "$TMP/backend2" || exit 1
+d=0.1.1.0.1~
+out=$( (printf '\nP0~11~35~%s2~1~0~%s0.1.1~1~t11~hello world' "$d" "$d"
+    printf '5~1~v~%s1~0.1.3~1.4~5~1~v~%s1~0.1.20~1.3~5~1~v~%s1~0.1.1~1.30~' "$d" "$d" "$d"
+    printf '5~1~v~0~1~0.1.1~1.13~16~') |
+    with_timeout 10 "$BUILD_DIR/backend" 2>&1)
+expect=$(printf '\nP0~11~%s35~%s0~5~1~t4~llo 5~0~5~1~t11~hello world?16~' "$d" "$d")
+if [ "$out" = "$expect" ]; then
+    pass "backend inserts and retrieves text, fails a retrieve from document 0"
+else
+    fail "backend insert/retrieve (got: $(printf '%s' "$out" | od -c | head -5))"
+fi
+
+# --- xumain: document 0, and printing a deep address -------------------------
+# Retrieve (5) from document 0 must fail, not abort.  Then insert at a
+# V-address with 12 leading zeros and show the document's vspan (14):
+# printing it used to recurse forever (put.c).
+mkdir "$TMP/xumain2" && cd "$TMP/xumain2" || exit 1
+out=$(printf '11\n5\ny\nn\n0\ny\n1.1\n0.13\nn\nn\n0\nhello\n\n0.0.1\n0.0.0.0.0.0.0.0.0.0.0.0.1\n14\n0.0.1\n16\n' |
+    with_timeout 10 "$BUILD_DIR/xumain" 2>&1)
+if echo "$out" | grep -q 'span address: <-12:1\.' && echo "$out" | grep -q 'Good Bye'; then
+    pass "xumain fails a retrieve from document 0 and prints a deep address"
+else
+    fail "xumain document 0 / deep address"
+    echo "$out" | tail -20 | sed 's/^/    /'
+fi
+
 # --- backenddaemon: FEBE over TCP -------------------------------------------
 if command -v nc >/dev/null 2>&1; then
     mkdir "$TMP/daemon" && cd "$TMP/daemon" || exit 1

@@ -85,7 +85,7 @@ current directory.
     headers/protos.h   prototypes for every external function
     headers/*.h        type definitions (common.h, enf.h, xanadu.h, coredisk.h, ...)
     src/               sources
-    tests/smoke.sh     start-up smoke test (run by `make check`)
+    tests/smoke.sh     smoke tests of the three programs (run by `make check`)
     tests/unit/        data-driven unit tests (`make unit`, also run by
                        `make check`; see tests/unit/README.md)
     .clang-format      formatting rules (`make format`)

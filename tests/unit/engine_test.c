@@ -1,0 +1,262 @@
+/*
+ * engine_test.c -- scenario tests of engine pieces above the disk layer:
+ * the core allocator (src/credel.c), retrieval contexts (src/context.c),
+ * debugging dumps (src/test.c), crums whose sons are on disk (src/genf.c)
+ * and whole FEBE requests run against an initialized engine.
+ *
+ * Usage: engine_test tests/unit/data/engine.txt
+ * Each scenario runs in a fresh child process in an empty temporary
+ * directory.  The operations are documented at the top of the data file.
+ */
+#include <unistd.h>
+#include "testlib.h"
+
+static typetask task;
+static bool engineup;
+
+static bool want_str(const char *what, const char *got, size_t gotlen, const char *expect) {
+    if (!expect || (strlen(expect) == gotlen && !memcmp(got, expect, gotlen)))
+        return TRUE;
+    tl_fail("%s: got \"%.*s\", expected \"%s\"", what, (int)gotlen, got, expect);
+    return FALSE;
+}
+
+/* Data-file strings cannot hold blanks: \s is a space, \n a newline, \\ a
+   backslash.  Returns the length of the decoded string in buf. */
+static size_t unescape(const char *s, char *buf, size_t size) {
+    size_t n = 0;
+
+    for (; *s && n + 1 < size; ++s) {
+        if (*s == '\\' && s[1]) {
+            ++s;
+            buf[n++] = *s == 's' ? ' ' : *s == 'n' ? '\n' : *s;
+        }
+        else {
+            buf[n++] = *s;
+        }
+    }
+    buf[n] = '\0';
+    return n;
+}
+
+/* ---------------- the allocator ---------------- */
+
+/* COUNT ealloc()s of SIZE bytes, each written to, before any crum exists
+   (so there is nothing for the grim reaper to reap). */
+static bool op_ealloc(char **in, char **out) {
+    static bool queuesup;
+    INT count, size, i;
+    char *p;
+
+    if (!tl_parse_int(in[0], &count) || !tl_parse_int(in[1], &size))
+        return FALSE;
+    if (!queuesup) {
+        initqueues();
+        queuesup = TRUE;
+    }
+    for (i = 0; i < count; ++i) {
+        p = (char *)ealloc((unsigned)size);
+        memset(p, 0x5a, (size_t)size);
+    }
+    return TRUE;
+}
+
+/* ---------------- dumps ---------------- */
+
+/* dumpinfo() of a GRANTEXT crum holding TEXT (padded with 'X' to
+   GRANTEXTLENGTH, not NUL-terminated) with textlength LEN prints OUT. */
+static bool op_dumpinfo(char **in, char **out) {
+    typegranbottomcruminfo *info;
+    char buf[2 * GRANTEXTLENGTH], expect[GRANTEXTLENGTH + 32];
+    FILE *f;
+    int saved;
+    size_t n, len;
+    INT textlen;
+    bool ok;
+
+    if (!tl_parse_int(in[1], &textlen))
+        return FALSE;
+    info = malloc(sizeof(*info));
+    memset(info, 'X', sizeof(*info));
+    info->infotype = GRANTEXT;
+    len = unescape(in[0], buf, sizeof(buf));
+    memcpy(info->granstuff.textstuff.textstring, buf, len < GRANTEXTLENGTH ? len : GRANTEXTLENGTH);
+    info->granstuff.textstuff.textlength = (unsigned)textlen;
+    fflush(stderr);
+    f = tmpfile();
+    saved = dup(2);
+    dup2(fileno(f), 2);
+    dumpinfo(info, GRAN);
+    fflush(stderr);
+    dup2(saved, 2);
+    close(saved);
+    rewind(f);
+    n = fread(buf, 1, sizeof(buf), f);
+    fclose(f);
+    free(info);
+    if (out[0]) {
+        char text[GRANTEXTLENGTH + 1];
+        unescape(out[0], text, sizeof(text));
+        snprintf(expect, sizeof(expect), "text:  %s\n", text);
+    }
+    ok = want_str("dumpinfo", buf, n, out[0] ? expect : NULL);
+    return ok;
+}
+
+/* ---------------- contexts ---------------- */
+
+/* context2vtext() for a text crum starting at I-address START holding TEXT,
+   restricted to the ispan ISTART + IWIDTH: the text found, or none. */
+static bool op_vtext(char **in, char **out) {
+    typecontext *c;
+    typeispan ispan;
+    typetext *t;
+    char text[GRANTEXTLENGTH + 1];
+    size_t len;
+    bool ok;
+
+    c = createcontext(GRAN);
+    memset(&ispan, 0, sizeof(ispan));
+    if (!tl_parse_tumbler(in[0], &c->totaloffset.dsas[WIDTH]) ||
+        !tl_parse_tumbler(in[2], &ispan.stream) || !tl_parse_tumbler(in[3], &ispan.width))
+        return FALSE;
+    len = unescape(in[1], text, sizeof(text));
+    c->contextinfo.granbottomcruminfo.infotype = GRANTEXT;
+    memcpy(c->contextinfo.granbottomcruminfo.granstuff.textstuff.textstring, text, len);
+    c->contextinfo.granbottomcruminfo.granstuff.textstuff.textlength = (unsigned)len;
+    t = malloc(sizeof(*t));
+    memset(t, 0, sizeof(*t));
+    context2vtext(c, &ispan, (typevstuffset)t);
+    if (!strcmp(out[0], "none")) {
+        ok = t->length == 0;
+        if (!ok)
+            tl_fail("context2vtext: got %" XU_PRId " bytes \"%.*s\", expected none", t->length,
+                    (int)(t->length > 0 && t->length < 100 ? t->length : 0), t->string);
+    }
+    else if (t->length < 0 || t->length > GRANTEXTLENGTH) {
+        tl_fail("context2vtext: length %" XU_PRId, t->length);
+        ok = FALSE;
+    }
+    else {
+        len = unescape(out[0], text, sizeof(text));
+        ok = want_str("context2vtext", t->string, (size_t)t->length, text);
+    }
+    free(t);
+    contextfree(c);
+    return ok;
+}
+
+/* A POOM/SPAN context can be used as a whole typecontext. */
+static bool op_context2d(char **in, char **out) {
+    typecontext *c = createcontext(POOM);
+
+    memset(&c->contextinfo, 0x33, sizeof(c->contextinfo));
+    ((type2dcontext *)c)->context2dinfo.homedoc.exp = 0;
+    contextfree(c);
+    return TRUE;
+}
+
+/* ---------------- the whole engine ---------------- */
+
+/* Initialize the engine as backend does, in the current (empty)
+   directory, with account 1.1.0.1. */
+static bool op_init(char **in, char **out) {
+    static tumbler account = {NULL, 0, 0, 0, {1, 1, 0, 1}};
+
+    febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null", "a");
+    debug = FALSE;
+    init(1);
+    inittask(&task);
+    initmagicktricks();
+    movetumbler(&account, &task.account);
+    engineup = TRUE;
+    return TRUE;
+}
+
+/* Run the FEBE requests REQ (escaped as above) and expect the output OUT. */
+static bool op_febe(char **in, char **out) {
+    char req[4096], expect[4096], *got = NULL;
+    size_t reqlen, gotlen = 0;
+    FILE *inp, *outp;
+    INT request;
+    int c;
+    bool ok;
+
+    if (!engineup) {
+        tl_fail("febe before init");
+        return FALSE;
+    }
+    reqlen = unescape(in[0], req, sizeof(req));
+    unescape(out[0] ? out[0] : "", expect, sizeof(expect));
+    inp = tmpfile();
+    outp = tmpfile();
+    fwrite(req, 1, reqlen, inp);
+    rewind(inp);
+    task.inp = inp;
+    task.outp = outp;
+    task.errp = stderr;
+    task.charinbuff = FALSE;
+    for (;;) {
+        c = getc(inp);
+        if (c == EOF)
+            break;
+        ungetc(c, inp);
+        if (getrequest(&task, &request)) {
+            (*requestfns[request])(&task);
+            sendresultoutput(&task);
+        }
+        tfree(&task);
+    }
+    fflush(outp);
+    gotlen = (size_t)ftell(outp);
+    got = malloc(gotlen + 1);
+    rewind(outp);
+    gotlen = fread(got, 1, gotlen, outp);
+    ok = want_str("FEBE output", got, gotlen, out[0] ? expect : NULL);
+    free(got);
+    fclose(inp);
+    fclose(outp);
+    return ok;
+}
+
+/* diskflush(): write everything and reload the granf/spanf tops from disk. */
+static bool op_flush(char **in, char **out) {
+    diskflush();
+    return TRUE;
+}
+
+/* findleftson() of the granf apex while it is RESERVED and its sons are
+   still on disk must load them (it used to abort in reserve()). */
+static bool op_reservedleftson(char **in, char **out) {
+    typecuc *apex = (typecuc *)granf;
+    typecorecrum *son;
+
+    if (apex->leftson != NULL) {
+        tl_fail("precondition: the granf's sons are already in core");
+        return FALSE;
+    }
+    reserve((typecorecrum *)apex);
+    son = findleftson(apex);
+    if (apex->age != RESERVED) {
+        tl_fail("findleftson() released a crum reserved by its caller");
+        return FALSE;
+    }
+    rejuvinate((typecorecrum *)apex);
+    if (!son) {
+        tl_fail("findleftson() returned NULL");
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static const tl_op ops[] = {
+    {"ealloc", 2, 0, op_ealloc}, {"dumpinfo", 2, 1, op_dumpinfo},
+    {"vtext", 4, 1, op_vtext},   {"context2d", 0, 0, op_context2d},
+    {"init", 0, 0, op_init},     {"febe", 1, 1, op_febe},
+    {"flush", 0, 0, op_flush},   {"reservedleftson", 0, 0, op_reservedleftson},
+    {NULL, 0, 0, NULL},
+};
+
+int main(int argc, char **argv) {
+    return tl_main(argc, argv, ops, TRUE, NULL);
+}
