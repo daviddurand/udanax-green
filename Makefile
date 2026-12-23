@@ -208,15 +208,18 @@ $(BUILD_DIR)/%_test: $(UNIT_OBJ_DIR)/%_test.o $(UNIT_LIB_OBJS) $(FEBE_OBJS) $(EN
 $(UNIT_OBJ_DIR)/%.o: $(UNIT_DIR)/%.c | $(UNIT_OBJ_DIR)
 	$(CC) $(CPPFLAGS) -I$(UNIT_DIR) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
 
-# Shell fragment: run every unit-test driver on its data file and set
-# $status to the worst driver exit status: 0 = every case passed, 1 = the
-# only failures are expected ones (xfail: known bugs), 2 = something
-# unexpected (FAIL, XPASS, driver error or crash).
+# Shell fragment: run every unit-test driver on its data files (GROUP.txt
+# and GROUP-*.txt) and set $status to the worst driver exit status: 0 =
+# every case passed, 1 = the only failures are expected ones (xfail: known
+# bugs), 2 = something unexpected (FAIL, XPASS, driver error or crash).
 RUN_UNIT = status=0; \
 	for g in $(UNIT_GROUPS); do \
-	    ./$(BUILD_DIR)/$${g}_test $(UNIT_DIR)/data/$$g.txt; s=$$?; \
-	    if [ $$s -gt 2 ]; then s=2; fi; \
-	    if [ $$s -gt $$status ]; then status=$$s; fi; \
+	    for f in $(UNIT_DIR)/data/$$g.txt $(UNIT_DIR)/data/$$g-*.txt; do \
+	        [ -f "$$f" ] || continue; \
+	        ./$(BUILD_DIR)/$${g}_test "$$f"; s=$$?; \
+	        if [ $$s -gt 2 ]; then s=2; fi; \
+	        if [ $$s -gt $$status ]; then status=$$s; fi; \
+	    done; \
 	done
 
 # Shell fragment: report $status and exit with it.  Success means "no bugs

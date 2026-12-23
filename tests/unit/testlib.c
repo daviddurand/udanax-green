@@ -507,11 +507,13 @@ static void describe_status(int status, char *buf, size_t size) {
 static void dumpstderr(FILE *errf) {
     char line[512];
     int n = 0;
+    const char *all = getenv("XU_TEST_STDERR"); /* "all": no limit */
+    int limit = all && !strcmp(all, "all") ? -1 : 30;
 
     fflush(errf);
     rewind(errf);
     while (fgets(line, sizeof(line), errf)) {
-        if (++n > 30) {
+        if (++n > limit && limit >= 0) {
             printf("    | ...\n");
             break;
         }

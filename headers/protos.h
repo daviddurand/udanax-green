@@ -647,6 +647,7 @@ void dumphedr(typecorecrumhedr *ptr);
 void dumpwid(typewid *widptr, INT enftype);
 void dumpdsp(typewid *dspptr, INT enftype);
 void dumpinfo(typegranbottomcruminfo *infoptr, INT enftype);
+void printtumbler(FILE *f, const tumbler *t);
 void dumptumbler(tumbler *tumblerptr);
 void displaycutspm(typeknives *knivesptr);
 void examine(typetask *taskptr);

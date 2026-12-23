@@ -383,6 +383,32 @@ void dumpinfo(typegranbottomcruminfo *infoptr, INT enftype) {
     }
 }
 
+/*
+ * printtumbler(f, t) -- write t to f in the notation of docs/TUMBLERS.md
+ * (sign, leading "0." per zero level, digits: "-0.3", "1.1.0.1"), for
+ * debugging output.  puttumbler() writes the FEBE wire form, which has no
+ * sign; a tumbler that is not normalized is shown raw as "<sign exp:digits>".
+ */
+void printtumbler(FILE *f, const tumbler *t) {
+    INT i, last;
+
+    for (last = NPLACES - 1; last > 0 && t->mantissa[last] == 0; --last)
+        ;
+    if (t->exp > 0 || (t->mantissa[0] == 0 && (last > 0 || t->exp != 0))) {
+        fprintf(f, "<%s%d:", t->sign ? "-" : "", (int)t->exp);
+        for (i = 0; i < NPLACES; ++i)
+            fprintf(f, "%s%" XU_PRIu, i ? "." : "", (UINT)t->mantissa[i]);
+        fprintf(f, ">");
+        return;
+    }
+    if (t->sign)
+        fprintf(f, "-");
+    for (i = t->exp; i < 0; ++i)
+        fprintf(f, "0.");
+    for (i = 0; i <= last; ++i)
+        fprintf(f, "%s%" XU_PRIu, i ? "." : "", (UINT)t->mantissa[i]);
+}
+
 void dumptumbler(tumbler *tumblerptr) {
     INT i;
     if (!tumblerptr) {

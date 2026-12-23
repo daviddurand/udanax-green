@@ -83,12 +83,38 @@ void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index) {
     }
     sortknives(&knives);
     makeoffsetsfor3or4cuts(&knives, diff);
+#if DEBUG_ENF
+    if (debug) {
+        fprintf(stderr, "rearrange: cuts");
+        for (i = 0; i < knives.nblades; i++) {
+            fprintf(stderr, " ");
+            printtumbler(stderr, &knives.blades[i]);
+        }
+        fprintf(stderr, "; offsets");
+        for (i = 1; i < 4; i++) {
+            fprintf(stderr, " [%d] ", (int)i);
+            printtumbler(stderr, &diff[i]);
+        }
+        fprintf(stderr, "\n");
+    }
+#endif
     makecutsnd(fullcrumptr, &knives);
     newfindintersectionnd(fullcrumptr, &knives, &father, &foffset);
     prologuend((typecorecrum *)father, &foffset, &fgrasp, (typedsp *)NULL);
     for (ptr = (typecuc *)findleftson(father); ptr;
          ptr = (typecuc *)findrightbro((typecorecrum *)ptr)) {
         i = rearrangecutsectionnd((typecorecrum *)ptr, &fgrasp, &knives);
+#if DEBUG_ENF
+        if (debug) {
+            fprintf(stderr, "rearrange:   section %d: dsp ", (int)i);
+            printtumbler(stderr, &ptr->cdsp.dsas[index]);
+            fprintf(stderr, " wid ");
+            printtumbler(stderr, &ptr->cwid.dsas[index]);
+            fprintf(stderr, " (father at ");
+            printtumbler(stderr, &fgrasp.dsas[index]);
+            fprintf(stderr, ")\n");
+        }
+#endif
         switch (i) {
             case -1:
                 gerror("rearrangend can't classify crum\n");
@@ -99,6 +125,13 @@ void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index) {
             case 2:
             case 3: /* 3 only moves in 4 cuts */
                 tumbleradd(&ptr->cdsp.dsas[index], &diff[i], &ptr->cdsp.dsas[index]);
+#if DEBUG_ENF
+                if (debug) {
+                    fprintf(stderr, "rearrange:     moved to ");
+                    printtumbler(stderr, &ptr->cdsp.dsas[index]);
+                    fprintf(stderr, "\n");
+                }
+#endif
                 /*fprintf(stderr,"\nptr = %x i = %d ",ptr,i); dump(ptr); */
                 ivemodified((typecorecrum *)ptr);
                 break;
