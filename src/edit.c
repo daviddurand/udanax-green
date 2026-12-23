@@ -237,22 +237,19 @@ INT deletecutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives) {
     return (0);
 }
 
-/* REVIEW(c17): sortknives() does not always sort.  After a swap it does --i
-   to step back, but the loop's ++i brings it straight back to the same pair,
-   so a blade that must move more than one place stays where it is: cuts
-   given as 1.16 1.3 1.1 come out as 1.3 1.1 1.16.  rearrangend() then
-   computes its offsets from unsorted cuts and moves the wrong text (or
-   none).  Found by tests/unit (xfail NEW-edit.c:sortknives). */
+/* Fixed: sortknives() did not always sort.  After a swap it did --i to step
+   back, but the loop's ++i brought it straight back to the same pair, so a
+   blade that had to move more than one place stayed where it was (cuts
+   1.16 1.3 1.1 came out as 1.3 1.1 1.16) and rearrangend() moved the wrong
+   text.  Now an insertion sort. */
 void sortknives(typeknives *knifeptr) {
     tumbler temp;
-    INT i;
+    INT i, j;
 
-    for (i = 0; i < knifeptr->nblades - 1; ++i) {
-        if (tumblercmp(&knifeptr->blades[i], &knifeptr->blades[i + 1]) == GREATER) {
-            movetumbler(&knifeptr->blades[i + 1], &temp);
-            movetumbler(&knifeptr->blades[i], &knifeptr->blades[i + 1]);
-            movetumbler(&temp, &knifeptr->blades[i]);
-            --i;
-        }
+    for (i = 1; i < knifeptr->nblades; ++i) {
+        movetumbler(&knifeptr->blades[i], &temp);
+        for (j = i; j > 0 && tumblercmp(&knifeptr->blades[j - 1], &temp) == GREATER; --j)
+            movetumbler(&knifeptr->blades[j - 1], &knifeptr->blades[j]);
+        movetumbler(&temp, &knifeptr->blades[j]);
     }
 }
