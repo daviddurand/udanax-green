@@ -101,6 +101,10 @@ int main(int argc, char *argv[]) {
     clock = time(0);
     local = localtime(&clock);
     sprintf(buf, "ln%d.%d.%d:%d", local->tm_mon + 1, local->tm_mday, local->tm_hour, local->tm_min);
+    /* REVIEW(c17): unchecked -- if the log cannot be created (e.g. an
+       unwritable current directory) interfaceinput is NULL, and the
+       unguarded fprintf(interfaceinput, ...) calls in get1fe.c crash the
+       daemon on the first editing request. */
     interfaceinput = fopen(buf, "w");
     if (transcript)
         febelog = transcript;

@@ -99,6 +99,7 @@
   "unsigned tdigits are compared by signed subtraction through INT*. If t": "Undefined arithmetic",
   "this was fseek(enffiledes, ...), but enffiledes is a Unix file descrip": "Informational (not bugs)",
   "was \"return (getnumber(...))\" from a function used as a void request h": "Informational (not bugs)",
-  "crash if the front end disconnects during the handshake (e.g. input \"P": "Server robustness / security"
+  "crash if the front end disconnects during the handshake (e.g. input \"P": "Server robustness / security",
+  "unchecked -- if the log cannot be created (e.g. an unwritable current ": "Server robustness / security"
  }
 }

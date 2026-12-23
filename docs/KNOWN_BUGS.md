@@ -26,13 +26,13 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 |---|---|
 | Overflow / silent truncation | 5 |
 | Logic errors | 28 |
-| Server robustness / security | 11 |
+| Server robustness / security | 12 |
 | Error handling / crash consistency | 11 |
 | Use-after-free / leaks / stale data | 5 |
 | Portability | 2 |
 | Undefined arithmetic | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **65** |
+| **Total** | **66** |
 
 ## Overflow / silent truncation (5)
 
@@ -77,14 +77,15 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/tumble.c:714` -- weaksub() subtracts only b's first digit and drops the rest, so functiontumbleradd()'s |a| <= |b| mixed-sign case is wrong: 1.2 + -1.5 gives 0 (while -1.5 + 1.2 correctly gives -0.3), and -1.2 - -1.5 gives 0 instead o...
 - `src/tumbleari.c:145` -- the length-of-length thresholds disagree between the encoder and decoders: humberput() uses 1 byte for values < 128, intlengthoflength() switches to 2 bytes at 127, calculatetotallength() uses "< FIRSTCHAR - 1" while ...
 
-## Server robustness / security (11)
+## Server robustness / security (12)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
 - `src/be.c:149` -- crash if the front end disconnects during the handshake (e.g. input "P0~" then EOF): establishprotocol() runs before init(), so granf and spanf are still NULL and diskexit() -> writeenfilades() dereferences them (SIGS...
-- `src/bed.c:135` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
-- `src/bed.c:161` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
-- `src/bed.c:225` -- this handler calls stdio, writeenfilades() and exit(), none of which are async-signal-safe; it can corrupt state if the signal arrives in the middle of a request or a malloc.
+- `src/bed.c:104` -- unchecked -- if the log cannot be created (e.g. an unwritable current directory) interfaceinput is NULL, and the unguarded fprintf(interfaceinput, ...) calls in get1fe.c crash the daemon on the first editing request.
+- `src/bed.c:139` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
+- `src/bed.c:165` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
+- `src/bed.c:229` -- this handler calls stdio, writeenfilades() and exit(), none of which are async-signal-safe; it can corrupt state if the signal arrives in the middle of a request or a malloc.
 - `src/get2fe.c:46` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
 - `src/socketbe.c:144` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
 - `src/socketbe.c:157` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
