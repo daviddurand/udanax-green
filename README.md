@@ -4,6 +4,14 @@ The Udanax Green hypertext backend (1979–1999, Udanax.com; released under the
 Udanax Open-Source License, i.e. the X11 license), ported from K&R C to C17
 with a GNU Make build.
 
+## Status of this code base
+
+This repository is all of the Udanax Green code that exists: there are no
+other front ends, clients or deployed back ends that depend on it.  The
+FEBE protocol, the `backenddaemon` login sequence, the `enf.enf` disk
+format and every other interface can therefore be changed freely -- no
+compatibility with the original behaviour needs to be preserved.
+
 ## Building
 
 Requires GNU Make and a C17 compiler (clang or gcc).
