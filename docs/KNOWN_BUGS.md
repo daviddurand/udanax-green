@@ -26,13 +26,13 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 |---|---|
 | Overflow / silent truncation | 5 |
 | Logic errors | 28 |
-| Server robustness / security | 10 |
+| Server robustness / security | 11 |
 | Error handling / crash consistency | 11 |
 | Use-after-free / leaks / stale data | 5 |
 | Portability | 2 |
 | Undefined arithmetic | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **64** |
+| **Total** | **65** |
 
 ## Overflow / silent truncation (5)
 
@@ -65,25 +65,26 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/granf2.c:41` -- this reads the orglstuff arm of the granstuff union before infotype is checked.
 - `src/ndcuts.c:79` -- the GRAN case is only half handled.  slicecbcpm treats the crum as 2D: it never splits the text in cinfo.textstuff, and its move2dinfo punning copies just sizeof(tumbler) bytes of the GRAN cinfo union via the type2dcb...
 - `src/ndcuts.c:250` -- the original note also doubted whether peeling ptr's LEFTMOST son onto a RIGHT brother keeps the enfilade ordered; newpeelcrumoffnd() recomputes the son's displacement relative to its new father, which is what nd enfi...
-- `src/ndcuts.c:412` -- this sets the width in EVERY dimension to the cut offset measured in dimension 'index'.
+- `src/ndcuts.c:418` -- this sets the width in EVERY dimension to the cut offset measured in dimension 'index'.
 - `src/orglinks.c:116` -- the V width is rebuilt from the I width via tumblerintdiff, which yields a single INT digit.
-- `src/recombine.c:250` -- the nephew has already been adopted into me, so if makeroomonleftnd expands me leftward it adds 'base' to the nephew's cdsp as well -- and that cdsp is the very 'origin' being passed in -- so the dspsub below leaves t...
+- `src/recombine.c:252` -- the nephew has already been adopted into me, so if makeroomonleftnd expands me leftward it adds 'base' to the nephew's cdsp as well -- and that cdsp is the very 'origin' being passed in -- so the dspsub below leaves t...
 - `src/retrie.c:299` -- uses offsetptr (offset of the FIRST sibling) instead of localoffset (offset of this crum), so every bottom crum after the first in a sibling list gets the wrong totaloffset.
 - `src/spanf1.c:235` -- only the FIRST spec's docisa is used as homedoc for every result below, so a multi-document specset reports wrong docs; and if the first item is an ISPANID typespan, "docisa" is read from the span's stream field via t...
 - `src/spanf2.c:33` -- the loop stops before testing the LAST element (it only compares nodes that have a successor), so a link equal to the tail -- including the only element of a one-item list -- is appended again as a duplicate.
-- `src/split.c:32` -- for SPAN/POOM, splitcrum peels off only ONE son (peelcrumoffnd), yet the loop then moves on to the father.
+- `src/split.c:34` -- for SPAN/POOM, splitcrum peels off only ONE son (peelcrumoffnd), yet the loop then moves on to the father.
 - `src/sporgl.c:20` -- the caller's ISPANID item is spliced into the result list in place, so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL) overwrites that item's ->next and corrupts/truncates the caller's spe...
 - `src/tumble.c:469` -- when cptr == aptr (an in-place add), absadd()/strongsub() have already overwritten *aptr, so the "cptr->sign = aptr->sign" that follows them copies the new sign, not the original: the sign of a negative first operand ...
 - `src/tumble.c:714` -- weaksub() subtracts only b's first digit and drops the rest, so functiontumbleradd()'s |a| <= |b| mixed-sign case is wrong: 1.2 + -1.5 gives 0 (while -1.5 + 1.2 correctly gives -0.3), and -1.2 - -1.5 gives 0 instead o...
 - `src/tumbleari.c:145` -- the length-of-length thresholds disagree between the encoder and decoders: humberput() uses 1 byte for values < 128, intlengthoflength() switches to 2 bytes at 127, calculatetotallength() uses "< FIRSTCHAR - 1" while ...
 
-## Server robustness / security (10)
+## Server robustness / security (11)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
+- `src/be.c:149` -- crash if the front end disconnects during the handshake (e.g. input "P0~" then EOF): establishprotocol() runs before init(), so granf and spanf are still NULL and diskexit() -> writeenfilades() dereferences them (SIGS...
 - `src/bed.c:135` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
 - `src/bed.c:161` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
-- `src/bed.c:222` -- this handler calls stdio, writeenfilades() and exit(), none of which are async-signal-safe; it can corrupt state if the signal arrives in the middle of a request or a malloc.
+- `src/bed.c:225` -- this handler calls stdio, writeenfilades() and exit(), none of which are async-signal-safe; it can corrupt state if the signal arrives in the middle of a request or a malloc.
 - `src/get2fe.c:46` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
 - `src/socketbe.c:144` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
 - `src/socketbe.c:157` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
@@ -105,7 +106,7 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/diskalloc.c:154` -- only -1 is treated as failure; a short write of this ~50 KB header is accepted.
 - `src/do1.c:269` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get1fe.c:249` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
-- `src/get2.c:134` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
+- `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
 
 ## Use-after-free / leaks / stale data (5)
@@ -116,7 +117,7 @@ Lifetime errors: freed or dangling memory, resource leaks, stale caches.
 - `src/corediskout.c:60` -- granf/spanf->leftbroorfather are left pointing at this stack object after return (dangling if they outlive the call).
 - `src/edit.c:21` -- passes the ADDRESS of the context's corecrum field (a pointer inside the typecrumcontext), not the crum itself, so freecrum operates on the context struct.
 - `src/multiloaf.c:227` -- the hash-table cell unlinked here is never freed (only the ordered-table cell is freed below): one cell leaks per partial allocation in a long-running backend.
-- `src/recombine.c:192` -- use-after-free / double free: takenephewnd() itself frees bro (disown + freecrum) once its last son is taken, after which this reads bro->numberofsons and then disowns and frees bro a second time.
+- `src/recombine.c:194` -- use-after-free / double free: takenephewnd() itself frees bro (disown + freecrum) once its last son is taken, after which this reads bro->numberofsons and then disowns and frees bro a second time.
 
 ## Portability (2)
 

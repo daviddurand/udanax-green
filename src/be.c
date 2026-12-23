@@ -146,6 +146,11 @@ bool establishprotocol(FILE *inp, FILE *outp) {
 }
 
 void frontenddied(void) {
+    /* REVIEW(c17): crash if the front end disconnects during the handshake
+       (e.g. input "P0~" then EOF): establishprotocol() runs before init(),
+       so granf and spanf are still NULL and diskexit() -> writeenfilades()
+       dereferences them (SIGSEGV; UBSan: corediskout.c writeenfilades).
+       After the first request the same path exits normally. */
     fprintf(stderr, "The frontend apparently has died.\n");
     diskexit();
     gerror("The frontend died");
