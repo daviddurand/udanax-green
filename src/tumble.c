@@ -445,11 +445,15 @@ void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
     answer.varandnotfixed = 0;
     answer.sign = 0;
     ansmant = answer.mantissa;
-    /* REVIEW(c17): none of the branches below bound the exponent difference
-       "temp" by NPLACES.  If |aptr->exp - bptr->exp| >= NPLACES (exp is a short
-       and can be e.g. -rightshift from tumblerincrement), the copy loops index
-       amant/bmant/ansmant past mantissa[NPLACES-1]: out-of-bounds reads and a
-       stack buffer overflow of "answer". */
+    /* Fixed: none of the branches bounded the exponent difference "temp" by
+       NPLACES, so with |aptr->exp - bptr->exp| >= NPLACES (exp is a short and
+       can be e.g. -rightshift from tumblerincrement) the copy loops indexed
+       amant/bmant/ansmant past mantissa[NPLACES-1] (out-of-bounds reads and a
+       stack overflow of "answer").  Now: if b's first digit lies beyond the
+       last place of a, b is dropped (the result is a), just as b's trailing
+       digits that do not fit are dropped below; if b is at a higher level
+       than a, the result is b (the old loop copied b's digits 0..temp, then
+       the rest of b). */
     if (aptr->exp == bptr->exp) {
         answer.exp = aptr->exp;
         ansmant[0] = amant[0] + bmant[0];
@@ -458,6 +462,12 @@ void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
     else if (aptr->exp > bptr->exp) {
         answer.exp = aptr->exp;
         temp = aptr->exp - bptr->exp;
+        if (temp >= NPLACES) {
+            for (j = 0; j < NPLACES; ++j)
+                ansmant[j] = amant[j];
+            movetumbler(&answer, cptr);
+            return;
+        }
         while (i < temp) {
             ansmant[j++] = amant[i++];
         }
@@ -466,10 +476,6 @@ void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
     }
     else {
         answer.exp = bptr->exp;
-        temp = bptr->exp - aptr->exp;
-        while (i <= temp) {
-            ansmant[j++] = bmant[i++];
-        }
     }
 
     while (j <= NPLACES - 1) {
@@ -538,16 +544,16 @@ void strongsub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
         return;
     }
     answer.exp = aptr->exp;
-    /* REVIEW(c17): the bound test "i >= NPLACES" is inside the body, after
-       mantissa[i] has already been read in the loop condition.  Mantissas that
-       match in all NPLACES digits (e.g. different sign, or bptr->exp >
-       aptr->exp) read mantissa[NPLACES] out of bounds before the check fires. */
-    for (i = 0; aptr->mantissa[i] == bptr->mantissa[i]; ++i) {
+    /* Fixed: the bound test "i >= NPLACES" was inside the body, after
+       mantissa[i] had already been read in the loop condition, so mantissas
+       that match in all NPLACES digits (different sign, or bptr->exp >
+       aptr->exp) read mantissa[NPLACES] out of bounds.  The digits are now
+       compared only up to NPLACES; if all match the result is zero. */
+    for (i = 0; i < NPLACES && aptr->mantissa[i] == bptr->mantissa[i]; ++i)
         --answer.exp;
-        if (i >= NPLACES) {
-            movetumbler(&answer, cptr);
-            return;
-        }
+    if (i >= NPLACES) {
+        tumblerclear(cptr);
+        return;
     }
     answer.mantissa[0] = aptr->mantissa[i] - bptr->mantissa[i];
     if (++i >= NPLACES) {
@@ -576,16 +582,15 @@ void weaksub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
     }
     answer.exp = aptr->exp;
     expdiff = aptr->exp - bptr->exp;
-    /* REVIEW(c17): the "i >= NPLACES" check comes after the write and can only
-       trigger once i == NPLACES has already been written.  If expdiff >=
-       NPLACES this writes answer.mantissa[NPLACES] (stack overflow), and with
-       expdiff == NPLACES the store after the loop writes out of bounds too. */
-    for (i = 0; i < expdiff; ++i) {
+    /* Fixed: the "i >= NPLACES" check came after the write, so expdiff >=
+       NPLACES wrote answer.mantissa[NPLACES] and beyond (stack overflow).
+       If b's first digit lies beyond a's last place, it is dropped and the
+       result is a (as absadd() does). */
+    for (i = 0; i < expdiff && i < NPLACES; ++i)
         answer.mantissa[i] = aptr->mantissa[i];
-        if (i >= NPLACES) {
-            movetumbler(&answer, cptr);
-            return;
-        }
+    if (i >= NPLACES) {
+        movetumbler(&answer, cptr);
+        return;
     }
     answer.mantissa[i] = aptr->mantissa[i] - bptr->mantissa[0];
     movetumbler(&answer, cptr);
@@ -611,10 +616,13 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
         movetumbler(aptr, cptr);
     for (idx = NPLACES; aptr->mantissa[--idx] == 0 && idx > 0;)
         ;
-    /* REVIEW(c17): only the upper bound is checked.  A negative rightshift
-       larger than idx makes idx + rightshift negative and the += below writes
-       before the start of cptr->mantissa (corrupting exp/sign or memory). */
-    if (idx + rightshift >= NPLACES) {
+    /* Fixed: only the upper bound was checked, so a negative rightshift
+       larger than idx made idx + rightshift negative and the += below wrote
+       before the start of cptr->mantissa.  A negative rightshift is legitimate
+       (e.g. makegappm() steps 1.5 to 2.5 with -1) as long as the place it
+       names exists; one that would go above the first place is an error, like
+       one beyond the last. */
+    if (idx + rightshift >= NPLACES || idx + rightshift < 0) {
 #ifndef DISTRIBUTION
         dumptumbler(aptr);
         fprintf(stderr, " idx = %" XU_PRId "  rightshift = %" XU_PRId "\n", idx, rightshift);
