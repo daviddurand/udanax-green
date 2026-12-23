@@ -124,11 +124,10 @@ void addtoopen(tumbler *tp, int connection, int created, int type) {
     conscell *consp;
     bertentry *ptr;
 #ifndef DISTRIBUTION
-    /* REVIEW(c17): 'type' is the client-supplied OPEN type and is not range
-       checked; values outside 0..2 index past bertTypeNames[] (wild read /
-       crash).  DISTRIBUTION is not defined in the build, so this is live. */
+    /* Fixed: 'type' (client-supplied) indexed bertTypeNames[] unchecked;
+       doopen() now validates it, and this is a backstop. */
     fprintf(stderr, "addtoopen:  user = %d  type = %s  created = %d  tp = ", connection,
-            bertTypeNames[type], created);
+            (type >= NOBERTREQUIRED && type <= WRITEBERT) ? bertTypeNames[type] : "?", created);
     dumptumbler(tp);
     fprintf(stderr, "\n");
 #endif
@@ -193,66 +192,54 @@ bool removefromopen(tumbler *tp, int connection) {
 }
 
 void exitbert(int connection) {
-    conscell *p, *oldptr;
-    conscell *temp;
+    conscell *p, *oldptr, *next;
     bertentry *bert;
     int i;
-    int status;
 #ifndef DISTRIBUTION
     fprintf(stderr, "exitbert:  user = %d\n", connection);
 #endif
-    /* REVIEW(c17): two bugs.  (1) oldptr is reset only once, not per bucket,
-       so a match at the head of bucket i is unlinked via a cell from an
-       earlier bucket: the wrong list is spliced and the wrong cell freed
-       (table corruption).  (2) It returns after the first match, so a
-       disconnecting user's other open documents stay in the table under a
-       connection number that is later reused by another player. */
-    oldptr = NULL;
+    /* Fixed: oldptr was reset only once (not per bucket), so a match at the
+       head of a bucket was unlinked through a cell from an earlier bucket,
+       corrupting the table; and it returned after the first match, leaving
+       the user's other opens behind under a connection number that is later
+       reused.  Every entry for the connection is now removed. */
     for (i = 0; i < NUMBEROFBERTTABLE; i++) {
-        for (p = berttable[i]; p && p->stuff; p = p->next) {
+        oldptr = NULL;
+        for (p = berttable[i]; p && p->stuff; p = next) {
+            next = p->next;
             bert = p->stuff;
-            if (bert->connection == connection) {
-                /* REVIEW(c17): possible: removefromopen() deletes versions
-                   that are created && !modified; this deletes created &&
-                   modified ones -- inverted, would discard edited versions
-                   once deleteversion() does anything. */
-                status = bert->modified && bert->created;
-                if (status) {
-                    deleteversion(&bert->documentid);
-                }
-                efree((char *)p->stuff);
-                if (oldptr == NULL) {
-                    temp = berttable[i];
-                    berttable[i] = berttable[i]->next;
-                    efree((char *)temp);
-                    return;
-                }
-                else {
-                    temp = oldptr->next;
-                    oldptr->next = p->next;
-                    efree((char *)temp);
-                    return;
-                }
+            if (bert->connection != connection) {
+                oldptr = p;
+                continue;
             }
-            oldptr = p;
+            /* Fixed: the test was "modified && created", the inverse of
+               removefromopen(); a version made by an open that was never
+               modified is the one to discard.  (deleteversion() is a stub.) */
+            if (bert->created && !bert->modified) {
+                deleteversion(&bert->documentid);
+            }
+            if (oldptr == NULL)
+                berttable[i] = next;
+            else
+                oldptr->next = next;
+            efree((char *)p->stuff);
+            efree((char *)p);
         }
     }
 }
 
 int hashoftumbler(tumbler *tp) {
-    int ret;
+    unsigned ret;
     int i;
 
-    ret = tp->exp;
+    /* Fixed: computed in int, which goes negative (exp is <= 0 and
+       client-controlled, and digit sums overflow), and a negative % gave a
+       negative berttable[] index.  Unsigned arithmetic wraps harmlessly. */
+    ret = (unsigned)tp->exp;
     for (i = 0; i < NPLACES; i++) {
-        ret += tp->mantissa[i] * primes[i];
+        ret += (unsigned)tp->mantissa[i] * (unsigned)primes[i];
     }
-    /* REVIEW(c17): ret can be negative (exp is <= 0 and client-controlled via
-       the FEBE tumbler prefix; large unsigned digit sums also convert to a
-       negative int), and % of a negative int is negative, so berttable[] is
-       indexed out of bounds -- addtoopen() then writes there.  Reachable
-       from an OPEN request.  Use unsigned arithmetic. */
-    return ret % NUMBEROFBERTTABLE;
+    return (int)(ret % NUMBEROFBERTTABLE);
 }
 
 /*
@@ -275,6 +262,15 @@ int hashoftumbler(tumbler *tp) {
 */
 bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, int connection) {
     INT openState;
+
+    /* Fixed: type and mode are client-supplied and were not validated; a bad
+       type indexed past bertTypeNames[] and a bad mode reached gerror(),
+       aborting the whole daemon.  Such an OPEN now just fails. */
+    if (type < NOBERTREQUIRED || type > WRITEBERT ||
+        (type != NOBERTREQUIRED && (mode < BERTMODEONLY || mode > BERTMODECOPY))) {
+        fprintf(stderr, "doopen: bad type %d or mode %d\n", type, mode);
+        return (FALSE);
+    }
 
     /* Fixed: returned success without setting *newtp, so myopen() sent an
        uninitialized tumbler back.  With no access check the document opened
@@ -322,10 +318,7 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
                 tumblercopy(tp, newtp);
                 return 1;
             }
-        default:
-            /* REVIEW(c17): 'mode' is an unvalidated client value; gerror()
-               abort()s, so one bad OPEN request kills the multi-user daemon
-               for everyone without saving state. */
+        default: /* unreachable: mode is validated above */
             gerror("DEFAULT CASE IN DOOPEN");
             return -999;
     }

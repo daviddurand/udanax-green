@@ -86,8 +86,9 @@ if command -v nc >/dev/null 2>&1; then
     # daemon select()s on the raw socket but reads through stdio, so requests
     # that arrive together sit unseen in the FILE buffer (see the
     # REVIEW(c17) note in bed.c).
+    # The OPEN (35~) with type 7 is invalid and must just fail ('?').
     out=$( (printf 'SOCKET\n34~1.1.0.1~\n\nP0~'; sleep 1; printf '11~'; sleep 1
-        printf '16~'; sleep 1) |
+        printf '35~1.1.0.1~7~1~'; sleep 1; printf '16~'; sleep 1) |
         with_timeout 10 nc localhost "$port" 2>&1)
     if kill -0 "$pid" 2>/dev/null; then
         alive=yes
@@ -96,8 +97,8 @@ if command -v nc >/dev/null 2>&1; then
     fi
     kill "$pid" 2>/dev/null
     wait "$pid" 2>/dev/null
-    if [ "$alive" = yes ] && [ "$out" = "$(printf '\nP0~11~1.1.0.1~16~')" ]; then
-        pass "backenddaemon accepts a client and creates a document"
+    if [ "$alive" = yes ] && [ "$out" = "$(printf '\nP0~11~1.1.0.1~?16~')" ]; then
+        pass "backenddaemon accepts a client, creates a document, rejects a bad OPEN"
     else
         fail "backenddaemon (alive=$alive, got: $(printf '%s' "$out" | od -c | head -3))"
         sed 's/^/    /' backenderror 2>/dev/null
