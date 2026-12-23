@@ -72,7 +72,13 @@ order:
    mostly read-only prefix.  A failure after state has started to change
    is an internal error and aborts (the checkpoint makes that safe).
    Decide per condition which side it is on; client input is never
-   checked with `assert()`.
+   checked with `assert()`.  The mechanism exists (`headers/xuerror.h`):
+   such errors use `xu_fail(code, ...)`, and a request handler marks its
+   phases with `xu_readphase()` / `xu_changephase()`; unmarked requests
+   are entirely "change phase", so `xu_fail()` aborts in them.  The
+   dispatcher (`dorequest()`) still aborts on a failed request; before it
+   answers "request failed" instead, check that the read phases leave
+   nothing behind when jumped out of (reserved crums, saved globals).
 4. **A request log with replay**, so that requests stay durable without a
    checkpoint each: after a request completes successfully and changed
    something, append it (with its account and connection context) to a
@@ -211,16 +217,3 @@ order:
     blocks, commented-out old logic (as opposed to debugging statements,
     item 12), debugging code in `test.c` that nothing calls, and unused
     globals and functions.  Makes the analysis for the other items simpler.
-
-## Error handling (continued)
-
-24. **Request-level error propagation.**  A structure through which an
-    error detected while a request is still only reading and checking
-    (bad client input, tumbler overflow, address-space limits) reaches the
-    request handler with a status code, instead of `gerror()` aborting
-    deep in the engine.  For now the handler still aborts (the same crash
-    as today, but decided in one place and with a classified reason);
-    later, with item 2, it answers "request failed".  Errors after the
-    request has started to change state abort at once.  Prerequisite for
-    fixing the known bugs (tumbler overflow first) in the way item 3
-    describes.

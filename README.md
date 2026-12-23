@@ -104,6 +104,7 @@ current directory.
 
     headers/config.h   word/address size configuration
     headers/debug.h    DEBUG_<AREA> / CHECK_<AREA> switches
+    headers/xuerror.h  xu_fail() and request phases (request-level errors)
     headers/protos.h   prototypes for every external function
     headers/*.h        type definitions (common.h, enf.h, xanadu.h, coredisk.h, ...)
     src/               sources

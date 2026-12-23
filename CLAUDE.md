@@ -47,6 +47,17 @@ next step from there, and remove its line (and the TODO item) when done.
 - Code style: `make format` (4-space indents, braces as in the existing
   code, closing braces on their own line).
 
+## Errors
+
+- An error that is not an internal bug -- bad client input, tumbler
+  overflow, an exhausted limit -- is reported with `xu_fail(code, ...)`
+  (`headers/xuerror.h`), never `gerror()`; internal errors (broken
+  invariants, corrupt `enf.enf`) use `gerror()`.  Both never return.
+- A request handler that has been checked marks its phases:
+  `xu_readphase()` at the start, `xu_changephase()` just before its first
+  change.  Only read-phase failures reach the dispatcher; everything else
+  aborts.  Mark a read phase only where nothing persistent has changed.
+
 ## Debugging output and checks
 
 - Debugging output goes under `#if DEBUG_<AREA>`, expensive consistency
