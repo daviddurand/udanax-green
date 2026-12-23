@@ -26,6 +26,16 @@ bool doappend(typetask *taskptr, typeisa *docptr, typetextset textset) {
     );
 }
 
+/* REVIEW(c17): the cuts are not checked.  They should be V-positions in one
+   subspace, at the level of the text (two digits, 1.n); anything else goes
+   straight into rearrangend(): a cut before the text (1, i.e. 1.0), at 0, a
+   displacement (0.5) or in another subspace (2.1, the link subspace) moves
+   text there and leaves the document corrupt (offsets of different levels,
+   positions such as 1.0 or 0); a cut below a character (1.5.3) aborts the
+   backend in slicecbcpm() ("Oh well, I thought I understood this2").  Such
+   a request should fail (xu_fail(XU_EINPUT) in the read phase) and leave
+   the document alone; rearranging across subspaces is not supported.
+   Found by tests/unit (xfail NEW-edit.c:cut-checks). */
 bool dorearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr) {
     typeorgl docorgl;
     ;
