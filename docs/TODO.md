@@ -227,8 +227,6 @@ order:
     locality, and raise the largest loaf.  With item 2, a checkpoint
     writes its new blocks as one sequential batch.  Overlaps item 14.
 
-## Configuration
-
 ## Editing semantics
 
 27. **Rearrange cuts past the end of the text** are accepted: the text
