@@ -117,12 +117,6 @@ order:
    is free) or distinct C types at module boundaries (requests, allocation,
    I/V conversion, link/span code) with the generic enfilade core on raw
    tumblers behind conversion functions.  See `docs/TUMBLERS.md`.
-8. **Make `NPLACES` configurable** in `headers/config.h` (like the word
-   size) and test at 11 and 20.  Today a link in a version of a version
-   already needs 12 digits.  Needed alongside: extend or check `bert.c`'s
-   `primes[]` (20 entries), parameterize the unit-test boundary cases written
-   for 11, and measure memory (a tumbler is ~12 + 4*NPLACES bytes) and speed
-   (several hot loops scan all `NPLACES` digits).
 9. **Variable-length tumblers** (long term; the original struct's unused
    `xvartumbler` / `varandnotfixed` fields suggest this was planned).  Best
    combined with 7.

@@ -18,7 +18,8 @@ section 8 lists what is inferred rather than certain.
 ## 1. Representation
 
 A tumbler (`struct structtumbler`, `headers/common.h`) is a sign, an
-exponent and up to `NPLACES` (11) digits:
+exponent and up to `NPLACES` digits (16 by default, 11 originally;
+`headers/config.h`):
 
     sign      0 or 1 (negative)
     exp       <= 0: the number of leading zero digits, negated
@@ -95,7 +96,7 @@ digit is not zero.  Evidence:
 
 Capacity: an atom address uses 4 + digits-per-field digits (e.g. 9 for
 `1.1.0.1.0.1.0.1.13`); deep versions or long node/account fields can
-exceed `NPLACES` (11).
+exceed `NPLACES`.
 
 ### 2.2 V-positions (VP)
 

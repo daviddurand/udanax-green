@@ -21,6 +21,7 @@ Requires GNU Make and a C17 compiler (clang or gcc).
     make unit            # build and run only the unit tests (tests/unit/)
     make sanitize        # 'make check' built with -fsanitize=address,undefined
     make WORD_BITS=64    # 64-bit INT
+    make PLACES=11       # tumblers of 11 digits (default 16)
     make check32         # 32-bit-address builds + all tests in Docker
     make ADDRESS_BITS=32 # add -m32 (needs a platform that can link 32-bit)
     make compdb          # write compile_commands.json for clangd / clang tools
@@ -29,8 +30,8 @@ Requires GNU Make and a C17 compiler (clang or gcc).
     make clean
 
 Each configuration builds into its own directory,
-`build/w<WORD_BITS>-a<ADDRESS_BITS|native>/` (with a `-san` suffix for
-`SANITIZE=1`, which `make sanitize` sets, and `-d<DEBUG>-c<CHECK>` unless
+`build/w<WORD_BITS>-a<ADDRESS_BITS|native>/` (with `-p<PLACES>` unless
+`PLACES` is 16, a `-san` suffix for `SANITIZE=1`, which `make sanitize` sets, and `-d<DEBUG>-c<CHECK>` unless
 both are `all`), so they can coexist.
 
 ### Debugging output and consistency checks
@@ -59,12 +60,18 @@ unexpected results, add `KNOWN_BUGS_OK=1`:
 
 ### Word and address sizes
 
-`headers/config.h` controls the two sizes that matter to this code:
+`headers/config.h` controls the sizes that matter to this code:
 
 * **Word size** (`XU_WORD_BITS`, set by `WORD_BITS=32|64`, default 32): the
   width of `INT`/`UINT`, the engine's general integer type (counts, disk block
   numbers, tumbler digits).  Format strings for `INT` use the `XU_PRId`,
   `XU_PRIu` and `XU_PRIx` macros.
+* **Tumbler places** (`XU_TUMBLER_PLACES`, set by `PLACES=11..32`, default
+  16): `NPLACES`, the number of digits a tumbler holds; longer addresses are
+  an overflow error.  The original was 11, which a link in a version of a
+  version already exceeds.  `enf.enf` files are not portable between
+  values.  Unit-test cases for a particular value carry a `pN` prefix
+  (`tests/unit/README.md`).
 * **Address size** (`XU_ADDRESS_BITS`): detected from the compiler target;
   `ADDRESS_BITS=32|64` adds `-m32`/`-m64`.  Current macOS SDKs cannot link
   32-bit programs, so 32-bit-address builds must be done elsewhere (e.g. an
