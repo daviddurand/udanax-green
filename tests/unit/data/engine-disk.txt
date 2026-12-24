@@ -2,7 +2,7 @@
 # build/.../engine_test (format and operations as in engine.txt).
 #
 # Every scenario starts like engine-edit.txt: the first paragraph of
-# docs/TUMBLERS.md section 3 in document 1.1.0.1.0.1 and a version of it,
+# docs/tumblers.md section 3 in document 1.1.0.1.0.1 and a version of it,
 # 1.1.0.1.0.1.1, which alone is edited.  The steps that touch the disk:
 #
 #   restart   everything is written and enf.enf closed (as on QUIT); the

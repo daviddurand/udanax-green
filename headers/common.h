@@ -66,7 +66,7 @@ typedef struct structtumbler {
 extern tumbler ZEROTUMBLERvar; /* EXTERNAL BEWARE */
 
 /*
- * Tumbler macros (kinds as in docs/TUMBLERS.md and src/tumble.c):
+ * Tumbler macros (kinds as in docs/tumblers.md and src/tumble.c):
  *   tumblerclear(t)     t = zero: the origin point or the null displacement
  *   iszerotumbler(t)    is t zero (tests mantissa[0], so t must be
  *                       normalized)

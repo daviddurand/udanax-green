@@ -197,7 +197,7 @@ void assertsubtreeisok(typecorecrum *ptr) {
         }
     }
     if (ptr->height == 0) {
-        /* POOM bottom crum: as many atoms as positions (docs/TUMBLERS.md
+        /* POOM bottom crum: as many atoms as positions (docs/tumblers.md
            section 7: the last digits of its I- and V-widths are equal). */
         if (ptr->cenftype == POOM &&
             lastdigitintumbler(&ptr->cwid.dsas[I]) != lastdigitintumbler(&ptr->cwid.dsas[V])) {
@@ -446,7 +446,7 @@ void dumpinfo(typegranbottomcruminfo *infoptr, INT enftype) {
 }
 
 /*
- * printtumbler(f, t) -- write t to f in the notation of docs/TUMBLERS.md
+ * printtumbler(f, t) -- write t to f in the notation of docs/tumblers.md
  * (sign, leading "0." per zero level, digits: "-0.3", "1.1.0.1"), for
  * debugging output.  puttumbler() writes the FEBE wire form, which has no
  * sign; a tumbler that is not normalized is shown raw as "<sign exp:digits>".

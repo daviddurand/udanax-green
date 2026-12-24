@@ -7,14 +7,14 @@
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
 /*
- * settings.h -- run-time configuration (docs/TODO.md item 30).
+ * settings.h -- run-time configuration (see docs/storage.md).
  *
  * Every setting has a built-in default (settings.c, the table).  A TOML file
  * -- ./xanadu.toml if it exists, or the file given with -c -- changes some,
  * and -o KEY=VALUE options change them again, in order.  The file may use
  * a subset of TOML: [tables], KEY = VALUE with integers (digits, an
  * optional sign, "_" between digits), "strings" and true/false, and #
- * comments.  A key is TABLE.NAME, e.g. memory.pool_max.  Anything else --
+ * comments.  A key is TABLE.NAME, e.g. memory.crum_budget.  Anything else --
  * an unknown key, a value of the wrong type or out of range -- is an error,
  * and the programs refuse to start.
  *

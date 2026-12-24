@@ -10,7 +10,7 @@
 
 /*
  * Contracts.  The comment on each function below states which kinds of
- * tumbler it takes and returns, in the terms of docs/TUMBLERS.md:
+ * tumbler it takes and returns, in the terms of docs/tumblers.md:
  *   IA  I-address (point; single zero digits separate fields)
  *   ID  I-displacement (width or offset in I-space)
  *   VP  V-position (point; subspace.position, no zeros)
@@ -19,7 +19,7 @@
  *   P / D  any point / any displacement; X  any kind
  *   count  a plain integer
  * "Same space" means both I or both V.  These are the expectations that
- * validators and debug assertions (docs/TUMBLERS.md section 7) would check.
+ * validators and debug assertions (docs/tumblers.md section 7) would check.
  */
 
 #include "xanadu.h"
@@ -153,7 +153,7 @@ INT intervalcmp(tumbler *left, tumbler *right, tumbler *address) {
  * tumblerwellformed(t, verbose) -- structural validity, any kind.
  * Normalized (mantissa[0] != 0 unless zero), exp <= 0, no negative zero, no
  * digit that is negative as an INT.  Says nothing about the kind; the kind
- * validators of docs/TUMBLERS.md section 7 would build on this.
+ * validators of docs/tumblers.md section 7 would build on this.
  */
 static bool tumblerwellformed(tumbler *ptr, bool verbose) {
     bool wrong;
@@ -367,7 +367,7 @@ void tumblermax(register tumbler *aptr, register tumbler *bptr, register tumbler
 
 /*
  * functiontumbleradd(a, d, c), normally called as tumbleradd() --
- * c = a moved by displacement d (docs/TUMBLERS.md section 4).
+ * c = a moved by displacement d (docs/tumblers.md section 4).
  * Kinds: P + D -> P, or D + D -> D, within one space.  With L the level of
  * d's first significant digit: a's digits above L are kept, d's first digit
  * is added at L, and the digits below L come from d (a's lower digits are
@@ -407,7 +407,7 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
     /* Fixed (behaviour change): mixed signs used strongsub(), the
        difference, when a was the larger (1.5 + -0.3 = 1.5 - 0.3 = 1.5), and
        weaksub(), a move backwards, when it was the smaller; now both are a
-       move backwards (docs/TUMBLERS.md section 4). */
+       move backwards (docs/tumblers.md section 4). */
     else if (abscmp(aptr, bptr) == EQUAL) {
         tumblerclear(cptr); /* a + -a */
     }
@@ -440,7 +440,7 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
  * 1.14 - 1.1 = 0.13, 2.1 - 1.5 = 1.1, 1.5 - 0.3 = 1.5 (since 0.3 + 1.5 =
  * 1.5), 1.2 - 1.5 = -(1.5 - 1.2) = -0.3, 1.7 - 2.3 = -1.3.  For a >= b,
  * tumbleradd(b, c) == a; for a < b it holds when a has no digits below the
- * first place where it differs from b (docs/TUMBLERS.md section 4).  c may
+ * first place where it differs from b (docs/tumblers.md section 4).  c may
  * alias a or b.  Result normalized.
  */
 /* Fixed: this computed a + (-b), which went through weaksub() (then

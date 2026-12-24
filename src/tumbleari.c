@@ -9,7 +9,7 @@
 #include "xanadu.h"
 
 /*
- * Disk encoding of integers and tumblers (docs/TUMBLERS.md).
+ * Disk encoding of integers and tumblers (docs/tumblers.md).
  *
  * A humber encodes a count 0 <= n < 2^31: if n < 128 it is the single byte
  * n; otherwise its first byte is 128 + k, where k (2..5) is its total
