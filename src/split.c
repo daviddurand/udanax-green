@@ -22,7 +22,8 @@ bool splitcrumupwards(typecuc *father) {
     for (; toomanysons(father); father = (typecuc *)findfather((typecorecrum *)father)) {
         if (isfullcrum((typecorecrum *)father)) {
             levelpush(father);
-            splitcrum((typecuc *)findleftson(father));
+            while (toomanysons((typecuc *)findleftson(father)))
+                splitcrum((typecuc *)findleftson(father));
 #if DEBUG_ENF
             fprintf(stderr, "splitcrumupwards split something\n");
 #endif
@@ -31,12 +32,14 @@ bool splitcrumupwards(typecuc *father) {
 #endif
             return (TRUE);
         }
-        /* REVIEW(c17): possible: for SPAN/POOM, splitcrum peels off only ONE son
-         * (peelcrumoffnd), yet the loop then moves on to the father.  A crum that is more
-         * than one son over the limit stays overfull (compare splitcrumpminthiscrum, which
-         * loops "while (toomanysons)").  Overfull crums can later overrun fixed-size sons[]
-         * arrays (see recombine.c). */
-        splitcrum(father);
+        /* Fixed: for SPAN and POOM, splitcrum() peels off only one son, yet
+         * it was called once, so a crum more than one son over the limit
+         * stayed overfull (and overfull crums can overrun fixed-size sons[]
+         * arrays, see recombine.c).  It is now split until it fits, here
+         * and below the new full crum above.  (Each caller adds one son, so
+         * no request is known to have reached this.) */
+        while (toomanysons(father))
+            splitcrum(father);
         splitsomething = TRUE;
     }
 #if CHECK_ENF
