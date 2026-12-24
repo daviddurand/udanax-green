@@ -25,11 +25,11 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Logic errors | 8 |
-| Server robustness / security | 14 |
+| Server robustness / security | 13 |
 | Error handling / crash consistency | 5 |
 | Use-after-free / leaks / stale data | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **29** |
+| **Total** | **28** |
 
 ## Logic errors (8)
 
@@ -44,7 +44,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/sporgl.c:100` -- every sporgl of the set is converted through the POOM of `homedoc` and labelled with it, because the per-sporgl address is commented out here and in linksporglset2vspec() and sporglset2vspanset().  dofollowlink() pass...
 - `src/sporgl.c:216` -- the home set is ignored: `TRUE ||` makes every call search the default range (span keys from `spantype` to `spantype + 0.100`), and findlinksfromtothree() in fns.c does not even pass the request's home set (it passes ...
 
-## Server robustness / security (14)
+## Server robustness / security (13)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
@@ -55,7 +55,6 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/bed.c:239` -- this handler calls stdio, writeenfilades() and exit(), none of which are async-signal-safe; it can corrupt state if the signal arrives in the middle of a request or a malloc.
 - `src/do1.c:236` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
 - `src/get2fe.c:40` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
-- `src/granf2.c:59` -- reachable from a client request: a document address that names text (or a non-orgl crum) of the granfilade, e.g.
 - `src/socketbe.c:141` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
 - `src/socketbe.c:154` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
 - `src/socketbe.c:255` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
