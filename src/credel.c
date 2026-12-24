@@ -51,10 +51,24 @@ INT *eallocwithtag(unsigned nbytes, tagtype tag) {
  * Fixed: crums came from arenas of our own (alloc.c), whose size was what
  * made the reaper run; the arenas hid crum memory from AddressSanitizer (a
  * crum used after it was freed went unnoticed) and limited pools to 32 bits.
+ * Fixed: the queues hid it too -- a freed crum went onto a queue, not back
+ * to malloc, so ASan could not see it used after it was freed.  Built with
+ * AddressSanitizer (make sanitize), every crum is now malloc()ed and
+ * free()d.
  */
 #include "queues.h"
-#define MAXALLOCQUEUEARRAY 500
-static struct queue allocqueuearray[MAXALLOCQUEUEARRAY];
+#if defined(__SANITIZE_ADDRESS__)
+#define XU_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define XU_ASAN 1
+#endif
+#endif
+#ifndef XU_ASAN
+#define XU_ASAN 0
+#endif
+#define MAXALLOCQUEUEARRAY (XU_ASAN ? 0 : 500)
+static struct queue allocqueuearray[500];
 static size_t crumbytesinuse;
 
 size_t crummemoryinuse(void) {
