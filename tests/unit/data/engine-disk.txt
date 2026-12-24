@@ -447,19 +447,28 @@ scenario reaper-ages-into-reserved
     febe 11~ 11~0.1.1.0.1.0.2~
 end
 
-# Deleting all of a document's text aborts the backend (deletend() frees
-# every son of the apex; setwispnd() then finds none).  Expected: an empty
-# document, which survives a restart and can be written into again.
+# Deleting all of a document's text leaves an empty document, which survives
+# a restart and can be written into again.  (This used to abort: deletend()
+# freed every son of the apex and setwispnd() then found none.)  The V-span
+# set of an empty document is "?" (doretrievedocvspanset() fails on an
+# empty orgl, as for a new document).
 scenario delete-everything
     init
     febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
-    xfail NEW-edit.c:delete-all febe 12~0.1.1.0.1.0.1~0.1.1~1.5~ 12~
-    xfail NEW-edit.c:delete-all febe 1~0.1.1.0.1.0.1~ 1~0~
-    xfail NEW-edit.c:delete-all restart
-    xfail NEW-edit.c:delete-all init
-    xfail NEW-edit.c:delete-all febe 35~0.1.1.0.1.0.1~2~1~|1~0.1.1.0.1.0.1~ 35~0.1.1.0.1.0.1~1~0~
-    xfail NEW-edit.c:delete-all febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~again|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 0~5~1~t5~again
+    febe 12~0.1.1.0.1.0.1~0.1.1~1.5~ 12~
+    checktrees
+    febe 1~0.1.1.0.1.0.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ ?5~0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~|1~0.1.1.0.1.0.1~ 35~0.1.1.0.1.0.1~?
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~again|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 0~5~1~t5~again
+    checktrees
+    febe 12~0.1.1.0.1.0.1~0.1.1~1.5~|0~0.1.1.0.1.0.1~0.1.1~1~t4~once|1~0.1.1.0.1.0.1~ 12~0~1~1~0.1.1~1.4~
+    checktrees
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.4~ 35~0.1.1.0.1.0.1~5~1~t4~once
 end
 
 # Rewriting a modified document must free the blocks of its old copy: 20
@@ -532,4 +541,73 @@ scenario disk-space-is-reused
     febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
     febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
     xfail corediskout.c:336 blocksgrown 0
+end
+
+# All the text of a document whose enfilade has several levels.
+scenario delete-everything-of-a-large-document
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    febe 0~0.1.1.0.1.0.1.1~0.1.1~1~t60~[chunk\s00:\slmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvw] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.286~1~t60~[chunk\s01:\smnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwx] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.346~1~t60~[chunk\s02:\snopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxy] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.61~1~t60~[chunk\s03:\sopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.466~1~t60~[chunk\s04:\spqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.526~1~t60~[chunk\s05:\sqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz01] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.121~1~t60~[chunk\s06:\srstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz012] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.646~1~t60~[chunk\s07:\sstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.706~1~t60~[chunk\s08:\stuvwxyz0123456789abcdefghijklmnopqrstuvwxyz01234] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.181~1~t60~[chunk\s09:\suvwxyz0123456789abcdefghijklmnopqrstuvwxyz012345] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.826~1~t60~[chunk\s10:\svwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.886~1~t60~[chunk\s11:\swxyz0123456789abcdefghijklmnopqrstuvwxyz01234567] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.241~1~t60~[chunk\s12:\sxyz0123456789abcdefghijklmnopqrstuvwxyz012345678] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.1006~1~t60~[chunk\s13:\syz0123456789abcdefghijklmnopqrstuvwxyz0123456789] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.1066~1~t60~[chunk\s14:\sz0123456789abcdefghijklmnopqrstuvwxyz0123456789a] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.301~1~t60~[chunk\s15:\s0123456789abcdefghijklmnopqrstuvwxyz0123456789ab] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.1186~1~t60~[chunk\s16:\s123456789abcdefghijklmnopqrstuvwxyz0123456789abc] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.1246~1~t60~[chunk\s17:\s23456789abcdefghijklmnopqrstuvwxyz0123456789abcd] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.361~1~t60~[chunk\s18:\s3456789abcdefghijklmnopqrstuvwxyz0123456789abcde] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.1366~1~t60~[chunk\s19:\s456789abcdefghijklmnopqrstuvwxyz0123456789abcdef] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.1426~1~t60~[chunk\s20:\s56789abcdefghijklmnopqrstuvwxyz0123456789abcdefg] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.421~1~t60~[chunk\s21:\s6789abcdefghijklmnopqrstuvwxyz0123456789abcdefgh] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.1546~1~t60~[chunk\s22:\s789abcdefghijklmnopqrstuvwxyz0123456789abcdefghi] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.1606~1~t60~[chunk\s23:\s89abcdefghijklmnopqrstuvwxyz0123456789abcdefghij] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.481~1~t60~[chunk\s24:\s9abcdefghijklmnopqrstuvwxyz0123456789abcdefghijk] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.1726~1~t60~[chunk\s25:\sabcdefghijklmnopqrstuvwxyz0123456789abcdefghijkl] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.1786~1~t60~[chunk\s26:\sbcdefghijklmnopqrstuvwxyz0123456789abcdefghijklm] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.541~1~t60~[chunk\s27:\scdefghijklmnopqrstuvwxyz0123456789abcdefghijklmn] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.1906~1~t60~[chunk\s28:\sdefghijklmnopqrstuvwxyz0123456789abcdefghijklmno] 0~
+    febe 0~0.1.1.0.1.0.1.1~0.1.1966~1~t60~[chunk\s29:\sefghijklmnopqrstuvwxyz0123456789abcdefghijklmnop] 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.2025~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.251~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.276~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.301~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.326~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.351~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.376~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.401~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.426~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.451~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.476~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.501~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.526~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.551~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.576~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.601~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.626~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.651~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.676~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.701~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.726~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.751~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.776~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.801~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.826~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.851~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.876~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.901~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.926~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.951~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.976~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1001~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1026~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1051~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1076~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1226~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1251~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1276~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1301~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1326~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1351~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1376~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1401~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1426~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1451~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1476~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1501~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1526~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1551~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1576~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1601~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1626~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1651~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1676~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1701~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1726~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1751~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1776~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1801~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1826~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1851~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1876~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1901~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1926~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1951~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1976~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.2001~1.25~ 5~1~t25~[chunk\s00:\slmnopqrstuvwxy5~1~t25~z0123456789abcdefghijklmn5~1~t25~opqrstuvw][chunk\s03:\sopqr5~1~t25~stuvwxyz0123456789abcdefg5~1~t25~hijklmnopqrstuvwxyz][chun5~1~t25~k\s06:\srstuvwxyz01234567895~1~t25~abcdefghijklmnopqrstuvwxy5~1~t25~z012][chunk\s09:\suvwxyz0125~1~t25~3456789abcdefghijklmnopqr5~1~t25~stuvwxyz012345][chunk\s12:5~1~t25~\sxyz0123456789abcdefghijk5~1~t25~lmnopqrstuvwxyz012345678]5~1~t25~[chunk\s15:\s0123456789abcd5~1~t25~efghijklmnopqrstuvwxyz0125~1~t25~3456789ab][chunk\s18:\s34565~1~t25~789abcdefghijklmnopqrstuv5~1~t25~wxyz0123456789abcde][chun5~1~t25~k\s21:\s6789abcdefghijklmno5~1~t25~pqrstuvwxyz0123456789abcd5~1~t25~efgh][chunk\s24:\s9abcdefgh5~1~t25~ijklmnopqrstuvwxyz01234565~1~t25~789abcdefghijk][chunk\s27:5~1~t25~\scdefghijklmnopqrstuvwxyz5~1~t25~0123456789abcdefghijklmn]5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.5~1~t25~[chunk\s01:\smnopqrstuvwxyz5~1~t25~0123456789abcdefghijklmno5~1~t25~pqrstuvwx][chunk\s02:\snopq5~1~t25~rstuvwxyz0123456789abcdef5~1~t25~ghijklmnopqrstuvwxy][chun5~1~t25~k\s04:\spqrstuvwxyz012345675~1~t25~89abcdefghijklmnopqrstuvw5~1~t25~xyz0][chunk\s05:\sqrstuvwxy5~1~t25~z0123456789abcdefghijklmn5~1~t25~opqrstuvwxyz01][chunk\s07:5~1~t25~\sstuvwxyz0123456789abcdef5~1~t25~ghijklmnopqrstuvwxyz0123]5~1~t25~[chunk\s08:\stuvwxyz01234565~1~t25~789abcdefghijklmnopqrstuv5~1~t25~wxyz01234][chunk\s10:\svwxy5~1~t25~z0123456789abcdefghijklmn5~1~t25~opqrstuvwxyz0123456][chun5~1~t25~k\s11:\swxyz0123456789abcde5~1~t25~fghijklmnopqrstuvwxyz01235~1~t25~4567][chunk\s13:\syz01234565~1~t25~789abcdefghijklmnopqrstuv5~1~t25~wxyz0123456789][chunk\s14:5~1~t25~\sz0123456789abcdefghijklm5~1~t25~nopqrstuvwxyz0123456789a]5~1~t25~[chunk\s16:\s123456789abcde5~1~t25~fghijklmnopqrstuvwxyz01235~1~t25~456789abc][chunk\s17:\s23455~1~t25~6789abcdefghijklmnopqrstu5~1~t25~vwxyz0123456789abcd][chun5~1~t25~k\s19:\s456789abcdefghijklm5~1~t25~nopqrstuvwxyz0123456789ab5~1~t25~cdef][chunk\s20:\s56789abcd5~1~t25~efghijklmnopqrstuvwxyz0125~1~t25~3456789abcdefg][chunk\s22:5~1~t25~\s789abcdefghijklmnopqrstu5~1~t25~vwxyz0123456789abcdefghi]5~1~t25~[chunk\s23:\s89abcdefghijkl5~1~t25~mnopqrstuvwxyz0123456789a5~1~t25~bcdefghij][chunk\s25:\sabcd5~1~t25~efghijklmnopqrstuvwxyz0125~1~t25~3456789abcdefghijkl][chun5~1~t25~k\s26:\sbcdefghijklmnopqrst5~1~t25~uvwxyz0123456789abcdefghi5~1~t25~jklm][chunk\s28:\sdefghijkl5~1~t25~mnopqrstuvwxyz0123456789a5~1~t25~bcdefghijklmno][chunk\s29:5~1~t25~\sefghijklmnopqrstuvwxyz015~1~t25~23456789abcdefghijklmnop]
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.2025~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.601~1.225~
+    febe 12~0.1.1.0.1.0.1.1~0.1.1~1.2025~ 12~
+    checktrees
+    febe 1~0.1.1.0.1.0.1.1~ ?
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febe 1~0.1.1.0.1.0.1.1~ ?
+    febe 0~0.1.1.0.1.0.1.1~0.1.1~1~t11~fresh\sstart 0~
+    checktrees
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.11~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~ 5~1~t11~fresh\sstart
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 10~0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.11~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~ 5~1~t11~fresh\sstart
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 10~0~
 end

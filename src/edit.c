@@ -12,13 +12,12 @@
 #include "enf.h"
 
 /* use with SPAN and POOM */
-/* REVIEW(c17): when the deletion covers every son of the father it finds
-   (e.g. DELETEVSPAN of a document's whole text, where the father is the
-   apex), case 1 frees them all, and setwispupwards(father) then reaches
-   setwispnd() on a crum with no sons, which aborts the backend ("in
-   setwispnd null findleftson").  An empty document must be allowed (its
-   width zero).  Deleting all but one character works.  Found by
-   tests/unit (xfail NEW-edit.c:delete-all). */
+/* Fixed: when the deletion covered every son of the father (always the
+   fullcrum: newfindintersectionnd() returns it), e.g. DELETEVSPAN of a
+   document's whole text, case 1 freed them all and setwispupwards() then
+   aborted in setwispnd() ("in setwispnd null findleftson").  An emptied
+   fullcrum is now given the shape createenf() gives a new, empty
+   enfilade: height 1, one empty bottom crum. */
 void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index) {
     typeknives knives;
     typewid offset, grasp, reach;
@@ -53,6 +52,17 @@ void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index) 
             default:
                 gerror("unexpected cutsection\n");
         }
+    }
+    if (father->numberofsons == 0 && isfullcrum((typecorecrum *)father)) {
+        father->height = 1;
+        clear(&father->cdsp, sizeof(father->cdsp));
+        clear(&father->cwid, sizeof(father->cwid));
+        /* RIGHTMOSTSON, not SON (LEFTMOSTSON): with no son in core, that
+           would read the sons just deleted back from father's (old)
+           sonorigin -- of the old height. */
+        adopt(createcrum(0, (INT)father->cenftype), RIGHTMOSTSON, (typecorecrum *)father);
+        ivemodified((typecorecrum *)father);
+        return;
     }
     setwispupwards(father, 1);
     recombine(father);
