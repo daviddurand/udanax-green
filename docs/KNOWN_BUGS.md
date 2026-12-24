@@ -24,20 +24,19 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 12 |
+| Logic errors | 11 |
 | Server robustness / security | 14 |
 | Error handling / crash consistency | 5 |
 | Use-after-free / leaks / stale data | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **33** |
+| **Total** | **32** |
 
-## Logic errors (12)
+## Logic errors (11)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
-- `src/credel.c:135` -- several problems with this block. (1) After the post-increment reaplevel is >= 2 whenever the outer test is true, so the "Recursive grimreaper call" message can never print.
 - `src/do1.c:114` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
 - `src/granf2.c:179` -- a document created under any other account that has no entry still gets the account's own address -- in backenddaemon, whose clients log in with any account (XACCOUNT) and need not create it first.

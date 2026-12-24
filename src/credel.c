@@ -7,6 +7,7 @@
  * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
  */
 /* credel.d -  enfilade creation and deletion routines */
+#include <assert.h>
 #include "xanadu.h"
 #include "settings.h"
 #include "enf.h"
@@ -15,7 +16,6 @@
 
 typecorecrum *grimreaper;
 INT ingrimreaper = FALSE;
-static INT reaplevel = 0;
 static INT timesaroundreaper = 0;
 static INT crumnumber = 0;
 static INT reapnumber = 0;
@@ -131,22 +131,13 @@ bool grimlyreap(void) {
     typecorecrum *ptr;
     int eh;
 
+    /* Fixed: a recursion counter here could never report a recursive call
+       (it was tested after its post-increment) and was decremented only on
+       the successful path, so it grew forever.  The reaper is never
+       re-entered -- its only caller, ealloc(), does not call it while
+       ingrimreaper is set -- so the counter is gone and that is asserted. */
+    assert(!ingrimreaper);
     ingrimreaper = TRUE;
-    /* REVIEW(c17): several problems with this block.  (1) After the
-       post-increment reaplevel is >= 2 whenever the outer test is true, so the
-       "Recursive grimreaper call" message can never print.  (2) reaplevel
-       is decremented only on the successful reap path, so every other exit
-       leaks a level and it grows forever.
-       Fixed: without the debug output (formerly a DISTRIBUTION build) the
-       inner if disappeared and "if (!grimreaper)" below became the body of
-       "if (reaplevel++)"; the outer if now has braces. */
-    if (reaplevel++) {
-#if DEBUG_ALLOC
-        if (reaplevel == 1) {
-            fprintf(stderr, "Recursive grimreaper call.\n");
-        }
-#endif
-    }
     if (!grimreaper) {
         ingrimreaper = FALSE;
         return (FALSE);
@@ -168,7 +159,6 @@ bool grimlyreap(void) {
             reap(grimreaper);
             reapnumber = 0;
             timesaroundreaper = 0;
-            --reaplevel;
             ingrimreaper = FALSE;
             return (TRUE);
         }
