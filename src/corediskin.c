@@ -54,7 +54,7 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
     char *loafp;
     INT numberofsonstoread;
     INT height, enftype;
-    INT isapex, refcount;
+    INT isapex;
     INT size;
 
     if (!uloafptr || !father || father->height <= 0) {
@@ -89,7 +89,6 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
         gerror("enftype mismatch in varunpackloaf\n");
     }
     hgetfromloaf(&numberofsonstoread, loafp);
-    hgetfromloaf(&refcount, loafp);
     father->numberofsons = 0;
     while (numberofsonstoread--) {
         ptr = (typecuc *)createcrum(height, enftype);
@@ -150,10 +149,9 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     hgetfromloaf(&temp, loafp);
     hgetfromloaf(&temp2, loafp);
     if (/*FALSE&&*/ crumptr) {
-        /* crumptr is caller-supplied storage (crum2 in
-           deletefullcrumandgarbageddescendents), not a crum from createcrum();
-           the caller now zero-initializes it, so the fields not set below
-           (age, leftson, ...) are no longer stack garbage. */
+        /* crumptr is caller-supplied, zero-initialized storage, not a crum
+           from createcrum().  (Its only caller, the refcount code, is gone;
+           inorgl() passes NULL.) */
         ptr = (typecuc *)crumptr; /* ECH I DON'T LIKE THIS!!! */
     }
     else {
@@ -164,7 +162,6 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     ptr->isleftmost = TRUE;
     hgetfromloaf(&temp, loafp);
     ptr->numberofsons = temp;
-    hgetfromloaf(&temp, loafp);
 
     hgetwiddsp(ptr, &loafp);
     hgetfromloaf(&temp, loafp);

@@ -10,11 +10,11 @@
 
 #include "crum.h"
 #include "coredisk.h"
-static void uniqueoutloaf(typecuc *father, int refcount);
+static void uniqueoutloaf(typecuc *father);
 static void subtreewriterecurs(typetask *taskptr, typecuc *father);
 static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr);
 static void indiskexit(void);
-static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int refcount, int flag);
+static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int flag);
 
 typegranf granf;
 typespanf spanf;
@@ -138,8 +138,8 @@ static void hputwiddsp(typecuc *ptr, char **loafptrptr) {
  * near GRANTEXTLENGTH with long addresses) cannot be written at all; that
  * would need splitting such crums before they are written.
  */
-static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int refcount, int flag) {
-    int size = varpackloafinto(father, xloafptr, refcount, flag);
+static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int flag) {
+    int size = varpackloafinto(father, xloafptr, flag);
 
     if (size > MAXUNTERLOAFSPACE) {
 #if DEBUG_DISK
@@ -151,7 +151,7 @@ static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int refcount, in
     return size;
 }
 
-static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int refcount, int flag) {
+static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int flag) {
     _Alignas(max_align_t) char scratch[MAXUNTERLOAFSPACE + MAXPACKEDSON];
     typecorecrum *ptr;
     INT ret;
@@ -178,7 +178,6 @@ static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int refcount
         hputinloaf(father->height - 1, loafptr, &temp);
         hputinloaf(father->cenftype, loafptr, &temp);
         hputinloaf(father->numberofsons, loafptr, &temp);
-        hputinloaf(refcount, loafptr, &temp);
     }
     else {
         loafptr += LOAFLENGTHBYTES; /* room for the loaf's length, patched in below */
@@ -186,7 +185,6 @@ static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int refcount
         hputinloaf(father->height, loafptr, &temp);
         hputinloaf(father->cenftype, loafptr, &temp);
         hputinloaf(1, loafptr, &temp);
-        hputinloaf(refcount, loafptr, &temp);
 
         hputwiddsp(father, &loafptr);
         hputinloaf(father->sonorigin.diskblocknumber, loafptr, &temp);
@@ -287,8 +285,8 @@ void hputinfo(typecbc *ptr, char **loafptrptr) {
     }
 }
 
-static int packloaf(typecuc *father, typediskloaf *loafptr, int refcount, int flag) {
-    return (varpackloaf(father, loafptr, refcount, flag));
+static int packloaf(typecuc *father, typediskloaf *loafptr, int flag) {
+    return (varpackloaf(father, loafptr, flag));
 }
 
 void orglwrite(typecbc *orglcbcptr) {
@@ -306,7 +304,6 @@ static typediskloaf zzzeroloaf;
 
 static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
     typegranbottomcruminfo *infoptr;
-    typediskloafptr olddiskptr;
     typediskloaf loaf;
     typediskloafptr temploaf;
     INT size;
@@ -325,27 +322,25 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
     }
     if (infoptr->granstuff.orglstuff.orglincore) {
         reserve((typecorecrum *)orglcbcptr);
-        olddiskptr = infoptr->granstuff.orglstuff.diskorglptr;
         subtreewriterecurs(taskptr, orglptr);
-        size = packloaf(orglptr, &loaf, 1, 1);
+        size = packloaf(orglptr, &loaf, 1);
         (void)humber3put(size, (humber)&loaf, &dummy);
 
         {
             temploaf = partialdiskalloc(size, &newloaf);
             writeloaf(&loaf, temploaf, newloaf);
-            /* REVIEW(c17): possible bug: packloaf() above already stored refcount 1,
-               so this makes the new POOM orgl's refcount 2; the single
-               deletefullcrumandgarbageddescendents() on replacement only drops it to
-               1, so old orgl loaves are never freed (disk space leak).  Fix only
-               together with copy-on-write checkpoints (docs/TODO.md item 1):
-               this leak is what keeps the committed state intact today -- once
-               old orgls reach refcount 0, changerefcount() tombstones or frees
-               them in place while the granf on disk still points at them, and a
-               crash before the next writeenfilades() loses those documents. */
-            changerefcount(temploaf, 1);
+            /* Fixed: refcounts are gone (docs/TODO.md item 1).  The new orgl's
+               refcount was set to 2 here (a leak that kept old orgls -- and so
+               the committed state -- on disk), and the old orgl was released
+               through deletefullcrumandgarbageddescendents(), which never
+               visited its subtree.  The old loaf is now simply left. */
+            /* REVIEW(c17): disk space is never reused: the old loaf of a
+               rewritten orgl (here) or upper crum (uniqueoutloaf()) is never
+               freed, so enf.enf grows with every rewrite.  Leaving it is
+               right until the next checkpoint (the committed state still
+               points at it); releasing it after that is the space
+               accounting step of docs/TODO.md item 1. */
             infoptr->granstuff.orglstuff.diskorglptr = temploaf;
-            deletefullcrumandgarbageddescendents(olddiskptr, TRUE, (typediskloaf *)NULL,
-                                                 olddiskptr /*olddiskptr is just a place holder*/);
         }
         /* NULL EFFECT HERE */
         rejuvinate((typecorecrum *)orglcbcptr);
@@ -354,74 +349,6 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
     else {
         return; /*zzz*/
     }
-}
-
-void deletefullcrumandgarbageddescendents(typediskloafptr diskptr, bool deletefullcrumflag,
-                                          typediskloaf *loafp, typediskloafptr newdiskptr) {
-    typecbc *tempcbc;
-    typecbc crum;
-    /* Storage that inorglinternal() uses as the orgl's apex crum: zeroed (its
-       unset fields, notably age, used to be stack garbage) and aligned for
-       the crum's pointers. */
-    _Alignas(max_align_t) typeuberrawdiskloaf crum2 = {0};
-
-    if (diskptr.diskblocknumber == DISKPTRNULL) {
-        return;
-    }
-    /*kluge up a bottum crum, use it to read in granf, similarly for spanf*/
-    tempcbc = &crum;
-    initcrum(0, GRAN, (typecorecrum *)&crum);
-
-    tempcbc->cinfo.infotype = GRANORGL;
-    tempcbc->cinfo.granstuff.orglstuff.diskorglptr = diskptr;
-    if (deletefullcrumflag) {
-        inorglinternal(tempcbc, &crum2);
-    }
-    else {
-        inorglinternal(tempcbc, &crum2);
-        diskset(newdiskptr.diskblocknumber);
-        writeloaf(loafp, newdiskptr, FALSE);
-    }
-    tempcbc->cinfo.granstuff.orglstuff.orglptr->leftbroorfather = NULL;
-    /* REVIEW(c17): possible bug: this passes the height-0 placeholder
-       tempcbc, not the orgl apex just read into crum2, so the orgl's subtree
-       is never visited and its descendants' refcounts are never decremented
-       (disk leak).  Worse, if changerefcount() drops diskptr to 0,
-       deletewithgarbageddescendents() sees tempcbc as an in-core GRANORGL and
-       recurses into this function with the SAME diskptr, which was just
-       freed: it re-reads stale data from the hash cache and calls diskfree()
-       again -> gerror("Unallocated block in diskfree"). */
-    deletewithgarbageddescendents(diskptr, (typecuc *)tempcbc, deletefullcrumflag);
-    /*kluge SKIMP reserve and rejuvinate added 11-23-86*/
-}
-
-void deletewithgarbageddescendents(typediskloafptr diskptr, typecuc *father,
-                                   bool deletefullcrumflag) {
-    typecbc *ptr = NULL;
-    /* Fixed: was passed on uninitialized; it is ignored by the callee when
-       deletefullcrumflag is TRUE, as it is here. */
-    typediskloafptr ignoreddiskptr = {DISKPTRNULL, 0};
-
-    if (father->height > 0) {
-        ptr = (typecbc *)findleftson(father);
-    }
-    /* if !flag changerefcount and then possibly recurse*/
-    if (!deletefullcrumflag || !changerefcount(diskptr, -1)) {
-        if (father->height > 0) {
-            for (; ptr; ptr = (typecbc *)findrightbro((typecorecrum *)ptr)) {
-                if (ptr->height > 0)
-                    deletewithgarbageddescendents(((typecuc *)ptr)->sonorigin, (typecuc *)ptr,
-                                                  TRUE);
-            }
-        }
-        else if (father->cenftype == GRAN && ((typecbc *)father)->cinfo.infotype == GRANORGL &&
-                 ((typecbc *)father)->cinfo.granstuff.orglstuff.orglincore) {
-            deletefullcrumandgarbageddescendents(
-                ((typecbc *)father)->cinfo.granstuff.orglstuff.diskorglptr, TRUE,
-                /*ECH 8-28-88ignoreddiskptr,*/ (typediskloaf *)NULL, ignoreddiskptr);
-        }
-    }
-    /*subtreefree(ptr);*/ /*12/04/86*/
 }
 
 void subtreewrite(typecuc *father) {
@@ -492,15 +419,10 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
         checkmodifiednotthere(father, "B");
 #endif
 
-        for (ptr = (typecbc *)father->leftson; ptr; ptr = (typecbc *)ptr->rightbro) {
-            if (ptr->height > 0 && ((typecuc *)ptr)->sonorigin.diskblocknumber != DISKPTRNULL) {
-                changerefcount(((typecuc *)ptr)->sonorigin, 1);
-            }
-        }
 #if CHECK_DISK
         checkmodifiednotthere(father, "C");
 #endif
-        uniqueoutloaf(father, 0);
+        uniqueoutloaf(father);
     }
     loaffree(father);
 }
@@ -515,7 +437,7 @@ void checkmodifiednotthere(typecuc *father, char *string) {
 }
 static typeuberdiskloaf zzzerouberloaf;
 
-static void uniqueoutloaf(typecuc *father, int refcount) {
+static void uniqueoutloaf(typecuc *father) {
     typeuberdiskloaf loaf;
     INT size;
     UINT temp;
@@ -532,7 +454,7 @@ static void uniqueoutloaf(typecuc *father, int refcount) {
         (void)findleftson(
             father); /* get it in so we know numberof sons zzz KLUGE is this right aug 15 86*/
     }
-    size = packloaf(father, (typediskloaf *)&loaf, refcount, 0);
+    size = packloaf(father, (typediskloaf *)&loaf, 0);
     father->sonorigin = partialdiskalloc(size, &newloaf);
     /*dumphexstuff(&loaf);*/
     (void)humber3put(size, (humber)&loaf, &temp);

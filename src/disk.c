@@ -56,141 +56,10 @@ static char *findliveloaf(typeuberrawdiskloaf *loaf, typediskloafptr diskptr, co
     return lp;
 }
 
-INT findnumberofdamnsons(typediskloafptr diskptr) {
-    typeuberrawdiskloaf loaf;
-    char *loafp;
-    INT numberofsons;
-    INT height, enftype;
-    INT isapex;
-    INT size;
-
-    if (diskptr.diskblocknumber == DISKPTRNULL)
-        gerror("null diskptr in changerefcount\n");
-    actuallyreadrawloaffromhash(&loaf, diskptr.diskblocknumber);
-    loafp = findliveloaf(&loaf, diskptr, "findnumberofdamnsons");
-    hgetfromloaf(&size, loafp);
-    hgetfromloaf(&isapex, loafp);
-    hgetfromloaf(&height, loafp);
-    hgetfromloaf(&enftype, loafp);
-    hgetfromloaf(&numberofsons, loafp);
-    return (numberofsons);
-}
-
-INT changerefcount(typediskloafptr diskptr, INT delta) {
-    typeuberrawdiskloaf loaf;
-    char *loafp;
-    INT refcount;
-    INT numberofunterloafs;
-    INT size;
-
-    if (diskptr.diskblocknumber == DISKPTRNULL)
-        gerror("null diskptr in changerefcount\n");
-    actuallyreadrawloaffromhash(&loaf, diskptr.diskblocknumber);
-    loafp = findliveloaf(&loaf, diskptr, "changerefcount");
-    size = (INT)intof((humber)loafp);
-    refcount = changeunterrefcount((typediskloaf *)&loaf, loafp, delta);
-    numberofunterloafs = numberofliveunterloafs((typeuberdiskloaf *)&loaf);
-    /* Fixed: when THIS loaf's refcount dropped to 0 the whole disk block was
-       freed, even if other unterloafs packed in the same block were still
-       live, and the tombstone written by changeunterrefcount() was never
-       written back; the other loaves were lost once the block was
-       reallocated.  Now the block is freed only when no live loaf is left
-       in it (diskfree() also drops it from the cache and the partial-alloc
-       free tables); otherwise the block is written back with the tombstone,
-       and the space the dead loaf gave up (size - 1 bytes) is returned to
-       the block's free-table entry. */
-    if (numberofunterloafs > 0) {
-        actuallywriteloaf(/*sizeof(typediskloaf),*/ &loaf, diskptr.diskblocknumber);
-        if ((INT)refcount <= 0)
-            adjustfreespaceinblock(diskptr.diskblocknumber, size - 1);
-    }
-    else {
-        diskfree(diskptr.diskblocknumber);
-    }
-    return (refcount);
-}
-
-INT changeunterrefcount(typediskloaf *wholeloafp, char *originalloafp, INT delta) {
-    INT ret;
-    INT numberofsons;
-    char *loafp;
-    INT height, enftype;
-    INT isapex;
-    UINT refcount;
-    INT foo;
-    UINT oldlength, newlength, dummylength, dummy;
-    INT size;
-    char *refcountloafp;
-
-    loafp = (char *)originalloafp;
-    hgetfromloaf(&size, loafp);
-    hgetfromloaf(&isapex, loafp);
-    hgetfromloaf(&height, loafp);
-    hgetfromloaf(&enftype, loafp);
-    hgetfromloaf(&numberofsons, loafp);
-    refcountloafp = loafp;
-    hgetfromloaf(&refcount, loafp);
-    foo = (INT)(loafp - (char *)wholeloafp);
-
-    oldlength = intlengthoflength(refcount);
-    refcount += delta;
-    ret = refcount;
-    newlength = intlengthoflength(refcount);
-    /*fprintf(stderr,"changeunterrefcount A \n");*/
-    if ((INT)refcount > 0) {
-        /*fprintf(stderr,"changeunterrefcount B \n");*/
-        if (oldlength == newlength) {
-        }
-        else {
-            /*fprintf(stderr,"changeunterrefcount C \n");*/
-            /*fprintf(stderr,"changeunterrefcoun bt oldlength = %d newlength = %d\n",oldlength,newlength);*/
-            if (newlength > oldlength) {
-                /*fprintf(stderr,"changeunterrefcount D \n");*/
-                movmem(loafp, loafp - oldlength + newlength,
-                       sizeof(typeuberrawdiskloaf) - foo - newlength);
-            }
-            /* REVIEW(c17): likely bug: this repeats the test above, so it is dead
-               code; the shrinking case (newlength < oldlength) never moves the
-               following bytes, and humberput() below then writes a shorter refcount,
-               leaving a stale byte that misaligns every later field in the loaf. */
-            else if (newlength > oldlength) {
-                /*fprintf(stderr,"changeunterrefcount E \n");*/
-                movmem(loafp, loafp - oldlength + newlength,
-                       sizeof(typeuberrawdiskloaf) - foo - oldlength);
-            }
-            /*fprintf(stderr,"changeunterrefcount F \n");*/
-            /* REVIEW(c17): likely bug: sign inverted.  When the refcount humber grows
-               by (newlength - oldlength) bytes the loaf gets that much LARGER, so this
-               should be size + newlength - oldlength.  The stored length is then wrong
-               and later unterloafs in the block are located at the wrong offset.  The
-               growth is also not charged to the block's free-space entry, so a full
-               block silently loses its last byte(s). */
-            size = size + oldlength - newlength;
-            (void)humber3put(size, (humber)originalloafp, &dummy);
-            /*fprintf(stderr,"changeunterrefcount G \n");*/
-        }
-        /*fprintf(stderr,"changeunterrefcount H \n");*/
-        (void)humberput((INT)refcount, (humber)refcountloafp /*-oldlength*/, &dummylength);
-        /*fprintf(stderr,"changeunterrefcount I \n");*/
-        /*dumphexstuff(originalloafp);*/
-        /*fprintf(stderr,"changeunterrefcount J \n");*/
-    }
-    else {
-        /*fprintf(stderr,"changeunterrefcount K \n");*/
-        /* Fixed: the byte count used foo (offset of the byte AFTER the
-           refcount field) instead of the offset of originalloafp, so it was
-           short by the header-field length minus 3: the last few bytes of the
-           block were not shifted down, truncating the final unterloaf of a
-           nearly full block.  (This only mattered once changerefcount() began
-           writing the tombstoned block back.) */
-        movmem(originalloafp + size, originalloafp + 1,
-               sizeof(typeuberrawdiskloaf) - (size_t)(originalloafp - (char *)wholeloafp) - size);
-        /*fprintf(stderr,"changeunterrefcount L \n");*/
-        *originalloafp = 1;
-    }
-    /*fprintf(stderr,"leaving changeunterrefoount \n");*/
-    return (ret);
-}
+/* Fixed: refcounts are gone (docs/TODO.md item 1, format 3), and with them
+   changerefcount(), changeunterrefcount() (whose shrinking case never
+   moved the following bytes and whose size update had its sign inverted)
+   and findnumberofdamnsons(). */
 
 /* Reads whats on disk at place named by loafptr in
  *       place pointed to by loaf
@@ -259,9 +128,6 @@ void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber) {
         qerror("read");
     }
     /*dumphexstuff(loafptr);*/
-    /*   if ((INT)loafptr->xdbcloaf.xdbchedr.refcount < 0) {
-     qerror ("readloaf read a loaf with refcount < 0\n");
-     }*/
     ++nolread;
 }
 
@@ -346,8 +212,7 @@ void actuallywriteloaf(typeuberrawdiskloaf *loafptr, INT diskblocknumber) {
     /*fprintf(stderr,"entering actuallywriteloaf diskblocknumber = %d\n",diskblocknumber);*/
     /*dumphexstuff(loafptr);*/
     writethruhash(loafptr, diskblocknumber);
-    if (!loafptr ||
-        diskblocknumber == DISKPTRNULL /*|| (INT)loafptr->xdbcloaf.xdbchedr.refcount < 0*/) {
+    if (!loafptr || diskblocknumber == DISKPTRNULL) {
         gerror("bad call\n");
     }
     if (!goodblock(diskblocknumber)) {

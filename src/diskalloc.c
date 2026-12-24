@@ -206,8 +206,7 @@ bool readcheckpoint(int fd) {
 /* REVIEW(c17): crash-consistency: the checkpoint slot is written last, but
    blocks the last checkpoint uses are still written in place before it:
    new loaves are packed into partly filled committed blocks
-   (partialdiskalloc()), refcount changes and tombstones rewrite committed
-   blocks (changerefcount()), and the bitmap and partial-free table are
+   (partialdiskalloc()), and the bitmap and partial-free table are
    rewritten in place (writeallocinfo(), savepartialdiskalloctabletodisk()).
    A crash part way through a checkpoint therefore leaves the old slot
    pointing at modified blocks and a bitmap that may list blocks in use as

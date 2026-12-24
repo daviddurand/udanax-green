@@ -27,8 +27,6 @@ typedef struct structdiskloafhedr {
     SINT height;          /* if == 0, then dbcloaf */
     SINT denftype;        /* GRAN, SPAN, POOM */
     SINT numberofcrums;
-    SINT refcount; /* for subtree sharing, */
-                   /* disk garbage collecting */
     SINT allignmentdummy;
 } typediskloafhedr;
 
@@ -149,7 +147,7 @@ extern struct structdiskheader diskheader;
  * fields (host byte order, like the rest of the file).
  */
 #define ENFMAGIC 0x31475558u /* "XUG1" */
-#define ENFFORMAT 2          /* format version of enf.enf */
+#define ENFFORMAT 3          /* format version of enf.enf (3: no refcounts in loaves) */
 typedef struct {
     uint32_t magic;     /* ENFMAGIC */
     uint32_t format;    /* ENFFORMAT */
@@ -235,13 +233,8 @@ typediskloaf *lookinsideloaffor(INT insidenumber, typediskloaf *uloafptr);
 void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr);
 
 /* corediskout.c */
-void deletefullcrumandgarbageddescendents(typediskloafptr diskptr, bool deletefullcrumflag,
-                                          typediskloaf *loafp, typediskloafptr newdiskptr);
-void deletewithgarbageddescendents(typediskloafptr diskptr, typecuc *father,
-                                   bool deletefullcrumflag);
 
 /* disk.c */
-INT changeunterrefcount(typediskloaf *wholeloafp, char *originalloafp, INT delta);
 void readloaf(typediskloaf *loafptr, typediskloafptr diskptr);
 void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber);
 void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf);

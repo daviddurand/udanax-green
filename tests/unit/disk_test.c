@@ -1,7 +1,7 @@
 /*
  * disk_test.c -- scenario tests of the enf.enf disk layer: the block bitmap
  * (src/diskalloc.c), packing several loaves into one block and the
- * partial-free tables (src/multiloaf.c), readloaf/writeloaf/changerefcount
+ * partial-free tables (src/multiloaf.c), readloaf/writeloaf
  * (src/disk.c) and the block cache (src/cashedisk.c).
  *
  * Usage: disk_test tests/unit/data/disk.txt
@@ -18,9 +18,8 @@
 /*
  * A test loaf is laid out like the ones corediskout.c packs: a 3-byte
  * humber with the loaf's size, then the humbers isapex (0), height (1),
- * enftype (1), numberofsons (2) and refcount, then payload bytes.  The
- * payload depends only on the loaf's tag, so the expected contents can be
- * rebuilt after the refcount (and with it the size) changes.
+ * enftype (1) and numberofsons (2), then payload bytes (no refcount since
+ * format 3).  The payload depends only on the loaf's tag.
  */
 #define MAXLOAVES 64
 #define HEADERBYTES 7 /* size (3) + isapex, height, enftype, numberofsons */
@@ -30,8 +29,7 @@ typedef struct {
     char name[16];
     typediskloafptr where;
     INT payload; /* number of payload bytes */
-    INT refcount;
-    INT size; /* total size of the loaf */
+    INT size;    /* total size of the loaf */
     unsigned tag;
     typediskloaf data; /* expected contents */
 } loafrec;
@@ -89,20 +87,12 @@ static bool want_bool(const char *what, bool got, const char *expect) {
     return FALSE;
 }
 
-static UINT humberlength(INT v) {
-    unsigned char buf[8];
-    UINT n;
-
-    humberput(v, buf, &n);
-    return n;
-}
-
 static void buildloaf(loafrec *l) {
     unsigned char *p = (unsigned char *)&l->data;
     UINT n;
     INT i;
 
-    l->size = HEADERBYTES + (INT)humberlength(l->refcount) + l->payload;
+    l->size = HEADERBYTES + l->payload;
     memset(&l->data, 0, sizeof(l->data));
     humber3put(l->size, p, &n);
     p += n;
@@ -113,8 +103,6 @@ static void buildloaf(loafrec *l) {
     humberput(1, p, &n); /* enftype */
     p += n;
     humberput(NSONS, p, &n);
-    p += n;
-    humberput(l->refcount, p, &n);
     p += n;
     for (i = 0; i < l->payload; ++i)
         *p++ = (unsigned char)((l->tag + (unsigned)i) % 255 + 1);
@@ -149,13 +137,12 @@ static loafrec *newloaf(const char *name) {
 }
 
 /* Allocate space for a loaf with partialdiskalloc() and write it. */
-static bool store(loafrec *l, INT size, INT refcount, const char *expwhere, const char *expnew) {
+static bool store(loafrec *l, INT size, const char *expwhere, const char *expnew) {
     INT isnew = -1;
     typediskloafptr w;
     bool ok = TRUE;
 
-    l->refcount = refcount;
-    l->payload = size - HEADERBYTES - (INT)humberlength(refcount);
+    l->payload = size - HEADERBYTES;
     if (l->payload < 0) {
         tl_fail("loaf size %" XU_PRId " too small for its header", size);
         return FALSE;
@@ -399,14 +386,14 @@ static bool op_dropcache(char **in, char **out) {
 /* ---------------- loaves ---------------- */
 
 static bool op_put(char **in, char **out) {
-    INT size, refcount;
+    INT size;
     loafrec *l;
 
-    if (!tl_parse_int(in[1], &size) || !tl_parse_int(in[2], &refcount))
+    if (!tl_parse_int(in[1], &size))
         return FALSE;
     if (!(l = newloaf(in[0])))
         return FALSE;
-    return store(l, size, refcount, out[0], out[1]);
+    return store(l, size, out[0], out[1]);
 }
 
 static bool op_putmany(char **in, char **out) {
@@ -423,7 +410,7 @@ static bool op_putmany(char **in, char **out) {
         snprintf(name, sizeof(name), "many%" XU_PRId, i);
         l.tag = (unsigned)i * 7u;
         snprintf(where, sizeof(where), "%" XU_PRId ".0", out[0] ? first + i : 0);
-        if (!store(&l, size, 1, out[0] ? where : NULL, "new"))
+        if (!store(&l, size, out[0] ? where : NULL, "new"))
             return FALSE;
     }
     return TRUE;
@@ -440,8 +427,7 @@ static bool op_fillall(char **in, char **out) {
     for (;;) {
         memset(&l, 0, sizeof(l));
         l.tag = (unsigned)count;
-        l.refcount = 1;
-        l.payload = size - HEADERBYTES - (INT)humberlength(1);
+        l.payload = size - HEADERBYTES;
         buildloaf(&l);
         isnew = 0;
         l.where = partialdiskalloc(l.size, &isnew);
@@ -494,43 +480,6 @@ static bool op_rewrite(char **in, char **out) {
     return TRUE;
 }
 
-static bool op_refcount(char **in, char **out) {
-    loafrec *l;
-    INT delta, r;
-
-    if (!(l = findloaf(in[0])) || !tl_parse_int(in[1], &delta))
-        return FALSE;
-    r = changerefcount(l->where, delta);
-    if (r > 0) {
-        l->refcount = r;
-        buildloaf(l); /* what the loaf should now look like */
-    }
-    return want_int("changerefcount", r, out[0]);
-}
-
-static bool op_getref(char **in, char **out) {
-    typediskloaf buf;
-    char *p = (char *)&buf;
-    INT v[6];
-    loafrec *l;
-    int i;
-
-    if (!(l = findloaf(in[0])))
-        return FALSE;
-    readloaf(&buf, l->where);
-    for (i = 0; i < 6; ++i)
-        hgetfromloaf(&v[i], p);
-    return want_int("refcount in loaf", v[5], out[0]);
-}
-
-static bool op_sons(char **in, char **out) {
-    loafrec *l;
-
-    if (!(l = findloaf(in[0])))
-        return FALSE;
-    return want_int("findnumberofdamnsons", findnumberofdamnsons(l->where), out[0]);
-}
-
 static bool op_count(char **in, char **out) {
     typeuberrawdiskloaf b;
     INT block;
@@ -561,23 +510,6 @@ static bool op_readat(char **in, char **out) {
         return FALSE;
     readloaf(&buf, w);
     return TRUE;
-}
-
-static bool op_sonsat(char **in, char **out) {
-    typediskloafptr w;
-
-    if (!parse_where(in[0], &w))
-        return FALSE;
-    return want_int("findnumberofdamnsons", findnumberofdamnsons(w), out[0]);
-}
-
-static bool op_refcountat(char **in, char **out) {
-    typediskloafptr w;
-    INT delta;
-
-    if (!parse_where(in[0], &w) || !tl_parse_int(in[1], &delta))
-        return FALSE;
-    return want_int("changerefcount", changerefcount(w, delta), out[0]);
 }
 
 static bool want_offset(const char *what, const char *p, const void *base, const char *expect) {
@@ -651,7 +583,7 @@ static bool op_resize(char **in, char **out) {
 
     if (!(l = findloaf(in[0])) || !tl_parse_int(in[1], &size))
         return FALSE;
-    l->payload = size - HEADERBYTES - (INT)humberlength(l->refcount);
+    l->payload = size - HEADERBYTES;
     if (l->payload < 0) {
         tl_fail("loaf size %" XU_PRId " too small for its header", size);
         return FALSE;
@@ -698,20 +630,15 @@ static const tl_op ops[] = {
     {"diskread", 1, 1, op_diskread},
     {"cached", 1, 1, op_cached},
     {"dropcache", 0, 0, op_dropcache},
-    {"put", 3, 2, op_put},
+    {"put", 2, 2, op_put},
     {"putmany", 2, 1, op_putmany},
     {"fillall", 1, 1, op_fillall},
     {"get", 1, 0, op_get},
     {"rewrite", 1, 0, op_rewrite},
-    {"refcount", 2, 1, op_refcount},
-    {"getref", 1, 1, op_getref},
-    {"sons", 1, 1, op_sons},
     {"count", 1, 1, op_count},
     {"live", 1, 1, op_live},
     {"fits", 1, 1, op_fits},
     {"readat", 1, 0, op_readat},
-    {"sonsat", 1, 1, op_sonsat},
-    {"refcountat", 2, 1, op_refcountat},
     {"inside", 2, 1, op_inside},
     {"loafend", 1, 1, op_loafend},
     {"dealloc", 2, 1, op_dealloc},

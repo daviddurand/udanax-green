@@ -34,6 +34,7 @@
   }
  ],
  "notes": {
+  "disk space is never reused: the old loaf of a rewritten orgl (here) or": "Use-after-free / leaks / stale data",
   "silent truncation. A result that needs more than NPLACES digits (b's f": "Overflow / silent truncation",
   "data loss under memory pressure: with a small crum budget (memory.crum": "Error handling / crash consistency",
   "a short read of the ~50 KB bitmap is accepted; the rest of diskheader ": "Error handling / crash consistency",
@@ -45,7 +46,6 @@
   "silent truncation: a stored tumbler with more than NPLACES digits (wri": "Overflow / silent truncation",
   "returns the slot index, and 0 also means \"not cached\", so a block that": "Logic errors",
   "if c's start equals nextc's start, whereoncontext(nextc) is ONMYLEFTBO": "Logic errors",
-  "possible bug: packloaf() above already stored refcount 1, so this make": "Logic errors",
   "possible bug: this passes the height-0 placeholder tempcbc, not the or": "Logic errors",
   "the inner loop advances the 'specset' parameter itself and never reset": "Logic errors",
   "pairset is the HEAD of the chain built by makespanpairsforispan, so po": "Logic errors",
@@ -53,7 +53,6 @@
   "several problems with this block. (1) After the post-increment reaplev": "Logic errors",
   "these extra chunks lie outside zzallocbot..zzalloctop and baseallocate": "Logic errors",
   "likely bug: this repeats the test above, so it is dead code; the shrin": "Logic errors",
-  "likely bug: sign inverted. When the refcount humber grows by (newlengt": "Logic errors",
   "broken (only used by commented-out debug code): each new node is never": "Logic errors",
   "possible: ISPAN items from the caller's specset are linked into the re": "Logic errors",
   "a document created under any other account that has no entry still get": "Logic errors",

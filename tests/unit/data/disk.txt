@@ -1,6 +1,6 @@
 # Unit tests for the enf.enf disk layer: block bitmap (src/diskalloc.c),
 # loaves packed into blocks and the partial-free tables (src/multiloaf.c),
-# readloaf/writeloaf/changerefcount (src/disk.c) and the block cache
+# readloaf/writeloaf (src/disk.c) and the block cache
 # (src/cashedisk.c).  Run by build/.../disk_test.
 #
 # FORMAT
@@ -46,21 +46,17 @@
 #   diskread N HEX          actuallyreadrawloaf() (bypasses the cache)
 #   cached N BOOL           blockisinhash(N) says the block is cached
 #   dropcache               inithash(): empty the cache
-#   put NAME SIZE REF B.I new|old
+#   put NAME SIZE B.I new|old
 #                           partialdiskalloc(SIZE) returns block B, loaf I
 #                           inside it, in a new or an existing block; then
-#                           writeloaf() a SIZE-byte loaf named NAME with
-#                           refcount REF (header like corediskout.c packs)
+#                           writeloaf() a SIZE-byte loaf named NAME (header
+#                           like corediskout.c packs)
 #   putmany COUNT SIZE FIRST  COUNT such loaves, each in a new block,
 #                           in blocks FIRST, FIRST+1, ...
 #   fillall SIZE COUNT      put SIZE-byte loaves until one needs a new block;
 #                           COUNT went into existing blocks
 #   get NAME                readloaf() gives back exactly NAME's bytes
-#                           (after "refcount", the loaf with the new count)
 #   rewrite NAME            writeloaf() new contents over NAME, in place
-#   refcount NAME DELTA N   changerefcount() returns N
-#   getref NAME N           the refcount stored in NAME is N
-#   sons NAME N             findnumberofdamnsons() (test loaves have 2)
 #   count B N               the block's numberofunterloafs is N
 #   live B N                numberofliveunterloafs() of block B is N
 #   fits SIZE B|none        findfreeenoughloafinbucket(SIZE): the partial
@@ -68,8 +64,6 @@
 #                           only blocks whose free space is in a HIGHER
 #                           bucket than SIZE are considered)
 #   readat B.I              readloaf() at an arbitrary location
-#   sonsat B.I N            findnumberofdamnsons() at an arbitrary location
-#   refcountat B.I DELTA N  changerefcount() at an arbitrary location
 #   inside B I OFF|none     findinsideloaf(): byte offset of loaf I in block B
 #   loafend B OFF|none      findendofunterloafs(): offset after the last loaf
 #   dealloc B I N           deallocateinloaf() of loaf I returns N (bytes
@@ -407,12 +401,10 @@ end
 
 scenario one-loaf
     open new
-    put A 100 1 56.0 new
+    put A 100 56.0 new
     get A
     count 56 1
     live 56 1
-    sons A 2
-    getref A 1
     good 56 true
     fits 50 56                      # 918 bytes free
     fits 899 56
@@ -421,17 +413,17 @@ end
 
 scenario three-loaves-in-one-block
     open new
-    put A 100 1 56.0 new
-    put B 200 1 56.1 old
-    put C 300 1 56.2 old
+    put A 100 56.0 new
+    put B 200 56.1 old
+    put C 300 56.2 old
     count 56 3
     live 56 3
     get A
     get B
     get C
-    put D 500 1 57.0 new            # only 418 bytes left in 56
-    put E 300 1 56.3 old
-    put F 300 1 57.1 old
+    put D 500 57.0 new # only 418 bytes left in 56
+    put E 300 56.3 old
+    put F 300 57.1 old
     get A
     get B
     get C
@@ -444,17 +436,17 @@ end
 
 scenario loaves-survive-reopen
     open new
-    put A 100 1 56.0 new
-    put B 150 1 56.1 old
-    put C 900 1 57.0 new
+    put A 100 56.0 new
+    put B 150 56.1 old
+    put C 900 57.0 new
     close
     reopen existing
     get A
     get B
     get C
     fits 100 56                     # the free table was saved and read back
-    put D 100 1 56.2 old
-    put E 60 1 57.1 old
+    put D 100 56.2 old
+    put E 60 57.1 old
     close
     reopen existing
     get A
@@ -468,9 +460,9 @@ end
 
 scenario full-block
     open new
-    put A 1018 1 56.0 new           # exactly fills the block
+    put A 1018 56.0 new # exactly fills the block
     get A
-    put B 10 1 57.0 new
+    put B 10 57.0 new
     fits 10 57
     get A
     get B
@@ -478,11 +470,11 @@ end
 
 scenario small-loaves-fill-a-block
     open new
-    put A 50 1 56.0 new
-    put B 50 1 56.1 old
-    put C 50 1 56.2 old
-    put D 50 1 56.3 old
-    put E 50 1 56.4 old
+    put A 50 56.0 new
+    put B 50 56.1 old
+    put C 50 56.2 old
+    put D 50 56.3 old
+    put E 50 56.4 old
     get A
     get C
     get E
@@ -491,8 +483,8 @@ end
 
 scenario loaf-ending-6-bytes-before-block-end
     open new
-    put A 518 1 56.0 new            # 500 bytes free
-    put B 493 1 56.1 old
+    put A 518 56.0 new # 500 bytes free
+    put B 493 56.1 old
     get A
     get B
 end
@@ -501,8 +493,8 @@ end
 # tail (writeloaf() copied 6 bytes less than partialdiskalloc() gave out).
 scenario loaf-filling-a-block-exactly
     open new
-    put A 518 1 56.0 new            # 500 bytes free
-    put B 499 1 56.1 old
+    put A 518 56.0 new # 500 bytes free
+    put B 499 56.1 old
     get A
     get B
 end
@@ -511,7 +503,7 @@ end
 # block, nor touch the loaves after it (both used to happen).
 scenario rewrite-only-loaf
     open new
-    put A 100 1 56.0 new
+    put A 100 56.0 new
     rewrite A
     get A
     count 56 1
@@ -519,8 +511,8 @@ end
 
 scenario rewrite-first-of-two
     open new
-    put A 100 1 56.0 new
-    put B 100 1 56.1 old
+    put A 100 56.0 new
+    put B 100 56.1 old
     rewrite A
     get A
     count 56 2
@@ -581,192 +573,19 @@ scenario free-table-bad-entry
     fits 10 56
 end
 
-# --------------------------------------------------------- refcounts
-
-scenario refcount-up-and-down
-    open new
-    put A 100 1 56.0 new
-    refcount A 1 2
-    getref A 2
-    get A
-    refcount A 5 7
-    getref A 7
-    refcount A -6 1
-    getref A 1
-    get A
-    good 56 true
-    count 56 1
-    sons A 2
-end
-
-scenario refcount-of-second-loaf
-    open new
-    put A 100 1 56.0 new
-    put B 100 3 56.1 old
-    refcount B 1 4
-    getref B 4
-    get A
-    get B
-    refcount B -2 2
-    get B
-    get A
-end
-
-scenario refcount-survives-reopen
-    open new
-    put A 100 1 56.0 new
-    refcount A 4 5
-    close
-    reopen existing
-    getref A 5
-    get A
-end
-
-scenario refcount-to-zero-frees-the-block
-    open new
-    put A 100 1 56.0 new
-    refcount A -1 0
-    good 56 false
-    cached 56 false
-    # The freed block is no longer in the partial-free tables (it used to
-    # be handed out again, and writing to it aborted).
-    fits 10 none
-    put B 10 1 56.0 new
-    get B
-end
-
-# A loaf whose refcount drops to 0 is replaced by a 1-byte tombstone; the
-# block is freed only when no live loaf is left in it (it used to be freed
-# at once, losing its neighbours), and the space is given back.
-scenario refcount-to-zero-with-a-neighbour
-    open new
-    put A 100 1 56.0 new
-    put B 100 1 56.1 old
-    fits 860 none                   # 818 bytes free
-    refcount A -1 0
-    get B
-    good 56 true
-    live 56 1
-    count 56 2
-    fits 860 56                     # 917 bytes free
-    readat 56.0 abort               # A is dead
-end
-
-scenario refcount-to-zero-then-reuse
-    open new
-    put A 100 1 56.0 new
-    put B 100 1 56.1 old
-    put C 100 1 56.2 old
-    refcount B -1 0
-    get A
-    get C
-    put D 760 1 56.3 old            # fits only in the space B gave back
-    get A
-    get C
-    get D
-    close
-    reopen existing
-    get A
-    get C
-    get D
-    live 56 3
-    refcount A -1 0
-    refcount C -1 0
-    good 56 true
-    get D
-    refcount D -1 0
-    good 56 false
-end
-
-# The last loaf of a nearly full block: the bytes after a dead loaf must all
-# move down (the count used to be a few bytes short).
-scenario refcount-to-zero-before-a-full-tail
-    open new
-    put head 518 1 56.0 new
-    put tail 499 1 56.1 old         # the block is full up to its last byte
-    refcount head -1 0
-    get tail
-    readat 56.0 abort
-end
-
-scenario refcount-of-a-dead-loaf-aborts
-    open new
-    put A 100 1 56.0 new
-    put B 100 1 56.1 old
-    refcount A -1 0
-    refcount A 1 abort
-end
-
-# A refcount whose humber grows (255 -> 256: 2 -> 3 bytes) makes the loaf
-# one byte longer, but its size field is decremented instead.
-scenario refcount-humber-grows
-    open new
-    put A 100 255 56.0 new
-    refcount A 1 256
-    getref A 256
-    xfail disk.c:144 get A
-end
-
-# A refcount whose humber shrinks (256 -> 255: 3 -> 2 bytes): the bytes
-# after it are not moved down (dead else-branch), and the size field is
-# changed the wrong way (disk.c:144) as well.
-scenario refcount-humber-shrinks
-    open new
-    put A 100 256 56.0 new
-    refcount A -1 255
-    getref A 255
-    xfail disk.c:134 get A
-end
-
-# 126 -> 127 does not change humberput()'s length (1 byte); the length
-# helpers used to disagree about that.
-scenario refcount-126-to-127
-    open new
-    put A 100 126 56.0 new
-    refcount A 1 127
-    getref A 127
-    get A
-end
-
-# 127 -> 128 grows the humber from 1 to 2 bytes (the disk.c:144 size bug
-# applies).
-scenario refcount-127-to-128
-    open new
-    put A 100 127 56.0 new
-    refcount A 1 128
-    getref A 128
-    xfail disk.c:144 get A
-end
-
-scenario refcount-small-changes-keep-neighbours
-    open new
-    put A 60 10 56.0 new
-    put B 60 20 56.1 old
-    put C 60 30 56.2 old
-    refcount B 50 70
-    refcount A -5 5
-    refcount C 90 120
-    get A
-    get B
-    get C
-    getref A 5
-    getref B 70
-    getref C 120
-end
-
 # ------------------------------------------------- loaves that do not fit
 
 # A block holds at most 1018 bytes of loaves; a bigger loaf used to make the
 # free space negative (an out-of-bounds bucket index) and was truncated.
 scenario loaf-over-1018-bytes-aborts
     open new
-    put A 1019 1 abort
+    put A 1019 abort
 end
 
 scenario loaf-over-1018-bytes-after-others-aborts
     open new
-    put A 100 1 56.0 new
-    put B 1200 1 abort
+    put A 100 56.0 new
+    put B 1200 abort
 end
 
 # ------------------------------------------- finding loaves inside a block
@@ -775,8 +594,8 @@ end
 # return a pointer into the free space, which readloaf() decoded as a loaf).
 scenario find-inside-past-the-end
     open new
-    put A 100 1 56.0 new
-    put B 200 1 56.1 old
+    put A 100 56.0 new
+    put B 200 56.1 old
     inside 56 0 6
     inside 56 1 106
     inside 56 2 none
@@ -784,18 +603,6 @@ scenario find-inside-past-the-end
     inside 56 -1 none
     loafend 56 306
     readat 56.2 abort
-end
-
-scenario find-inside-past-the-end-findnumberofsons
-    open new
-    put A 100 1 56.0 new
-    sonsat 56.1 abort
-end
-
-scenario find-inside-past-the-end-refcount
-    open new
-    put A 100 1 56.0 new
-    refcountat 56.3 1 abort
 end
 
 # A block whose count and lengths are garbage: the walkers stop at the end
@@ -815,9 +622,9 @@ end
 
 scenario rewrite-growing-loaf
     open new
-    put A 100 1 56.0 new
-    put B 100 1 56.1 old
-    put C 100 1 56.2 old
+    put A 100 56.0 new
+    put B 100 56.1 old
+    put C 100 56.2 old
     fits 690 56                     # 718 bytes free
     resize A 150
     get A
@@ -835,24 +642,24 @@ end
 
 scenario rewrite-shrinking-loaf
     open new
-    put A 100 1 56.0 new
-    put B 100 1 56.1 old
-    put C 100 1 56.2 old
+    put A 100 56.0 new
+    put B 100 56.1 old
+    put C 100 56.2 old
     resize B 40
     get A
     get B
     get C
     count 56 3
     fits 740 56                     # 778 bytes free (718 before)
-    put D 745 1 56.3 old
+    put D 745 56.3 old
     get C
     get D
 end
 
 scenario rewrite-that-does-not-fit-aborts
     open new
-    put A 518 1 56.0 new
-    put B 499 1 56.1 old            # one byte left
+    put A 518 56.0 new
+    put B 499 56.1 old # one byte left
     resize A 520 abort
 end
 
@@ -860,8 +667,8 @@ end
 # to copy from past the end of the block.
 scenario deallocate-in-loaf
     open new
-    put A 518 1 56.0 new
-    put B 499 1 56.1 old
+    put A 518 56.0 new
+    put B 499 56.1 old
     dealloc 56 0 517
     get B
     live 56 1

@@ -134,8 +134,6 @@ void initqueues(void);
 void dumptable(void);
 
 /* disk.c */
-INT findnumberofdamnsons(typediskloafptr diskptr);
-INT changerefcount(typediskloafptr diskptr, INT delta);
 bool initenffile(void);
 void closediskfile(void);
 void warning(char *message);
