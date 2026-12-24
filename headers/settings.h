@@ -1,0 +1,57 @@
+/* Copyright (c) 1979-1999 Udanax.com. All rights reserved.
+
+* This code is licensed under the terms of The Udanax Open-Source License,
+* which contains precisely the terms of the X11 License.  The full text of
+* The Udanax Open-Source License can be found in the distribution in the file
+* license.html.  If this file is absent, a copy can be found at
+* http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
+*/
+/*
+ * settings.h -- run-time configuration (docs/TODO.md item 30).
+ *
+ * Every setting has a built-in default (settings.c, the table).  A TOML file
+ * -- ./xanadu.toml if it exists, or the file given with -c -- changes some,
+ * and -o KEY=VALUE options change them again, in order.  The file may use
+ * a subset of TOML: [tables], KEY = VALUE with integers (digits, an
+ * optional sign, "_" between digits), "strings" and true/false, and #
+ * comments.  A key is TABLE.NAME, e.g. memory.pool_max.  Anything else --
+ * an unknown key, a value of the wrong type or out of range -- is an error,
+ * and the programs refuse to start.
+ *
+ * (Compile-time settings, which change the format of enf.enf, are in
+ * headers/config.h and the Makefile.)
+ */
+#ifndef XU_SETTINGS_H
+#define XU_SETTINGS_H
+
+#include "xanadu.h"
+
+#define SETTINGSFILENAME "xanadu.toml"
+
+/* Read the TOML file path; if path is NULL, ./xanadu.toml if it exists.
+   On an error, writes a message to errbuf and returns FALSE. */
+bool settingsreadfile(const char *path, char *errbuf, size_t errsize);
+
+/* Apply one "KEY=VALUE" (as -o KEY=VALUE).  On an error, writes a message
+   to errbuf and returns FALSE. */
+bool settingsset(const char *assignment, char *errbuf, size_t errsize);
+
+/* Check the settings against each other (after all of them are read). */
+bool settingscheck(char *errbuf, size_t errsize);
+
+/* Print every setting with its value and description (TOML). */
+void settingsprint(FILE *f);
+
+/* For main(): read file (NULL: ./xanadu.toml if any), apply the overrides
+   ("KEY=VALUE", as given with -o) in order and check the result.  On an
+   error, print it and exit(2); with the override "help", print the
+   settings (as TOML, with their current values) and exit(0). */
+void settingsload(const char *file, char **overrides, int noverrides);
+
+/* The settings (settings.c). */
+extern INT allocsize;            /* memory.pool_initial: bytes in the first arena */
+extern INT incrementalallocsize; /* memory.pool_increment: bytes added at a time */
+extern long long poolmaxbytes;   /* memory.pool_max: all arenas together; 0 = no limit */
+extern int portname;             /* daemon.port */
+
+#endif /* XU_SETTINGS_H */

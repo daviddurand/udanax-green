@@ -39,7 +39,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/corediskout.c:386` -- this passes the height-0 placeholder tempcbc, not the orgl apex just read into crum2, so the orgl's subtree is never visited and its descendants' refcounts are never decremented (disk leak).
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
-- `src/credel.c:97` -- several problems with this block. (1) After the post-increment reaplevel is >= 2 whenever the outer test is true, so the "Recursive grimreaper call" message can never print.
+- `src/credel.c:98` -- several problems with this block. (1) After the post-increment reaplevel is >= 2 whenever the outer test is true, so the "Recursive grimreaper call" message can never print.
 - `src/disk.c:152` -- this repeats the test above, so it is dead code; the shrinking case (newlength < oldlength) never moves the following bytes, and humberput() below then writes a shorter refcount, leaving a stale byte that misaligns ev...
 - `src/disk.c:162` -- sign inverted. When the refcount humber grows by (newlength - oldlength) bytes the loaf gets that much LARGER, so this should be size + newlength - oldlength.
 - `src/do1.c:114` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...
@@ -61,11 +61,11 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
-- `src/be.c:146` -- crash if the front end disconnects during the handshake (e.g. input "P1~" then EOF): establishprotocol() runs before init(), so granf and spanf are still NULL and diskexit() -> writeenfilades() dereferences them (SIGS...
-- `src/bed.c:102` -- unchecked -- if the log cannot be created (e.g. an unwritable current directory) interfaceinput is NULL, and the unguarded fprintf(interfaceinput, ...) calls in get1fe.c crash the daemon on the first editing request.
-- `src/bed.c:137` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
-- `src/bed.c:163` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
-- `src/bed.c:226` -- this handler calls stdio, writeenfilades() and exit(), none of which are async-signal-safe; it can corrupt state if the signal arrives in the middle of a request or a malloc.
+- `src/be.c:160` -- crash if the front end disconnects during the handshake (e.g. input "P1~" then EOF): establishprotocol() runs before init(), so granf and spanf are still NULL and diskexit() -> writeenfilades() dereferences them (SIGS...
+- `src/bed.c:115` -- unchecked -- if the log cannot be created (e.g. an unwritable current directory) interfaceinput is NULL, and the unguarded fprintf(interfaceinput, ...) calls in get1fe.c crash the daemon on the first editing request.
+- `src/bed.c:150` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
+- `src/bed.c:176` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
+- `src/bed.c:239` -- this handler calls stdio, writeenfilades() and exit(), none of which are async-signal-safe; it can corrupt state if the signal arrives in the middle of a request or a malloc.
 - `src/do1.c:240` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
 - `src/get2fe.c:40` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
 - `src/socketbe.c:141` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
@@ -73,7 +73,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/socketbe.c:255` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
 - `src/socketbe.c:298` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
 - `src/tumble.c:681` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
-- `src/xumain.c:89` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
+- `src/xumain.c:90` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
 ## Error handling / crash consistency (10)
 

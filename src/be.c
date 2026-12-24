@@ -13,6 +13,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "xanadu.h"
+#include "settings.h"
 #include "requests.h"
 #include "players.h"
 #define MAX_PLAYERS 5
@@ -27,7 +28,10 @@ static typetask *taskptrx;
 
 static void usage(const char *progname) {
     fprintf(stderr,
-            "usage: %s [-l logfile]\n"
+            "usage: %s [-c file] [-o key=value]... [-l logfile]\n"
+            "  -c file     read the settings from file (default: ./xanadu.toml if it\n"
+            "              exists)\n"
+            "  -o key=value  change one setting (repeatable); -o help lists them\n"
             "  -l logfile  append a transcript of the front-end/back-end protocol\n"
             "              traffic to logfile\n",
             progname);
@@ -38,11 +42,21 @@ int main(int argc, char *argv[]) {
     typetask task;
 
     FILE *transcript = NULL;
-    int opt;
+    int opt, noverrides = 0;
+    const char *settingsfile = NULL;
+    char *overrides[64];
 
     /* Parsed before stderr is redirected, so errors reach the user. */
-    while ((opt = getopt(argc, argv, "l:")) != -1) {
+    while ((opt = getopt(argc, argv, "c:o:l:")) != -1) {
         switch (opt) {
+            case 'c':
+                settingsfile = optarg;
+                break;
+            case 'o':
+                if (noverrides == (int)(sizeof(overrides) / sizeof(overrides[0])))
+                    usage(argv[0]);
+                overrides[noverrides++] = optarg;
+                break;
             case 'l':
                 transcript = openfebelog(optarg);
                 break;
@@ -52,6 +66,7 @@ int main(int argc, char *argv[]) {
     }
     if (optind != argc)
         usage(argv[0]);
+    settingsload(settingsfile, overrides, noverrides);
 
     taskptrx = &task;
     febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null", "a");
@@ -60,7 +75,6 @@ int main(int argc, char *argv[]) {
 
     freopen("backenderror", "w", stderr); /* CHANGE THIS ?? */
     setbuf(stderr, NULL);
-    processrcfile();
 
     setbuf(stdin, inputbuffer);
     setbuf(stdout, outputbuffer);

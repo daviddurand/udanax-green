@@ -11,6 +11,9 @@
 # for a newline, \\ for a backslash.  Tumblers as in tumbler.txt.
 #
 # OPERATIONS
+#   set KEY=VALUE            change a setting (as -o KEY=VALUE, settings.h),
+#                            e.g. memory.pool_max; before init
+#   badset KEY=VALUE         the setting must be rejected
 #   ealloc COUNT SIZE        COUNT ealloc(SIZE)s before any crum exists
 #                            (nothing to reap: core must be grabbed)
 #   falloc COUNT ACTION      COUNT falloc(100)s, then ACTION: free (each
@@ -85,6 +88,30 @@ scenario ffree-double-free
 end
 scenario ffree-foreign-pointer
     falloc 10 foreign abort
+end
+
+# The crum pool's limit (memory.pool_max, settings.c): within it the pool
+# grows when nothing can be reaped; beyond it the request fails (XU_ELIMIT,
+# an abort outside a request's read phase).
+scenario pool-max-within
+    set memory.pool_initial=16384
+    set memory.pool_increment=4096
+    set memory.pool_max=1048576
+    ealloc 5000 100                 # about 600 KB: grows to it
+end
+scenario pool-max-reached
+    set memory.pool_initial=16384
+    set memory.pool_increment=4096
+    set memory.pool_max=65536
+    ealloc 5000 100 abort
+end
+scenario settings-checked
+    badset memory.pool_size=1       # no such setting
+    badset memory.pool_max=lots     # not an integer
+    badset daemon.port=70000        # out of range
+    set memory.pool_initial=16384
+    badset memory.pool_max=8192     # smaller than the first arena
+    set memory.pool_max=1_000_000   # TOML-style _ separators
 end
 
 # -------------------------------------------------------------- dumpinfo

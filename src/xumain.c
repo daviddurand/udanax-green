@@ -14,6 +14,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include "xanadu.h"
+#include "settings.h"
 #include "requests.h"
 
 #include "players.h"
@@ -31,7 +32,7 @@ int main(void) /* inside temporary */
 
     setbuf(stderr, NULL);
     debug = FALSE;
-    processrcfile();
+    settingsload(NULL, NULL, 0); /* ./xanadu.toml, if any */
     init(0);
     inittask(&task);
     initmagicktricks();

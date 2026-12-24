@@ -26,6 +26,11 @@ static struct {
     char *start, *end;
 } *arenas;
 static size_t narenas, arenacap;
+static size_t arenatotal; /* bytes in all arenas */
+
+size_t arenabytes(void) {
+    return arenatotal;
+}
 
 void registerarena(char *start, size_t bytes) {
     if (narenas == arenacap) {
@@ -37,6 +42,7 @@ void registerarena(char *start, size_t bytes) {
     arenas[narenas].start = start;
     arenas[narenas].end = start + bytes;
     ++narenas;
+    arenatotal += bytes;
 }
 
 void lookatalloc(void) {

@@ -17,6 +17,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include "xanadu.h"
+#include "settings.h"
 #include "requests.h"
 #include "players.h"
 #include <errno.h>
@@ -38,7 +39,10 @@ static bool mightbeblocked = FALSE;
 
 static void usage(const char *progname) {
     fprintf(stderr,
-            "usage: %s [-d device] [-l logfile]\n"
+            "usage: %s [-c file] [-o key=value]... [-d device] [-l logfile]\n"
+            "  -c file     read the settings from file (default: ./xanadu.toml if it\n"
+            "              exists)\n"
+            "  -o key=value  change one setting (repeatable); -o help lists them\n"
             "  -d device   the one device (e.g. a tty) a front end may ask the\n"
             "              daemon to talk over instead of its socket\n"
             "  -l logfile  append a transcript of the front-end/back-end protocol\n"
@@ -57,12 +61,22 @@ int main(int argc, char *argv[]) {
 
     fd_set inputfds2;
     INT i;
-    int opt;
+    int opt, noverrides = 0;
     FILE *transcript = NULL;
+    const char *settingsfile = NULL;
+    char *overrides[64];
 
     /* Parsed before stderr is redirected, so usage errors reach the user. */
-    while ((opt = getopt(argc, argv, "d:l:")) != -1) {
+    while ((opt = getopt(argc, argv, "c:o:d:l:")) != -1) {
         switch (opt) {
+            case 'c':
+                settingsfile = optarg;
+                break;
+            case 'o':
+                if (noverrides == (int)(sizeof(overrides) / sizeof(overrides[0])))
+                    usage(argv[0]);
+                overrides[noverrides++] = optarg;
+                break;
             case 'd':
                 alloweddevice = optarg;
                 break;
@@ -75,13 +89,12 @@ int main(int argc, char *argv[]) {
     }
     if (optind != argc)
         usage(argv[0]);
+    settingsload(settingsfile, overrides, noverrides);
 
     freopen("backenderror", "w", stderr);
     setbuf(stderr, NULL);
 
     backenddaemon = 1;
-
-    processrcfile();
 
     /* Fixed: SIGPIPE -> crash() exited the whole daemon, so any one client
        disconnecting while the backend was writing to it killed every session

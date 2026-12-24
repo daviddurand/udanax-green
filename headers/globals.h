@@ -51,7 +51,7 @@ extern int backenddaemon;
 /* putfe.c */
 extern bool firstputforrequest;
 
-/* rcfile.c: settings from .backendrc */
+/* settings.c: daemon.port (settings.h) */
 extern int portname;
 
 /* recombine.c: statistics */

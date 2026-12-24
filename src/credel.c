@@ -9,6 +9,7 @@
 /* credel.d -  enfilade creation and deletion routines */
 #define NEWALLOC
 #include "xanadu.h"
+#include "settings.h"
 #include "enf.h"
 #include "reap.h"
 #include "alloc.h"
@@ -579,7 +580,7 @@ void freetoqueue(char *ptr) {
 }
 
 void xgrabmorecore(void) {
-    grabmorecore(incrementalallocsize > 0 ? (size_t)incrementalallocsize : 0);
+    grabmorecore(4 * sizeof(HEADER) + sizeof(type2dcbc));
 }
 
 /* Add a chunk of at least minbytes (and of incrementalallocsize if that is
@@ -588,8 +589,21 @@ static void grabmorecore(size_t minbytes) {
     char *tmp;
     size_t nunits;
 
-    if (incrementalallocsize > 0 && (size_t)incrementalallocsize > minbytes)
-        minbytes = (size_t)incrementalallocsize;
+    size_t want = minbytes, room;
+
+    if (incrementalallocsize > 0 && (size_t)incrementalallocsize > want)
+        want = (size_t)incrementalallocsize;
+    /* memory.pool_max (settings.c): grow by less if that is all the room
+       left, and fail the request (XU_ELIMIT) if not even minbytes fit. */
+    if (poolmaxbytes > 0) {
+        room = (size_t)poolmaxbytes > arenabytes() ? (size_t)poolmaxbytes - arenabytes() : 0;
+        if (room < minbytes + sizeof(HEADER))
+            xu_fail(XU_ELIMIT, "memory pool limit (memory.pool_max = %lld bytes) reached",
+                    poolmaxbytes);
+        if (want > room - sizeof(HEADER))
+            want = room - sizeof(HEADER);
+    }
+    minbytes = want;
     /* Fixed: the size was rounded UP to whole HEADER units, so if
        incrementalallocsize (settable from the rc file) was not a multiple of
        sizeof(HEADER) the free list claimed up to sizeof(HEADER)-1 bytes past

@@ -26,7 +26,7 @@
 #define typerequest INT
 #define MAX_PLAYERS 25 /* max # concurrent players     */
 
-/* These two are set in rcfile.c, possibly from the .backendrc file */
+/* portname is a setting (daemon.port, settings.c) */
 
 int fdtoplayer[FD_SETSIZE];
 

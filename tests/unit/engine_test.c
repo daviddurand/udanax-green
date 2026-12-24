@@ -12,6 +12,7 @@
 #include "testlib.h"
 #include "coredisk.h"
 #include "alloc.h"
+#include "settings.h"
 
 static typetask task;
 static bool engineup;
@@ -155,6 +156,30 @@ static bool op_context2d(char **in, char **out) {
     memset(&c->contextinfo, 0x33, sizeof(c->contextinfo));
     ((type2dcontext *)c)->context2dinfo.homedoc.exp = 0;
     contextfree(c);
+    return TRUE;
+}
+
+/* Change a setting (as -o KEY=VALUE does), e.g. a tiny memory pool; before
+   init (the pool's first arena is made at the first allocation). */
+static bool op_set(char **in, char **out) {
+    char msg[600];
+
+    if (!settingsset(in[0], msg, sizeof(msg)) || !settingscheck(msg, sizeof(msg))) {
+        tl_fail("%s", msg);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* A setting that must be rejected (unknown, of the wrong type, out of
+   range, or inconsistent with the others). */
+static bool op_badset(char **in, char **out) {
+    char msg[600];
+
+    if (settingsset(in[0], msg, sizeof(msg)) && settingscheck(msg, sizeof(msg))) {
+        tl_fail("%s was accepted", in[0]);
+        return FALSE;
+    }
     return TRUE;
 }
 
@@ -576,6 +601,8 @@ static bool op_xufail(char **in, char **out) {
 }
 
 static const tl_op ops[] = {
+    {"set", 1, 0, op_set},
+    {"badset", 1, 0, op_badset},
     {"ealloc", 2, 0, op_ealloc},
     {"falloc", 2, 0, op_falloc},
     {"dumpinfo", 2, 1, op_dumpinfo},

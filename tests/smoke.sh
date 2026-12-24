@@ -75,6 +75,43 @@ else
     fail "backend (got: $(printf '%s' "$out" | od -c | head -3))"
 fi
 
+# --- backend: configuration (xanadu.toml, -c FILE, -o KEY=VALUE) -------------
+mkdir "$TMP/config" && cd "$TMP/config" || exit 1
+out=$("$BUILD_DIR/backend" -o help 2>&1)
+if echo "$out" | grep -q '^\[memory\]' && echo "$out" | grep -q '^pool_max = 0'; then
+    pass "backend -o help lists the settings"
+else
+    fail "backend -o help (got: $(echo "$out" | head -3))"
+fi
+out=$("$BUILD_DIR/backend" -o memory.nosuch=1 </dev/null 2>&1); st=$?
+if [ $st -eq 2 ] && echo "$out" | grep -q 'unknown setting "memory.nosuch"'; then
+    pass "backend refuses an unknown -o setting"
+else
+    fail "backend -o memory.nosuch=1 (status $st, got: $out)"
+fi
+printf '[memory]\npool_initial = 16_384\npool_max = "lots"\n' >xanadu.toml
+out=$("$BUILD_DIR/backend" </dev/null 2>&1); st=$?
+if [ $st -eq 2 ] && echo "$out" | grep -q 'xanadu.toml:3: memory.pool_max: expected an integer'; then
+    pass "backend refuses a bad xanadu.toml, naming the line"
+else
+    fail "backend with a bad xanadu.toml (status $st, got: $out)"
+fi
+rm -f xanadu.toml
+out=$("$BUILD_DIR/backend" -c nosuch.toml </dev/null 2>&1); st=$?
+if [ $st -eq 2 ] && echo "$out" | grep -q 'nosuch.toml'; then
+    pass "backend refuses a missing -c file"
+else
+    fail "backend -c nosuch.toml (status $st, got: $out)"
+fi
+printf '# a small pool\n[memory]\npool_initial = 65_536  # bytes\npool_increment = 8192\n' >small.toml
+out=$(printf '\nP1~%s%s' "$(fr 11~)" "$(fr 16~)" |
+    with_timeout 10 "$BUILD_DIR/backend" -c small.toml -o memory.pool_max=1048576 2>&1)
+if [ "$out" = "$(printf '\nP1~11~0.1.1.0.1.0.1~16~')" ]; then
+    pass "backend runs with -c FILE and -o overrides"
+else
+    fail "backend -c small.toml -o ... (got: $(printf '%s' "$out" | od -c | head -3))"
+fi
+
 # --- backend -l: protocol transcript -----------------------------------------
 mkdir "$TMP/backendlog" && cd "$TMP/backendlog" || exit 1
 printf '\nP1~%s%s' "$(fr 11~)" "$(fr 16~)" |
@@ -139,7 +176,7 @@ fi
 if command -v nc >/dev/null 2>&1; then
     mkdir "$TMP/daemon" && cd "$TMP/daemon" || exit 1
     port=$((20000 + $$ % 20000))
-    echo "port = $port" >.backendrc
+    printf '[daemon]\nport = %d\n' "$port" >xanadu.toml
     "$BUILD_DIR/backenddaemon" &
     pid=$!
     # Wait until it is about to listen (start-up is slow with sanitizers).
@@ -224,7 +261,7 @@ start_daemon() {
     mkdir "$TMP/$1" && cd "$TMP/$1" || exit 1
     dport=$((dport + 1))
     port=$dport
-    echo "port = $port" >.backendrc
+    printf '[daemon]\nport = %d\n' "$port" >xanadu.toml
     if [ "${2:-}" = manyfds ]; then
         perl -e '$^F = 1000; my @keep;
             for (1 .. 40) { open(my $h, "<", "/dev/null") or die; push @keep, $h }

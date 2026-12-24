@@ -1,0 +1,331 @@
+/* Copyright (c) 1979-1999 Udanax.com. All rights reserved.
+
+* This code is licensed under the terms of The Udanax Open-Source License,
+* which contains precisely the terms of the X11 License.  The full text of
+* The Udanax Open-Source License can be found in the distribution in the file
+* license.html.  If this file is absent, a copy can be found at
+* http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
+*/
+/*
+ * settings.c -- run-time configuration: defaults, a TOML-subset reader and
+ * KEY=VALUE overrides (headers/settings.h).  Replaces .backendrc (rcfile.c),
+ * whose only settings in use were the port and the two pool sizes.
+ */
+#include <ctype.h>
+#include <errno.h>
+#include <limits.h>
+#include <stdarg.h>
+#include "xanadu.h"
+#include "settings.h"
+#include "port.h"
+#include "alloc.h"
+
+INT allocsize = ALLOCSIZE;
+INT incrementalallocsize = INCREMENTALALLOCSIZE;
+long long poolmaxbytes = 0;
+int portname = PORT;
+
+typedef enum { S_INT, S_BOOL, S_STRING } settingtype;
+
+/* One setting: where it lives, its type, range and meaning.  The default is
+   the variable's initial value. */
+typedef struct {
+    const char *key;
+    settingtype type;
+    void *var;
+    int size; /* of an integer variable: sizeof */
+    long long min, max;
+    const char *description;
+} setting;
+
+static const setting settings[] = {
+    {"memory.pool_initial", S_INT, &allocsize, sizeof(allocsize), 16384, 2000000000,
+     "bytes in the first arena of the crum memory pool (enfilade nodes in core)"},
+    {"memory.pool_increment", S_INT, &incrementalallocsize, sizeof(incrementalallocsize), 1024,
+     2000000000, "bytes added to the pool at a time when nothing can be reaped"},
+    {"memory.pool_max", S_INT, &poolmaxbytes, sizeof(poolmaxbytes), 0, LLONG_MAX,
+     "most bytes in the crum pool's arenas together (0: no limit); within it the grim reaper writes crums out, beyond it a request fails"},
+    {"daemon.port", S_INT, &portname, sizeof(portname), 1, 65535,
+     "TCP port backenddaemon listens on"},
+};
+#define NSETTINGS ((int)(sizeof(settings) / sizeof(settings[0])))
+
+static bool fail(char *errbuf, size_t errsize, const char *fmt, ...) {
+    va_list ap;
+
+    va_start(ap, fmt);
+    vsnprintf(errbuf, errsize, fmt, ap);
+    va_end(ap);
+    return FALSE;
+}
+
+static const setting *findsetting(const char *key) {
+    int i;
+
+    for (i = 0; i < NSETTINGS; ++i) {
+        if (!strcmp(settings[i].key, key))
+            return &settings[i];
+    }
+    return NULL;
+}
+
+/* Parse a TOML value at *pp (leading blanks skipped) into the setting s;
+   *pp is left after it.  bare: a string may also be unquoted (for -o). */
+static bool parsevalue(const setting *s, const char **pp, bool bare, char *errbuf, size_t errsize) {
+    const char *p = *pp;
+    long long v = 0;
+    bool neg = FALSE, digits = FALSE;
+
+    while (*p == ' ' || *p == '\t')
+        ++p;
+    switch (s->type) {
+        case S_INT:
+            if (*p == '+' || *p == '-')
+                neg = *p++ == '-';
+            for (; isdigit((unsigned char)*p) ||
+                   (*p == '_' && digits && isdigit((unsigned char)p[1]));
+                 ++p) {
+                if (*p == '_')
+                    continue;
+                if (v > (LLONG_MAX - (*p - '0')) / 10)
+                    return fail(errbuf, errsize, "%s: number too large", s->key);
+                v = v * 10 + (*p - '0');
+                digits = TRUE;
+            }
+            if (!digits)
+                return fail(errbuf, errsize, "%s: expected an integer", s->key);
+            if (neg)
+                v = -v;
+            if (v < s->min || v > s->max)
+                return fail(errbuf, errsize, "%s: %lld is outside %lld..%lld", s->key, v, s->min,
+                            s->max);
+            if (s->size == 8) {
+                int64_t v64 = (int64_t)v;
+                memcpy(s->var, &v64, sizeof(v64));
+            }
+            else if (s->size == 4) {
+                int32_t v32 = (int32_t)v;
+                memcpy(s->var, &v32, sizeof(v32));
+            }
+            else
+                return fail(errbuf, errsize, "%s: unsupported integer size", s->key);
+            break;
+        case S_BOOL:
+            if (!strncmp(p, "true", 4))
+                *(bool *)s->var = TRUE, p += 4;
+            else if (!strncmp(p, "false", 5))
+                *(bool *)s->var = FALSE, p += 5;
+            else
+                return fail(errbuf, errsize, "%s: expected true or false", s->key);
+            break;
+        case S_STRING: {
+            char *out = (char *)s->var;
+            int n = 0;
+
+            if (*p != '"' && !bare)
+                return fail(errbuf, errsize, "%s: expected a \"string\"", s->key);
+            if (*p == '"') {
+                for (++p; *p && *p != '"'; ++p) {
+                    char c = *p;
+                    if (c == '\\') {
+                        c = *++p;
+                        c = c == 'n' ? '\n' : c == 't' ? '\t' : c;
+                        if (!c)
+                            break;
+                    }
+                    if (n + 1 >= s->size)
+                        return fail(errbuf, errsize, "%s: string too long", s->key);
+                    out[n++] = c;
+                }
+                if (*p != '"')
+                    return fail(errbuf, errsize, "%s: unterminated string", s->key);
+                ++p;
+            }
+            else {
+                for (; *p && *p != ' ' && *p != '\t'; ++p) {
+                    if (n + 1 >= s->size)
+                        return fail(errbuf, errsize, "%s: string too long", s->key);
+                    out[n++] = *p;
+                }
+            }
+            out[n] = '\0';
+            break;
+        }
+    }
+    *pp = p;
+    return TRUE;
+}
+
+static bool iskeychar(int c) {
+    return isalnum(c) || c == '_' || c == '-';
+}
+
+bool settingsset(const char *assignment, char *errbuf, size_t errsize) {
+    char key[128];
+    const char *eq = strchr(assignment, '='), *p;
+    const setting *s;
+    size_t n;
+
+    if (!eq || eq == assignment)
+        return fail(errbuf, errsize, "expected KEY=VALUE, got \"%s\"", assignment);
+    for (n = (size_t)(eq - assignment); n > 0 && (assignment[n - 1] == ' '); --n)
+        ;
+    if (n >= sizeof(key))
+        return fail(errbuf, errsize, "key too long");
+    memcpy(key, assignment, n);
+    key[n] = '\0';
+    if (!(s = findsetting(key)))
+        return fail(errbuf, errsize, "unknown setting \"%s\" (settings: -o help)", key);
+    p = eq + 1;
+    if (!parsevalue(s, &p, TRUE, errbuf, errsize))
+        return FALSE;
+    while (*p == ' ' || *p == '\t')
+        ++p;
+    if (*p)
+        return fail(errbuf, errsize, "%s: unexpected \"%s\" after the value", key, p);
+    return TRUE;
+}
+
+bool settingsreadfile(const char *path, char *errbuf, size_t errsize) {
+    FILE *f;
+    char line[1024], table[128] = "", key[256];
+    const char *name = path ? path : SETTINGSFILENAME;
+    const setting *s;
+    int lineno = 0;
+    char msg[400];
+
+    if (!(f = fopen(name, "r"))) {
+        if (!path && errno == ENOENT)
+            return TRUE; /* no ./xanadu.toml: the defaults */
+        return fail(errbuf, errsize, "%s: %s", name, strerror(errno));
+    }
+    while (fgets(line, sizeof(line), f)) {
+        char *p = line, *k;
+        size_t n;
+
+        ++lineno;
+        if (!strchr(line, '\n') && !feof(f)) {
+            fclose(f);
+            return fail(errbuf, errsize, "%s:%d: line too long", name, lineno);
+        }
+        while (*p == ' ' || *p == '\t')
+            ++p;
+        if (*p == '#' || *p == '\n' || *p == '\r' || !*p)
+            continue;
+        if (*p == '[') {
+            for (k = ++p, n = 0; iskeychar((unsigned char)*p) || *p == '.'; ++p)
+                ;
+            n = (size_t)(p - k);
+            if (*p != ']' || n == 0 || n >= sizeof(table)) {
+                fclose(f);
+                return fail(errbuf, errsize, "%s:%d: bad [table]", name, lineno);
+            }
+            memcpy(table, k, n);
+            table[n] = '\0';
+            ++p;
+        }
+        else {
+            for (k = p; iskeychar((unsigned char)*p); ++p)
+                ;
+            n = (size_t)(p - k);
+            if (n == 0 || strlen(table) + n + 2 > sizeof(key)) {
+                fclose(f);
+                return fail(errbuf, errsize, "%s:%d: expected KEY = VALUE", name, lineno);
+            }
+            snprintf(key, sizeof(key), "%s%s%.*s", table, *table ? "." : "", (int)n, k);
+            while (*p == ' ' || *p == '\t')
+                ++p;
+            if (*p++ != '=') {
+                fclose(f);
+                return fail(errbuf, errsize, "%s:%d: expected KEY = VALUE", name, lineno);
+            }
+            if (!(s = findsetting(key))) {
+                fclose(f);
+                return fail(errbuf, errsize, "%s:%d: unknown setting \"%s\"", name, lineno, key);
+            }
+            if (!parsevalue(s, (const char **)&p, FALSE, msg, sizeof(msg))) {
+                fclose(f);
+                return fail(errbuf, errsize, "%s:%d: %s", name, lineno, msg);
+            }
+        }
+        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+            ++p;
+        if (*p && *p != '#') {
+            fclose(f);
+            return fail(errbuf, errsize, "%s:%d: unexpected \"%.40s\"", name, lineno, p);
+        }
+    }
+    fclose(f);
+    return TRUE;
+}
+
+bool settingscheck(char *errbuf, size_t errsize) {
+    if (poolmaxbytes && poolmaxbytes < allocsize)
+        return fail(errbuf, errsize,
+                    "memory.pool_max (%lld) is smaller than memory.pool_initial (%lld)",
+                    poolmaxbytes, (long long)allocsize);
+    return TRUE;
+}
+
+void settingsprint(FILE *f) {
+    int i;
+    const char *table = "", *dot;
+
+    for (i = 0; i < NSETTINGS; ++i) {
+        const setting *s = &settings[i];
+        size_t tl;
+
+        dot = strchr(s->key, '.');
+        tl = (size_t)(dot - s->key);
+        if (strlen(table) != tl || strncmp(table, s->key, tl)) {
+            fprintf(f, "%s[%.*s]\n", i ? "\n" : "", (int)tl, s->key);
+            table = s->key;
+        }
+        fprintf(f, "# %s\n%s = ", s->description, dot + 1);
+        switch (s->type) {
+            case S_INT: {
+                int64_t v64 = 0;
+                int32_t v32 = 0;
+
+                if (s->size == 8)
+                    memcpy(&v64, s->var, sizeof(v64));
+                else {
+                    memcpy(&v32, s->var, sizeof(v32));
+                    v64 = v32;
+                }
+                fprintf(f, "%lld\n", (long long)v64);
+                break;
+            }
+            case S_BOOL:
+                fprintf(f, "%s\n", *(bool *)s->var ? "true" : "false");
+                break;
+            case S_STRING:
+                fprintf(f, "\"%s\"\n", (char *)s->var);
+                break;
+        }
+    }
+}
+
+void settingsload(const char *file, char **overrides, int noverrides) {
+    char msg[600];
+    int i;
+
+    if (!settingsreadfile(file, msg, sizeof(msg))) {
+        fprintf(stderr, "configuration: %s\n", msg);
+        exit(2);
+    }
+    for (i = 0; i < noverrides; ++i) {
+        if (!strcmp(overrides[i], "help")) {
+            settingsprint(stdout);
+            exit(0);
+        }
+        if (!settingsset(overrides[i], msg, sizeof(msg))) {
+            fprintf(stderr, "configuration: -o %s\n", msg);
+            exit(2);
+        }
+    }
+    if (!settingscheck(msg, sizeof(msg))) {
+        fprintf(stderr, "configuration: %s\n", msg);
+        exit(2);
+    }
+}

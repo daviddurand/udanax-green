@@ -505,8 +505,7 @@ void sendresultoutput(typetask *taskptr);
 void putnumber(FILE *outfile, INT num);
 void puttextset(typetask *taskptr, typetext **textptrptr);
 
-/* rcfile.c */
-void processrcfile(void);
+/* settings.c: see settings.h */
 
 /* recombine.c */
 void recombine(typecuc *father);
