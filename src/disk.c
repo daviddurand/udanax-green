@@ -19,6 +19,18 @@ void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber);
 #include <errno.h>
 
 INT nolread = 0 /* number of blocks read from disk in session */;
+
+INT diskwritelimit = -1;
+int diskcrashstatus = 1;
+
+/* Called before every write to enf.enf (crash injection, coredisk.h). */
+void diskwritehook(void) {
+    if (diskwritelimit < 0)
+        return;
+    if (diskwritelimit == 0)
+        _exit(diskcrashstatus);
+    --diskwritelimit;
+}
 INT nolwrote = 0 /* same for writes */;
 
 int enffiledes;          /* enfilade file descriptor where disk stuff is */
@@ -352,6 +364,7 @@ void actuallywriteloaf(typeuberrawdiskloaf *loafptr, INT diskblocknumber) {
     /* REVIEW(c17): a short write is treated as success, and the hash cache
        was already updated above, so the in-memory and on-disk copies can
        silently diverge.  No fsync() either. */
+    diskwritehook();
     if (write(enffiledes, (char *)loafptr, sizeof(*loafptr)) <= 0) {
         perror("write");
         qerror("write\n");

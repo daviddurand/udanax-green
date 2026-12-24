@@ -69,6 +69,14 @@ void tl_fail(const char *fmt, ...) {
     va_end(ap);
 }
 
+const char *tl_lastmessage(void) {
+    return curmsg;
+}
+
+void tl_clearmessage(void) {
+    curmsg[0] = '\0';
+}
+
 /* ------------------------------------------------------------------ */
 /* Parsing helpers                                                     */
 /* ------------------------------------------------------------------ */
@@ -654,6 +662,15 @@ static int rununit(const unit *u, bool use_tmpdir, void (*setup)(void)) {
         close(pfd[0]);
         while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
             ;
+        /* A step that ends the process may end it with a simulated crash. */
+        if (WIFEXITED(status) && WEXITSTATUS(status) == TL_CRASH_EXIT && to > from &&
+            !steps[to - 1].skip && !steps[to - 1].error && steps[to - 1].op->endsprocess &&
+            state[to - 1 - u->first] == STARTED) {
+            state[to - 1 - u->first] = DONE;
+            okv[to - 1 - u->first] = 1;
+            msgs[to - 1 - u->first] = xstrdup("");
+            status = 0;
+        }
         if (to >= u->first + u->count || !(WIFEXITED(status) && WEXITSTATUS(status) == 0))
             break;
         for (i = from; i < to; ++i) {

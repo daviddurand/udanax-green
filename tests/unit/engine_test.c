@@ -313,6 +313,47 @@ static bool op_restart(char **in, char **out) {
     return TRUE;
 }
 
+/* Like restart, but the writes are cut off after N blocks (a crash in the
+   middle of writing everything out): the process ends either at the
+   (N+1)th write or, if there are no more than N, normally.  Either way the
+   scenario goes on in a new process. */
+static bool op_crash(char **in, char **out) {
+    INT n;
+
+    if (!engineup) {
+        tl_fail("crash before init");
+        return FALSE;
+    }
+    if (!tl_parse_int(in[0], &n) || n < 0)
+        return FALSE;
+    diskcrashstatus = TL_CRASH_EXIT;
+    diskwritelimit = n;
+    writeenfilades();
+    closediskfile();
+    diskwritelimit = -1;
+    engineup = FALSE;
+    return TRUE;
+}
+
+/* Run the FEBE requests REQ (framed as for febe) and expect one of the two
+   outputs OUT1 and OUT2 (e.g. the state before or after a checkpoint that
+   a crash may have cut off). */
+static bool op_febeoneof(char **in, char **out) {
+    char *alt[1];
+    char msg1[600];
+
+    alt[0] = out[0];
+    if (runfebe(in, alt, FALSE))
+        return TRUE;
+    snprintf(msg1, sizeof(msg1), "%s", tl_lastmessage());
+    tl_clearmessage();
+    alt[0] = out[1];
+    if (runfebe(in, alt, FALSE))
+        return TRUE;
+    tl_fail("neither expected output (first: %.250s)", msg1);
+    return FALSE;
+}
+
 /* Run the grim reaper COUNT times: each run writes out (if modified) and
    frees one crum that may be reaped, so later requests read it back. */
 static bool op_reap(char **in, char **out) {
@@ -546,6 +587,8 @@ static const tl_op ops[] = {
     {"flush", 0, 0, op_flush},
     {"restart", 0, 0, op_restart, TRUE},
     {"reap", 1, 0, op_reap},
+    {"crash", 1, 0, op_crash, TRUE},
+    {"febeoneof", 1, 2, op_febeoneof},
     {"checktrees", 0, 0, op_checktrees},
     {"markblocks", 0, 0, op_markblocks},
     {"blocksgrown", 1, 0, op_blocksgrown},

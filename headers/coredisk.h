@@ -192,6 +192,14 @@ _Static_assert(offsetof(typeuberdiskloaffake, numberofunterloafs) == 4 &&
 #define diskntohl(x) (x)
 #define diskntohs(x) ((short)x)
 
+/* Crash injection for tests (disk.c): when diskwritelimit is >= 0, that
+   many more writes to enf.enf are done and the next one ends the process
+   at once with _exit(diskcrashstatus), as a crash would.  -1 (the default):
+   no limit. */
+extern INT diskwritelimit;
+extern int diskcrashstatus;
+void diskwritehook(void);
+
 /* cashedisk.c */
 void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber);
 void writethruhash(typeuberrawdiskloaf *loafptr, INT blocknumber);

@@ -149,6 +149,7 @@ void writeallocinfo(int fd) {
        ~50 KB header is accepted.  The header (bitmap + hasenftops) is rewritten
        in place with no fsync() and no atomic swap, so a crash or full disk
        during this write leaves a torn bitmap that the next run trusts. */
+    diskwritehook();
     if (write(fd, (char *)&diskheader, sizeof(diskheader)) == -1) {
         perror("write in writeallocinfo");
         gerror("write failed");

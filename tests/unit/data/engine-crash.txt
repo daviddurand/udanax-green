@@ -1,0 +1,1064 @@
+# Crash tests: a crash while the engine writes everything out (a
+# checkpoint), run by build/.../engine_test (format and operations as in
+# engine.txt).
+#
+# Each scenario writes the document of engine-disk.txt and its version to
+# enf.enf (restart), edits the version (a rearrangement, an insert, a
+# delete), and then starts writing everything out again but crashes after
+# N block writes ("crash N": the process ends at the next write).  A new
+# process then reads enf.enf: the version must be exactly as at the last
+# completed write-out (the original text) or, if all the writes were done,
+# as edited -- checked in one step (febeoneof) through its V-span set, its
+# text in 25-character windows, SHOWRELATIONOF2VERSIONS against the
+# original and FINDDOCSCONTAINING for the inserted text (which tells the
+# old state, where both documents have that text, from the new one, and
+# catches a granfilade and spanfilade from different write-outs).  Then
+# editing goes on from what was read back, is written out again and read
+# back again (a stale free-space bitmap shows up here, when blocks still in
+# use are handed out again).
+#
+# Today only a completed write-out is safe: the header (bitmap, free
+# table) is written last, roots and refcounts are rewritten in place, so a
+# crash part way through leaves a file that is inconsistent or aborts
+# later (xfail disk.c:397).  docs/TODO.md item 1 (copy-on-write
+# checkpoints) is to make every crash point recover the last checkpoint.
+
+scenario crash-after-0-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 0
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-1-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 1
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-2-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 2
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-3-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 3
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-4-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 4
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-5-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 5
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-6-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 6
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-7-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 7
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-8-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 8
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-9-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 9
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-10-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 10
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-11-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 11
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-12-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 12
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-13-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 13
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-14-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 14
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-15-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 15
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-16-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 16
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-17-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 17
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-18-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 18
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-19-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 19
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-20-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 20
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    xfail disk.c:397 restart
+    xfail disk.c:397 init
+    xfail disk.c:397 febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    xfail disk.c:397 checktrees
+    xfail disk.c:397 febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-21-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 21
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-22-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 22
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-23-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 23
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-24-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 24
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-25-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 25
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-26-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 26
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-27-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 27
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-28-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 28
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-29-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 29
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-30-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 30
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-31-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 31
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-32-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 32
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-33-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 33
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-34-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 34
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-35-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 35
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-36-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 36
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-37-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 37
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-38-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 38
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end
+
+scenario crash-after-39-writes
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.50~1~t12~(more\stext)\s 0~
+    febe 12~0.1.1.0.1.0.1.1~0.1.100~1.20~ 12~
+    crash 39
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~|22~1~v~0.1.1.0.1.0.1.1~1~0.1.50~1.12~ 1~1~0.1.1~1.225~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.217~5~1~t25~displacement\sA\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\sa5~1~t17~re\sdisplacements.10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.34~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.118~22~1~0.1.1.0.1.0.1.1~
+    febe 36~0.1.1.0.1.0.1.1~|35~0.1.1.0.1.0.1.1~2~1~ 36~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    febe 0~0.1.1.0.1.0.1.1~0.1.200~1~t12~(phase\stwo)\s 0~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~t\sA\sdisplacemensays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~4~0.1.1.0.1.0.1.0.1.14~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.229~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sl(5~1~t25~more\stext)\seading\szeros\sa5~1~t25~re\sthe\sexponent\s(the\slev\s5~1~t25~\sWidths\sof\sspans\sand\sof\se5~1~t25~nfilade\snodes\s(`cwid`)\san5~1~t25~d\snode\soffsets\srelative\st5~1~t25~o\stheir\sparent\s(`cdsp`)\s(5~1~t25~phase\stwo)\sare\sdisplaceme5~1~t4~nts.10~4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.49~0.1.1.0.1.0.1.0.1.50~0.1.1.0.1.0.1.1.0.1.62~1.38~0.1.1.0.1.0.1.0.1.108~0.1.1.0.1.0.1.1.0.1.100~1.100~0.1.1.0.1.0.1.0.1.208~0.1.1.0.1.0.1.1.0.1.212~1.18~
+end

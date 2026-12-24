@@ -39,6 +39,13 @@
 #                            (write everything, close enf.enf); the process
 #                            ends and the scenario goes on in a new one, in
 #                            the same directory, whose init reads enf.enf
+#   crash N                  like restart, but the writes to enf.enf are
+#                            cut off after N blocks: the process ends at
+#                            the next write (as in a crash), or normally if
+#                            there are no more; either way the scenario goes
+#                            on in a new process
+#   febeoneof REQUESTS OUT1 OUT2
+#                            as febe, but either output passes
 #   reap COUNT               run the grim reaper COUNT times (each writes
 #                            out and frees one crum that may be reaped)
 #   checktrees               run the consistency checks (test.c) on every

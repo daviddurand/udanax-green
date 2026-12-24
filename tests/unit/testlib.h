@@ -31,6 +31,11 @@ typedef struct {
     bool endsprocess;
 } tl_op;
 
+/* Exit status of a scenario's child process that a step ended on purpose by
+   simulating a crash (an op with endsprocess): the scenario goes on in a
+   new process, as after any endsprocess step. */
+#define TL_CRASH_EXIT 75
+
 /* Exit status of a driver (tl_main()'s result). */
 enum {
     TL_EXIT_OK = 0,         /* every case passed: no bugs detected */
@@ -48,6 +53,10 @@ int tl_main(int argc, char **argv, const tl_op *ops, bool use_tmpdir, void (*set
 
 /* Record a failure message for the current step (printf-style). */
 void tl_fail(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+/* The current step's failure messages so far, and forgetting them (for an
+   operation that tries alternatives). */
+const char *tl_lastmessage(void);
+void tl_clearmessage(void);
 
 /* --- parsing helpers; on a parse error they call tl_fail and return FALSE --- */
 
