@@ -97,6 +97,13 @@ bool link2sporglset(typetask *taskptr, typeisa *linkisa, typesporglset *sporglse
     }
 }
 
+/* REVIEW(c17): every sporgl of the set is converted through the POOM of
+ * `homedoc` and labelled with it, because the per-sporgl address is commented
+ * out here and in linksporglset2vspec() and sporglset2vspanset().  dofollowlink()
+ * passes the FIRST sporgl's document, so FOLLOWLINK of an end that spans two
+ * documents (doc1 1.1+5 and doc2 1.1+3) returns doc1 twice: 1.1+5, then 1.1+3
+ * looked up in doc1 -- wrong spans, or none -- and doc2 is never named.
+ * (Cf. the note in spanf1.c for RETRIEVEENDSETS.) */
 bool linksporglset2specset(typetask *taskptr, typeisa *homedoc, typesporglset sporglset,
                            typespecset *specsetptr, int type) {
     typespecset specset;
