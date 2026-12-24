@@ -411,11 +411,10 @@ scenario rearrange-reversed-3-cuts
     febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~3~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.13~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.14~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.16~1.210~
 end
 
-# Odd cuts: not V-positions in the text subspace (rearranging across
-# subspaces is not supported).  Nothing checks them: they reach the
-# arithmetic with offsets of different levels, move text to positions such
-# as 1.0 or 0 (corrupting the document) or abort.  Expected here: the request fails ("?")
-# and the document is unchanged.
+# Odd cuts: not V-positions of one subspace (rearranging across subspaces
+# is not supported).  The request fails ("?") and the document is
+# unchanged.  (Nothing checked them: they moved text to positions such as
+# 1.0 or 0, corrupting the document, or aborted the backend.)
 scenario rearrange-cut-before-the-text
     init
     febe 11~ 11~0.1.1.0.1.0.1~
@@ -425,12 +424,12 @@ scenario rearrange-cut-before-the-text
     febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
     febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
     febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
-    # 1 (= 1.0) is before 1.1: "splac" moved to 1.0
-    xfail NEW-edit.c:cut-checks febe 3~0.1.1.0.1.0.1.1~3~0.1~0.1.5~0.1.10~ ?
+    # 1 (= 1.0) is before 1.1
+    febe 3~0.1.1.0.1.0.1.1~3~0.1~0.1.5~0.1.10~ ?
     checktrees
-    xfail NEW-edit.c:cut-checks febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
-    xfail NEW-edit.c:cut-checks febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
-    xfail NEW-edit.c:cut-checks febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
 end
 
 scenario rearrange-cut-at-zero
@@ -442,12 +441,12 @@ scenario rearrange-cut-at-zero
     febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
     febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
     febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
-    # 0: "splac" moved to V-position 0
-    xfail NEW-edit.c:cut-checks febe 3~0.1.1.0.1.0.1.1~3~0.0~0.1.5~0.1.10~ ?
+    # 0
+    febe 3~0.1.1.0.1.0.1.1~3~0.0~0.1.5~0.1.10~ ?
     checktrees
-    xfail NEW-edit.c:cut-checks febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
-    xfail NEW-edit.c:cut-checks febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
-    xfail NEW-edit.c:cut-checks febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
 end
 
 scenario rearrange-cut-is-a-displacement
@@ -459,12 +458,12 @@ scenario rearrange-cut-is-a-displacement
     febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
     febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
     febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
-    # 0.5: "ement says" moved to 0
-    xfail NEW-edit.c:cut-checks febe 3~0.1.1.0.1.0.1.1~3~1.5~0.1.10~0.1.20~ ?
+    # 0.5, a displacement
+    febe 3~0.1.1.0.1.0.1.1~3~1.5~0.1.10~0.1.20~ ?
     checktrees
-    xfail NEW-edit.c:cut-checks febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
-    xfail NEW-edit.c:cut-checks febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
-    xfail NEW-edit.c:cut-checks febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
 end
 
 scenario rearrange-cut-in-the-link-subspace
@@ -476,12 +475,12 @@ scenario rearrange-cut-in-the-link-subspace
     febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
     febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
     febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
-    # 2.1: "splac" moved into the link subspace, to 2.1
-    xfail NEW-edit.c:cut-checks febe 3~0.1.1.0.1.0.1.1~3~0.1.5~0.1.10~0.2.1~ ?
+    # 2.1, in the link subspace
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.5~0.1.10~0.2.1~ ?
     checktrees
-    xfail NEW-edit.c:cut-checks febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
-    xfail NEW-edit.c:cut-checks febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
-    xfail NEW-edit.c:cut-checks febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
 end
 
 scenario rearrange-cut-below-a-character
@@ -493,12 +492,62 @@ scenario rearrange-cut-below-a-character
     febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
     febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
     febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
-    # 1.5.3 cannot be cut: gerror() in slicecbcpm() (abort)
-    xfail NEW-edit.c:cut-checks febe 3~0.1.1.0.1.0.1.1~3~0.1.5.3~0.1.10~0.1.20~ ?
-    xfail NEW-edit.c:cut-checks checktrees
-    xfail NEW-edit.c:cut-checks febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
-    xfail NEW-edit.c:cut-checks febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
-    xfail NEW-edit.c:cut-checks febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    # 1.5.3, below a character (used to abort in slicecbcpm())
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.5.3~0.1.10~0.1.20~ ?
+    checktrees
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+end
+
+scenario rearrange-negative-cut
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    febe 3~0.1.1.0.1.0.1.1~3~-0.1.5~0.1.10~0.1.20~ ?
+    checktrees
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+end
+
+scenario rearrange-4-cuts-one-bad
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    febe 3~0.1.1.0.1.0.1.1~4~0.1.5~0.1.10~0.1.15~0.1.15.1~ ?
+    checktrees
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+end
+
+# All cuts in the link subspace, where this document has nothing: allowed,
+# and nothing moves.
+scenario rearrange-all-in-another-subspace
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    checktrees
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    febe 3~0.1.1.0.1.0.1.1~3~0.2.1~0.2.5~0.2.9~ 3~
+    checktrees
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
 end
 
 # Only 3 or 4 cuts are accepted.  getcutseq() fails after reading the count;

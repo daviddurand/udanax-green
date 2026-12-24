@@ -26,21 +26,35 @@ bool doappend(typetask *taskptr, typeisa *docptr, typetextset textset) {
     );
 }
 
-/* REVIEW(c17): the cuts are not checked.  They should be V-positions in one
-   subspace, at the level of the text (two digits, 1.n); anything else goes
-   straight into rearrangend(): a cut before the text (1, i.e. 1.0), at 0, a
-   displacement (0.5) or in another subspace (2.1, the link subspace) moves
-   text there and leaves the document corrupt (offsets of different levels,
-   positions such as 1.0 or 0); a cut below a character (1.5.3) aborts the
-   backend in slicecbcpm() ("Oh well, I thought I understood this2").  Such
-   a request should fail (xu_fail(XU_EINPUT) in the read phase) and leave
-   the document alone; rearranging across subspaces is not supported.
-   Found by tests/unit (xfail NEW-edit.c:cut-checks). */
+/* Whether the cuts of a rearrangement are V-positions of one subspace:
+   not negative, no leading zeros, exactly two nonzero digits (subspace and
+   position).  Cuts past the end of the text are allowed (docs/TODO.md item
+   27). */
+static bool rearrangecutsok(typecutseq *cutseqptr) {
+    INT i;
+    tumbler *c;
+
+    for (i = 0; i < cutseqptr->numberofcuts; ++i) {
+        c = &cutseqptr->cutsarray[i];
+        if (c->sign || c->exp != 0 || nstories(c) != 2 || c->mantissa[0] == 0 ||
+            c->mantissa[1] == 0 || c->mantissa[0] != cutseqptr->cutsarray[0].mantissa[0])
+            return (FALSE);
+    }
+    return (TRUE);
+}
+
+/* Fixed: the cuts were not checked.  A cut before the text (1, i.e. 1.0),
+   at 0, a displacement (0.5) or in another subspace (2.1, the link
+   subspace) moved text there and left the document corrupt; a cut below a
+   character (1.5.3) aborted the backend in slicecbcpm().  Such a request
+   now fails ("?") and leaves the document alone; rearranging across
+   subspaces is not supported. */
 bool dorearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr) {
     typeorgl docorgl;
     ;
 
-    return (findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
+    return (rearrangecutsok(cutseqptr) &&
+            findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
             rearrangepm(taskptr, docisaptr, docorgl, cutseqptr)
             /*&& TRUE*/ /* ht stuff */);
 }

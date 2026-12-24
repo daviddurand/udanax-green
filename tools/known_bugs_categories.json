@@ -58,7 +58,6 @@
   "the success reply goes out before dorearrange() runs, so a rearrangeme": "Error handling / crash consistency",
   "COPY is missing (in the original too): copy() in fns.c is never called": "Logic errors",
   "when a request's arguments do not parse (here: a count other than 3 or": "Server robustness / security",
-  "the cuts are not checked. They should be V-positions in one subspace, ": "Server robustness / security",
   "sortknives() does not always sort. After a swap it does --i to step ba": "Logic errors",
   "possible: this reads the orglstuff arm of the granstuff union before i": "Logic errors",
   "possible: the GRAN case is only half handled. slicecbcpm treats the cr": "Logic errors",

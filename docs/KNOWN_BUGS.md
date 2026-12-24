@@ -25,10 +25,10 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Logic errors | 23 |
-| Server robustness / security | 14 |
+| Server robustness / security | 13 |
 | Error handling / crash consistency | 13 |
 | Informational (not bugs) | 2 |
-| **Total** | **52** |
+| **Total** | **51** |
 
 ## Logic errors (23)
 
@@ -42,7 +42,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/credel.c:97` -- several problems with this block. (1) After the post-increment reaplevel is >= 2 whenever the outer test is true, so the "Recursive grimreaper call" message can never print.
 - `src/disk.c:140` -- this repeats the test above, so it is dead code; the shrinking case (newlength < oldlength) never moves the following bytes, and humberput() below then writes a shorter refcount, leaving a stale byte that misaligns ev...
 - `src/disk.c:150` -- sign inverted. When the refcount humber grows by (newlength - oldlength) bytes the loaf gets that much LARGER, so this should be size + newlength - oldlength.
-- `src/do1.c:100` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...
+- `src/do1.c:114` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
 - `src/edit.c:15` -- when the deletion covers every son of the father it finds (e.g.
 - `src/granf2.c:41` -- this reads the orglstuff arm of the granstuff union before infotype is checked.
@@ -58,7 +58,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/split.c:34` -- for SPAN/POOM, splitcrum peels off only ONE son (peelcrumoffnd), yet the loop then moves on to the father.
 - `src/sporgl.c:20` -- the caller's ISPANID item is spliced into the result list in place, so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL) overwrites that item's ->next and corrupts/truncates the caller's spe...
 
-## Server robustness / security (14)
+## Server robustness / security (13)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
@@ -67,8 +67,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/bed.c:137` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
 - `src/bed.c:163` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
 - `src/bed.c:226` -- this handler calls stdio, writeenfilades() and exit(), none of which are async-signal-safe; it can corrupt state if the signal arrives in the middle of a request or a malloc.
-- `src/do1.c:29` -- the cuts are not checked. They should be V-positions in one subspace, at the level of the text (two digits, 1.n); anything else goes straight into rearrangend(): a cut before the text (1, i.e. 1.0), at 0, a displaceme...
-- `src/do1.c:226` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
+- `src/do1.c:240` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
 - `src/get2fe.c:40` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
 - `src/socketbe.c:141` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
 - `src/socketbe.c:154` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
@@ -90,7 +89,7 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/diskalloc.c:101` -- a short read of the ~50 KB header is accepted; the rest of diskheader keeps whatever was there before.
 - `src/diskalloc.c:111` -- an existing file whose header says !hasenftops (e.g. after a crash before diskallocexit(), or a short read) is silently re-initialized; initenffile() then overwrites its header, discarding all data in enf.enf without ...
 - `src/diskalloc.c:148` -- only -1 is treated as failure; a short write of this ~50 KB header is accepted.
-- `src/do1.c:235` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
+- `src/do1.c:249` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get1fe.c:208` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
