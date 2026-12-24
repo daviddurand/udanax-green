@@ -113,10 +113,12 @@ bool insertpm(typetask *taskptr, tumbler *orglisa, typeorgl orgl, tumbler *vsapt
         movetumbler(vsaptr, &crumorigin.dsas[V]);
         /*I'm suspissious of this shift <reg> 3/1/85 zzzz*/
         shift = tumblerlength(vsaptr) - 1;
-        /* REVIEW(c17): possible: the V width is rebuilt from the I width via
-         * tumblerintdiff, which yields a single INT digit.  An I width that is not a
-         * single-digit (one-story) tumbler, or exceeds INT range, is silently truncated, so
-         * the V and I extents of the new crum would disagree. */
+        /* The V width is rebuilt from the I width via tumblerintdiff, which
+         * yields its single digit: the I width must be one-story.
+         * Fixed: a client's I-span (COPY, CREATELINK) could reach here with
+         * a width across several levels; docopy() and docreatelink() now
+         * refuse those (ispanwidthsok()).  Widths from V-specs come from POOM
+         * crums and are one-story. */
         inc = tumblerintdiff(&lwidth, &zero);
         tumblerincrement(&zero, shift, inc, &crumwidth.dsas[V]);
 #if DEBUG_LINKS

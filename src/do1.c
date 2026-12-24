@@ -43,6 +43,24 @@ static bool rearrangecutsok(typecutseq *cutseqptr) {
     return (TRUE);
 }
 
+/* The I-spans of a client's specset that are to be inserted into a POOM
+   (COPY, the endsets of CREATELINK): each width must be positive and
+   one-story, the count of a run of addresses at one level, since a POOM
+   crum's V width is made from it (insertpm()).  V-specs are not checked:
+   they are converted to I-spans through the POOM, one-story already. */
+static bool ispanwidthsok(typespecset specset) {
+    typespan *span;
+
+    for (; specset; specset = (typespecset)((typeitemheader *)specset)->next) {
+        if (((typeitemheader *)specset)->itemid != ISPANID)
+            continue;
+        span = (typespan *)specset;
+        if (span->width.sign || iszerotumbler(&span->width) || !is1story(&span->width))
+            return (FALSE);
+    }
+    return (TRUE);
+}
+
 /* Fixed: the cuts were not checked.  A cut before the text (1, i.e. 1.0),
    at 0, a displacement (0.5) or in another subspace (2.1, the link
    subspace) moved text there and left the document corrupt; a cut below a
@@ -59,11 +77,18 @@ bool dorearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr) {
             /*&& TRUE*/ /* ht stuff */);
 }
 
+/* Fixed: the widths of I-spans in the specset were not checked, so an
+   I-span reaching across levels (from a document's text into its links,
+   say) made a POOM crum whose V width was only the last digit of its I
+   width (an abort under CHECK_ENF, a corrupt document otherwise), and a
+   zero width aborted the backend.  Such a request now fails ("?") before
+   anything changes; see ispanwidthsok(). */
 bool docopy(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset specset) {
     typeispanset ispanset;
     /*  typeisa htisa;      */ typeorgl docorgl;
 
-    return (specset2ispanset(taskptr, specset, &ispanset, NOBERTREQUIRED) &&
+    return (ispanwidthsok(specset) &&
+            specset2ispanset(taskptr, specset, &ispanset, NOBERTREQUIRED) &&
             findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
             acceptablevsa(vsaptr, docorgl) &&
             (!CHECK_ENF || asserttreeisok((typecorecrum *)docorgl))
@@ -126,7 +151,9 @@ bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset
     typeorgl link;
 
     makehint(DOCUMENT, ATOM, LINKATOM, docisaptr, &hint);
-    return (createorglingranf(taskptr, granf, &hint, linkisaptr) &&
+    return (ispanwidthsok(fromspecset) && ispanwidthsok(tospecset) &&
+            ispanwidthsok(threespecset) && /* as for docopy(), before any change */
+            createorglingranf(taskptr, granf, &hint, linkisaptr) &&
             tumbler2spanset(taskptr, linkisaptr, &ispanset) &&
             findnextlinkvsa(taskptr, docisaptr, &linkvsa) &&
             docopy(taskptr, docisaptr, &linkvsa, (typespecset)ispanset) &&

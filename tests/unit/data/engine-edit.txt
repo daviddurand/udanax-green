@@ -731,3 +731,26 @@ scenario relation-with-repeated-piece
     febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.13~ 5~1~t13~hijdefgabcdef
     xfail correspond.c:46 febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.10~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.13~ 10~4~0.1.1.0.1.0.1.0.1.8~0.1.1.0.1.0.1.1.0.1.1~1.3~0.1.1.0.1.0.1.0.1.4~0.1.1.0.1.0.1.1.0.1.4~1.4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.8~1.3~0.1.1.0.1.0.1.0.1.4~0.1.1.0.1.0.1.1.0.1.11~1.3~
 end
+
+# COPY and CREATELINK with I-spans ("s" items): a one-story width copies
+# that run of content; a width across levels (from the text into the link
+# subspace) or a zero width fails the request and changes nothing (the
+# document stays empty, and RETRIEVEDOCVSPANSET of an empty one fails).
+# (insertpm() made the V width from the I width's last digit, so a
+# document got a corrupt crum, and a zero width aborted the backend.)
+scenario copy-ispan-widths
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld~ 35~0.1.1.0.1.0.1~0~
+    febe 11~ 11~0.1.1.0.1.0.2~
+    febe 35~0.1.1.0.1.0.2~2~1~ 35~0.1.1.0.1.0.2~
+    febe 2~0.1.1.0.1.0.2~0.1.1~1~s~0.1.1.0.1.0.1.0.1.1~7.1.3~ ?
+    febe 2~0.1.1.0.1.0.2~0.1.1~1~s~0.1.1.0.1.0.1.0.1.1~0~ ?
+    febe 27~0.1.1.0.1.0.2~1~s~0.1.1.0.1.0.1.0.1.1~7.1.3~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ ?
+    febe 1~0.1.1.0.1.0.2~ ?
+    febe 2~0.1.1.0.1.0.2~0.1.1~1~s~0.1.1.0.1.0.1.0.1.1~8.5~ 2~
+    febe 1~0.1.1.0.1.0.2~ 1~1~0.1.1~1.5~
+    febe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.5~ 5~1~t5~hello
+    febe 27~0.1.1.0.1.0.2~1~s~0.1.1.0.1.0.1.0.1.1~8.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.2.0.2.1~
+    checktrees
+end
