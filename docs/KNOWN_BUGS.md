@@ -27,9 +27,9 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Logic errors | 18 |
 | Server robustness / security | 13 |
 | Error handling / crash consistency | 10 |
-| Use-after-free / leaks / stale data | 1 |
+| Use-after-free / leaks / stale data | 2 |
 | Informational (not bugs) | 2 |
-| **Total** | **44** |
+| **Total** | **45** |
 
 ## Logic errors (18)
 
@@ -87,11 +87,12 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
 
-## Use-after-free / leaks / stale data (1)
+## Use-after-free / leaks / stale data (2)
 
 Lifetime errors: freed or dangling memory, resource leaks, stale caches.
 
 - `src/diskspace.c:42` -- disk space leaks: three kinds of dead space are never reused.
+- `src/multiloaf.c:391` -- the hash-table cell found above is unlinked but never freed (newptr is reused for the ordered-table cell): one cell leaks per call -- each time a fresh, partly filled block is freed (diskfree() -> removefromfreediskst...
 
 ## Informational (not bugs) (2)
 

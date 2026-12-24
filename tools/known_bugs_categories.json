@@ -34,6 +34,7 @@
   }
  ],
  "notes": {
+  "the hash-table cell found above is unlinked but never freed (newptr is": "Use-after-free / leaks / stale data",
   "disk space leaks: three kinds of dead space are never reused. (1) A bl": "Use-after-free / leaks / stale data",
   "silent truncation. A result that needs more than NPLACES digits (b's f": "Overflow / silent truncation",
   "data loss under memory pressure: with a small crum budget (memory.crum": "Error handling / crash consistency",

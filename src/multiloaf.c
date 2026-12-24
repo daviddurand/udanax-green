@@ -388,6 +388,14 @@ void deletefromfreediskstructures(freediskentry *diskentry) {
     else {
         oldptr->next = newptr->next;
     }
+    /* REVIEW(c17): the hash-table cell found above is unlinked but never
+       freed (newptr is reused for the ordered-table cell): one cell leaks
+       per call -- each time a fresh, partly filled block is freed
+       (diskfree() -> removefromfreediskstructures()).  And when the entry
+       is missing from its ordered-table bucket (an inconsistent table),
+       newptr is still the hash cell, so the ordered list is spliced with a
+       hash-chain pointer and the hash cell is freed: corruption instead of
+       an error (changefreediskstructures() had the same bugs, fixed). */
     /*then delete stuff left lying around  do this more efficiently later */
     free((char *)newptr->stuff);
     free((char *)newptr);
