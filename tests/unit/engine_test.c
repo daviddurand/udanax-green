@@ -378,13 +378,9 @@ static bool op_reap(char **in, char **out) {
     return TRUE;
 }
 
-/* The number of blocks of enf.enf allocated in the (in-core) bitmap. */
+/* The number of blocks of enf.enf in use. */
 static INT blocksinuse(void) {
-    INT n = 0, b;
-
-    for (b = 0; b < (INT)BITMAPSIZE * 8; ++b)
-        n += isalloced(b) ? 1 : 0;
-    return n;
+    return diskblocksinuse();
 }
 
 #define BLOCKMARKFILE "blocksmark" /* in the scenario's directory */

@@ -6,19 +6,27 @@
 * license.html.  If this file is absent, a copy can be found at
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
-
 /*
-#include <sys/types.h>
-#include <sys/stat.h>
-*/
+ * diskalloc.c -- the blocks of enf.enf: which are in use, the checkpoint
+ * slots, and the space map saved at each checkpoint (docs/storage.md).
+ *
+ * In memory, a bit per block below the high-water mark says whether it is
+ * in use; diskalloc() takes the lowest free block, or grows the file.  There
+ * is no size limit but the device's.  (This replaced a fixed 50-block
+ * bitmap rewritten in place at each checkpoint, which capped enf.enf at
+ * about 400 MB.)
+ *
+ * A checkpoint writes the space map (diskspace.c: the blocks in use with
+ * their loaves) into newly allocated blocks, then the slot that names it.
+ * Opening reads the slot and the map: every block below the high-water mark
+ * that the map does not list is free.  The previous map's blocks, like
+ * dead loaves, are freed only once the new slot is durable.
+ */
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include "crum.h"
 #include "coredisk.h"
-
-/* Was a tentative definition in coredisk.h. */
-struct structdiskheader diskheader;
 
 typediskloafptr granfroot = {DISKPTRNULL, 0};
 typediskloafptr spanfroot = {DISKPTRNULL, 0};
@@ -27,101 +35,132 @@ uint64_t checkpointsequence = 0;
 bool maximumsetupsizehasbeenhit = FALSE;
 INT maximumsetupsize = 0;
 
-static char mask[8] = {1, 2, 4, 8, 16, 32, 64, 128};
+/* Blocks in use: a bit per block below highwater. */
+static unsigned char *inuse;
+static INT inusesize; /* bytes of inuse */
+static INT highwater = FIRSTDATABLOCK;
+static INT lowestfree = FIRSTDATABLOCK; /* no free block below this */
 
-INT isalloced(INT n) {
-    /* Fixed: used "|" (always nonzero) and the wrong sense; a set bit in the
-       bitmap means the block is FREE.  (Currently unused.) */
-    return (!(diskheader.bitmap[n / 8] & mask[n % 8]));
+/* The blocks of the space map of the last checkpoint (freed at the next). */
+static INT *mapblocks;
+static INT nmapblocks;
+
+/* What the last valid slot says about the space map (readcheckpoint()). */
+static INT slotmapblock = DISKPTRNULL;
+static uint32_t slotmaplength, slotmapchecksum;
+static INT slothighwater = FIRSTDATABLOCK;
+
+static bool isinuse(INT n) {
+    return n >= FIRSTDATABLOCK && n < highwater && (inuse[n / 8] >> (n % 8)) & 1;
 }
-typediskloafptr diskalloc(void)
-/*  Find an unallocated loaf on the the disk,
-*       allocate it (take it off the free list), and
-*       return something thru which I can deal with it.
-*/
-{
-    INT i, j;
-    typediskloafptr ret;
 
-    for (i = 0; i < (INT)BITMAPSIZE && !diskheader.bitmap[i]; ++i)
-        ;
-    /* REVIEW(c17): a full bitmap is an exhausted limit, not a broken invariant:
-       it should be xu_fail(XU_ELIMIT, ...) (headers/xuerror.h), not gerror().
-       The backend aborts either way when this is reached after the request's
-       first change, but it is reported as an internal error, and a request
-       that has changed nothing yet could fail cleanly.  No test: filling the
-       bitmap takes a file of about 400 MB. */
-    if (i == BITMAPSIZE)
-        gerror("Out of diskalloc bitmap space.\n");
+static void setinuse(INT n, bool used) {
+    if (n / 8 >= inusesize) {
+        INT size = inusesize ? inusesize : 256;
+        unsigned char *p;
 
-    for (j = 0; j < 8; ++j) {
-        if (diskheader.bitmap[i] & mask[j]) {
-            diskheader.bitmap[i] = diskheader.bitmap[i] & ~mask[j];
-            break;
-        }
+        while (n / 8 >= size)
+            size *= 2;
+        if (!(p = realloc(inuse, (size_t)size)))
+            gerror("diskalloc: out of memory\n");
+        memset(p + inusesize, 0, (size_t)(size - inusesize));
+        inuse = p;
+        inusesize = size;
     }
-    ret.diskblocknumber = i * 8 + j;
-    ret.insidediskblocknumber = 0 /*1*/;
+    if (used)
+        inuse[n / 8] |= (unsigned char)(1u << (n % 8));
+    else
+        inuse[n / 8] &= (unsigned char)~(1u << (n % 8));
+}
+
+/* Forget which blocks are in use; the file has blocks below highwater. */
+static void resetinuse(INT newhighwater) {
+    free(inuse);
+    inuse = NULL;
+    inusesize = 0;
+    free(mapblocks);
+    mapblocks = NULL;
+    nmapblocks = 0;
+    highwater = newhighwater;
+    lowestfree = FIRSTDATABLOCK;
+    if (highwater > FIRSTDATABLOCK)
+        setinuse(highwater - 1, FALSE); /* size the bit array */
+}
+
+/* Mark block n in use (reading the space map); FALSE if it is not a
+   block of the file or is already in use. */
+bool diskmarkinuse(INT n) {
+    if (n < FIRSTDATABLOCK || n >= highwater || isinuse(n))
+        return FALSE;
+    setinuse(n, TRUE);
+    return TRUE;
+}
+
+/* The number of blocks in use (for the tests). */
+INT diskblocksinuse(void) {
+    INT n, count = 0;
+
+    for (n = FIRSTDATABLOCK; n < highwater; ++n)
+        count += isinuse(n);
+    return count;
+}
+
+/*
+ * diskalloc() -- a free block: the lowest one, or a new one at the end of
+ * the file.
+ */
+/* Fixed: a full bitmap (about 400 MB of file) aborted with gerror(); the
+   bitmap is gone, and the file grows as far as the device allows. */
+typediskloafptr diskalloc(void) {
+    typediskloafptr ret;
+    INT n;
+
+    for (n = lowestfree; n < highwater && isinuse(n); ++n)
+        ;
+    if (n == highwater) {
+        if (highwater == INT32_MAX)
+            xu_fail(XU_ELIMIT, "enf.enf has 2^31 blocks");
+        ++highwater;
+    }
+    setinuse(n, TRUE);
+    lowestfree = n + 1;
+    ret.diskblocknumber = n;
+    ret.insidediskblocknumber = 0;
     if (maximumsetupsize && ret.diskblocknumber >= maximumsetupsize) {
         maximumsetupsizehasbeenhit = TRUE;
     }
-    /*fprintf(stderr,"diskalloc returns %d:%d\n",ret.diskblocknumber, ret.insidediskblocknumber);*/
     return (ret);
 }
 
-/* Return the named piece of disk to free space,
-*       i.e. de-allocate it
-*/
-void diskfree(typediskloafptrdigit loafptr) {
-
-    if (loafptr == DISKPTRNULL)
+/* Return block n to free space. */
+void diskfree(typediskloafptrdigit n) {
+    if (n == DISKPTRNULL)
         return;
-    if (!goodblock(loafptr)) {
+    if (!isinuse(n)) {
         gerror("Unallocated block in diskfree.\n");
     }
-    diskheader.bitmap[loafptr / 8] = diskheader.bitmap[loafptr / 8] | mask[loafptr % 8];
+    setinuse(n, FALSE);
+    if (n < lowestfree)
+        lowestfree = n;
     /* Fixed: a freed block stayed in the block cache (so it could still be
        read, see cashedisk.c) and in the partial-allocation free tables (so
        partialdiskalloc() handed out space in it, and writing there aborted
        or gave the block two owners once it was reallocated). */
-    removefromhash(loafptr);
-    removefromfreediskstructures(loafptr);
+    removefromhash(n);
+    removefromfreediskstructures(n);
 }
 
-void diskset(typediskloafptrdigit loafptr) {
-
-    if (loafptr == DISKPTRNULL)
-        return;
-    /* Fixed: this aborted unless the block was ALREADY allocated
-       (goodblock()), so it could only clear a bit that was already clear --
-       it could not mark a free block as used, which is its job.  Now only a
-       block number outside the bitmap is an error. */
-    if (loafptr <= 0 || loafptr >= (typediskloafptrdigit)(BITMAPSIZE * 8)) {
-        gerror("Bad block number in diskset.\n");
-    }
-    diskheader.bitmap[loafptr / 8] = diskheader.bitmap[loafptr / 8] & ~mask[loafptr % 8];
+/* Fixed: there was no range check, so a negative block number (e.g.
+   DISKPTRNULL) or one past the bitmap from a corrupt disk pointer read
+   outside the bitmap.  Such numbers are never good blocks. */
+bool goodblock(typediskloafptrdigit diskptr) {
+    return isinuse(diskptr);
 }
 
-/* Read the bitmap of an existing enf.enf. */
-bool readallocinfo(int fd) {
-    /* Fixed: a short read of the ~50 KB bitmap was accepted, leaving the
-       rest of diskheader as it was.  (The bitmap is raw bytes, the same
-       on every ABI: an array of char.) */
-    if (!readfully(fd, (off_t)BITMAPDISKLOCATION * NUMBYTESINLOAF, &diskheader,
-                   sizeof(diskheader))) {
-        fprintf(stderr, "cannot read the bitmap of enf.enf (%s)\n",
-                errno ? strerror(errno) : "the file is too short");
-        gerror("enf.enf: short read\n");
-    }
-    enffiledes = fd;
-    return (TRUE);
-}
-
-/* A new enf.enf: every block free except the slots, the bitmap and the
-   reserved block after it (rounded up to a byte, so up to block 55). */
+/* A new enf.enf: no block in use. */
 void initheader(void) {
-    setmem(diskheader.bitmap, sizeof(diskheader.bitmap), 0xff); /* free all */
-    clear(diskheader.bitmap, (PARTIALFREEDISKLOCATION + 1) / 8 + 1);
+    resetinuse(FIRSTDATABLOCK);
+    slotmapblock = DISKPTRNULL;
     initincorealloctables();
 }
 
@@ -130,26 +169,7 @@ void diskallocexit(int fd) {
     writecheckpoint(fd);
 }
 
-/* Write the bitmap. */
-void writeallocinfo(int fd) {
-
-    /* Fixed: only -1 was treated as failure; a short write of this ~50 KB
-       bitmap was accepted. */
-    /* REVIEW(c17): the bitmap is rewritten in place; that is safe
-       (diskspace.c: no block it lists as free is used by the last
-       checkpoint or the next), but after a crash before the slot is
-       written, the blocks allocated since the last checkpoint stay
-       allocated for good (a leak, until the space map replaces the
-       bitmap: docs/TODO.md item 1). */
-    diskwritehook();
-    if (!writefully(fd, (off_t)BITMAPDISKLOCATION * NUMBYTESINLOAF, &diskheader,
-                    sizeof(diskheader))) {
-        fprintf(stderr, "cannot write the bitmap of enf.enf (%s)\n", strerror(errno));
-        gerror("enf.enf: write failed\n");
-    }
-}
-
-/* FNV-1a, for the checkpoint slots. */
+/* FNV-1a, for the checkpoint slots and the space map. */
 static uint32_t checksumof(const void *p, size_t n) {
     const unsigned char *b = p;
     uint32_t h = 2166136261u;
@@ -161,10 +181,46 @@ static uint32_t checksumof(const void *p, size_t n) {
     return h;
 }
 
+/*
+ * readallocinfo(fd) -- after readcheckpoint(): read the space map the slot
+ * names, and with it which blocks are in use.  A map that is short,
+ * corrupt or names impossible blocks means enf.enf is damaged: stop.
+ */
+bool readallocinfo(int fd) {
+    unsigned char *buf;
+    size_t have = 0;
+    INT block;
+    typespacemapblock mb;
+
+    resetinuse(slothighwater);
+    initincorealloctables();
+    enffiledes = fd;
+    if (!(buf = malloc(slotmaplength ? slotmaplength : 1)))
+        gerror("readallocinfo: out of memory\n");
+    for (block = slotmapblock; block != DISKPTRNULL; block = mb.next) {
+        if (!diskmarkinuse(block) ||
+            !readfully(fd, (off_t)block * NUMBYTESINLOAF, &mb, sizeof(mb)) ||
+            mb.used > sizeof(mb.data) || have + mb.used > slotmaplength) {
+            fprintf(stderr, "enf.enf: bad space-map block %" XU_PRId "\n", block);
+            gerror("enf.enf: the space map is damaged\n");
+        }
+        memcpy(buf + have, mb.data, mb.used);
+        have += mb.used;
+        mapblocks = realloc(mapblocks, (size_t)(nmapblocks + 1) * sizeof(*mapblocks));
+        if (!mapblocks)
+            gerror("readallocinfo: out of memory\n");
+        mapblocks[nmapblocks++] = block;
+    }
+    if (have != slotmaplength || checksumof(buf, have) != slotmapchecksum)
+        gerror("enf.enf: the space map is damaged (length or checksum)\n");
+    spacemapload(buf, have);
+    free(buf);
+    return (TRUE);
+}
+
 /* Read checkpoint slot 0 or 1; TRUE if it is valid for this build. */
 static bool readslot(int fd, int which, typecheckpointslot *slot) {
-    if (lseek(fd, (off_t)which * NUMBYTESINLOAF, SEEK_SET) < 0 ||
-        read(fd, (char *)slot, sizeof(*slot)) != (ssize_t)sizeof(*slot))
+    if (!readfully(fd, (off_t)which * NUMBYTESINLOAF, slot, sizeof(*slot)))
         return (FALSE);
     return (slot->magic == ENFMAGIC && slot->format == ENFFORMAT &&
             slot->checksum == checksumof(slot, offsetof(typecheckpointslot, checksum)));
@@ -172,10 +228,10 @@ static bool readslot(int fd, int which, typecheckpointslot *slot) {
 
 /*
  * readcheckpoint(fd) -- read the newer valid checkpoint slot of an existing
- * enf.enf: the roots and the sequence number.  A file without a valid slot
- * (damaged, or not this format) is refused: the backend stops rather than
- * discard its contents.  So is one made with another block size or number
- * of tumbler places.
+ * enf.enf: the roots, the space map's place and the sequence number.  A
+ * file without a valid slot (damaged, or not this format) is refused: the
+ * backend stops rather than discard its contents.  So is one made with
+ * another block size or number of tumbler places.
  */
 /* Fixed: an existing file whose header said !hasenftops (e.g. after a
    crash before the header was written, or a short read) was silently
@@ -199,32 +255,64 @@ bool readcheckpoint(int fd) {
                 (unsigned)use->blocksize, (unsigned)use->places, (int)NUMBYTESINLOAF, NPLACES);
         gerror("enf.enf was made by another configuration\n");
     }
+    if (use->highwater < FIRSTDATABLOCK ||
+        (use->mapblock != DISKPTRNULL &&
+         (use->mapblock < FIRSTDATABLOCK || use->mapblock >= use->highwater)))
+        gerror("enf.enf: bad checkpoint slot\n");
     checkpointsequence = use->sequence;
     granfroot.diskblocknumber = use->granfblock;
     granfroot.insidediskblocknumber = use->granfinside;
     spanfroot.diskblocknumber = use->spanfblock;
     spanfroot.insidediskblocknumber = use->spanfinside;
+    slothighwater = use->highwater;
+    slotmapblock = use->mapblock;
+    slotmaplength = use->maplength;
+    slotmapchecksum = use->mapchecksum;
     return (TRUE);
 }
 
 /* Fixed: crash consistency: blocks the last checkpoint used were written
    in place before the new slot -- new loaves packed into partly filled
-   committed blocks, refcounts, the partial-free table -- so a crash part
-   way through a checkpoint left the old slot pointing at modified blocks,
-   and a bitmap that could list blocks in use as free.  Now a committed
-   block is never written and a dead one is freed only after the next
-   checkpoint (diskspace.c).  Shown by tests/unit/data/engine-crash.txt. */
+   committed blocks, refcounts, the partial-free table, the bitmap -- so a
+   crash part way through a checkpoint left the old slot pointing at
+   modified blocks, and a bitmap that could list blocks in use as free (or,
+   later, leak the blocks allocated since the last checkpoint).  Now a
+   committed block is never written, a dead one is freed only after the
+   next checkpoint (diskspace.c), and the space map is written to new
+   blocks.  Shown by tests/unit/data/engine-crash.txt. */
 /*
- * writecheckpoint(fd) -- commit what has been written: the bitmap, then
- * (after an fsync) the next checkpoint slot, which names the roots
- * granfroot and spanfroot (writeenfilades() has written them), then an
- * fsync.  Then the blocks the new checkpoint no longer uses are freed and
- * the fresh ones are committed (spacecheckpointed()).
+ * writecheckpoint(fd) -- commit what has been written: the space map, into
+ * newly allocated blocks; an fsync; the next checkpoint slot, which names
+ * the roots granfroot and spanfroot (writeenfilades() has written them)
+ * and the map; an fsync.  Then the blocks the new checkpoint no longer
+ * uses -- dead loaves' blocks and the old map's -- are freed and the fresh
+ * ones are committed (spacecheckpointed()).
  */
 void writecheckpoint(int fd) {
     typecheckpointslot slot;
+    typespacemapblock mb;
+    unsigned char *map;
+    size_t length, done;
+    INT nblocks, i, *blocks;
 
-    writeallocinfo(fd);
+    length = spacemapsave(&map);
+    nblocks = (INT)((length + sizeof(mb.data) - 1) / sizeof(mb.data));
+    if (!(blocks = malloc((size_t)(nblocks ? nblocks : 1) * sizeof(*blocks))))
+        gerror("writecheckpoint: out of memory\n");
+    for (i = 0; i < nblocks; ++i)
+        blocks[i] = diskalloc().diskblocknumber;
+    for (i = 0, done = 0; i < nblocks; ++i) {
+        memset(&mb, 0, sizeof(mb));
+        mb.next = i + 1 < nblocks ? (int32_t)blocks[i + 1] : DISKPTRNULL;
+        mb.used = (uint32_t)(length - done < sizeof(mb.data) ? length - done : sizeof(mb.data));
+        memcpy(mb.data, map + done, mb.used);
+        done += mb.used;
+        diskwritehook();
+        if (!writefully(fd, (off_t)blocks[i] * NUMBYTESINLOAF, &mb, sizeof(mb))) {
+            fprintf(stderr, "cannot write the space map (%s)\n", strerror(errno));
+            gerror("enf.enf: write failed\n");
+        }
+    }
     if (fsync(fd) != 0) {
         perror("fsync");
         gerror("fsync failed\n");
@@ -239,30 +327,27 @@ void writecheckpoint(int fd) {
     slot.granfinside = (int32_t)granfroot.insidediskblocknumber;
     slot.spanfblock = (int32_t)spanfroot.diskblocknumber;
     slot.spanfinside = (int32_t)spanfroot.insidediskblocknumber;
+    slot.highwater = (int32_t)highwater;
+    slot.mapblock = nblocks ? (int32_t)blocks[0] : DISKPTRNULL;
+    slot.maplength = (uint32_t)length;
+    slot.mapchecksum = checksumof(map, length);
     slot.checksum = checksumof(&slot, offsetof(typecheckpointslot, checksum));
-    if (lseek(fd, (off_t)(slot.sequence & 1) * NUMBYTESINLOAF, SEEK_SET) < 0) {
-        perror("lseek in writecheckpoint");
-        gerror("lseek failed\n");
-    }
     diskwritehook();
-    if (write(fd, (char *)&slot, sizeof(slot)) != (ssize_t)sizeof(slot)) {
-        perror("write in writecheckpoint");
-        gerror("write failed\n");
+    if (!writefully(fd, (off_t)(slot.sequence & 1) * NUMBYTESINLOAF, &slot, sizeof(slot))) {
+        fprintf(stderr, "cannot write the checkpoint slot (%s)\n", strerror(errno));
+        gerror("enf.enf: write failed\n");
     }
     if (fsync(fd) != 0) {
         perror("fsync");
         gerror("fsync failed\n");
     }
     checkpointsequence = slot.sequence;
+    free(map);
+    /* The new checkpoint is durable: the old map's blocks are free. */
+    for (i = 0; i < nmapblocks; ++i)
+        diskfree(mapblocks[i]);
+    free(mapblocks);
+    mapblocks = blocks;
+    nmapblocks = nblocks;
     spacecheckpointed();
-}
-
-bool goodblock(typediskloafptrdigit diskptr) {
-    /* Fixed: there was no range check, so a negative block number (e.g.
-       DISKPTRNULL, -1 -> mask[-1]) or one >= BITMAPSIZE*8 from a corrupt disk
-       pointer read outside bitmap[]/mask[] and could report a bogus block as
-       allocated.  Such numbers are never good blocks. */
-    if (diskptr <= 0 || diskptr >= (typediskloafptrdigit)(BITMAPSIZE * 8))
-        return (FALSE);
-    return (!(diskheader.bitmap[diskptr / 8] & mask[diskptr % 8]));
 }

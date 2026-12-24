@@ -21,11 +21,14 @@
 #   of the scenario cannot run after it.
 #
 # LAYOUT of a new enf.enf (both word sizes): blocks 0 and 1 are the two
-# checkpoint slots, the bitmap fills blocks 2..51, block 52 is reserved
-# (unused); the bitmap reserves 0..55 (rounded up to a byte), so
-# the first block diskalloc() hands out is 56.  A new file gets checkpoint
-# 1 (in slot 1); each close writes the next one, alternating slots.  Block
-# numbers below are literal.
+# checkpoint slots; diskalloc() hands out the lowest free block from 2 up,
+# or grows the file.  A checkpoint writes the space map (the blocks with
+# loaves) into the lowest free blocks before freeing the previous map's:
+# a small map takes one block.  A block below the high-water mark that the
+# map does not list is free after a reopen -- so a block allocated but
+# given no loaves does not survive one.  A new file gets checkpoint 1 (in
+# slot 1, no map); each close writes the next one, alternating slots.
+# Block numbers below are literal.
 #
 # OPERATIONS
 #   open new|existing       initenffile(); says whether enf.enf existed
@@ -40,9 +43,8 @@
 #   filesize N              size of enf.enf in bytes
 #   alloc N                 diskalloc() returns block N
 #   allocmany COUNT N       COUNT diskalloc()s, the last returns block N
-#   free N / set N          diskfree(N) / diskset(N)
-#   good N BOOL             goodblock(N): TRUE if block N is allocated
-#   isalloced N BOOL        isalloced(N)
+#   free N                  diskfree(N)
+#   good N BOOL             goodblock(N): TRUE if block N is in use
 #   rawwrite N HEX          actuallywriteloaf(): block N filled with byte HEX
 #   rawread N HEX           actuallyreadrawloaffromhash(): all bytes are HEX
 #   diskread N HEX          actuallyreadrawloaf() (bypasses the cache)
@@ -87,25 +89,20 @@
 # it, every new loaf goes to a new block, and no committed block is ever
 # written (writeloaf() aborts).
 
-# ------------------------------------------------------------- the bitmap
+# ------------------------------------------------------ allocating blocks
 
 scenario new-file
     open new
     sequence 1
-    filesize 53244                  # to the end of the bitmap, in block 51
-    good 0 false                    # block 0 is never "good"
-    good 1 true                     # the slots and the bitmap are reserved
-    good 51 true
-    good 52 true                    # partial-free table
-    good 53 true                    # reserved by rounding up to a byte
-    good 54 true
-    good 56 false
-    good 409535 false               # the last block the bitmap covers
-    isalloced 55 true
-    isalloced 56 false
-    # Block numbers outside the bitmap are never good (they used to index
-    # outside bitmap[]/mask[]).
-    good 409536 false
+    filesize 1088                   # slot 1 (block 1) is the last thing written
+    good 0 false                    # the slots are never "good"
+    good 1 false
+    good 2 false
+    alloc 2
+    good 2 true
+    good 3 false
+    # Block numbers outside the file are never good (they used to index
+    # outside the bitmap).
     good 1000000 false
     good -1 false                   # DISKPTRNULL
     good -8 false
@@ -113,73 +110,71 @@ end
 
 scenario alloc-sequence
     open new
-    alloc 56
-    alloc 57
-    alloc 58
-    good 56 true
-    good 57 true
-    good 58 true
-    good 59 false
-    isalloced 57 true
+    alloc 2
+    alloc 3
+    alloc 4
+    good 2 true
+    good 3 true
+    good 4 true
+    good 5 false
 end
 
 scenario alloc-across-a-bitmap-byte
     open new
-    allocmany 8 63
-    alloc 64
-    alloc 65
-    good 64 true
+    allocmany 8 9
+    alloc 10
+    alloc 11
+    good 10 true
 end
 
 scenario free-and-reuse
     open new
-    alloc 56
-    alloc 57
-    alloc 58
-    free 57
-    good 57 false
-    isalloced 57 false
-    alloc 57                        # the lowest free block is reused
-    alloc 59
+    alloc 2
+    alloc 3
+    alloc 4
+    free 3
+    good 3 false
+    alloc 3                         # the lowest free block is reused
+    alloc 5
 end
 
 scenario reuse-lowest-first
     open new
-    allocmany 10 65
-    free 63
-    free 58
-    free 60
-    alloc 58
-    alloc 60
-    alloc 63
-    alloc 66
+    allocmany 10 11
+    free 9
+    free 4
+    free 6
+    alloc 4
+    alloc 6
+    alloc 9
+    alloc 12
 end
 
 scenario free-all-then-alloc
     open new
-    alloc 56
-    alloc 57
-    free 57
-    free 56
-    alloc 56
+    alloc 2
+    alloc 3
+    free 3
+    free 2
+    alloc 2
 end
 
 scenario free-null-pointer-is-ignored
     open new
     free -1
-    alloc 56
+    alloc 2
 end
 
 scenario free-unallocated-aborts
     open new
-    free 56 abort
+    free 2 abort
 end
 
 scenario free-twice-aborts
     open new
-    alloc 56
-    free 56
-    free 56 abort
+    alloc 2
+    free 2
+    free 2 abort
 end
 
 scenario free-block-0-aborts
@@ -187,77 +182,62 @@ scenario free-block-0-aborts
     free 0 abort
 end
 
-scenario set-allocated-block
+# There is no limit on the size of the file but the device's (the bitmap
+# capped it at 409,536 blocks).
+scenario the-file-grows
     open new
-    alloc 56
-    set 56
-    good 56 true
-    alloc 57
+    allocmany 5000 5001
+    good 5001 true
+    free 4000
+    alloc 4000
+    alloc 5002
 end
 
-# diskset() marks a free block as used (it used to abort unless the block
-# was already allocated).
-scenario set-free-block
-    open new
-    alloc 56
-    set 57
-    good 57 true
-    alloc 58
-end
+# ----------------------------------------------- the space map (reopen)
 
-scenario set-null-is-ignored
+# Blocks with loaves survive a reopen; the space map lists them.  The
+# first checkpoint's map goes into block 4, the second's into 5 (4 is
+# still the last checkpoint's map while 5 is written), then 4 is free.
+scenario blocks-survive-reopen
     open new
-    set -1
-    alloc 56
-end
-
-scenario set-outside-the-bitmap-aborts
-    open new
-    set 409536 abort
-end
-
-# ------------------------------------------- header persistence (reopen)
-
-scenario header-survives-reopen
-    open new
-    alloc 56
-    alloc 57
-    alloc 58
-    alloc 59
-    free 57
+    put A 600 2.0 new
+    put B 600 3.0 new
     close
     reopen existing
     sequence 2
-    good 56 true
-    good 57 false
-    good 58 true
-    good 59 true
-    good 60 false
-    alloc 57
-    alloc 60
+    good 2 true
+    good 3 true
+    good 4 true                     # the space map
+    good 5 false
+    get A
+    get B
+    space 2 committed 1 600
+    put C 600 5.0 new
+    close
+    reopen existing
+    good 4 false                    # the first map, freed
+    good 6 true                     # the second
+    get C
 end
 
-scenario reopen-twice
+# A block allocated but given no loaves is not in the space map: after a
+# reopen it is free.
+scenario raw-blocks-do-not-survive-reopen
     open new
-    alloc 56
+    alloc 2
+    rawwrite 2 11
     close
     reopen existing
-    alloc 57
-    free 56
-    close
-    reopen existing
-    good 56 false
-    good 57 true
-    alloc 56
-    alloc 58
+    good 2 false
+    alloc 2
 end
 
 scenario close-writes-a-checkpoint
     open new
-    alloc 56
+    put A 100 2.0 new
     close
     sequence 2
-    filesize 53244
+    filesize 4096                   # blocks 0 to 3: the map is block 3
 end
 
 # Opening uses the valid slot with the higher sequence number; a damaged
@@ -285,183 +265,167 @@ scenario no-valid-slot
     reopen abort
 end
 
+# A space map of several blocks: 300 entries of about 8 bytes.
 scenario many-blocks-survive-reopen
     open new
-    allocmany 1000 1055
-    free 500
-    free 1000
+    putmany 300 600 2
     close
     reopen existing
-    good 499 true
-    good 500 false
-    good 1000 false
-    good 1055 true
-    good 1056 false
-    alloc 500
-    alloc 1000
-    alloc 1056
+    good 2 true
+    good 301 true
+    good 302 true                   # the space map: blocks 302 to 304
+    good 304 true
+    good 305 false
+    count 2 1
+    count 301 1
+    space 301 committed 1 600
 end
 
 # ------------------------------------------------- raw blocks and cache
 
 scenario raw-write-read
     open new
-    alloc 56
-    rawwrite 56 a5
-    cached 56 true
-    rawread 56 a5
-    diskread 56 a5
-    rawwrite 56 3c
-    rawread 56 3c
-    diskread 56 3c
-end
-
-scenario raw-blocks-survive-reopen
-    open new
-    alloc 56
-    alloc 57
-    rawwrite 56 11
-    rawwrite 57 22
-    close
-    reopen existing
-    cached 56 false
-    rawread 56 11
-    cached 56 true
-    rawread 57 22
-    diskread 56 11
+    alloc 2
+    rawwrite 2 a5
+    cached 2 true
+    rawread 2 a5
+    diskread 2 a5
+    rawwrite 2 3c
+    rawread 2 3c
+    diskread 2 3c
 end
 
 scenario cache-is-write-through
     open new
-    alloc 56
-    rawwrite 56 77
+    alloc 2
+    rawwrite 2 77
     dropcache
-    cached 56 false
-    diskread 56 77
-    rawread 56 77
+    cached 2 false
+    diskread 2 77
+    rawread 2 77
 end
 
 scenario read-unallocated-aborts
     open new
-    diskread 56 abort
+    diskread 2 abort
 end
 
 scenario write-unallocated-aborts
     open new
-    rawwrite 56 00 abort
+    rawwrite 2 00 abort
 end
 
 # Blocks 56 and 357 share a cache slot (HASHSIZE 301).
 scenario cache-collision
     open new
-    allocmany 302 357
-    rawwrite 56 11
-    cached 56 true
-    rawwrite 357 22
-    cached 357 true
-    cached 56 false                 # evicted
-    rawread 56 11                   # re-read from disk
-    cached 56 true
-    cached 357 false
-    rawread 357 22
+    allocmany 302 303
+    rawwrite 2 11
+    cached 2 true
+    rawwrite 303 22
+    cached 303 true
+    cached 2 false                  # evicted
+    rawread 2 11                    # re-read from disk
+    cached 2 true
+    cached 303 false
+    rawread 303 22
 end
 
 # Block numbers that hash to slot 0 (multiples of 301) are cached like any
 # other (0 used to mean "not cached").
 scenario cache-slot-zero
     open new
-    allocmany 246 301
-    rawwrite 301 33
-    rawread 301 33
-    diskread 301 33
-    cached 301 true
-    rawwrite 301 44
-    rawread 301 44
+    allocmany 246 247
+    rawwrite 247 33
+    rawread 247 33
+    diskread 247 33
+    cached 247 true
+    rawwrite 247 44
+    rawread 247 44
 end
 
 # Freeing a block drops it from the cache, so reading it aborts instead
 # of returning the stale contents.
 scenario read-freed-block
     open new
-    alloc 56
-    rawwrite 56 44
-    cached 56 true
-    free 56
-    cached 56 false
-    rawread 56 abort
+    alloc 2
+    rawwrite 2 44
+    cached 2 true
+    free 2
+    cached 2 false
+    rawread 2 abort
 end
 
 scenario freed-block-reallocated
     open new
-    alloc 56
-    rawwrite 56 44
-    free 56
-    alloc 56
-    cached 56 false
-    rawwrite 56 55
-    rawread 56 55
-    diskread 56 55
+    alloc 2
+    rawwrite 2 44
+    free 2
+    alloc 2
+    cached 2 false
+    rawwrite 2 55
+    rawread 2 55
+    diskread 2 55
 end
 
 scenario read-freed-block-uncached
     open new
-    alloc 56
-    rawwrite 56 44
-    free 56
+    alloc 2
+    rawwrite 2 44
+    free 2
     dropcache
-    rawread 56 abort
+    rawread 2 abort
 end
 
 # ------------------------------------------- loaves and partial blocks
 
 scenario one-loaf
     open new
-    put A 100 56.0 new
+    put A 100 2.0 new
     get A
-    count 56 1
-    live 56 1
-    good 56 true
-    fits 50 56                      # 918 bytes free
-    fits 899 56
+    count 2 1
+    live 2 1
+    good 2 true
+    fits 50 2                       # 918 bytes free
+    fits 899 2
     fits 900 none                   # 918 is in the same 50-byte bucket
 end
 
 scenario three-loaves-in-one-block
     open new
-    put A 100 56.0 new
-    put B 200 56.1 old
-    put C 300 56.2 old
-    count 56 3
-    live 56 3
+    put A 100 2.0 new
+    put B 200 2.1 old
+    put C 300 2.2 old
+    count 2 3
+    live 2 3
     get A
     get B
     get C
-    put D 500 57.0 new # only 418 bytes left in 56
-    put E 300 56.3 old
-    put F 300 57.1 old
+    put D 500 3.0 new  # only 418 bytes left in 56
+    put E 300 2.3 old
+    put F 300 3.1 old
     get A
     get B
     get C
     get D
     get E
     get F
-    count 56 4
-    count 57 2
+    count 2 4
+    count 3 2
 end
 
 scenario loaves-survive-reopen
     open new
-    put A 100 56.0 new
-    put B 150 56.1 old
-    put C 800 57.0 new
+    put A 100 2.0 new
+    put B 150 2.1 old
+    put C 800 3.0 new
     close
     reopen existing
     get A
     get B
     get C
     fits 100 none                   # committed blocks are not packed
-    put D 100 58.0 new
-    put E 60 58.1 old
+    put D 100 5.0 new               # 4 is the space map
+    put E 60 5.1 old
     close
     reopen existing
     get A
@@ -469,9 +433,9 @@ scenario loaves-survive-reopen
     get C
     get D
     get E
-    count 56 2
-    count 57 1
-    count 58 2
+    count 2 2
+    count 3 1
+    count 5 2
 end
 
 # The largest loaf (MAXUNTERLOAFSPACE: 952, 927 or 847 bytes with 11, 16
@@ -481,17 +445,17 @@ end
 # 50-byte bucket than the loaf.)
 scenario full-block
     open new
-    p11 put A 952 56.0 new
-    p16 put A 927 56.0 new
-    p32 put A 847 56.0 new
+    p11 put A 952 2.0 new
+    p16 put A 927 2.0 new
+    p32 put A 847 2.0 new
     get A
-    blockowner 56 granf 7
-    put B 10 56.1 old               # 55, 80 or 160 bytes left
-    p11 fits 49 56
+    blockowner 2 granf 7
+    put B 10 2.1 old                # 55, 80 or 160 bytes left
+    p11 fits 49 2
     p11 fits 50 none
-    p16 fits 49 56
+    p16 fits 49 2
     p16 fits 50 none
-    p32 fits 149 56
+    p32 fits 149 2
     p32 fits 150 none
     get A
     get B
@@ -499,25 +463,25 @@ end
 
 scenario documents-and-granf-do-not-share-blocks
     open new
-    put A 100 56.0 new
+    put A 100 2.0 new
     owner 1.1.0.1.0.1
-    put B 100 57.0 new
-    blockowner 57 1.1.0.1.0.1 15
-    put C 100 57.1 old
+    put B 100 3.0 new
+    blockowner 3 1.1.0.1.0.1 15
+    put C 100 3.1 old
     owner 1.1.0.1.0.2
-    put D 100 58.0 new
+    put D 100 4.0 new
     owner granf
-    put E 100 56.1 old
+    put E 100 2.1 old
     owner spanf
-    put F 100 59.0 new
-    blockowner 59 spanf 7
+    put F 100 5.0 new
+    blockowner 5 spanf 7
     get A
     get B
     get C
     get D
     get E
     get F
-    blockowner 56 granf 7
+    blockowner 2 granf 7
 end
 
 # An address of the most places, each of the largest digit, takes the most
@@ -525,34 +489,34 @@ end
 scenario longest-owner
     open new
     p11 owner 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647
-    p11 put A 952 56.0 new
-    p11 blockowner 56 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647 64
+    p11 put A 952 2.0 new
+    p11 blockowner 2 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647 64
     p16 owner 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647
-    p16 put A 927 56.0 new
-    p16 blockowner 56 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647 89
+    p16 put A 927 2.0 new
+    p16 blockowner 2 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647 89
     p32 owner 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647
-    p32 put A 847 56.0 new
-    p32 blockowner 56 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647 170
+    p32 put A 847 2.0 new
+    p32 blockowner 2 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647 170
     get A
 end
 
 scenario small-loaves-fill-a-block
     open new
-    put A 50 56.0 new
-    put B 50 56.1 old
-    put C 50 56.2 old
-    put D 50 56.3 old
-    put E 50 56.4 old
+    put A 50 2.0 new
+    put B 50 2.1 old
+    put C 50 2.2 old
+    put D 50 2.3 old
+    put E 50 2.4 old
     get A
     get C
     get E
-    live 56 5
+    live 2 5
 end
 
 scenario loaf-ending-6-bytes-before-block-end
     open new
-    put A 517 56.0 new # 500 bytes free
-    put B 493 56.1 old
+    put A 517 2.0 new  # 500 bytes free
+    put B 493 2.1 old
     get A
     get B
 end
@@ -561,8 +525,8 @@ end
 # tail (writeloaf() copied 6 bytes less than partialdiskalloc() gave out).
 scenario loaf-filling-a-block-exactly
     open new
-    put A 517 56.0 new # 500 bytes free
-    put B 499 56.1 old
+    put A 517 2.0 new  # 500 bytes free
+    put B 499 2.1 old
     get A
     get B
 end
@@ -571,19 +535,19 @@ end
 # block, nor touch the loaves after it (both used to happen).
 scenario rewrite-only-loaf
     open new
-    put A 100 56.0 new
+    put A 100 2.0 new
     rewrite A
     get A
-    count 56 1
+    count 2 1
 end
 
 scenario rewrite-first-of-two
     open new
-    put A 100 56.0 new
-    put B 100 56.1 old
+    put A 100 2.0 new
+    put B 100 2.1 old
     rewrite A
     get A
-    count 56 2
+    count 2 2
     get B
 end
 
@@ -593,7 +557,7 @@ end
 # checkpoint) nothing more is packed into the blocks already used.
 scenario committed-blocks-are-not-packed
     open new
-    putmany 126 600 56              # 418 bytes free in each block
+    putmany 126 600 2               # 418 bytes free in each block
     fillall 349 126                 # before a checkpoint: packed
     close
     reopen existing
@@ -602,19 +566,19 @@ end
 
 scenario checkpoint-stops-packing
     open new
-    put A 100 56.0 new
-    space 56 fresh 1 100
+    put A 100 2.0 new
+    space 2 fresh 1 100
     checkpoint
-    space 56 committed 1 100
+    space 2 committed 1 100
     fits 100 none
-    put B 100 57.0 new
-    put C 100 57.1 old
-    space 57 fresh 2 200
+    put B 100 4.0 new               # 3 is the space map
+    put C 100 4.1 old
+    space 4 fresh 2 200
 end
 
 scenario rewriting-a-committed-loaf-aborts
     open new
-    put A 100 56.0 new
+    put A 100 2.0 new
     rewrite A                       # fresh: in place
     get A
     checkpoint
@@ -627,65 +591,76 @@ end
 # checkpoint never used it.
 scenario dead-fresh-block-freed-at-once
     open new
-    put A 100 56.0 new
-    put B 200 56.1 old
+    put A 100 2.0 new
+    put B 200 2.1 old
     kill A
-    space 56 fresh 1 200
-    good 56 true
+    space 2 fresh 1 200
+    good 2 true
     kill B
-    good 56 false
-    space 56 unknown 0 0
-    put C 100 56.0 new              # reused at once
+    good 2 false
+    space 2 unknown 0 0
+    put C 100 2.0 new               # reused at once
 end
 
 # A committed one only once the next checkpoint is durable.
 scenario dead-committed-block-freed-after-checkpoint
     open new
-    put A 100 56.0 new
-    put B 200 56.1 old
+    put A 100 2.0 new
+    put B 200 2.1 old
     checkpoint
     kill A
     kill B
-    space 56 committed 0 0
-    good 56 true                    # the last checkpoint may still use it
-    put C 100 57.0 new
+    space 2 committed 0 0
+    good 2 true                     # the last checkpoint may still use it
+    put C 100 4.0 new               # 3 is the space map
     checkpoint
-    good 56 false
-    put D 100 56.0 new
+    good 2 false
+    put D 100 2.0 new
 end
 
-# A committed block first seen after a restart: its loaves are read from
-# the block, and all are assumed live.
+# After a restart the space map says which loaves are dead.
 scenario dead-loaf-after-restart
     open new
-    put A 100 56.0 new
-    put B 200 56.1 old
+    put A 100 2.0 new
+    put B 200 2.1 old
+    checkpoint
+    kill B
     close
     reopen existing
-    space 56 unknown 0 0
+    space 2 committed 1 100
+    kill B abort
+end
+
+scenario dead-loaves-free-a-block-after-restart
+    open new
+    put A 100 2.0 new
+    put B 200 2.1 old
+    close
+    reopen existing
+    space 2 committed 2 300
     kill B
-    space 56 committed 1 100
+    space 2 committed 1 100
     kill A
     checkpoint
-    good 56 false
+    good 2 false
 end
 
 scenario partly-dead-block-is-kept
     open new
-    put A 100 56.0 new
-    put B 200 56.1 old
+    put A 100 2.0 new
+    put B 200 2.1 old
     checkpoint
     kill A
     checkpoint
-    good 56 true
+    good 2 true
     get B
-    space 56 committed 1 200
+    space 2 committed 1 200
 end
 
 scenario killing-twice-aborts
     open new
-    put A 100 56.0 new
-    put B 100 56.1 old
+    put A 100 2.0 new
+    put B 100 2.1 old
     kill A
     kill A abort
 end
@@ -694,15 +669,15 @@ end
 # corrupt table) is dropped instead of indexing past the bucket table.
 scenario free-table-bad-entry
     open new
-    p11 put A 952 56.0 new          # fresh, at most 170 bytes free
-    p16 put A 927 56.0 new
-    p32 put A 847 56.0 new
-    addfree 56 2000
+    p11 put A 952 2.0 new           # fresh, at most 170 bytes free
+    p16 put A 927 2.0 new
+    p32 put A 847 2.0 new
+    addfree 2 2000
     fits 200 none
-    addfree 56 65535
+    addfree 2 65535
     fits 200 none
-    addfree 56 1017                 # the most an empty block has
-    fits 200 56
+    addfree 2 1017                  # the most an empty block has
+    fits 200 2
 end
 
 # ------------------------------------------------- loaves that do not fit
@@ -727,7 +702,7 @@ end
 
 scenario loaf-over-the-largest-after-others-aborts
     open new
-    put A 100 56.0 new
+    put A 100 2.0 new
     put B 1200 abort
 end
 
@@ -737,45 +712,45 @@ end
 # return a pointer into the free space, which readloaf() decoded as a loaf).
 scenario find-inside-past-the-end
     open new
-    put A 100 56.0 new
-    put B 200 56.1 old
-    inside 56 0 7                   # after the 7-byte header (granf owner)
-    inside 56 1 107
-    inside 56 2 none
-    inside 56 50 none
-    inside 56 -1 none
-    loafend 56 307
-    readat 56.2 abort
+    put A 100 2.0 new
+    put B 200 2.1 old
+    inside 2 0 7                    # after the 7-byte header (granf owner)
+    inside 2 1 107
+    inside 2 2 none
+    inside 2 50 none
+    inside 2 -1 none
+    loafend 2 307
+    readat 2.2 abort
 end
 
 # A block whose header is garbage: the walkers find no loaves instead of
 # reading past the block.  (0x7f is no owner kind.)
 scenario corrupt-block
     open new
-    alloc 56
-    rawwrite 56 7f                  # count 0x7f7f, owner kind 0x7f
-    inside 56 0 none
-    inside 56 8 none
-    live 56 0
-    loafend 56 none
-    readat 56.20 abort
+    alloc 2
+    rawwrite 2 7f                   # count 0x7f7f, owner kind 0x7f
+    inside 2 0 none
+    inside 2 8 none
+    live 2 0
+    loafend 2 none
+    readat 2.20 abort
 end
 
 # ------------------------------------------------ rewriting loaves in place
 
 scenario rewrite-growing-loaf
     open new
-    put A 100 56.0 new
-    put B 100 56.1 old
-    put C 100 56.2 old
-    fits 690 56                     # 718 bytes free
+    put A 100 2.0 new
+    put B 100 2.1 old
+    put C 100 2.2 old
+    fits 690 2                      # 718 bytes free
     resize A 150
     get A
     get B
     get C
-    count 56 3
+    count 2 3
     fits 690 none                   # 668 bytes free
-    fits 640 56
+    fits 640 2
     close
     reopen existing
     get A
@@ -785,24 +760,24 @@ end
 
 scenario rewrite-shrinking-loaf
     open new
-    put A 100 56.0 new
-    put B 100 56.1 old
-    put C 100 56.2 old
+    put A 100 2.0 new
+    put B 100 2.1 old
+    put C 100 2.2 old
     resize B 40
     get A
     get B
     get C
-    count 56 3
-    fits 740 56                     # 778 bytes free (718 before)
-    put D 745 56.3 old
+    count 2 3
+    fits 740 2                      # 778 bytes free (718 before)
+    put D 745 2.3 old
     get C
     get D
 end
 
 scenario rewrite-that-does-not-fit-aborts
     open new
-    put A 517 56.0 new
-    put B 499 56.1 old # one byte left
+    put A 517 2.0 new
+    put B 499 2.1 old  # one byte left
     resize A 519 abort
 end
 
@@ -810,32 +785,46 @@ end
 # to copy from past the end of the block.
 scenario deallocate-in-loaf
     open new
-    put A 517 56.0 new
-    put B 499 56.1 old
-    dealloc 56 0 516
+    put A 517 2.0 new
+    put B 499 2.1 old
+    dealloc 2 0 516
     get B
-    live 56 1
-    dealloc 56 1 498
-    live 56 0
+    live 2 1
+    dealloc 2 1 498
+    live 2 0
 end
 
 # ------------------------------------------------------ a truncated file
 
 # A short read used to be accepted, leaving the rest of the block (or of
-# the bitmap) as it was; now it stops the backend (enf.enf is damaged).
+# the space map) as it was; now it stops the backend (enf.enf is damaged).
+# Three checkpoints put the map back into block 3, before B's block 4.
 scenario truncated-loaf-block
     open new
-    put A 100 56.0 new
-    close
-    truncate 57600                  # part of block 56
+    put A 100 2.0 new
+    checkpoint                      # map in 3
+    put B 800 4.0 new
+    checkpoint                      # map in 5, 3 freed
+    checkpoint                      # map in 3, 5 freed
+    truncate 4596                   # part of block 4
     reopen existing
     dropcache
-    get A abort
+    get B abort
 end
 
-scenario truncated-bitmap
+scenario truncated-space-map
     open new
-    close
-    truncate 30000                  # inside the bitmap
+    put A 100 2.0 new
+    close                           # map in 3
+    truncate 3172
+    reopen abort
+end
+
+# A damaged space map (its checksum is in the slot) stops the backend.
+scenario damaged-space-map
+    open new
+    put A 100 2.0 new
+    checkpoint                      # map in 3
+    rawwrite 3 5a
     reopen abort
 end

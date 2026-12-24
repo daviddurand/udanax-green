@@ -26,10 +26,10 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 |---|---|
 | Logic errors | 22 |
 | Server robustness / security | 13 |
-| Error handling / crash consistency | 7 |
-| Use-after-free / leaks / stale data | 3 |
+| Error handling / crash consistency | 6 |
+| Use-after-free / leaks / stale data | 2 |
 | Informational (not bugs) | 1 |
-| **Total** | **46** |
+| **Total** | **44** |
 
 ## Logic errors (22)
 
@@ -76,25 +76,23 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/tumble.c:681` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:90` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (7)
+## Error handling / crash consistency (6)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
 - `src/corediskout.c:135` -- refusing is only the safe minimum: a crum whose sons do not fit in one block (possible only with very long tumblers, or text crums near GRANTEXTLENGTH with long addresses) cannot be written at all; that would need spl...
 - `src/corediskout.c:359` -- data loss under memory pressure: with a small crum budget (memory.crum_budget = 16 KB) and a document edited by many requests (the grim reaper writes its POOM out and reads it back between them), after writing everyth...
-- `src/diskalloc.c:48` -- a full bitmap is an exhausted limit, not a broken invariant: it should be xu_fail(XU_ELIMIT, ...) (headers/xuerror.h), not gerror().
 - `src/do1.c:258` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get1fe.c:209` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
 
-## Use-after-free / leaks / stale data (3)
+## Use-after-free / leaks / stale data (2)
 
 Lifetime errors: freed or dangling memory, resource leaks, stale caches.
 
 - `src/corediskin.c:77` -- reached with WORD_BITS=64 and a small crum budget (16 KB) when a second CREATELINK is made, in another document, after one in the first (scenario small-budget-second-link): the dump shows `father` as a garbage crum (h...
-- `src/diskalloc.c:138` -- the bitmap is rewritten in place; that is safe (diskspace.c: no block it lists as free is used by the last checkpoint or the next), but after a crash before the slot is written, the blocks allocated since the last che...
-- `src/diskspace.c:42` -- disk space leaks: three kinds of dead space are never reused.
+- `src/diskspace.c:42` -- disk space leaks: two kinds of dead space are never reused. (1) A block is freed only when all its loaves are dead, and loaves are never moved, so a block with one live loaf keeps all its dead ones (compaction: docs/T...
 
 ## Informational (not bugs) (1)
 

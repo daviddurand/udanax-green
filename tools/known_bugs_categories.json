@@ -34,14 +34,12 @@
   }
  ],
  "notes": {
-  "the bitmap is rewritten in place; that is safe (diskspace.c: no block ": "Use-after-free / leaks / stale data",
+  "disk space leaks: two kinds of dead space are never reused. (1) A bloc": "Use-after-free / leaks / stale data",
   "reached with WORD_BITS=64 and a small crum budget (16 KB) when a secon": "Use-after-free / leaks / stale data",
-  "a full bitmap is an exhausted limit, not a broken invariant: it should": "Error handling / crash consistency",
   "the home set is ignored: `TRUE ||` makes every call search the default": "Logic errors",
   "wheretoputit is the original document, but docreatenewversion() expect":"Logic errors",
   "vspan is the whole V extent of the original (from doretrievedocvspanfo":"Logic errors",
   "every sporgl of the set is converted through the POOM of `homedoc` and": "Logic errors",
-  "disk space leaks: three kinds of dead space are never reused. (1) A bl": "Use-after-free / leaks / stale data",
   "silent truncation. A result that needs more than NPLACES digits (b's f": "Overflow / silent truncation",
   "data loss under memory pressure: with a small crum budget (memory.crum": "Error handling / crash consistency",
   "silent truncation when the result needs more than NPLACES digits, as i": "Overflow / silent truncation",

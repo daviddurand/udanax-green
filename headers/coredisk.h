@@ -118,29 +118,26 @@ typedef union unionuberrawdiskloaf {
     char rawdiskloaf[NUMBYTESINLOAF];
 } typeuberrawdiskloaf;
 
-#define NUMLOAFSOFBITMAP 50
-#define BITMAPSIZE (NUMBYTESINLOAF * NUMLOAFSOFBITMAP - (sizeof(unsigned) + sizeof(bool)))
-
-struct structdiskheader {
-    unsigned filesize;       /* number of last allocated block */
-    char bitmap[BITMAPSIZE]; /* bit set for each free block */
-};
-/* the free-space bitmap; was a tentative definition in this header, now
-   defined in diskalloc.c */
-extern struct structdiskheader diskheader;
-
 /*
- * Layout of enf.enf: blocks 0 and 1 are the two checkpoint slots; the
- * bitmap (diskheader) starts at block BITMAPDISKLOCATION and fills
- * NUMDISKLOAFSINHEADER blocks; block PARTIALFREEDISKLOCATION is reserved
- * (it held the partial-free table, which is no longer saved: partly filled
- * blocks are packed only until the next checkpoint, diskspace.c).  The
- * granfilade and spanfilade roots are ordinary loaves, found through the
- * checkpoint slot.
+ * Layout of enf.enf: blocks 0 and 1 are the two checkpoint slots;
+ * everything else -- loaves and the blocks of the space map -- is
+ * allocated from block FIRSTDATABLOCK up.  The slot names the granfilade
+ * and spanfilade roots (ordinary loaves) and the space map: the blocks in
+ * use, each with its loaves, dead loaves, live bytes and owner
+ * (diskspace.c), saved in new blocks at each checkpoint.  A block below
+ * the high-water mark that the map does not list is free.
  */
-#define BITMAPDISKLOCATION 2
-#define NUMDISKLOAFSINHEADER (sizeof(diskheader) / NUMBYTESINLOAF + 1)
-#define PARTIALFREEDISKLOCATION (BITMAPDISKLOCATION + NUMDISKLOAFSINHEADER)
+#define FIRSTDATABLOCK 2
+
+/* A block of the space map: the next one (or DISKPTRNULL) and how many
+   bytes of the map this one holds.  Raw fixed-width fields (host byte
+   order, like the slots). */
+typedef struct {
+    int32_t next;
+    uint32_t used;
+    unsigned char data[NUMBYTESINLOAF - 8];
+} typespacemapblock;
+_Static_assert(sizeof(typespacemapblock) == NUMBYTESINLOAF, "a space-map block is one block");
 
 /*
  * A checkpoint slot (one per block, blocks 0 and 1): what a checkpoint
@@ -149,7 +146,7 @@ extern struct structdiskheader diskheader;
  * fields (host byte order, like the rest of the file).
  */
 #define ENFMAGIC 0x31475558u /* "XUG1" */
-#define ENFFORMAT 4          /* format version of enf.enf (4: block owners) */
+#define ENFFORMAT 5          /* format version of enf.enf (5: the space map) */
 typedef struct {
     uint32_t magic;     /* ENFMAGIC */
     uint32_t format;    /* ENFFORMAT */
@@ -160,7 +157,11 @@ typedef struct {
     int32_t granfinside;
     int32_t spanfblock; /* spanfilade root loaf, or DISKPTRNULL */
     int32_t spanfinside;
-    uint32_t checksum; /* of all the bytes before it */
+    int32_t highwater;    /* blocks below this are in the file */
+    int32_t mapblock;     /* first block of the space map, or DISKPTRNULL */
+    uint32_t maplength;   /* bytes in the space map */
+    uint32_t mapchecksum; /* FNV-1a of the space map */
+    uint32_t checksum;    /* of all the bytes before it */
 } typecheckpointslot;
 _Static_assert(sizeof(typecheckpointslot) <= NUMBYTESINLOAF, "a checkpoint slot must fit a block");
 
@@ -258,6 +259,10 @@ void adjustfreespaceinblock(INT diskblocknumber, INT delta);
 void emptyfreediskstructures(void);
 
 /* diskspace.c: which blocks are fresh, and which loaves are dead */
+bool diskmarkinuse(INT n);
+INT diskblocksinuse(void);
+size_t spacemapsave(unsigned char **bufp);
+void spacemapload(const unsigned char *buf, size_t length);
 bool readfully(int fd, off_t off, void *buf, size_t n);
 bool writefully(int fd, off_t off, const void *buf, size_t n);
 

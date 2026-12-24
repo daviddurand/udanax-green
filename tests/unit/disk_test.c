@@ -184,7 +184,6 @@ static bool restart(const char *expect) {
     int fd;
     bool existing;
 
-    memset(&diskheader, 0x5a, sizeof(diskheader));
     inithash();
     initincorealloctables();
     if ((fd = open("enf.enf", O_RDWR)) < 0) {
@@ -287,29 +286,12 @@ static bool op_free(char **in, char **out) {
     return TRUE;
 }
 
-static bool op_set(char **in, char **out) {
-    INT b;
-
-    if (!parse_block(in[0], &b))
-        return FALSE;
-    diskset(b);
-    return TRUE;
-}
-
 static bool op_good(char **in, char **out) {
     INT b;
 
     if (!parse_block(in[0], &b))
         return FALSE;
     return want_bool("goodblock", goodblock(b), out[0]);
-}
-
-static bool op_isalloced(char **in, char **out) {
-    INT b;
-
-    if (!parse_block(in[0], &b))
-        return FALSE;
-    return want_bool("isalloced", isalloced(b) != 0, out[0]);
 }
 
 /* ---------------- raw blocks and the cache ---------------- */
@@ -710,9 +692,7 @@ static const tl_op ops[] = {
     {"alloc", 0, 1, op_alloc},
     {"allocmany", 1, 1, op_allocmany},
     {"free", 1, 0, op_free},
-    {"set", 1, 0, op_set},
     {"good", 1, 1, op_good},
-    {"isalloced", 1, 1, op_isalloced},
     {"rawwrite", 2, 0, op_rawwrite},
     {"rawread", 1, 1, op_rawread},
     {"diskread", 1, 1, op_diskread},

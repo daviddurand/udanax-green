@@ -139,14 +139,11 @@ void closediskfile(void);
 void warning(char *message);
 
 /* diskalloc.c */
-INT isalloced(INT n);
 typediskloafptr diskalloc(void);
 void diskfree(typediskloafptrdigit loafptr);
-void diskset(typediskloafptrdigit loafptr);
 bool readallocinfo(int fd);
 void initheader(void);
 void diskallocexit(int fd);
-void writeallocinfo(int fd);
 bool readcheckpoint(int fd);
 void writecheckpoint(int fd);
 bool goodblock(typediskloafptrdigit diskptr);

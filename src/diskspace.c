@@ -30,25 +30,27 @@
  * checkpoint nor the next one, and writecheckpoint() may write the bitmap
  * in place before the slot: a torn bitmap can only leak blocks.
  *
- * The table below knows only the blocks this run has written or killed a
- * loaf in.  For a committed block first seen in this run, every loaf is
- * assumed live, so loaves that died in an earlier run keep their block
- * allocated (a leak, never a premature free).  Saving the table at each
- * checkpoint (the space map) is the next step.
+ * The table below knows every block in use: the blocks written since the
+ * last checkpoint (spacenewloaf()) and, from the space map read at opening
+ * (spacemapload()), the committed ones.  Each checkpoint saves it
+ * (spacemapsave(), diskalloc.c), leaving out the blocks whose loaves are
+ * all dead, which are freed once the slot is durable.
  */
 #include "crum.h"
 #include "coredisk.h"
 
-/* REVIEW(c17): disk space leaks: three kinds of dead space are never
+/* REVIEW(c17): disk space leaks: two kinds of dead space are never
    reused.  (1) A block is freed only when all its loaves are dead, and
    loaves are never moved, so a block with one live loaf keeps all its
    dead ones (compaction: docs/TODO.md item 28).  (2) Which loaves are dead
    is known only in memory: after a restart, loaves that died before it
    keep their blocks (the space map saved at each checkpoint, item 1).
    (3) Loaves orphaned other than by a rewrite -- a deleted subtree, a
-   recombined node -- are never found (the owner sweep, item 1).  So
-   enf.enf still grows slowly under editing: 20 rewrites of a document
-   leave 1 block more, 2 after a restart. */
+   recombined node -- are never found (the owner sweep, item 1).  In
+   engine-disk.txt, rewrites settle at 3 blocks of dead space
+   (disk-space-is-reused), but 20 inserts and deletes of 200 characters
+   leave 4 blocks more, and so on without end
+   (deleted-text-frees-its-blocks, xfail NEW-diskspace.c:space-leaks). */
 
 _Static_assert(MAXLOAVESPERBLOCK < 128, "the dead-loaf mask has 128 bits");
 
@@ -63,6 +65,8 @@ typedef struct spaceentry {
     INT livebytes;    /* bytes of live loaves */
     typeblockowner owner;
 } spaceentry;
+
+static INT ownerpack(const typeblockowner *owner, char *p);
 
 #define SPACEBUCKETS 4096
 static spaceentry *spacetable[SPACEBUCKETS];
@@ -167,17 +171,8 @@ void spacekillloaf(typediskloafptr p) {
     actuallyreadrawloaffromhash(&loaf, p.diskblocknumber);
     pp = spaceslot(p.diskblocknumber);
     e = *pp;
-    if (!e) {
-        /* A committed block first seen in this run: assume every loaf in it
-           is live (see the comment at the top). */
-        e = newentry(pp, p.diskblocknumber, SPACECOMMITTED);
-        e->loaves = (int)(unsigned short)diskntohs(loaf.xuberdiskloaf.numberofunterloafs);
-        if (e->loaves > MAXLOAVESPERBLOCK || !(lp = findendofunterloafs((typeuberdiskloaf *)&loaf)))
-            gerror("spacekillloaf: corrupt block\n");
-        e->livebytes = (INT)(lp - ((char *)&loaf + blockloavesoffset((typeuberdiskloaf *)&loaf)));
-        if (!blockowner((typeuberdiskloaf *)&loaf, &e->owner))
-            gerror("spacekillloaf: corrupt block\n");
-    }
+    if (!e)
+        gerror("spacekillloaf: a loaf in a block not in use\n");
     if (i < 0 || i >= e->loaves)
         gerror("spacekillloaf: no such loaf\n");
     if (isdead(e, i))
@@ -214,6 +209,101 @@ void spacecheckpointed(void) {
         }
     }
     emptyfreediskstructures();
+}
+
+/* ------------------------------------------------------- the space map */
+
+/*
+ * The space map, saved at each checkpoint: for each block in use, as
+ * humbers, its number, loaves, live bytes, the number of bytes of its
+ * dead-loaf mask and those bytes, then its owner (as in the block
+ * header).  A block whose loaves are all dead is left out: it is freed
+ * once the checkpoint is durable.
+ */
+static unsigned char *mapput(unsigned char *p, INT n) {
+    UINT len;
+
+    (void)humberput(n, (humber)p, &len);
+    return p + len;
+}
+
+size_t spacemapsave(unsigned char **bufp) {
+    size_t size = 4096, used = 0;
+    unsigned char *buf = malloc(size), *p;
+    spaceentry *e;
+    INT i;
+    int k, nmask;
+
+    if (!buf)
+        gerror("spacemapsave: out of memory\n");
+    for (i = 0; i < SPACEBUCKETS; ++i) {
+        for (e = spacetable[i]; e; e = e->next) {
+            if (e->loaves > 0 && deadcount(e) == e->loaves)
+                continue;
+            if (size - used < 64 + MAXBLOCKOWNERBYTES) {
+                size *= 2;
+                if (!(buf = realloc(buf, size)))
+                    gerror("spacemapsave: out of memory\n");
+            }
+            p = buf + used;
+            p = mapput(p, e->block);
+            p = mapput(p, e->loaves);
+            p = mapput(p, e->livebytes);
+            nmask = (e->loaves + 7) / 8;
+            p = mapput(p, nmask);
+            for (k = 0; k < nmask; ++k)
+                *p++ = (unsigned char)(e->dead[k / 8] >> (8 * (k % 8)));
+            p += ownerpack(&e->owner, (char *)p);
+            used = (size_t)(p - buf);
+        }
+    }
+    *bufp = buf;
+    return used;
+}
+
+/* Read one humber of the map at *pp (before end); FALSE if it is cut off. */
+static bool mapget(const unsigned char **pp, const unsigned char *end, INT *n) {
+    UINT len;
+
+    if (*pp >= end || (len = lengthof((humber)*pp)) > (UINT)(end - *pp) || len > MAXPACKEDHUMBER)
+        return FALSE;
+    *n = (INT)intof((humber)*pp);
+    *pp += len;
+    return TRUE;
+}
+
+/* Load the space map read at opening: every block it lists is in use and
+   committed.  A map that does not parse means enf.enf is damaged. */
+void spacemapload(const unsigned char *buf, size_t length) {
+    const unsigned char *p = buf, *end = buf + length;
+    INT block, loaves, live, nmask;
+    spaceentry **pp, *e;
+    int k;
+
+    spacereset();
+    while (p < end) {
+        if (!mapget(&p, end, &block) || !mapget(&p, end, &loaves) || !mapget(&p, end, &live) ||
+            !mapget(&p, end, &nmask) || loaves < 1 || loaves > MAXLOAVESPERBLOCK ||
+            nmask != (loaves + 7) / 8 || nmask > end - p || !diskmarkinuse(block))
+            gerror("enf.enf: the space map is damaged\n");
+        pp = spaceslot(block);
+        if (*pp)
+            gerror("enf.enf: the space map lists a block twice\n");
+        e = newentry(pp, block, SPACECOMMITTED);
+        e->loaves = (int)loaves;
+        e->livebytes = live;
+        for (k = 0; k < nmask; ++k)
+            e->dead[k / 8] |= (uint64_t)*p++ << (8 * (k % 8));
+        if (end - p < 1 || (*p != OWNERGRANF && *p != OWNERSPANF && *p != OWNERDOCUMENT))
+            gerror("enf.enf: the space map is damaged (owner)\n");
+        e->owner.kind = *p++;
+        if (e->owner.kind == OWNERDOCUMENT) {
+            if (end - p < 1 || intof((humber)p) > (UINT)(end - p) ||
+                intof((humber)p) > MAXPACKEDTUMBLER)
+                gerror("enf.enf: the space map is damaged (owner)\n");
+            p += tumblerptrtofixed((humber)p, &e->owner.doc);
+        }
+    }
 }
 
 /* For the tests: the state of block ("fresh", "committed" or "unknown":
