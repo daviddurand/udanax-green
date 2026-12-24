@@ -229,18 +229,6 @@ order:
 
 ## Configuration
 
-30. **Runtime configuration** (decided 2026-12-23): a TOML file,
-    `xanadu.toml` in the current directory (next to `enf.enf`) or `-c FILE`,
-    read by a small built-in parser for a TOML subset; `-o key=value`
-    overrides any setting.  Replaces `.backendrc`.  Settings: the memory
-    pool (initial size, increment, maximum -- gigabytes in production, a few
-    kilobytes for disk-structure tests that must force traffic and reach
-    limits) and the daemon's port.  No cap on the size of `enf.enf`
-    (decided 2026-12-23): device limits enforce themselves (a failed write
-    is an error), and the bitmap's built-in cap goes with the bitmap
-    (item 1).  Compile-time format constants (block size and what derives
-    from it) stay in one header (item 29).
-
 ## Editing semantics
 
 27. **Rearrange cuts past the end of the text** are accepted: the text

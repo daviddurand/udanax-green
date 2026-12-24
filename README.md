@@ -100,7 +100,7 @@ checkpoints that survive a crash at any point are work in progress
 | Program         | Main         | Front end                         | Talks over          |
 |-----------------|--------------|-----------------------------------|---------------------|
 | `backend`       | `be.c`       | `get1fe.c get2fe.c putfe.c` (FEBE)| stdin / stdout      |
-| `backenddaemon` | `bed.c`, `socketbe.c` | FEBE                     | TCP (port 55146, or `port = N` in `./.backendrc`) |
+| `backenddaemon` | `bed.c`, `socketbe.c` | FEBE                     | TCP (port 55146, or `daemon.port`, see Configuration) |
 | `xumain`        | `xumain.c`   | `get1.c get2.c put.c` (human-readable) | terminal       |
 
 `backend [-l LOGFILE]` and `backenddaemon [-d DEVICE] [-l LOGFILE]`: `-l`
@@ -128,6 +128,31 @@ too.
 All other files in `src/` are the engine proper and are linked into every
 program.  Each program reads and writes `enf.enf` (and some log files) in the
 current directory.
+
+## Configuration
+
+Run-time settings (`src/settings.c`, `headers/settings.h`) have built-in
+defaults; `./xanadu.toml` (if it exists, or the file given with `-c FILE`)
+changes some, and `-o KEY=VALUE` options (repeatable) change them again.
+`backend -o help` prints every setting, its value and what it does, as
+TOML.  The file uses a subset of TOML:
+
+    # the crum memory pool (enfilade nodes in core)
+    [memory]
+    pool_initial = 3_000_000    # bytes in the first arena
+    pool_increment = 250_000    # bytes added when nothing can be reaped
+    pool_max = 0                # all arenas together; 0: no limit
+
+    [daemon]
+    port = 55146
+
+An unknown setting, a value of the wrong type or out of range, or a bad
+line stops the program with a message (exit status 2).  Small pools are for
+tests that must force the grim reaper to write crums out and read them back
+(`memory.pool_initial = 16384`); production can use gigabytes.  There is no
+limit on the size of `enf.enf` other than the device's.  Settings that
+change the format of `enf.enf` are compile-time (`PLACES`, `WORD_BITS`).
+(This replaces `.backendrc`, which is no longer read.)
 
 ## Layout
 

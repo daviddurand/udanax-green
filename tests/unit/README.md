@@ -66,6 +66,9 @@ scenario.  A driver prints one line per case that did not simply pass:
   `abort` cases) no abort; the reason follows on a `->` line, and the
   child's stderr is shown (its first 30 lines; all of it with
   `XU_TEST_STDERR=all` in the environment).
+  The engine tests can change settings before `init` (`set
+  memory.pool_initial=16384`), e.g. to run a scenario with a tiny memory
+  pool.
 * `XFAIL` -- an *expected* failure: an `xfail` case failed, i.e. the known
   bug it names is still there.
 * `XPASS` -- an `xfail` case passed: the bug seems to have been fixed, so
