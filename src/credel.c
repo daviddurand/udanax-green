@@ -257,6 +257,17 @@ bool isreapable(int *fuckinap, typecorecrum *localreaper) {
 #endif
         return (FALSE);
     }
+    /* Fixed: the sons of a reserved father were reaped (reap() writes and
+       frees the whole family, loaffree(father)).  findleftson() reserves a
+       father while inloaf() reads its sons, and every son varunpackloaf()
+       creates can run the reaper, which ages the sons already read until
+       they are OLD and then freed them: the father kept only the sons read
+       afterwards.  With a small crum budget the granfilade lost text crums
+       (and a later change of the father wrote the loss to disk).  Nothing
+       under a reserved father is reaped now. */
+    if (father->reserved) {
+        return (FALSE);
+    }
     if (localreaper->height == 0) {
         if (localreaper->cenftype == GRAN) {
             if (((typecbc *)localreaper)->cinfo.infotype == GRANORGL) {

@@ -356,19 +356,13 @@ void subtreewrite(typecuc *father) {
     tfree(&task);
 }
 
-/* REVIEW(c17): data loss under memory pressure: with a small crum budget
-   (memory.crum_budget = 16 KB) and a document edited by many requests
-   (the grim reaper writes its POOM out and reads it back between them),
-   after writing everything out and reading it back the POOM's crums for
-   the original text have lost their I-addresses: the text in those V
-   positions retrieves as nothing and SHOWRELATIONOF2VERSIONS finds no
-   shared content, although the V-span set is right.  No loaf is freed
-   (refcounts are not involved).  Seen with 64-bit words and addresses
-   (the reaping pattern depends on crum sizes); and, since text crums
-   shrank to 863 bytes (block owners), in every configuration within one
-   request of 30 inserts (engine-disk.txt, large-document-small-pool:
-   text is missing) -- probably the same bug.  Cause not found yet.  Found
-   by tests/unit (xfail NEW-corediskout.c:small-budget-loss). */
+/* Fixed: data loss under memory pressure (memory.crum_budget = 16 KB):
+   granfilade text crums, and with 64-bit words the POOM crums of the
+   original text, were lost after being written out and read back.  The
+   fault was not here: the grim reaper freed the sons inloaf() had read so
+   far while it was still reading the rest, so the father kept only the
+   later sons (isreapable() in credel.c now spares the sons of a reserved
+   father). */
 static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
     typecbc *ptr;
     /*fprintf(stderr,"entering subtreewriterecurs \n");*/

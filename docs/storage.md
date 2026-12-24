@@ -325,7 +325,10 @@ skips reserved crums, ages the others (`age`, from `NEW` = 0 up to
 reaping is a whole family: a crum is reapable when it and all its
 siblings are old and unreserved, none of them has sons in memory (or an
 orgl in memory), and -- for upper crums -- none is modified; nothing in a
-reserved orgl is reapable.
+reserved orgl, and no son of a reserved father, is reapable.  (The last
+rule protects the sons `inloaf()` has read while it creates the rest:
+`findleftson()` reserves the father, and each new son can run the
+reaper.  Without it the reaper freed them and the father lost sons.)
 Reaping writes the father's sons out and frees them (`reap()` ->
 `subtreewrite()`), or, for an old POOM apex, writes and frees the whole
 orgl (`orglwrite()`).  The granfilade and spanfilade apexes are never
@@ -344,8 +347,8 @@ the reaper's aging made crums permanently reserved after 254 passes.)
 Small budgets are for tests: `make check` runs `engine.txt` and
 `engine-edit.txt` a second time with `memory.crum_budget=16384`, which
 makes the reaper write crums out and read them back between and during
-requests.  That has found data loss that is not explained yet (REVIEW
-note `NEW-corediskout.c:small-budget-loss`).
+requests.  That has found the reaper freeing sons while they were being
+read (above).
 
 ### 2.9 Reading crums in
 
