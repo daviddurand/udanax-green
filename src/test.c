@@ -320,13 +320,14 @@ int checkwholesubtree(typecuc *father) {
     return (0);
 }
 
-/* check(ptr): a modified crum whose sons are not in core has lost them
-   (writing sons out clears modified, loaffree()). */
+/* check(ptr): a modified crum whose sons are neither in core nor on disk
+   has lost them.  (Modified with its sons on disk is fine: e.g. its own
+   wid changed after they were written out; the writer reads them back.) */
 int check(typecuc *ptr) {
     if (ptr->height == 0) {
         return (0);
     }
-    if (ptr->leftson == NULL /*&&ptr->sonorigin.diskblocknumber==-1*/ && ptr->modified) {
+    if (ptr->leftson == NULL && ptr->sonorigin.diskblocknumber == DISKPTRNULL && ptr->modified) {
         dump((typecorecrum *)ptr);
         gerror("in check\n");
     }

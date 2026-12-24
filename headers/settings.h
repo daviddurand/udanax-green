@@ -49,9 +49,8 @@ void settingsprint(FILE *f);
 void settingsload(const char *file, char **overrides, int noverrides);
 
 /* The settings (settings.c). */
-extern size_t allocsize;            /* memory.pool_initial: bytes in the first arena */
-extern size_t incrementalallocsize; /* memory.pool_increment: bytes added at a time */
-extern long long poolmaxbytes;      /* memory.pool_max: all arenas together; 0 = no limit */
-extern int portname;                /* daemon.port */
+extern size_t crumbudget;      /* memory.crum_budget: reap beyond this many bytes of crums */
+extern long long crummaxbytes; /* memory.crum_max: fail beyond this; 0 = no limit */
+extern int portname;           /* daemon.port */
 
 #endif /* XU_SETTINGS_H */

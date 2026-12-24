@@ -24,16 +24,8 @@
 #define XU_PROTOS_H
 
 /* alloc.c */
-void lookatalloc(void);
-INT checkalloc(char *c);
-void checkallocedptr(char *ptr, char *string);
-INT validallocthinge(char *ptr);
-INT *falloc(unsigned nbytes);
-void ffree(char *ap);
-INT statusofalloc(char *c);
 
 /* allocdebug.c */
-void analyzeanddebug(char *ptr);
 
 /* be.c -- backend (be.c); alternates define the same functions */
 void xanadu(typetask *taskptr);
@@ -123,7 +115,7 @@ INT *eallocwithtag(unsigned nbytes, tagtype tag);
 INT *ealloc(unsigned nbytes);
 void efree(char *ptr);
 void initgrimreaper(void);
-void grimlyreap(void);
+bool grimlyreap(void);
 bool isreapable(int *fuckinap, typecorecrum *localreaper);
 void reap(typecorecrum *localreaper);
 void testforrejuvinate(typecorecrum *ptr);
@@ -140,9 +132,6 @@ void initcrum(INT crumheight, INT enftype, typecorecrum *ptr);
 typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allocated);
 void initqueues(void);
 void dumptable(void);
-char *allocfromqueue(INT n);
-void freetoqueue(char *ptr);
-void xgrabmorecore(void);
 
 /* disk.c */
 INT findnumberofdamnsons(typediskloafptr diskptr);

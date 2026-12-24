@@ -10,6 +10,7 @@
 /* as of Jul 12 19:00:00 */
 
 #include "xanadu.h"
+#include "alloc.h"
 
 bool getfinddocscontaining(typetask *taskptr, typespecset *specsetptr) {
     return (getspecset(taskptr, specsetptr));
@@ -167,7 +168,7 @@ void setdebug(typetask *taskptr) {
 
 void playwithalloc(typetask *taskptr) {
     prompt(taskptr, "playwithalloc\n");
-    lookatalloc();
+    fprintf(stderr, "crum memory in use: %zu bytes\n", crummemoryinuse());
 }
 
 bool getretrieveendsets(typetask *taskptr, typespecset *specsetptr) {

@@ -12,13 +12,10 @@
 #
 # OPERATIONS
 #   set KEY=VALUE            change a setting (as -o KEY=VALUE, settings.h),
-#                            e.g. memory.pool_max; before init
+#                            e.g. memory.crum_budget; before init
 #   badset KEY=VALUE         the setting must be rejected
 #   ealloc COUNT SIZE        COUNT ealloc(SIZE)s before any crum exists
 #                            (nothing to reap: core must be grabbed)
-#   falloc COUNT ACTION      COUNT falloc(100)s, then ACTION: free (each
-#                            once, then checkalloc()), double (free one
-#                            twice) or foreign (free a malloc()ed pointer)
 #   dumpinfo TEXT LEN OUT    dumpinfo() of a text crum holding TEXT (then
 #                            'X' up to GRANTEXTLENGTH, no NUL) with
 #                            textlength LEN prints "text:  OUT"
@@ -70,56 +67,47 @@
 # ---------------------------------------------------------- the allocator
 
 # With nothing to reap, ealloc() used to fall through to grimlyreap(),
-# which aborted ("nothing to reap!"), instead of grabbing more core.
-scenario ealloc-beyond-the-first-pool
+# which aborted ("nothing to reap!"), instead of growing.  Over the budget
+# with nothing to reap, it allocates anyway (up to memory.crum_max).
+scenario ealloc-beyond-the-budget
     ealloc 10 100
-    ealloc 50000 100                # 5 MB: more than the 3 MB first pool
-    ealloc 1000 4000
+    ealloc 50000 100                # 5 MB: more than the 3 MB default budget
+    ealloc 1000 4000                # larger than any free queue's size class
 end
 
-# ffree() checks what it frees: a block of one of falloc()'s arenas, not
-# already free.  (The check used to be a stub, so a double free or a
-# foreign pointer silently corrupted the free list.)
-scenario falloc-ffree
-    falloc 100 free
+# Crum memory (settings.c): beyond memory.crum_budget the grim reaper
+# writes crums out; with nothing to reap an allocation may go over the
+# budget, up to memory.crum_max, beyond which the request fails (XU_ELIMIT,
+# an abort outside a request's read phase).  (ealloc: nothing can be reaped.)
+scenario crum-budget-exceeded-without-a-max
+    set memory.crum_budget=16384
+    ealloc 5000 100                 # about 650 KB: allowed, nothing to reap
 end
-scenario ffree-double-free
-    falloc 10 double abort
+scenario crum-max-not-reached
+    set memory.crum_budget=16384
+    set memory.crum_max=1048576
+    ealloc 5000 100
 end
-scenario ffree-foreign-pointer
-    falloc 10 foreign abort
-end
-
-# The crum pool's limit (memory.pool_max, settings.c): within it the pool
-# grows when nothing can be reaped; beyond it the request fails (XU_ELIMIT,
-# an abort outside a request's read phase).
-scenario pool-max-within
-    set memory.pool_initial=16384
-    set memory.pool_increment=4096
-    set memory.pool_max=1048576
-    ealloc 5000 100                 # about 600 KB: grows to it
-end
-scenario pool-max-reached
-    set memory.pool_initial=16384
-    set memory.pool_increment=4096
-    set memory.pool_max=65536
+scenario crum-max-reached
+    set memory.crum_budget=16384
+    set memory.crum_max=65536
     ealloc 5000 100 abort
 end
 scenario settings-checked
     badset memory.pool_size=1       # no such setting
-    badset memory.pool_max=lots     # not an integer
+    badset memory.crum_max=lots     # not an integer
     badset daemon.port=70000        # out of range
-    set memory.pool_initial=16384
-    badset memory.pool_max=8192     # smaller than the first arena
-    set memory.pool_max=1_000_000   # TOML-style _ separators
+    set memory.crum_budget=16384
+    badset memory.crum_max=8192     # smaller than the budget
+    set memory.crum_max=1_000_000   # TOML-style _ separators
 end
-# Pool sizes are size_t: with 64-bit addresses they can exceed 4 GB (up to
-# a sanity bound of 1 TB); with 32-bit addresses 2 GB is the limit.
-scenario large-pool-settings
-    a64 set memory.pool_increment=5_000_000_000
-    a32 badset memory.pool_increment=5_000_000_000
-    badset memory.pool_increment=2_000_000_000_000
-    set memory.pool_max=8_000_000_000
+# Crum sizes are size_t: with 64-bit addresses the budget can exceed 4 GB
+# (up to a sanity bound of 1 TB); with 32-bit addresses 2 GB is the limit.
+scenario large-crum-settings
+    a64 set memory.crum_budget=5_000_000_000
+    a32 badset memory.crum_budget=5_000_000_000
+    badset memory.crum_budget=2_000_000_000_000
+    set memory.crum_max=8_000_000_000
 end
 
 # -------------------------------------------------------------- dumpinfo

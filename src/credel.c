@@ -7,14 +7,11 @@
  * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
  */
 /* credel.d -  enfilade creation and deletion routines */
-#define NEWALLOC
 #include "xanadu.h"
 #include "settings.h"
 #include "enf.h"
 #include "reap.h"
 #include "alloc.h"
-
-static void grabmorecore(size_t minbytes);
 
 typecorecrum *grimreaper;
 INT ingrimreaper = FALSE;
@@ -43,44 +40,69 @@ INT *eallocwithtag(unsigned nbytes, tagtype tag) {
     return ((INT *)ret);
 }
 
+/*
+ * Crum memory: each crum is its own malloc() block, preceded by a HEADER
+ * that records its size class (in HEADER units, header included); a freed
+ * crum goes onto the queue of its size class and is reused for the next
+ * crum of that size (small, common sizes; larger blocks are free()d).
+ * crumbytesinuse counts the blocks in use (not the queued ones): when an
+ * allocation would take it over memory.crum_budget the grim reaper writes
+ * crums out first, and beyond memory.crum_max the request fails.
+ * Fixed: crums came from arenas of our own (alloc.c), whose size was what
+ * made the reaper run; the arenas hid crum memory from AddressSanitizer (a
+ * crum used after it was freed went unnoticed) and limited pools to 32 bits.
+ */
+#include "queues.h"
+#define MAXALLOCQUEUEARRAY 500
+static struct queue allocqueuearray[MAXALLOCQUEUEARRAY];
+static size_t crumbytesinuse;
+
+size_t crummemoryinuse(void) {
+    return crumbytesinuse;
+}
+
 INT *ealloc(/* with tag*/
             unsigned nbytes) {
+    size_t units = 1 + (nbytes + TAGSLOTSIZE + sizeof(HEADER) - 1) / sizeof(HEADER);
+    size_t need = units * sizeof(HEADER);
+    HEADER *h;
     char *ret;
-    /*fprintf(stderr,"ealloc called with %d\n",nbytes);*/
-    for (;;) {
-        if (ret = allocfromqueue(nbytes + TAGSLOTSIZE)) {
-            ret += TAGSLOTSIZE;
-            return (INT *)ret;
-        }
-        ret = (char *)falloc(nbytes + TAGSLOTSIZE);
 
-        if (ret) {
-            *(tagtype *)ret = 0;
-            return (INT *)(ret + TAGSLOTSIZE);
-        }
-        /* Fixed: when grimreaper was NULL this grabbed more core but still fell
-           through to grimlyreap(), which calls gerror("nothing to reap!") and
-           aborts.  With nothing to reap, more core is the only way out: grab
-           at least enough for this request (an incrementalallocsize chunk
-           could be smaller) and try again. */
-        if (grimreaper == NULL) {
-            grabmorecore((size_t)nbytes + TAGSLOTSIZE + 2 * sizeof(HEADER));
-            continue;
-        }
-        grimlyreap();
+    /* Over the budget: reap (writing crums out) while anything can be
+       reaped; never from inside the reaper. */
+    while (crumbudget && crumbytesinuse + need > crumbudget && !ingrimreaper && grimreaper) {
+        if (!grimlyreap())
+            break;
     }
-    return NULL;
+    if (crummaxbytes > 0 && crumbytesinuse + need > (size_t)crummaxbytes)
+        xu_fail(XU_ELIMIT, "crum memory limit (memory.crum_max = %lld bytes) reached",
+                crummaxbytes);
+    if (units - 1 < MAXALLOCQUEUEARRAY && (ret = (char *)qremove(&allocqueuearray[units - 1]))) {
+        h = (HEADER *)ret - 1;
+    }
+    else {
+        if (!(h = malloc(need)))
+            gerror("ealloc: out of memory\n");
+        h->s.ptr = NULL;
+        h->s.size = units;
+        ret = (char *)(h + 1);
+    }
+    crumbytesinuse += need;
+    *(tagtype *)ret = 0;
+    return (INT *)(ret + TAGSLOTSIZE);
 }
 
 void efree(/* with tag */
            char *ptr) {
+    HEADER *h;
 
     if (*(ptr - TAGSLOTSIZE) == CBCTAG || *(ptr - TAGSLOTSIZE) == CUCTAG) {
-#ifdef NEWALLOC
-        freetoqueue(ptr - TAGSLOTSIZE);
-#else
-        ffree(ptr - TAGSLOTSIZE);
-#endif
+        h = (HEADER *)(ptr - TAGSLOTSIZE) - 1;
+        crumbytesinuse -= h->s.size * sizeof(HEADER);
+        if (h->s.size - 1 < MAXALLOCQUEUEARRAY)
+            qpush(&allocqueuearray[h->s.size - 1], (struct queue *)(ptr - TAGSLOTSIZE));
+        else
+            free(h);
     }
     else {
         free(ptr - TAGSLOTSIZE);
@@ -90,7 +112,8 @@ void initgrimreaper(void) {
     grimreaper = NULL;
 }
 
-void grimlyreap(void) {
+/* Reap one crum; FALSE if nothing could be reaped. */
+bool grimlyreap(void) {
     typecorecrum *ptr;
     int eh;
 
@@ -110,8 +133,10 @@ void grimlyreap(void) {
         }
 #endif
     }
-    if (!grimreaper)
-        gerror("nothing to reap!\n");
+    if (!grimreaper) {
+        ingrimreaper = FALSE;
+        return (FALSE);
+    }
     reapnumber = 0;
     timesaroundreaper = 0;
     for (ptr = grimreaper; grimreaper; grimreaper = (typecorecrum *)grimreaper->nextcrum) {
@@ -119,10 +144,8 @@ void grimlyreap(void) {
             ++timesaroundreaper;
         }
         if (timesaroundreaper > 10) {
-            fprintf(stderr, "urk in grimlyreap\n");
-            /*lookatalloc();*/
-            xgrabmorecore();
-            break;
+            ingrimreaper = FALSE;
+            return (FALSE); /* nothing can be reaped now */
         }
         if (grimreaper->reserved) {
             continue;
@@ -132,7 +155,8 @@ void grimlyreap(void) {
             reapnumber = 0;
             timesaroundreaper = 0;
             --reaplevel;
-            break;
+            ingrimreaper = FALSE;
+            return (TRUE);
         }
         else {
             if (eh) {
@@ -144,6 +168,7 @@ void grimlyreap(void) {
             grimreaper->age++;
     }
     ingrimreaper = FALSE;
+    return (FALSE);
 }
 
 bool isreapable(int *fuckinap, typecorecrum *localreaper) {
@@ -535,34 +560,11 @@ typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allo
     ++crumnumber;
     return (ptr);
 }
-#include "queues.h"
-#include "alloc.h"
-#define MAXALLOCQUEUEARRAY 500
-static struct queue allocqueuearray[MAXALLOCQUEUEARRAY];
-
 void initqueues(void) {
     INT i;
-    size_t num;
-    size_t j;
+
     for (i = 0; i < MAXALLOCQUEUEARRAY; i++) {
         qinit(&allocqueuearray[i]);
-    }
-#ifdef NEWALLOC
-    num = allocsize / 3;
-#else
-    num = 0;
-#endif
-    for (j = 0; j < num;
-         j += sizeof(typecuc) + sizeof(typecbc) + sizeof(type2dcbc) + 3 * TAGSLOTSIZE) {
-        qpush(
-            &allocqueuearray[(sizeof(typecuc) + TAGSLOTSIZE + sizeof(HEADER) - 1) / sizeof(HEADER)],
-            (struct queue *)(falloc(sizeof(typecuc) + TAGSLOTSIZE)));
-        qpush(
-            &allocqueuearray[(sizeof(typecbc) + TAGSLOTSIZE + sizeof(HEADER) - 1) / sizeof(HEADER)],
-            (struct queue *)(falloc(sizeof(typecbc) + TAGSLOTSIZE)));
-        qpush(&allocqueuearray[(sizeof(type2dcbc) + TAGSLOTSIZE + sizeof(HEADER) - 1) /
-                               sizeof(HEADER)],
-              (struct queue *)(falloc(sizeof(type2dcbc) + TAGSLOTSIZE)));
     }
 }
 void dumptable(void) {
@@ -574,66 +576,4 @@ void dumptable(void) {
             fprintf(stderr, "len of %" XU_PRId " = %" XU_PRId "\n", i, tmp);
         }
     }
-}
-char *allocfromqueue(INT n) {
-    /*fprintf(stderr,"allocfromqueue called with %x %d\n",n,((n+sizeof(HEADER) -1)/sizeof(HEADER)));*/
-    return ((char *)qremove(&allocqueuearray[((n + sizeof(HEADER) - 1) / sizeof(HEADER))]));
-}
-
-void freetoqueue(char *ptr) {
-    INT n;
-    /* back before the tag is the sizeof the block in align uints includint the
-     header  */
-    /*dumptable();*/
-    n = (INT)(((HEADER *)(ptr - sizeof(HEADER)))->s.size - 1);
-    /*fprintf(stderr,"freetoqueue called with %x n = %d\n",ptr,n);*/
-    qpush(&allocqueuearray[n], (struct queue *)ptr);
-
-    /*dumptable();*/
-}
-
-void xgrabmorecore(void) {
-    grabmorecore(4 * sizeof(HEADER) + sizeof(type2dcbc));
-}
-
-/* Add a chunk of at least minbytes (and of incrementalallocsize if that is
-   more) to falloc()'s free list. */
-static void grabmorecore(size_t minbytes) {
-    char *tmp;
-    size_t nunits;
-
-    size_t want = minbytes, room;
-
-    if (incrementalallocsize > want)
-        want = incrementalallocsize;
-    /* memory.pool_max (settings.c): grow by less if that is all the room
-       left, and fail the request (XU_ELIMIT) if not even minbytes fit. */
-    if (poolmaxbytes > 0) {
-        room = (size_t)poolmaxbytes > arenabytes() ? (size_t)poolmaxbytes - arenabytes() : 0;
-        if (room < minbytes + sizeof(HEADER))
-            xu_fail(XU_ELIMIT, "memory pool limit (memory.pool_max = %lld bytes) reached",
-                    poolmaxbytes);
-        if (want > room - sizeof(HEADER))
-            want = room - sizeof(HEADER);
-    }
-    minbytes = want;
-    /* Fixed: the size was rounded UP to whole HEADER units, so if
-       incrementalallocsize (settable from the rc file) was not a multiple of
-       sizeof(HEADER) the free list claimed up to sizeof(HEADER)-1 bytes past
-       the end of the malloc'd block (heap overrun).  The chunk is now a whole
-       number of units, all of them allocated.
-       Fixed: these extra chunks lay outside zzallocbot..zzalloctop, so
-       checkalloc() never saw them; they are now registered as arenas
-       (alloc.c), which checkalloc() and ffree()'s check use. */
-    nunits = (minbytes + sizeof(HEADER) - 1) / sizeof(HEADER);
-    if (nunits < 2)
-        nunits = 2;
-    tmp = (char *)malloc(nunits * sizeof(HEADER));
-    if (!tmp) {
-        gerror("no more memory in xgrabmorecore\n");
-    }
-    ((HEADER *)tmp)->s.size = nunits;
-    registerarena(tmp, nunits * sizeof(HEADER));
-    ffree(tmp + sizeof(HEADER));
-    fprintf(stderr, "xgrabmorecore got another %zu\n", nunits * sizeof(HEADER));
 }

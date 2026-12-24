@@ -9,7 +9,7 @@
 /*
  * settings.c -- run-time configuration: defaults, a TOML-subset reader and
  * KEY=VALUE overrides (headers/settings.h).  Replaces .backendrc (rcfile.c),
- * whose only settings in use were the port and the two pool sizes.
+ * whose only settings in use were the port and the two arena sizes.
  */
 #include <ctype.h>
 #include <errno.h>
@@ -18,21 +18,19 @@
 #include "xanadu.h"
 #include "settings.h"
 #include "port.h"
-#include "alloc.h"
 
-size_t allocsize = ALLOCSIZE;
-size_t incrementalallocsize = INCREMENTALALLOCSIZE;
-long long poolmaxbytes = 0;
+size_t crumbudget = 3000000;
+long long crummaxbytes = 0;
 int portname = PORT;
 
 typedef enum { S_INT, S_BOOL, S_STRING } settingtype;
 
-/* The largest arena: sizes are size_t, so with 64-bit addresses pools can
-   be very large (1 TB here, as a sanity bound); with 32-bit addresses 2 GB. */
+/* The largest crum budget: size_t, so with 64-bit addresses very large
+   (1 TB here, as a sanity bound); with 32-bit addresses 2 GB. */
 #if SIZE_MAX > 0xFFFFFFFFu
-#define POOLSIZEMAX (1LL << 40)
+#define CRUMBUDGETMAX (1LL << 40)
 #else
-#define POOLSIZEMAX 2000000000LL
+#define CRUMBUDGETMAX 2000000000LL
 #endif
 
 /* One setting: where it lives, its type, range and meaning.  The default is
@@ -47,12 +45,10 @@ typedef struct {
 } setting;
 
 static const setting settings[] = {
-    {"memory.pool_initial", S_INT, &allocsize, sizeof(allocsize), 16384, POOLSIZEMAX,
-     "bytes in the first arena of the crum memory pool (enfilade nodes in core)"},
-    {"memory.pool_increment", S_INT, &incrementalallocsize, sizeof(incrementalallocsize), 1024,
-     POOLSIZEMAX, "bytes added to the pool at a time when nothing can be reaped"},
-    {"memory.pool_max", S_INT, &poolmaxbytes, sizeof(poolmaxbytes), 0, LLONG_MAX,
-     "most bytes in the crum pool's arenas together (0: no limit); within it the grim reaper writes crums out, beyond it a request fails"},
+    {"memory.crum_budget", S_INT, &crumbudget, sizeof(crumbudget), 1024, CRUMBUDGETMAX,
+     "bytes of crums (enfilade nodes in core) beyond which the grim reaper writes crums out"},
+    {"memory.crum_max", S_INT, &crummaxbytes, sizeof(crummaxbytes), 0, LLONG_MAX,
+     "most bytes of crums (0: no limit); an allocation beyond it, with nothing left to reap, fails the request"},
     {"daemon.port", S_INT, &portname, sizeof(portname), 1, 65535,
      "TCP port backenddaemon listens on"},
 };
@@ -268,10 +264,10 @@ bool settingsreadfile(const char *path, char *errbuf, size_t errsize) {
 }
 
 bool settingscheck(char *errbuf, size_t errsize) {
-    if (poolmaxbytes && (unsigned long long)poolmaxbytes < (unsigned long long)allocsize)
+    if (crummaxbytes && (unsigned long long)crummaxbytes < (unsigned long long)crumbudget)
         return fail(errbuf, errsize,
-                    "memory.pool_max (%lld) is smaller than memory.pool_initial (%lld)",
-                    poolmaxbytes, (long long)allocsize);
+                    "memory.crum_max (%lld) is smaller than memory.crum_budget (%lld)",
+                    crummaxbytes, (long long)crumbudget);
     return TRUE;
 }
 

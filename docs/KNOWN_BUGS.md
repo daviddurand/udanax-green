@@ -39,7 +39,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/corediskout.c:386` -- this passes the height-0 placeholder tempcbc, not the orgl apex just read into crum2, so the orgl's subtree is never visited and its descendants' refcounts are never decremented (disk leak).
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
-- `src/credel.c:98` -- several problems with this block. (1) After the post-increment reaplevel is >= 2 whenever the outer test is true, so the "Recursive grimreaper call" message can never print.
+- `src/credel.c:121` -- several problems with this block. (1) After the post-increment reaplevel is >= 2 whenever the outer test is true, so the "Recursive grimreaper call" message can never print.
 - `src/disk.c:152` -- this repeats the test above, so it is dead code; the shrinking case (newlength < oldlength) never moves the following bytes, and humberput() below then writes a shorter refcount, leaving a stale byte that misaligns ev...
 - `src/disk.c:162` -- sign inverted. When the refcount humber grows by (newlength - oldlength) bytes the loaf gets that much LARGER, so this should be size + newlength - oldlength.
 - `src/do1.c:114` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...
@@ -86,7 +86,7 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/diskalloc.c:136` -- only -1 is treated as failure; a short write of this ~50 KB bitmap is accepted.
 - `src/diskalloc.c:206` -- the checkpoint slot is written last, but blocks the last checkpoint uses are still written in place before it: new loaves are packed into partly filled committed blocks (partialdiskalloc()), refcount changes and tombs...
 - `src/do1.c:249` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
-- `src/get1fe.c:208` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
+- `src/get1fe.c:209` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
 
@@ -95,4 +95,4 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 Notes recording a porting decision.
 
 - `src/disk.c:356` -- this was fseek(enffiledes, ...), but enffiledes is a Unix file descriptor, not a FILE * -- with implicit declarations that passed an int as a FILE * (a crash).
-- `src/get1fe.c:119` -- was "return (getnumber(...))" from a function used as a void request handler; the result is now discarded.
+- `src/get1fe.c:120` -- was "return (getnumber(...))" from a function used as a void request handler; the result is now discarded.

@@ -16,6 +16,7 @@
 /* as of Jul 12 19:00:00 */
 
 #include "xanadu.h"
+#include "alloc.h"
 #include "requests.h"
 
 bool getinsert(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetextset *textsetptr) {
@@ -150,7 +151,7 @@ bool kluge(void) {
 
 void playwithalloc(typetask *taskptr) {
     prompt(taskptr, "playwithalloc\n");
-    lookatalloc();
+    fprintf(stderr, "crum memory in use: %zu bytes\n", crummemoryinuse());
 }
 
 #include "players.h"

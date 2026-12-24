@@ -612,13 +612,12 @@ scenario delete-everything-of-a-large-document
     febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 10~0~
 end
 
-# With a small crum pool (16 KB) the grim reaper runs during edits.  It
+# With a small crum budget (16 KB) the grim reaper runs during edits.  It
 # used to write out a granfilade crum insertseq() had adopted but not filled
 # in (abort), and to free orgls a request was using (wrong text).  (The 30
 # inserts of large-document are one step here.)
 scenario large-document-small-pool
-    set memory.pool_initial=16384
-    set memory.pool_increment=4096
+    set memory.crum_budget=16384
     init
     febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~

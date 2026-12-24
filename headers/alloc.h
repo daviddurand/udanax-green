@@ -11,40 +11,23 @@
 
 #include "xanadu.h"
 
-#define ALLOCSIZE                    /* 0x30000*/                                                  \
-    3000000 /* 0x20000*/ /*0x62080*/ /* 0x44080 */                                                 \
-        /* or0x24080*/               /* 0x10000 almost works 12/24/86 */
-#define INCREMENTALALLOCSIZE 250000
 /*
- * ALIGN forces the alignment of HEADER (and therefore of every block falloc
- * hands out).  It was INT, which is too weak on 64-bit targets; use the
- * strictest fundamental alignment instead.
+ * ALIGN forces the alignment of HEADER (and therefore of every crum block
+ * ealloc() hands out): the strictest fundamental alignment.  A HEADER
+ * precedes each crum and records its size class (credel.c).
  */
 typedef max_align_t ALIGN;
 union header {
     struct {
         union header *ptr;
-        size_t size; /* in HEADER units; size_t, so pools can exceed 4 GB with 64-bit addresses */
+        size_t size; /* of the block, in HEADER units (the header included) */
     } s;
     ALIGN x;
 };
 
 typedef union header HEADER;
-extern size_t allocsize;
-extern size_t incrementalallocsize;
 
-/* alloc.c */
-void lookatalloc(void);
-INT checkalloc(char *c);
-void checkallocedptr(char *ptr, char *string);
-INT validallocthinge(char *ptr);
-void registerarena(char *start, size_t bytes);
-size_t arenabytes(void);
-INT *falloc(unsigned nbytes);
-void ffree(char *ap);
-INT statusofalloc(char *c);
-
-/* allocdebug.c */
-void lookatalloc2(HEADER *abaseallocated);
+/* credel.c: crum memory in use (bytes, the blocks not on a free queue) */
+size_t crummemoryinuse(void);
 
 #endif /* XU_ALLOC_H */

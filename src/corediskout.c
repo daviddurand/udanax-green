@@ -496,7 +496,7 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
 
 /* Fixed: this started with "return;". */
 void checkmodifiednotthere(typecuc *father, char *string) {
-    if (father->modified && (!father->leftson) /*&&father->sonor.diskblocknumber== DISKPTRNULL*/) {
+    if (father->modified && !father->leftson && father->sonorigin.diskblocknumber == DISKPTRNULL) {
         dump((typecorecrum *)father);
         fprintf(stderr, "in %s subtreewrite", string);
         gerror("in   subtreewriterecurs bad crum\n");

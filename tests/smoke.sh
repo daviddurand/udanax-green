@@ -78,7 +78,7 @@ fi
 # --- backend: configuration (xanadu.toml, -c FILE, -o KEY=VALUE) -------------
 mkdir "$TMP/config" && cd "$TMP/config" || exit 1
 out=$("$BUILD_DIR/backend" -o help 2>&1)
-if echo "$out" | grep -q '^\[memory\]' && echo "$out" | grep -q '^pool_max = 0'; then
+if echo "$out" | grep -q '^\[memory\]' && echo "$out" | grep -q '^crum_max = 0'; then
     pass "backend -o help lists the settings"
 else
     fail "backend -o help (got: $(echo "$out" | head -3))"
@@ -89,9 +89,9 @@ if [ $st -eq 2 ] && echo "$out" | grep -q 'unknown setting "memory.nosuch"'; the
 else
     fail "backend -o memory.nosuch=1 (status $st, got: $out)"
 fi
-printf '[memory]\npool_initial = 16_384\npool_max = "lots"\n' >xanadu.toml
+printf '[memory]\ncrum_budget = 16_384\ncrum_max = "lots"\n' >xanadu.toml
 out=$("$BUILD_DIR/backend" </dev/null 2>&1); st=$?
-if [ $st -eq 2 ] && echo "$out" | grep -q 'xanadu.toml:3: memory.pool_max: expected an integer'; then
+if [ $st -eq 2 ] && echo "$out" | grep -q 'xanadu.toml:3: memory.crum_max: expected an integer'; then
     pass "backend refuses a bad xanadu.toml, naming the line"
 else
     fail "backend with a bad xanadu.toml (status $st, got: $out)"
@@ -103,9 +103,9 @@ if [ $st -eq 2 ] && echo "$out" | grep -q 'nosuch.toml'; then
 else
     fail "backend -c nosuch.toml (status $st, got: $out)"
 fi
-printf '# a small pool\n[memory]\npool_initial = 65_536  # bytes\npool_increment = 8192\n' >small.toml
+printf '# a small crum budget\n[memory]\ncrum_budget = 65_536  # bytes\n' >small.toml
 out=$(printf '\nP1~%s%s' "$(fr 11~)" "$(fr 16~)" |
-    with_timeout 10 "$BUILD_DIR/backend" -c small.toml -o memory.pool_max=1048576 2>&1)
+    with_timeout 10 "$BUILD_DIR/backend" -c small.toml -o memory.crum_max=1048576 2>&1)
 if [ "$out" = "$(printf '\nP1~11~0.1.1.0.1.0.1~16~')" ]; then
     pass "backend runs with -c FILE and -o overrides"
 else
