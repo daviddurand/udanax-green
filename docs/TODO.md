@@ -48,7 +48,7 @@ order:
      owner's tree, run when its blocks look wasteful or at a quiet time.
      A block's owner is the document address (humber-encoded in the block
      header), or a marker for the granfilade / spanfilade.
-   - Space accounting instead of refcounts (which go, with
+   - Space accounting instead of refcounts (removed in format 3, with
      `changerefcount()` / `changeunterrefcount()` and their notes): per
      block, live bytes, live loaves and owner, in memory; saved at each
      checkpoint as a space map, with the free list, both copy-on-write.
@@ -64,9 +64,10 @@ order:
      sweep under `CHECK_DISK` verifies the space accounting (and later an
      offline `fsck`).
    The disk tests are in `tests/unit/data/engine-disk.txt`; its
-   `disk-space-is-reused` scenario shows the refcount leak (notes at
-   `corediskout.c:336` and `:395`), deliberately left until this item
-   (fixing it alone opens a crash window).
+   `disk-space-is-reused` scenario shows that old loaves are never freed
+   (the note in `orglwritepart2()`): the refcounts are gone (format 3), and
+   the space accounting that will release old loaves after the next
+   checkpoint is still to come.
 2. **A checkpoint after every editing request** (correctness first,
    I/O-heavy): at the end of each request that changed something, write
    all modified crums and switch the header.  No disk writes in the middle
