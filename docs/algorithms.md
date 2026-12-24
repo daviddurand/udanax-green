@@ -35,7 +35,7 @@ it.  The backend has three kinds (`cenftype`):
 
 * The **granfilade** (`granf`) is the store of everything permanent,
   ordered by I-address.  Its bottom crums hold either text (`GRANTEXT`: up
-  to `GRANTEXTLENGTH` = 950 bytes at consecutive I-addresses) or an
+  to `GRANTEXTLENGTH` bytes, 863 with 1 KB blocks, at consecutive I-addresses) or an
   *orgl* (`GRANORGL`): the POOM of the document, link, account or node at
   that address.  Text is never changed or deleted once it is here.
 * A **POOM** ("permutation matrix") is one document's current

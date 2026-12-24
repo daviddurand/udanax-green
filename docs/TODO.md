@@ -69,9 +69,10 @@ order:
    gone (format 3); a committed block is never written and the old loaf
    of a rewritten node is freed after the next checkpoint
    (`src/diskspace.c`, in memory only), so every crash point in
-   `engine-crash.txt` recovers the last checkpoint.  Still to do: the
-   owner per block, and the space map and free list saved at each
-   checkpoint.
+   `engine-crash.txt` recovers the last checkpoint; each block records
+   its owner in its header (format 4; text crums shrank to 863 bytes to
+   leave room for the longest owner).  Still to do: the space map and
+   free list saved at each checkpoint.
 2. **A checkpoint after every editing request** (correctness first,
    I/O-heavy): at the end of each request that changed something, write
    all modified crums and switch the header.  No disk writes in the middle
@@ -230,6 +231,13 @@ order:
     Larger blocks suit SSDs, which care more about write size than
     locality, and raise the largest loaf.  With item 2, a checkpoint
     writes its new blocks as one sequential batch.  Overlaps item 14.
+    Derive the fan-out (`MAXUCINLOAF` etc.) from the block size too.
+    Testing: small blocks stress the disk code as a small crum budget
+    stresses the reaper (more block boundaries, frees and crash points;
+    with a derived fan-out, deeper trees and more splits), so `make
+    check` should also run a 512-byte-block build, and a large-block one
+    for the per-block limits (`MAXLOAVESPERBLOCK`, the 3-byte loaf
+    length).
 
 ## Editing semantics
 

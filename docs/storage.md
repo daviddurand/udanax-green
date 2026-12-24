@@ -103,10 +103,20 @@ slots, a torn new slot fails its checksum and the old one is used.
 
 ### 2.4 Blocks and loaves
 
-Every block starts with a 6-byte header (`SIZEOFUBERDISKHEADER`): a
-32-bit version (always written as 1, never checked) and a 16-bit count of
-the loaves packed into the block.  The loaves follow one after another,
-from byte 6.  A disk pointer's inside number is the loaf's position in
+Every block starts with a header: a 32-bit version (always written as 1,
+never checked), a 16-bit count of the loaves packed into the block
+(together `SIZEOFUBERDISKHEADER`, 6 bytes), and the block's **owner** (format
+4): a kind byte -- granfilade, spanfilade or document -- and for a
+document its address as a packed tumbler (`blockstart()`,
+`blockowner()` in `src/diskspace.c`).  So a granfilade block's loaves
+start at byte 7, and a block of document 1.1.0.1.0.1 at byte 15
+(`blockloavesoffset()`).  The owner is computed when a loaf is written
+(`crumowner()`: climb to the apex; a POOM's owner is the document whose
+orgl crum is the apex's father, its address the sum of that crum's and
+its ancestors' granfilade displacements), packing never mixes owners,
+and under `CHECK_DISK` every loaf read is checked against its crum's
+owner (`checkloafowner()`).  The loaves follow one after another.  A
+disk pointer's inside number is the loaf's position in
 that sequence, so loaves are found by walking the block
 (`findinsideloaf()`, `findendofunterloafs()` in `src/multiloaf.c`).  A
 dead loaf can be left as a one-byte tombstone (the humber 1;
@@ -135,11 +145,14 @@ itself -- its height, enftype, son count, wid and dsp, and its
 (`diskorglptr`) and the roots in the checkpoint slot point at apex loaves;
 `inorglinternal()` (`src/corediskin.c`) reads one.
 
-Limits: a loaf must fit in one block (at most `MAXUNTERLOAFSPACE` = 1018
-bytes).  That is why the fan-out is small (`headers/diskformat.h`): at
+Limits: a loaf must fit in any block, whatever the length of the block's
+owner (at most `MAXUNTERLOAFSPACE` = 927 bytes with 1 KB blocks and 16
+tumbler places: the block less the fixed header and the longest owner,
+`MAXBLOCKOWNERBYTES` = 91).  That is why the fan-out is small (`headers/diskformat.h`): at
 most 6 sons for an upper crum (`MAXUCINLOAF`), 1 bottom crum per
 granfilade height-1 crum (`MAXBCINLOAF`, so that a text crum of
-`GRANTEXTLENGTH` = 950 bytes fits) and 4 bottom crums per POOM or
+`GRANTEXTLENGTH` bytes fits: 863, derived from the largest loaf, so it
+grows with the block size; it was a fixed 950 before the block owner) and 4 bottom crums per POOM or
 spanfilade height-1 crum (`MAX2DBCINLOAF`).  A loaf that does not fit
 anyway (very long tumblers) is refused with `gerror()` rather than
 truncated (REVIEW note in `varpackloaf()`; TODO 17).
@@ -447,9 +460,11 @@ files are refused, not converted (there are no other users of this code).
 3. **Block states, fresh-only packing, release of dead loaves** (done):
    `src/diskspace.c` (section 2.7).  The partial-free table is no longer
    saved or read; block 52 stays reserved.  Every crash point of
-   `engine-crash.txt` now recovers the last checkpoint.  Still missing
-   from the design: per-block owners (the next step), and the leaks of
-   section 2.7.
+   `engine-crash.txt` now recovers the last checkpoint.
+3a. **Block owners** (done, format 4): each block records its owner in
+   its header (section 2.4) and holds only that owner's loaves.  Text
+   crums shrank to 863 bytes to make room for the longest owner.  Still
+   missing from the design: the leaks of section 2.7.
 4. **The saved space map and free list**: the in-memory table of
    increment 3, extended to every block, saved copy-on-write at each
    checkpoint and named by the slot, with the free list; it replaces the
