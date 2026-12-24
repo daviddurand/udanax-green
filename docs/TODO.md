@@ -17,43 +17,49 @@ request (setjmp/longjmp with undo was considered and rejected: every state
 change would need an undo, and an undo bug is silent corruption).  In
 order:
 
-1. **Copy-on-write disk store with atomic checkpoints.**  Today the header
-   and bitmap are rewritten in place with no fsync and no atomic swap; an
-   unclean shutdown can leave `enf.enf` inconsistent or cause it to be
-   silently re-initialized; and the only point where the file is known to
-   be consistent is `writeenfilades()` (at exit, and in the daemon only
-   when no client is connected).  Meanwhile the grim reaper writes
-   modified subtrees in the middle of requests (`ealloc()` ->
-   `grimlyreap()` -> `reap()` -> `subtreewrite()` / `orglwrite()`, reached
-   from every allocation).  Needed: a write never overwrites a block that
-   the last checkpoint uses (check `disk.c` refcounts, and the in-place
-   updates of packed blocks in `multiloaf.c` / `corediskout.c`); blocks
-   freed after a checkpoint are reused only after the next one is durable;
-   the root locations and free-space tables live in a header switched
-   atomically (e.g. two alternating header slots with a sequence number and
-   checksum, written after an fsync of the data).  Recovery reads the
-   newest valid header; blocks written after it are simply free.
-   Analysis (2026-12-23; notes in `corediskout.c`, `disk.c`, `multiloaf.c`,
-   `diskalloc.c`): a process crash in `backend` is survivable today only
-   because of the POOM refcount=2 leak; the daemon's idle `diskflush()` and
-   the unpaired root writes are real crash windows; nothing is ever
-   fsynced.  Changes, roughly in order: two header slots (sequence number,
-   checksum, root pointers, free-table pointer, format version; never
-   re-initialize silently); roots written to new loaves like other nodes
-   instead of the fixed `GRANFDISKLOCATION` / `SPANFDISKLOCATION`; pack new
-   loaves only into blocks allocated since the last checkpoint; **replace
-   the in-block reference counts by reachability** (decided 2026-12-23:
-   free space is what is not reachable from the checkpoint's roots,
-   computed by a mark-and-sweep at checkpoint time -- this removes
-   `changerefcount()` / `changeunterrefcount()` and their known bugs and
-   changes the loaf format); release freed space only after the next
-   checkpoint is durable; bitmap / free table saved as part of the
-   checkpoint (or derived from the sweep); fsync and short-read/write
-   checks; the daemon's idle flush becomes a real checkpoint.  The disk
-   tests are in `tests/unit/data/engine-disk.txt`; its
+1. **Copy-on-write disk store with atomic checkpoints** (stage 1 of the
+   storage design; stage 2 is item 28).  Today the header and bitmap are
+   rewritten in place with no fsync and no atomic swap, new loaves are
+   packed into blocks the committed state uses, refcount changes and the
+   granf/spanf roots (at fixed blocks) are written in place, and an
+   unclean shutdown can leave `enf.enf` inconsistent.  The write path is
+   already nearly copy-on-write: a modified node's sons go to a new loaf,
+   unmodified sons are shared by the old and new parent (that is what the
+   refcounts track), and no loaf is shared otherwise (versions and copies
+   build new trees), so a rewritten node's old loaf is garbage exactly.
+   Decided 2026-12-23:
+   - Two header slots (blocks 0 and 1), each with a magic number, format
+     version, sequence number, block size, the granf and spanf root
+     pointers, pointers to the space map and free list, and a checksum.
+     Opening reads the newer valid slot.  An existing file with no valid
+     slot (or an old format) is refused, never re-initialized; a new file
+     is made only when `enf.enf` does not exist.
+   - The roots are ordinary loaves (no fixed `GRANFDISKLOCATION` /
+     `SPANFDISKLOCATION`).
+   - A block the last checkpoint uses is never written.  New loaves are
+     packed only into blocks allocated since the last checkpoint; partly
+     filled blocks stay in memory for further packing.  Each block holds
+     loaves of one owner (a document, or the granfilade, or the
+     spanfilade) and records the owner in its header (for item 28).
+   - Space accounting instead of refcounts (which go, with
+     `changerefcount()` / `changeunterrefcount()` and their notes): per
+     block, live bytes, live loaves and owner, in memory; saved at each
+     checkpoint as a space map, with the free list, both copy-on-write.
+     Opening never scans the whole file.  A loaf that dies (the old copy
+     of a rewritten node, a deleted subtree) is released only once the
+     next checkpoint is durable; a block whose loaves are all dead goes to
+     the free list.
+   - A checkpoint: write the new blocks, fsync, write the other header
+     slot, fsync.  Short reads and writes are errors.  The daemon's idle
+     flush becomes a checkpoint.
+   - Tests: crash injection (cut the writes off after N blocks, reopen,
+     expect exactly the last checkpoint) at every N; a full reachability
+     sweep under `CHECK_DISK` verifies the space accounting (and later an
+     offline `fsck`).
+   The disk tests are in `tests/unit/data/engine-disk.txt`; its
    `disk-space-is-reused` scenario shows the refcount leak (notes at
-   `corediskout.c:336` and `:395`), which is deliberately left until this
-   item (decided 2026-12-23: fixing it alone opens a crash window).
+   `corediskout.c:336` and `:395`), deliberately left until this item
+   (fixing it alone opens a crash window).
 2. **A checkpoint after every editing request** (correctness first,
    I/O-heavy): at the end of each request that changed something, write
    all modified crums and switch the header.  No disk writes in the middle
@@ -192,6 +198,27 @@ order:
 26. **A better protocol** (long term): FEBE is a 1980s ad-hoc text format
     -- 7-bit text, no escaping, no request ids, one "?" for every kind of
     failure.  Length-prefixed requests (PLAN) fix the framing only.
+
+## Storage management
+
+28. **Storage management, stage 2** (after items 1-4): incremental
+    compaction.  Propagate storage use up the trees like widths -- for
+    each node, its subtree's live bytes and the bytes of the blocks they
+    occupy -- so that waste is known per document, per subtree and for the
+    global trees; repack the subtrees with the most waste into fresh
+    blocks (descending from the root), triggered by a waste threshold so
+    that the cost is amortized over the edits that caused it, at times
+    chosen to bound delays.  Repacking clusters by document, then
+    account, lays a subtree out in tree order (locality in memory) and may
+    leave slack (a fill factor) so later inserts write fewer blocks.
+    Attributing a shared block's dead space to its subtrees needs
+    measuring first.
+29. **Block size per file**, chosen when `enf.enf` is made (a compile-time
+    setting like `PLACES`, recorded in the header and checked at open; a
+    runtime value would need the arrays sized by `NUMBYTESINLOAF` to go).
+    Larger blocks suit SSDs, which care more about write size than
+    locality, and raise the largest loaf.  With item 2, a checkpoint
+    writes its new blocks as one sequential batch.  Overlaps item 14.
 
 ## Editing semantics
 
