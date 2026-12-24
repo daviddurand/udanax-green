@@ -1,5 +1,6 @@
 # Unit tests for the enf.enf disk layer: block bitmap (src/diskalloc.c),
 # loaves packed into blocks and the partial-free tables (src/multiloaf.c),
+# fresh and committed blocks and dead loaves (src/diskspace.c),
 # readloaf/writeloaf (src/disk.c) and the block cache
 # (src/cashedisk.c).  Run by build/.../disk_test.
 #
@@ -20,17 +21,18 @@
 #   of the scenario cannot run after it.
 #
 # LAYOUT of a new enf.enf (both word sizes): blocks 0 and 1 are the two
-# checkpoint slots, the bitmap fills blocks 2..51, the partial-free table
-# starts at block 52; the bitmap reserves 0..55 (rounded up to a byte), so
+# checkpoint slots, the bitmap fills blocks 2..51, block 52 is reserved
+# (unused); the bitmap reserves 0..55 (rounded up to a byte), so
 # the first block diskalloc() hands out is 56.  A new file gets checkpoint
 # 1 (in slot 1); each close writes the next one, alternating slots.  Block
 # numbers below are literal.
 #
 # OPERATIONS
 #   open new|existing       initenffile(); says whether enf.enf existed
-#   close                   closediskfile() (saves bitmap and free table)
+#   close                   closediskfile() (a checkpoint)
 #   reopen new|existing     simulate a restart after "close": forget all
-#                           in-memory state (header, cache, free tables) and
+#                           in-memory state (header, cache, free tables,
+#                           which blocks are fresh) and
 #                           read enf.enf again the way initenffile() does
 #   sequence N              the checkpoint sequence number
 #   corruptslot N           overwrite checkpoint slot N (0 or 1) with
@@ -71,13 +73,25 @@
 #   addfree B SPACE         addtofreediskstructures() with a raw entry
 #   resize NAME SIZE        writeloaf() new contents of SIZE bytes over NAME,
 #                           in place
+#   checkpoint              writecheckpoint(): the fresh blocks become
+#                           committed, blocks whose loaves are all dead are
+#                           freed
+#   kill NAME               spacekillloaf(): NAME's loaf is dead
+#   space B STATE LOAVES BYTES
+#                           spacestate(): block B is fresh, committed or
+#                           unknown (free, or not touched since opening),
+#                           with LOAVES live loaves of BYTES bytes
+#
+# Partly filled blocks are packed only until the next checkpoint: after
+# it, every new loaf goes to a new block, and no committed block is ever
+# written (writeloaf() aborts).
 
 # ------------------------------------------------------------- the bitmap
 
 scenario new-file
     open new
     sequence 1
-    filesize 54272                  # up to and including block 52 (table)
+    filesize 53244                  # to the end of the bitmap, in block 51
     good 0 false                    # block 0 is never "good"
     good 1 true                     # the slots and the bitmap are reserved
     good 51 true
@@ -242,7 +256,7 @@ scenario close-writes-a-checkpoint
     alloc 56
     close
     sequence 2
-    filesize 54272
+    filesize 53244
 end
 
 # Opening uses the valid slot with the higher sequence number; a damaged
@@ -444,9 +458,9 @@ scenario loaves-survive-reopen
     get A
     get B
     get C
-    fits 100 56                     # the free table was saved and read back
-    put D 100 56.2 old
-    put E 60 57.1 old
+    fits 100 none                   # committed blocks are not packed
+    put D 100 58.0 new
+    put E 60 58.1 old
     close
     reopen existing
     get A
@@ -454,8 +468,9 @@ scenario loaves-survive-reopen
     get C
     get D
     get E
-    count 56 3
-    count 57 2
+    count 56 2
+    count 57 1
+    count 58 2
 end
 
 scenario full-block
@@ -521,43 +536,105 @@ end
 
 # ---------------------------------------------- the partial-free table
 
-scenario free-table-126-blocks
+# The partial-free table is no longer saved: after a restart (or any
+# checkpoint) nothing more is packed into the blocks already used.
+scenario committed-blocks-are-not-packed
     open new
     putmany 126 600 56              # 418 bytes free in each block
+    fillall 349 126                 # before a checkpoint: packed
     close
     reopen existing
-    fillall 349 126                 # one more loaf in each block
+    fillall 349 0                   # after: never
 end
 
-# With NFREEENTRYS (127) or more partly free blocks the table spans two disk
-# blocks; slot 0 of the second used to repeat an entry of the first, so one
-# block was offered twice and the second loaf overflowed it (abort).
-scenario free-table-127-blocks
+scenario checkpoint-stops-packing
     open new
-    putmany 127 600 56
-    close
-    reopen existing
-    fillall 349 127
+    put A 100 56.0 new
+    space 56 fresh 1 100
+    checkpoint
+    space 56 committed 1 100
+    fits 100 none
+    put B 100 57.0 new
+    put C 100 57.1 old
+    space 57 fresh 2 200
 end
 
-scenario free-table-200-blocks
+scenario rewriting-a-committed-loaf-aborts
     open new
-    putmany 200 600 56
-    close
-    reopen existing
-    good 256 false                  # the table's second block is freed again
-    fillall 349 200
+    put A 100 56.0 new
+    rewrite A                       # fresh: in place
+    get A
+    checkpoint
+    rewrite A abort
 end
 
-# Three blocks of free table (more than 2 * 127 entries), saved twice.
-scenario free-table-300-blocks
+# ------------------------------------------------------- dead loaves
+
+# A fresh block whose loaves are all dead is freed at once: the last
+# checkpoint never used it.
+scenario dead-fresh-block-freed-at-once
     open new
-    putmany 300 600 56
+    put A 100 56.0 new
+    put B 200 56.1 old
+    kill A
+    space 56 fresh 1 200
+    good 56 true
+    kill B
+    good 56 false
+    space 56 unknown 0 0
+    put C 100 56.0 new              # reused at once
+end
+
+# A committed one only once the next checkpoint is durable.
+scenario dead-committed-block-freed-after-checkpoint
+    open new
+    put A 100 56.0 new
+    put B 200 56.1 old
+    checkpoint
+    kill A
+    kill B
+    space 56 committed 0 0
+    good 56 true                    # the last checkpoint may still use it
+    put C 100 57.0 new
+    checkpoint
+    good 56 false
+    put D 100 56.0 new
+end
+
+# A committed block first seen after a restart: its loaves are read from
+# the block, and all are assumed live.
+scenario dead-loaf-after-restart
+    open new
+    put A 100 56.0 new
+    put B 200 56.1 old
     close
     reopen existing
-    close
-    reopen existing
-    fillall 349 300
+    space 56 unknown 0 0
+    kill B
+    space 56 committed 1 100
+    kill A
+    checkpoint
+    good 56 false
+end
+
+scenario partly-dead-block-is-kept
+    open new
+    put A 100 56.0 new
+    put B 200 56.1 old
+    checkpoint
+    kill A
+    checkpoint
+    good 56 true
+    get B
+    space 56 committed 1 200
+end
+
+scenario killing-twice-aborts
+    open new
+    put A 100 56.0 new
+    put B 100 56.1 old
+    kill A
+    kill A abort
 end
 
 # A free-table entry claiming more space than a block holds (e.g. from a

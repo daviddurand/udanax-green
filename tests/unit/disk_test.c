@@ -480,6 +480,38 @@ static bool op_rewrite(char **in, char **out) {
     return TRUE;
 }
 
+/* writecheckpoint(): commit; the fresh blocks become committed. */
+static bool op_checkpoint(char **in, char **out) {
+    writecheckpoint(enffiledes);
+    return TRUE;
+}
+
+/* spacekillloaf(): NAME's loaf is dead (as when its node is rewritten). */
+static bool op_kill(char **in, char **out) {
+    loafrec *l;
+
+    if (!(l = findloaf(in[0])))
+        return FALSE;
+    spacekillloaf(l->where);
+    return TRUE;
+}
+
+/* spacestate(): block B is fresh, committed or unknown, with LOAVES live
+   loaves of BYTES bytes. */
+static bool op_space(char **in, char **out) {
+    INT block, nlive, bytes;
+    const char *state;
+
+    if (!parse_block(in[0], &block))
+        return FALSE;
+    state = spacestate(block, &nlive, &bytes);
+    if (strcmp(state, out[0])) {
+        tl_fail("block %" XU_PRId " is %s, expected %s", block, state, out[0]);
+        return FALSE;
+    }
+    return want_int("live loaves", nlive, out[1]) && want_int("live bytes", bytes, out[2]);
+}
+
 static bool op_count(char **in, char **out) {
     typeuberrawdiskloaf b;
     INT block;
@@ -635,6 +667,9 @@ static const tl_op ops[] = {
     {"fillall", 1, 1, op_fillall},
     {"get", 1, 0, op_get},
     {"rewrite", 1, 0, op_rewrite},
+    {"checkpoint", 0, 0, op_checkpoint},
+    {"kill", 1, 0, op_kill},
+    {"space", 1, 3, op_space},
     {"count", 1, 1, op_count},
     {"live", 1, 1, op_live},
     {"fits", 1, 1, op_fits},

@@ -34,12 +34,11 @@
   }
  ],
  "notes": {
-  "disk space is never reused: the old loaf of a rewritten orgl (here) or": "Use-after-free / leaks / stale data",
+  "disk space leaks: three kinds of dead space are never reused. (1) A bl": "Use-after-free / leaks / stale data",
   "silent truncation. A result that needs more than NPLACES digits (b's f": "Overflow / silent truncation",
   "data loss under memory pressure: with a small crum budget (memory.crum": "Error handling / crash consistency",
   "a short read of the ~50 KB bitmap is accepted; the rest of diskheader ": "Error handling / crash consistency",
   "only -1 is treated as failure; a short write of this ~50 KB bitmap is ": "Error handling / crash consistency",
-  "crash-consistency: the checkpoint slot is written last, but blocks the": "Error handling / crash consistency",
   "silent truncation when the result needs more than NPLACES digits, as i": "Overflow / silent truncation",
   "silent truncation. n.t needs one digit more than t, and when t already": "Overflow / silent truncation",
   "silent truncation: vstream digits that do not fit after doc.0 are drop": "Overflow / silent truncation",

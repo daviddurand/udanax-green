@@ -391,8 +391,6 @@ void dumpincoretables(void);
 void dumpfdhashtable(void);
 void dumpfdorderedtable(void);
 void initincorealloctables(void);
-void savepartialdiskalloctabletodisk(void);
-void readpartialdiskalloctablefromdisk(void);
 void addallocatedloaftopartialallocedtables(typediskloafptr dp, INT size);
 INT fdhash(INT diskblocknumber);
 typediskloafptr partialdiskalloc(INT size, INT *newloafp);

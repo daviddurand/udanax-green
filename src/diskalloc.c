@@ -95,7 +95,7 @@ void diskset(typediskloafptrdigit loafptr) {
     diskheader.bitmap[loafptr / 8] = diskheader.bitmap[loafptr / 8] & ~mask[loafptr % 8];
 }
 
-/* Read the bitmap and the partial-free table of an existing enf.enf. */
+/* Read the bitmap of an existing enf.enf. */
 bool readallocinfo(int fd) {
     if (lseek(fd, (off_t)BITMAPDISKLOCATION * NUMBYTESINLOAF, SEEK_SET) < 0) {
         perror("lseek in readallocinfo");
@@ -110,12 +110,11 @@ bool readallocinfo(int fd) {
         gerror("read\n");
     }
     enffiledes = fd;
-    readpartialdiskalloctablefromdisk();
     return (TRUE);
 }
 
 /* A new enf.enf: every block free except the slots, the bitmap and the
-   partial-free table (rounded up to a byte, so up to block 55). */
+   reserved block after it (rounded up to a byte, so up to block 55). */
 void initheader(void) {
     setmem(diskheader.bitmap, sizeof(diskheader.bitmap), 0xff); /* free all */
     clear(diskheader.bitmap, (PARTIALFREEDISKLOCATION + 1) / 8 + 1);
@@ -127,17 +126,19 @@ void diskallocexit(int fd) {
     writecheckpoint(fd);
 }
 
-/* Write the bitmap (and, before it, the partial-free table). */
+/* Write the bitmap. */
 void writeallocinfo(int fd) {
     if (lseek(fd, (off_t)BITMAPDISKLOCATION * NUMBYTESINLOAF, SEEK_SET) < 0) {
         perror("lseek in writeallocinfo");
         gerror("lseek failed");
     }
     /* REVIEW(c17): only -1 is treated as failure; a short write of this
-       ~50 KB bitmap is accepted.  The bitmap is rewritten in place, not
-       copy-on-write, so a crash during a checkpoint can leave it torn or
-       out of step with the slot that is still valid (docs/TODO.md item 1,
-       step 4 replaces it). */
+       ~50 KB bitmap is accepted.  The bitmap is rewritten in place; that is
+       safe (diskspace.c: no block it lists as free is used by the last
+       checkpoint or the next), but after a crash before the slot is
+       written, the blocks allocated since the last checkpoint stay
+       allocated for good (a leak, until the space map replaces the
+       bitmap: docs/TODO.md item 1). */
     diskwritehook();
     if (write(fd, (char *)&diskheader, sizeof(diskheader)) == -1) {
         perror("write in writeallocinfo");
@@ -203,26 +204,23 @@ bool readcheckpoint(int fd) {
     return (TRUE);
 }
 
-/* REVIEW(c17): crash-consistency: the checkpoint slot is written last, but
-   blocks the last checkpoint uses are still written in place before it:
-   new loaves are packed into partly filled committed blocks
-   (partialdiskalloc()), and the bitmap and partial-free table are
-   rewritten in place (writeallocinfo(), savepartialdiskalloctabletodisk()).
-   A crash part way through a checkpoint therefore leaves the old slot
-   pointing at modified blocks and a bitmap that may list blocks in use as
-   free: inconsistent, and blocks in use are handed out again later.
-   docs/TODO.md item 1, steps 3-4.  Shown by tests/unit/data/
-   engine-crash.txt (xfail NEW-diskalloc.c:crash). */
+/* Fixed: crash consistency: blocks the last checkpoint used were written
+   in place before the new slot -- new loaves packed into partly filled
+   committed blocks, refcounts, the partial-free table -- so a crash part
+   way through a checkpoint left the old slot pointing at modified blocks,
+   and a bitmap that could list blocks in use as free.  Now a committed
+   block is never written and a dead one is freed only after the next
+   checkpoint (diskspace.c).  Shown by tests/unit/data/engine-crash.txt. */
 /*
- * writecheckpoint(fd) -- commit what has been written: the partial-free
- * table and the bitmap, then (after an fsync) the next checkpoint slot,
- * which names the roots granfroot and spanfroot (writeenfilades() has
- * written them), then an fsync.
+ * writecheckpoint(fd) -- commit what has been written: the bitmap, then
+ * (after an fsync) the next checkpoint slot, which names the roots
+ * granfroot and spanfroot (writeenfilades() has written them), then an
+ * fsync.  Then the blocks the new checkpoint no longer uses are freed and
+ * the fresh ones are committed (spacecheckpointed()).
  */
 void writecheckpoint(int fd) {
     typecheckpointslot slot;
 
-    savepartialdiskalloctabletodisk();
     writeallocinfo(fd);
     if (fsync(fd) != 0) {
         perror("fsync");
@@ -253,6 +251,7 @@ void writecheckpoint(int fd) {
         gerror("fsync failed\n");
     }
     checkpointsequence = slot.sequence;
+    spacecheckpointed();
 }
 
 bool goodblock(typediskloafptrdigit diskptr) {

@@ -132,9 +132,11 @@ extern struct structdiskheader diskheader;
 /*
  * Layout of enf.enf: blocks 0 and 1 are the two checkpoint slots; the
  * bitmap (diskheader) starts at block BITMAPDISKLOCATION and fills
- * NUMDISKLOAFSINHEADER blocks; the partial-free table starts at
- * PARTIALFREEDISKLOCATION.  The granfilade and spanfilade roots are
- * ordinary loaves, found through the checkpoint slot.
+ * NUMDISKLOAFSINHEADER blocks; block PARTIALFREEDISKLOCATION is reserved
+ * (it held the partial-free table, which is no longer saved: partly filled
+ * blocks are packed only until the next checkpoint, diskspace.c).  The
+ * granfilade and spanfilade roots are ordinary loaves, found through the
+ * checkpoint slot.
  */
 #define BITMAPDISKLOCATION 2
 #define NUMDISKLOAFSINHEADER (sizeof(diskheader) / NUMBYTESINLOAF + 1)
@@ -167,26 +169,14 @@ _Static_assert(sizeof(typecheckpointslot) <= NUMBYTESINLOAF, "a checkpoint slot 
 extern typediskloafptr granfroot, spanfroot;
 extern uint64_t checkpointsequence;
 
-/*
- * The partial-free-space table is stored on disk as raw structs (starting
- * at PARTIALFREEDISKLOCATION), so its fields have fixed widths: the same
- * enf.enf works with either XU_WORD_BITS.  (They were INT, which made the
- * table -- and so the file -- depend on the word size.)
- */
+/* An entry of the in-memory partial-free tables (multiloaf.c): a fresh
+   block with room for more loaves.  (Its fields are still in disk byte
+   order, from when the table was saved in enf.enf.) */
 typedef struct {
     int32_t partialdiskblocknumber;
     unsigned short freespaceinloaf;
     SINT moreallignmentdummy;
 } freediskentry;
-
-#define NFREEENTRYS ((NUMBYTESINLOAF - sizeof(freediskentry)) / (sizeof(freediskentry)))
-typedef struct {
-    int32_t nextdiskblocknumber;
-    int32_t numberofentrysinthisblock;
-    freediskentry freeentryarray[NFREEENTRYS];
-} freediskarray;
-_Static_assert(sizeof(freediskentry) == 8, "on-disk free-space entry must be 8 bytes");
-_Static_assert(sizeof(freediskarray) <= NUMBYTESINLOAF, "free-space table block must fit a block");
 
 extern int varcrums; /* defined in entexit.c (was a tentative definition here) */
 
@@ -254,5 +244,14 @@ char *findendofunterloafs(typeuberdiskloaf *loafp);
 UINT unterloafsize(char *lp, char *end);
 void removefromfreediskstructures(INT diskblocknumber);
 void adjustfreespaceinblock(INT diskblocknumber, INT delta);
+void emptyfreediskstructures(void);
+
+/* diskspace.c: which blocks are fresh, and which loaves are dead */
+void spacereset(void);
+void spacenewloaf(typediskloafptr p, INT size, bool newblock);
+bool spaceisfresh(INT block);
+void spacekillloaf(typediskloafptr p);
+void spacecheckpointed(void);
+const char *spacestate(INT block, INT *liveloaves, INT *livebytes);
 
 #endif /* XU_COREDISK_H */

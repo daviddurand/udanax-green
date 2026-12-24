@@ -329,17 +329,13 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
         {
             temploaf = partialdiskalloc(size, &newloaf);
             writeloaf(&loaf, temploaf, newloaf);
+            spacekillloaf(infoptr->granstuff.orglstuff.diskorglptr);
             /* Fixed: refcounts are gone (docs/TODO.md item 1).  The new orgl's
                refcount was set to 2 here (a leak that kept old orgls -- and so
                the committed state -- on disk), and the old orgl was released
                through deletefullcrumandgarbageddescendents(), which never
-               visited its subtree.  The old loaf is now simply left. */
-            /* REVIEW(c17): disk space is never reused: the old loaf of a
-               rewritten orgl (here) or upper crum (uniqueoutloaf()) is never
-               freed, so enf.enf grows with every rewrite.  Leaving it is
-               right until the next checkpoint (the committed state still
-               points at it); releasing it after that is the space
-               accounting step of docs/TODO.md item 1. */
+               visited its subtree.  The old loaf is now dead
+               (spacekillloaf(): freed once no checkpoint can use it). */
             infoptr->granstuff.orglstuff.diskorglptr = temploaf;
         }
         /* NULL EFFECT HERE */
@@ -439,6 +435,7 @@ static typeuberdiskloaf zzzerouberloaf;
 
 static void uniqueoutloaf(typecuc *father) {
     typeuberdiskloaf loaf;
+    typediskloafptr oldloaf;
     INT size;
     UINT temp;
     INT newloaf;
@@ -455,6 +452,7 @@ static void uniqueoutloaf(typecuc *father) {
             father); /* get it in so we know numberof sons zzz KLUGE is this right aug 15 86*/
     }
     size = packloaf(father, (typediskloaf *)&loaf, 0);
+    oldloaf = father->sonorigin;
     father->sonorigin = partialdiskalloc(size, &newloaf);
     /*dumphexstuff(&loaf);*/
     (void)humber3put(size, (humber)&loaf, &temp);
@@ -462,6 +460,7 @@ static void uniqueoutloaf(typecuc *father) {
     /*dumphexstuff(&loaf);*/
     /*fprintf(stderr,"height in uniqueoutloaf = %d\n",father->height);*/
     writeloaf((typediskloaf *)&loaf, father->sonorigin, newloaf);
+    spacekillloaf(oldloaf); /* the old copy of the sons is dead */
     father->modified = FALSE;
     /*fprintf(stderr,"leaving uniqueoutloaf\n");*/
 }

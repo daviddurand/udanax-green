@@ -169,6 +169,14 @@ void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
      * existing one is replaced in place, moving the loaves after it if its
      * size changed; either way it must fit in the block.
      */
+    /* Never write a block the last checkpoint may use (diskspace.c). */
+    if (!spaceisfresh(diskptr.diskblocknumber)) {
+#if DEBUG_DISK
+        fprintf(stderr, "writeloaf: block %" XU_PRId " is not fresh\n",
+                (INT)diskptr.diskblocknumber);
+#endif
+        gerror("writeloaf: writing a committed block\n");
+    }
     if (!newloaf) {
         /*fprintf(stderr,"writeloaf 1\n");*/
         actuallyreadrawloaffromhash(&loaf, diskptr.diskblocknumber);

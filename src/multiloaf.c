@@ -71,75 +71,37 @@ void dumpfreediskentry(freediskentry *ptr) {
             (INT)diskntohl(ptr->partialdiskblocknumber), diskntohs(ptr->freespaceinloaf));
 }
 
-void initincorealloctables(void) /* since these tables are extern i.e. initialized, this
- routine is just a start at restartability */
-{
+/* Empty the partial-free tables and forget which blocks are fresh: a new
+   run (initenffile(), or a simulated restart in the tests). */
+void initincorealloctables(void) {
+    emptyfreediskstructures();
+    spacereset();
+}
+
+/* Empty the partial-free tables (at a checkpoint the fresh blocks become
+   committed, and nothing more is packed into them). */
+/* Fixed: the tables used to be saved in enf.enf at each checkpoint
+   (savepartialdiskalloctabletodisk(), at PARTIALFREEDISKLOCATION) and read
+   back on opening, so new loaves were packed into blocks the last
+   checkpoint used -- written in place, which a crash could tear. */
+void emptyfreediskstructures(void) {
     INT i;
+    freediskconscell *ptr, *next;
+
     for (i = 0; i < NUMBEROFFREEDISKBUCKETS; i++) {
+        for (ptr = fdorderedtable[i]; ptr; ptr = next) {
+            next = ptr->next;
+            free(ptr->stuff); /* shared with the hash-table cell */
+            free(ptr);
+        }
         fdorderedtable[i] = NULL;
     }
-
     for (i = 0; i < FDHASHTABLESIZE; i++) {
+        for (ptr = fdhashtable[i]; ptr; ptr = next) {
+            next = ptr->next;
+            free(ptr);
+        }
         fdhashtable[i] = NULL;
-    }
-}
-
-void savepartialdiskalloctabletodisk(void) {
-    freediskarray loaf;
-    INT blocknumber, i;
-    INT bucket;
-    freediskconscell *ptr;
-    typediskloafptr dl;
-
-    bucket = 0;
-    ptr = fdorderedtable[bucket];
-    blocknumber = PARTIALFREEDISKLOCATION;
-    for (i = 0;; i++, ptr = ptr->next) {
-        for (; ptr == 0;) {
-            bucket++;
-            if (bucket >= NUMBEROFFREEDISKBUCKETS) {
-                loaf.numberofentrysinthisblock = diskhtonl((int32_t)i);
-                loaf.nextdiskblocknumber = 0;
-                actuallywriteloaf((typeuberrawdiskloaf *)&loaf, blocknumber);
-                return;
-            }
-            ptr = fdorderedtable[bucket];
-        }
-        loaf.freeentryarray[i] = *(ptr->stuff);
-        if (i >= (INT)NFREEENTRYS - 1) {
-            dl = diskalloc();
-            loaf.nextdiskblocknumber = diskhtonl((int32_t)dl.diskblocknumber);
-            loaf.numberofentrysinthisblock = diskhtonl(NFREEENTRYS);
-            actuallywriteloaf((typeuberrawdiskloaf *)&loaf, blocknumber);
-            /* Fixed: this was "i = 0", but the loop's "i++" runs after it, so
-               the next block started filling at index 1 and its slot 0 still
-               held the previous block's entry 0: a duplicate free-space entry
-               (one block offered twice, overflowing it -> abort).  Only hit
-               with NFREEENTRYS or more partially free blocks. */
-            i = -1;
-            blocknumber = dl.diskblocknumber;
-        }
-    }
-}
-
-void readpartialdiskalloctablefromdisk(void) {
-    freediskarray loaf;
-    INT blocknumber, i;
-    INT first;
-    first = TRUE;
-    for (blocknumber = PARTIALFREEDISKLOCATION; blocknumber;
-         blocknumber = diskntohl(loaf.nextdiskblocknumber)) {
-        /*fprintf(stderr,"readpartialdiskalloctablefromdisk reading block# %d\n",blocknumber);*/
-        actuallyreadrawloaffromhash((typeuberrawdiskloaf *)&loaf, blocknumber);
-        if (!first) {
-            diskfree(blocknumber);
-        }
-        first = FALSE;
-        if (diskntohl(loaf.numberofentrysinthisblock) > (INT)NFREEENTRYS)
-            gerror("numberofentrysinthisblock too big!\n");
-        for (i = 0; i < diskntohl(loaf.numberofentrysinthisblock); i++) {
-            addtofreediskstructures(&(loaf.freeentryarray[i]));
-        }
     }
 }
 
@@ -355,6 +317,7 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
         diskentry.partialdiskblocknumber = diskhtonl((int32_t)dlp.diskblocknumber);
         diskentry.freespaceinloaf = diskhtons(NUMBYTESINLOAF - size - SIZEOFUBERDISKHEADER);
         addtofreediskstructures(&diskentry);
+        spacenewloaf(dlp, size, TRUE);
         /*fprintf(stderr,"partialdiskblock returning TRUE with diskblocknumber = %d\n",dlp.diskblocknumber);*/
         *newloafp = TRUE;
         return (dlp);
@@ -377,6 +340,7 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
             gerror("partialdiskalloc insidediskblocknumber >100\n");
         }
         changefreediskstructures(freeentry, freespaceof(freeentry) - size);
+        spacenewloaf(dlp, size, FALSE);
         *newloafp = FALSE;
         /*fprintf(stderr,"leaving partialdiskalloc o\n");*/
         return (dlp);
