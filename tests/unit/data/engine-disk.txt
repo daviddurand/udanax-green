@@ -387,3 +387,18 @@ scenario reaper-ages-into-reserved
     xfail NEW-credel.c:reaper-age flush
     xfail NEW-credel.c:reaper-age febe 11~ 11~0.1.1.0.1.0.2~
 end
+
+# Deleting all of a document's text aborts the backend (deletend() frees
+# every son of the apex; setwispnd() then finds none).  Expected: an empty
+# document, which survives a restart and can be written into again.
+scenario delete-everything
+    init
+    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
+    xfail NEW-edit.c:delete-all febe 12~0.1.1.0.1.0.1~0.1.1~1.5~ 12~
+    xfail NEW-edit.c:delete-all febe 1~0.1.1.0.1.0.1~ 1~0~
+    xfail NEW-edit.c:delete-all restart
+    xfail NEW-edit.c:delete-all init
+    xfail NEW-edit.c:delete-all febe 35~0.1.1.0.1.0.1~2~1~|1~0.1.1.0.1.0.1~ 35~0.1.1.0.1.0.1~1~0~
+    xfail NEW-edit.c:delete-all febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~again|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 0~5~1~t5~again
+end

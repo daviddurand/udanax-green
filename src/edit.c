@@ -30,6 +30,13 @@ void deleteseq(typecuc *fullcrumptr, tumbler *address, INT index) {
 }
 
 /* use with SPAN and POOM */
+/* REVIEW(c17): when the deletion covers every son of the father it finds
+   (e.g. DELETEVSPAN of a document's whole text, where the father is the
+   apex), case 1 frees them all, and setwispupwards(father) then reaches
+   setwispnd() on a crum with no sons, which aborts the backend ("in
+   setwispnd null findleftson").  An empty document must be allowed (its
+   width zero).  Deleting all but one character works.  Found by
+   tests/unit (xfail NEW-edit.c:delete-all). */
 void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index) {
     typeknives knives;
     typewid offset, grasp, reach;
