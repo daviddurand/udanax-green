@@ -34,6 +34,7 @@
   }
  ],
  "notes": {
+  "wheretoputit is the original document, but docreatenewversion() expect":"Logic errors",
   "vspan is the whole V extent of the original (from doretrievedocvspanfo":"Logic errors",
   "every sporgl of the set is converted through the POOM of `homedoc` and": "Logic errors",
   "the hash-table cell found above is unlinked but never freed (newptr is": "Use-after-free / leaks / stale data",

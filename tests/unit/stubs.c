@@ -26,6 +26,11 @@ bool decrementusers(void) {
     return (FALSE);
 }
 
+/* The requesting user's account, if the driver sets one (engine_test does, to
+   the account of its task, which XACCOUNT changes); otherwise every document
+   is the user's, as in the drivers that have no accounts. */
+tumbler *stubuseraccount = NULL;
+
 bool isthisusersdocument(tumbler *tp) {
-    return (TRUE);
+    return (stubuseraccount == NULL || tumbleraccounteq(tp, stubuseraccount));
 }

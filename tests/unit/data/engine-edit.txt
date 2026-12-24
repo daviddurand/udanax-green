@@ -645,3 +645,19 @@ scenario newversion-with-links
     febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.1.0.1.1~
     xfail NEW-do1.c:newversion-links febe 35~0.1.1.0.1.0.1.1~1~1~|1~0.1.1.0.1.0.1.1~ 35~0.1.1.0.1.0.1.1~1~1~2~0.1.1~1.11~0.2.1~1.1~
 end
+
+# CREATENEWVERSION of another account's document: the version goes under the
+# requesting user's account (as CREATENEWDOCUMENT does), not into the
+# original.  (createnewversion() passed the original document as
+# wheretoputit, so the version got the address doc.0.1, inside the original,
+# which the user cannot open: the internal doopen failed and the backend
+# aborted.)  Account 1.1.0.2 is made first so that its documents get
+# addresses below it; its first document is 1.1.0.2.0.1.
+scenario newversion-of-another-accounts-document
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 38~0.1.1.0.2~ 38~0.1.1.0.2~
+    febe 34~0.1.1.0.2~ 34~
+    febe 11~ 11~0.1.1.0.2.0.1~
+    xfail NEW-fns.c:newversion-other-account febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.2.0.2~
+end
