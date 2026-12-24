@@ -64,8 +64,8 @@ order:
      sweep under `CHECK_DISK` verifies the space accounting (and later an
      offline `fsck`).
    The disk tests are in `tests/unit/data/engine-disk.txt`; its
-   `deleted-text-frees-its-blocks` scenario shows the space that still
-   leaks (the note at the top of `src/diskspace.c`).  Done: the refcounts
+   `delete-everything-of-a-large-document` scenario shows the space that
+   still leaks (the note at the top of `src/diskspace.c`).  Done: the refcounts
    are gone (format 3); a committed block is never written and the old
    loaf of a rewritten node is freed after the next checkpoint
    (`src/diskspace.c`), so every crash point in `engine-crash.txt`
@@ -73,8 +73,9 @@ order:
    header (format 4; text crums shrank to 863 bytes to leave room for the
    longest owner); the space map, saved to new blocks at each checkpoint,
    replaced the bitmap (format 5; no size cap; short reads and writes are
-   errors).  Still to do: the reachability sweep under `CHECK_DISK`, and
-   the owner sweep for loaves orphaned by deletion.
+   errors); every checkpoint under `CHECK_DISK` walks the trees on disk
+   and checks the accounting (`sweepdisk()`).  Still to do: the owner
+   sweep, which releases the loaves orphaned by deletion.
 2. **A checkpoint after every editing request** (correctness first,
    I/O-heavy): at the end of each request that changed something, write
    all modified crums and switch the header.  No disk writes in the middle

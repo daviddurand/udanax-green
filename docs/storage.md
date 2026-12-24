@@ -292,9 +292,15 @@ What still leaks (REVIEW note `NEW-diskspace.c:space-leaks`):
    extra blocks and no more (`engine-disk.txt`, `disk-space-is-reused`);
 2. loaves orphaned other than by a rewrite -- a subtree freed by
    `deletend()` or by recombining, whose loaves nobody visits -- are never
-   found (the owner sweep, section 3).  This does not settle: inserting
-   and deleting text leaks without end (`deleted-text-frees-its-blocks`,
-   xfail).
+   found (the owner sweep, section 3).  Deleting all the text of a large
+   document orphans 9 loaves (`delete-everything-of-a-large-document`,
+   xfail).  (Inserting and deleting text does grow the file, but not by
+   leaking: the granfilade keeps all content, deleted or not.)
+
+Under `CHECK_DISK` every checkpoint walks the trees on disk
+(`sweepdisk()`, `src/disksweep.c`): each loaf reached must be live, in a
+block in use, of the right owner, and reached only once.  The test op
+`orphans N` counts the live loaves no tree reaches.
 
 ### 2.8 Crum memory and the grim reaper
 
