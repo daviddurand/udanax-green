@@ -189,6 +189,17 @@ static HEADER *weresurethatthisisourmorecore(void) {
     return (allocp);
 }
 
+/* The arena holding p, or -1. */
+static long arenaof(const void *p) {
+    size_t i;
+
+    for (i = 0; i < narenas; ++i) {
+        if ((const char *)p >= arenas[i].start && (const char *)p < arenas[i].end)
+            return (long)i;
+    }
+    return -1;
+}
+
 void ffree(char *ap) {
     register HEADER *p, *q;
 
@@ -205,14 +216,18 @@ void ffree(char *ap) {
         }
     }
 
-    if (p + p->s.size == q->s.ptr) {
+    /* Fixed: neighbouring free blocks were merged even when they lay in two
+       arenas (separate malloc()s that happen to be adjacent): undefined
+       behaviour, and a block spanning two arenas then failed checkalloc() and
+       ffree()'s own check.  Only blocks of one arena are merged. */
+    if (p + p->s.size == q->s.ptr && arenaof(p) == arenaof(q->s.ptr)) {
         p->s.size += q->s.ptr->s.size;
         p->s.ptr = q->s.ptr->s.ptr;
     }
     else {
         p->s.ptr = q->s.ptr;
     }
-    if (q + q->s.size == p) {
+    if (q + q->s.size == p && arenaof(q) == arenaof(p)) {
         q->s.size += p->s.size;
         q->s.ptr = p->s.ptr;
     }
