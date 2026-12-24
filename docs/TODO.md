@@ -49,8 +49,11 @@ order:
    changes the loaf format); release freed space only after the next
    checkpoint is durable; bitmap / free table saved as part of the
    checkpoint (or derived from the sweep); fsync and short-read/write
-   checks; the daemon's idle flush becomes a real checkpoint.  Needs the
-   disk write/delete tests of item 18 first.
+   checks; the daemon's idle flush becomes a real checkpoint.  The disk
+   tests are in `tests/unit/data/engine-disk.txt`; its
+   `disk-space-is-reused` scenario shows the refcount leak (notes at
+   `corediskout.c:336` and `:395`), which is deliberately left until this
+   item (decided 2026-12-23: fixing it alone opens a crash window).
 2. **A checkpoint after every editing request** (correctness first,
    I/O-heavy): at the end of each request that changed something, write
    all modified crums and switch the header.  No disk writes in the middle
