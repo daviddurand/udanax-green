@@ -173,7 +173,7 @@ INT insertmorend(typecuc *father, typedsp *offset, typewid *origin, typewid *wid
 INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin, typewid *width,
                 type2dbottomcruminfo *infoptr) {
     typecorecrum *ptr, *new;
-    bool splitsomething;
+    bool splitsomething, fatherwasreserved;
 
 #if DEBUG_ENF
     foo("insertcbcnd\n");
@@ -190,6 +190,17 @@ INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin, typewid *width
             return (FALSE);
         }
     }
+    /* Fixed: father was held unreserved across createcrum(), whose
+       allocation can run the grim reaper until under budget: it wrote out
+       and freed father's sons, then father with its brothers, and adopt()
+       below used the freed crum (use after free; with WORD_BITS=64 and a
+       small crum budget a second CREATELINK aborted in varunpackloaf()).
+       Reserving father keeps its sons, and so the whole path above it, in
+       memory (isreapable() spares the sons of a reserved father and any
+       family with sons in memory). */
+    fatherwasreserved = father->reserved;
+    if (!fatherwasreserved)
+        reserve((typecorecrum *)father);
     new = createcrum(0, (INT)father->cenftype);
     reserve(new);
     adopt(new, SON, (typecorecrum *)father);
@@ -203,6 +214,8 @@ INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin, typewid *width
     setwispupwards(father, 1);
     splitsomething = splitcrumupwards(father);
     rejuvinate(new);
+    if (!fatherwasreserved)
+        rejuvinate((typecorecrum *)father);
     return (splitsomething);
 }
 

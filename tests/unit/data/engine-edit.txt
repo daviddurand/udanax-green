@@ -622,7 +622,6 @@ end
 # through, and labelled with, its own document.  (linksporglset2specset()
 # used the first piece's document for all of them.)
 scenario followlink-two-documents
-    set memory.crum_budget=3000000          # the default, not make check's small budget
     init
     febe 11~ 11~0.1.1.0.1.0.1~
     febe 11~ 11~0.1.1.0.1.0.2~
@@ -667,7 +666,6 @@ end
 # document is in the set (here document 2; both documents have a link with
 # the same from-end).  (The home set was ignored.)
 scenario findlinks-home-set
-    set memory.crum_budget=3000000          # the default, not make check's small budget
     init
     febe 11~ 11~0.1.1.0.1.0.1~
     febe 11~ 11~0.1.1.0.1.0.2~
@@ -690,5 +688,5 @@ scenario small-budget-second-link
     febe 11~ 11~0.1.1.0.1.0.2~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~|35~0.1.1.0.1.0.2~2~1~ 35~0.1.1.0.1.0.1~0~35~0.1.1.0.1.0.2~
     febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.1.0.2.1~
-    w64 xfail NEW-corediskin.c:small-budget-w64-father febe 27~0.1.1.0.1.0.2~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.2.0.2.1~
+    febe 27~0.1.1.0.1.0.2~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.2.0.2.1~
 end

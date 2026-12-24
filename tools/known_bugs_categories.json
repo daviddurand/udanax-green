@@ -35,7 +35,6 @@
  ],
  "notes": {
   "disk space leaks: two kinds of dead space are never reused. (1) A bloc": "Use-after-free / leaks / stale data",
-  "reached with WORD_BITS=64 and a small crum budget (16 KB) when a secon": "Use-after-free / leaks / stale data",
   "the home set is ignored: `TRUE ||` makes every call search the default": "Logic errors",
   "wheretoputit is the original document, but docreatenewversion() expect":"Logic errors",
   "vspan is the whole V extent of the original (from doretrievedocvspanfo":"Logic errors",

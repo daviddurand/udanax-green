@@ -27,9 +27,9 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Logic errors | 22 |
 | Server robustness / security | 13 |
 | Error handling / crash consistency | 5 |
-| Use-after-free / leaks / stale data | 2 |
+| Use-after-free / leaks / stale data | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **43** |
+| **Total** | **42** |
 
 ## Logic errors (22)
 
@@ -38,7 +38,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/context.c:102` -- if c's start equals nextc's start, whereoncontext(nextc) is ONMYLEFTBORDER, which fails "< ONMYLEFTBORDER"; on the next iteration clist==nextc also gives ONMYLEFTBORDER, failing "> ONMYLEFTBORDER", and so on, so c fal...
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
-- `src/credel.c:121` -- several problems with this block. (1) After the post-increment reaplevel is >= 2 whenever the outer test is true, so the "Recursive grimreaper call" message can never print.
+- `src/credel.c:135` -- several problems with this block. (1) After the post-increment reaplevel is >= 2 whenever the outer test is true, so the "Recursive grimreaper call" message can never print.
 - `src/do1.c:114` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...
 - `src/do1.c:249` -- vspan is the whole V extent of the original (from doretrievedocvspanfoo()), which for a document with links covers the link subspace 2.x too, but docopyinternal() takes it as ONE span and insertpm() lays the I-spans o...
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
@@ -86,11 +86,10 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
 
-## Use-after-free / leaks / stale data (2)
+## Use-after-free / leaks / stale data (1)
 
 Lifetime errors: freed or dangling memory, resource leaks, stale caches.
 
-- `src/corediskin.c:77` -- reached with WORD_BITS=64 and a small crum budget (16 KB) when a second CREATELINK is made, in another document, after one in the first (scenario small-budget-second-link): the dump shows `father` as a garbage crum (h...
 - `src/diskspace.c:42` -- disk space leaks: two kinds of dead space are never reused. (1) A block is freed only when all its loaves are dead, and loaves are never moved, so a block with one live loaf keeps all its dead ones (compaction: docs/T...
 
 ## Informational (not bugs) (1)

@@ -74,26 +74,10 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
     }
     hgetfromloaf(&height, loafp);
 
-    /* REVIEW(c17): reached with WORD_BITS=64 and a small crum budget (16 KB)
-       when a second CREATELINK is made, in another document, after one in the
-       first (scenario small-budget-second-link): the dump shows `father` as a
-       garbage crum (height 79 or 121, "bad enftype", no sons), so it looks like
-       a crum that the grim reaper freed (or reused) while a caller still held
-       it.  The backend aborts.  Not seen with 32-bit words.
-       Cause (found with ASan after making efree() free() every crum instead
-       of queueing it for reuse, which hides such reuse from ASan): in
-       insertcbcnd() (insertnd.c), CREATELINK's insertspanf() -> insertnd()
-       holds the height-1 spanfilade crum `father`, unreserved, and calls
-       createcrum(); its ealloc() runs grimlyreap() until under budget, which
-       writes out and frees father's sons and then, in a later round, father
-       itself with its brothers (loaffree() of the grandfather, reached via
-       subtreewrite()).  adopt(new, SON, father) then reads the freed father
-       (heap-use-after-free; with crum reuse it is a garbage crum, and a
-       later findleftson() lands here).  The callers up the insertmorend()
-       recursion hold their crums the same way.  A fix would reserve father
-       (and its ancestors on the path) across the allocations, or keep the
-       reaper out of the insertion; the reaper already spares the family of
-       a reserved crum and the sons of a reserved father. */
+    /* Fixed: reached with WORD_BITS=64 and a small crum budget when a
+       second CREATELINK was made in another document: father was a crum
+       the grim reaper had freed while insertcbcnd() (insertnd.c) held it
+       unreserved across createcrum(). */
     if (height != father->height - 1) {
 #if DEBUG_DISK
         dump((typecorecrum *)father);
