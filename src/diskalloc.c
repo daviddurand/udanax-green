@@ -44,6 +44,12 @@ typediskloafptr diskalloc(void)
 
     for (i = 0; i < (INT)BITMAPSIZE && !diskheader.bitmap[i]; ++i)
         ;
+    /* REVIEW(c17): a full bitmap is an exhausted limit, not a broken invariant:
+       it should be xu_fail(XU_ELIMIT, ...) (headers/xuerror.h), not gerror().
+       The backend aborts either way when this is reached after the request's
+       first change, but it is reported as an internal error, and a request
+       that has changed nothing yet could fail cleanly.  No test: filling the
+       bitmap takes a file of about 400 MB. */
     if (i == BITMAPSIZE)
         gerror("Out of diskalloc bitmap space.\n");
 

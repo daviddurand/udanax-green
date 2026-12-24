@@ -26,10 +26,10 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 |---|---|
 | Logic errors | 22 |
 | Server robustness / security | 13 |
-| Error handling / crash consistency | 10 |
+| Error handling / crash consistency | 11 |
 | Use-after-free / leaks / stale data | 2 |
 | Informational (not bugs) | 2 |
-| **Total** | **49** |
+| **Total** | **50** |
 
 ## Logic errors (22)
 
@@ -76,7 +76,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/tumble.c:681` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:90` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (10)
+## Error handling / crash consistency (11)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
@@ -84,8 +84,9 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/corediskout.c:357` -- data loss under memory pressure: with a small crum budget (memory.crum_budget = 16 KB) and a document edited by many requests (the grim reaper writes its POOM out and reads it back between them), after writing everyth...
 - `src/disk.c:123` -- a short read (e.g. file truncated by a crash) is treated as success, leaving the tail of *loafptr uninitialized; it is then cached in the hash and may be written back to disk.
 - `src/disk.c:237` -- a short write is treated as success, and the hash cache was already updated above, so the in-memory and on-disk copies can silently diverge.
-- `src/diskalloc.c:104` -- a short read of the ~50 KB bitmap is accepted; the rest of diskheader keeps whatever was there before.
-- `src/diskalloc.c:135` -- only -1 is treated as failure; a short write of this ~50 KB bitmap is accepted.
+- `src/diskalloc.c:47` -- a full bitmap is an exhausted limit, not a broken invariant: it should be xu_fail(XU_ELIMIT, ...) (headers/xuerror.h), not gerror().
+- `src/diskalloc.c:110` -- a short read of the ~50 KB bitmap is accepted; the rest of diskheader keeps whatever was there before.
+- `src/diskalloc.c:141` -- only -1 is treated as failure; a short write of this ~50 KB bitmap is accepted.
 - `src/do1.c:258` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get1fe.c:209` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.

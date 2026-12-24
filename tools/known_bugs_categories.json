@@ -34,6 +34,7 @@
   }
  ],
  "notes": {
+  "a full bitmap is an exhausted limit, not a broken invariant: it should": "Error handling / crash consistency",
   "the home set is ignored: `TRUE ||` makes every call search the default": "Logic errors",
   "wheretoputit is the original document, but docreatenewversion() expect":"Logic errors",
   "vspan is the whole V extent of the original (from doretrievedocvspanfo":"Logic errors",
