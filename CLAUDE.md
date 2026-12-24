@@ -1,7 +1,8 @@
 # Working on the Udanax Green (Xanadu) port
 
 C17 port of the 1980s Udanax Green backend.  Read `README.md` first; the
-tumbler model is in `docs/tumblers.md`, remaining bugs in
+tumbler model is in `docs/tumblers.md`, the disk store, crum memory and
+the storage migration in `docs/storage.md`, remaining bugs in
 `docs/KNOWN_BUGS.md`, planned work in `docs/TODO.md` (item numbers are
 permanent), and the order we are doing it in `docs/PLAN.md` -- take the
 next step from there, and remove its line (and the TODO item) when done.

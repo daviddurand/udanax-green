@@ -84,7 +84,7 @@ structures use fixed-width fields, and everything else is stored in the
 in `tumbleari.c`).  The file is in host byte order, so it is not portable
 between big- and little-endian machines.
 
-`enf.enf` (format 2) starts with two checkpoint slots (blocks 0 and 1);
+`enf.enf` (format 3) starts with two checkpoint slots (blocks 0 and 1);
 each names the roots of the granfilade and spanfilade and carries a
 sequence number and checksum, and opening the file uses the newer valid
 one.  A checkpoint (at a clean exit, and in the daemon whenever no client
@@ -93,7 +93,8 @@ file without a valid slot -- damaged, of the old format, or made with
 another block size or `PLACES` -- is refused rather than re-initialized;
 a new file is made only when `enf.enf` does not exist.  Copy-on-write
 checkpoints that survive a crash at any point are work in progress
-(`docs/TODO.md` item 1).
+(`docs/TODO.md` item 1); `docs/storage.md` describes the disk store, crum
+memory and the migration plan.
 
 ## Programs
 
@@ -152,8 +153,10 @@ budget only decides when the grim reaper runs.  Small budgets are for tests
 that must force the reaper to write crums out and read them back
 (`memory.crum_budget = 16384`; `make check` runs some engine tests a second
 time that way); production can use gigabytes (sizes are `size_t`: up to
-1 TB with 64-bit addresses, 2 GB with 32-bit ones).  There is no
-limit on the size of `enf.enf` other than the device's.  Settings that
+1 TB with 64-bit addresses, 2 GB with 32-bit ones).  The size of
+`enf.enf` is limited by its free-block bitmap (about 400,000 blocks,
+some 400 MB with 1 KB blocks; the space map of `docs/storage.md` will
+remove that limit).  Settings that
 change the format of `enf.enf` are compile-time (`PLACES`, `WORD_BITS`).
 (This replaces `.backendrc`, which is no longer read.)
 
@@ -170,7 +173,8 @@ change the format of `enf.enf` are compile-time (`PLACES`, `WORD_BITS`).
                        `make check`; see tests/unit/README.md)
     .clang-format      formatting rules (`make format`)
     tools/             known_bugs.py (`make known-bugs`), comments-only.sh
-    docs/              tumblers.md (tumbler model), KNOWN_BUGS.md (generated),
+    docs/              tumblers.md (tumbler model), storage.md (disk store,
+                       crum memory, migration plan), KNOWN_BUGS.md (generated),
                        TODO.md (planned work), PLAN.md (the order)
     CLAUDE.md          working methods for Claude Code sessions
 
