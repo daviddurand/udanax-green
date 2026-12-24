@@ -714,3 +714,20 @@ scenario text-address-as-document
     febe 35~0.1.1.0.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1.0.1.1~
     xfail NEW-granf2.c:text-address-as-document febe 1~0.1.1.0.1.0.1.0.1.1~ ?
 end
+
+# SHOWRELATIONOF2VERSIONS when part of the original appears twice in the
+# version ("abcdefghij" rearranged to "hijdefgabc", then "def" copied to the
+# end): every piece of the original is reported, the copied one at both
+# places.  (restrictvspecsetovercommonispans() converts only the first of
+# the common I-spans, so pieces are missing and the rest are mispaired.)
+scenario relation-with-repeated-piece
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t10~abcdefghij~ 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.8~0.1.11~ 3~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.4~0.1.7~0.1.11~ 3~
+    febe 2~0.1.1.0.1.0.1.1~0.1.11~1~v~0.1.1.0.1.0.1.1~1~0.1.4~1.3~ 2~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.13~ 5~1~t13~hijdefgabcdef
+    xfail correspond.c:46 febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.10~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.13~ 10~4~0.1.1.0.1.0.1.0.1.8~0.1.1.0.1.0.1.1.0.1.1~1.3~0.1.1.0.1.0.1.0.1.4~0.1.1.0.1.0.1.1.0.1.4~1.4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.8~1.3~0.1.1.0.1.0.1.0.1.4~0.1.1.0.1.0.1.1.0.1.11~1.3~
+end
