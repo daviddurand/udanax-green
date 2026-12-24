@@ -90,6 +90,11 @@ next step from there, and remove its line (and the TODO item) when done.
   same-named functions, and clangd's call hierarchy has been seen to miss
   calls made from them; for those, cross-check with grep.  LSP positions are
   line/column: look them up freshly; they go stale after edits.
+- The LSP tool may be deferred: if its schema is not loaded, load it with
+  ToolSearch (`select:LSP`) -- do not fall back to grep because it seems
+  unavailable.  This applies to subagents too: a brief for any agent that
+  reads code must require the LSP tool and say how to load it, with no
+  "if available" escape.
 - For structured edits across many files use Coccinelle (`spatch`, semantic
   patches); for single sites, ordinary edits.  clang-tidy and clang-query are
   not installed (no Homebrew LLVM by choice); use clangd and Coccinelle.
