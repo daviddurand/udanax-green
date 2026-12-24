@@ -320,9 +320,11 @@ Proposed assertion points (debug builds and tests):
 
 ## 8. Open questions
 
-* The first document of a fresh `enf.enf` gets the account's own address
-  (`1.1.0.1`) when the account has no granfilade entry (REVIEW note in
-  `granf2.c`); related to how accounts are created (last item).
+* A document created under an account that has no granfilade entry gets
+  the account's own address (REVIEW note in `granf2.c`).  A new `enf.enf`
+  now has the default account `1.1.0.1` (decided 2026-12-23), so this only
+  happens to other accounts -- in `backenddaemon`, whose clients may log in
+  with any account.  Related to how accounts are created (last item).
 
 * Whether V-positions are always exactly two digits, or deeper
   V-positions (`1.2.3`) were meant to be allowed; `makegappm()` assumes two.
