@@ -114,16 +114,11 @@ typedef struct structfreediskloaf {
     typediskloafptr freeloafptr;
 } typefreediskloaf;
 
-#define NUMDISKBLOCKSINLOAF 1 /*((sizeof(typeuberdiskloaf) +XUBUFSIZ -1)/XUBUFSIZ) */
-
-#define NUMBYTESINLOAF ((NUMDISKBLOCKSINLOAF) * XUBUFSIZ)
+/* NUMDISKBLOCKSINLOAF, NUMBYTESINLOAF and the other sizes: diskformat.h */
 typedef union unionuberrawdiskloaf {
     typeuberdiskloaffake xuberdiskloaf;
     char rawdiskloaf[NUMBYTESINLOAF];
 } typeuberrawdiskloaf;
-
-#define MAXTHINGIESINLOAF                                                                          \
-    9 /*((1024-sizeof(struct structdiskloafhedr))/sizeof(struct structduc)) // change these numbers //*/
 
 #define NUMLOAFSOFBITMAP 50
 #define BITMAPSIZE (NUMBYTESINLOAF * NUMLOAFSOFBITMAP - (sizeof(unsigned) + sizeof(bool)))
@@ -199,11 +194,9 @@ extern int varcrums; /* defined in entexit.c (was a tentative definition here) *
 
 #define hgetfromloaf(ip, lp) (*(ip) = intof((humber)lp), (lp) = ((char *)lp) + lengthof((humber)lp))
 
-/* Size of the block header described above typeuberdiskloaf. */
-#define SIZEOFUBERDISKHEADER 6
-/* The most a block can hold of packed loaves (1018 bytes): the largest loaf
-   that can be stored. */
-#define MAXUNTERLOAFSPACE ((INT)(NUMBYTESINLOAF - SIZEOFUBERDISKHEADER))
+/* SIZEOFUBERDISKHEADER, MAXUNTERLOAFSPACE: diskformat.h */
+_Static_assert(GRANTEXTLENGTH + 64 <= MAXUNTERLOAFSPACE,
+               "a text crum of GRANTEXTLENGTH bytes, with a short address, must fit a block");
 _Static_assert(offsetof(typeuberdiskloaffake, numberofunterloafs) == 4 &&
                    offsetof(typeuberdiskloaffake, numberofunterloafs) +
                            sizeof(((typeuberdiskloaffake *)0)->numberofunterloafs) ==

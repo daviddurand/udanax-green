@@ -332,7 +332,7 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
     typeuberdiskloaf loaf;
 
 #if DEBUG_DISK
-    if (size != 1010 && size > 990) {
+    if (size > MAXUNTERLOAFSPACE - 30) {
         fprintf(stderr, "partialdiskalloc size = %" XU_PRId "\n", size);
     }
 #endif
@@ -373,7 +373,7 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
                                     (INT)diskntohl(freeentry->partialdiskblocknumber));
         dlp.insidediskblocknumber =
             findandallocateinsidediskblocknumber(dlp.diskblocknumber, size, &loaf);
-        if (dlp.insidediskblocknumber > 100) {
+        if (dlp.insidediskblocknumber > MAXLOAVESPERBLOCK) {
             gerror("partialdiskalloc insidediskblocknumber >100\n");
         }
         changefreediskstructures(freeentry, freespaceof(freeentry) - size);

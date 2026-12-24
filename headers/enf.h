@@ -79,9 +79,7 @@ typedef struct disktypeloafstruct {
 
 #define DISKPTRNULL -1 /* invalid disk pointer */
 
-#define MAXUCINLOAF 6
-#define MAXBCINLOAF 1 /* so text will fit */ /* as you wish */
-#define MAX2DBCINLOAF 4                      /* for a start */
+/* MAXUCINLOAF, MAXBCINLOAF, MAX2DBCINLOAF: diskformat.h */
 
 #define GRANNULL 0
 #define GRANTEXT 1

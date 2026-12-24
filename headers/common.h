@@ -27,7 +27,7 @@
 #define min(a, b) (((a) < (b)) ? (a) : (b))
 #endif
 
-#define XUBUFSIZ 1024
+#include "diskformat.h" /* XUBUFSIZ: the block size, and the other disk-format sizes */
 
 /*
  * The engine's own boolean.  It is deliberately NOT C99/C17 <stdbool.h>

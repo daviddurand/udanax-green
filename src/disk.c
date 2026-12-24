@@ -273,7 +273,7 @@ void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
     char *end, *blockend = (char *)&loaf + sizeof(loaf);
     INT size, oldsize, number;
     /*fprintf(stderr,"entering writeloaf newloaf flag = %d diskblocknumber = %d insdiediskblocknumber = %d\n",newloaf,diskptr.diskblocknumber,diskptr.insidediskblocknumber);*/
-    if (diskptr.insidediskblocknumber > 100 || diskptr.insidediskblocknumber < 0) {
+    if (diskptr.insidediskblocknumber > MAXLOAVESPERBLOCK || diskptr.insidediskblocknumber < 0) {
         gerror("in write laof large diskblocknumber\n");
     }
     /*dumphexstuff(loafptr);*/
@@ -332,7 +332,7 @@ void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
     else {
         /*fprintf(stderr,"writeloaf A\n");*/
         clear(&loaf, sizeof(loaf));
-        movmem(loafptr, ((char *)&loaf) + 6, size);
+        movmem(loafptr, ((char *)&loaf) + SIZEOFUBERDISKHEADER, size);
         /*fprintf(stderr,"writeloaf B\n");*/
         loaf.xuberdiskloaf.versiondisknumber = diskhtonl(1);
         loaf.xuberdiskloaf.numberofunterloafs = diskhtons(1);

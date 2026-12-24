@@ -173,7 +173,7 @@ static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int refcount
 #endif
             qerror("Too many sons in packloaf\n");
         }
-        loafptr += 3; /*make room for loaflength*/
+        loafptr += LOAFLENGTHBYTES; /* room for the loaf's length, patched in below */
         hputinloaf(FALSE, loafptr, &temp);
         hputinloaf(father->height - 1, loafptr, &temp);
         hputinloaf(father->cenftype, loafptr, &temp);
@@ -181,7 +181,7 @@ static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int refcount
         hputinloaf(refcount, loafptr, &temp);
     }
     else {
-        loafptr += 3; /*make room for loaflength*/
+        loafptr += LOAFLENGTHBYTES; /* room for the loaf's length, patched in below */
         hputinloaf(TRUE, loafptr, &temp);
         hputinloaf(father->height, loafptr, &temp);
         hputinloaf(father->cenftype, loafptr, &temp);

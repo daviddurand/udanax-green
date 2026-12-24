@@ -33,19 +33,10 @@ static void createdefaultaccount(void) {
     tfree(&task);
 }
 
-static INT maxthingies;
-static INT numbytesinloaf;
-static INT numdiskblocksinloaf;
-static INT numdiskloafsinheader;
-
 void initmagicktricks(void) {
 
     /* for debugging with adb or dbx*/
     varcrums = TRUE;
-    numbytesinloaf = NUMBYTESINLOAF;
-    numdiskblocksinloaf = NUMDISKBLOCKSINLOAF;
-    maxthingies = MAXTHINGIESINLOAF;
-    numdiskloafsinheader = NUMDISKLOAFSINHEADER;
     initgrimreaper();
     inithash();
     initqueues();
