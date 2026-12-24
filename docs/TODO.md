@@ -158,16 +158,15 @@ order:
 
 ## Resources
 
-14. **Raise the default sizes** chosen for 1980s machines: the initial
-    core allocation (`ALLOCSIZE`, 3 MB, in `headers/alloc.h`) and its
-    increment (`INCREMENTALALLOCSIZE`, 250 KB; both can be set in
-    `.backendrc`), which bound how much of the enfilades stays cached in
-    core before the grim reaper writes crums out and frees them (and, with
-    item 2, how big a single request can be before the pool must grow); the
-    disk block size (`XUBUFSIZ`, 1 KB, and `NUMDISKBLOCKSINLOAF`), which
-    also limits crum size; the free-space bitmap (`NUMLOAFSOFBITMAP`, which caps
-    the size of `enf.enf`); the daemon's client limit (`MAX_PLAYERS`, 25 in
-    `socketbe.c`).  Changing the block or bitmap size changes the `enf.enf`
+14. **Raise the default sizes** chosen for 1980s machines: the crum
+    budget (`memory.crum_budget`, 3 MB by default, in `xanadu.toml` or
+    with `-o`), which bounds how much of the enfilades stays cached in
+    memory before the grim reaper writes crums out and frees them; the
+    disk block size (`XU_BLOCKSIZE`, 1 KB, `headers/diskformat.h`), which
+    also limits crum size (item 29); the free-space bitmap
+    (`NUMLOAFSOFBITMAP`, which caps `enf.enf` at about 400 MB until the
+    space map of item 1 replaces it); the daemon's client limit
+    (`MAX_PLAYERS`, 25 in `socketbe.c`).  Changing the block or bitmap size changes the `enf.enf`
     format (allowed: there are no other clients).  Measure before and after.
 
 ## Daemon
@@ -238,6 +237,15 @@ order:
     moved there leaves a gap in the document (tests/unit/data/
     engine-edit.txt, `rearrange-past-the-end`).  Odd, but kept for now;
     decide whether to reject them or close the gap.
+31. **The spanfilade only grows**: deleting or rearranging text never
+    removes its spanfilade entries (reported while writing
+    `docs/algorithms.md`; to be confirmed), so FINDDOCSCONTAINING also
+    reports documents that once contained the text.  Find out whether
+    that is the intended semantics (Xanadu's "permanent" history may
+    want it) and, if not, whether entries should be removed or the
+    answers filtered against the current POOMs.  Independent of the
+    storage work: copy-on-write handles spanfilade loaves like any
+    other.
 
 ## Tooling and strictness
 
