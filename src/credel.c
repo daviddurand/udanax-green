@@ -467,6 +467,14 @@ void loaffree(typecuc *father) {
     father->modified = FALSE;
 }
 
+/* REVIEW(c17): freeing an orgl marks the granfilade modified.
+   subtreefree() disown()s the apex's sons, and disown() calls
+   ivemodified(apex); the apex still points to its orgl crum in the
+   granfilade (leftbroorfather), so the mark climbs from there to the
+   granfilade apex.  When the reaper frees an unmodified POOM, the
+   granfilade crums above it are rewritten at the next checkpoint for
+   nothing, and until then they cannot be reaped (a modified family is
+   not reapable). */
 void orglfree(typecuc *ptr) {
     if (!ptr)
         qerror("orglfree called with no orglptr.\n");

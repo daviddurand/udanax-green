@@ -109,6 +109,7 @@
   "crash-consistency: the daemon calls this whenever no client is connect": "Error handling / crash consistency",
   "crash-consistency: the two roots are rewritten in place one after the ": "Error handling / crash consistency",
   "this gerror() is reachable from a client request (createnewversion of ": "Server robustness / security",
-  "reachable from a client request: a document address that names text (o": "Server robustness / security"
+  "reachable from a client request: a document address that names text (o": "Server robustness / security",
+  "freeing an orgl marks the granfilade modified. subtreefree() disown()s": "Logic errors"
  }
 }
