@@ -284,23 +284,32 @@ daemon whenever no client is connected (`diskflush()`, `src/bed.c`) and in
 the daemon's SIGINT handler (which is not async-signal-safe; REVIEW note
 in `bed.c`).  Writes by the grim reaper in between are not checkpoints.
 
-What still leaks (REVIEW note `NEW-diskspace.c:space-leaks`):
+**The owner sweep** (`src/disksweep.c`) finds the loaves orphaned other
+than by a rewrite: a subtree freed by `deletend()`, a brother freed by
+`recombine()`.  Those paths call `sweeporphaning()` on the upper crum
+they free, which marks its owner dirty (bottom crums live in their
+father's loaf, which is rewritten anyway).  At each checkpoint, after
+`writeenfilades()`, `sweepdirtyowners()` walks each dirty owner's tree on
+disk -- a document's POOM from the apex loaf `orglwritepart2()` just wrote,
+or the granfilade or spanfilade from its root, never into other owners'
+trees -- and marks dead every live loaf of that owner's blocks that the
+walk did not reach.  The cost is the size of the trees edited, not of the
+file.  Deleting all the text of a large document orphans 9 loaves, all
+released at the next checkpoint (`delete-everything-of-a-large-document`).
+(Inserting and deleting text does grow the file, but not by leaking: the
+granfilade keeps all content, deleted or not.)
 
-1. a block is freed only when *all* its loaves are dead, and loaves are
-   never moved, so one live loaf keeps a block of dead ones (compaction,
-   TODO 28).  This settles: repeated rewrites of a small document hold 3
-   extra blocks and no more (`engine-disk.txt`, `disk-space-is-reused`);
-2. loaves orphaned other than by a rewrite -- a subtree freed by
-   `deletend()` or by recombining, whose loaves nobody visits -- are never
-   found (the owner sweep, section 3).  Deleting all the text of a large
-   document orphans 9 loaves (`delete-everything-of-a-large-document`,
-   xfail).  (Inserting and deleting text does grow the file, but not by
-   leaking: the granfilade keeps all content, deleted or not.)
+Under `CHECK_DISK` every checkpoint also walks *all* the trees on disk
+(`sweepdisk()`): each loaf reached must be live, in a block in use, of
+the right owner, and reached only once.  The test ops `orphans N` and
+`owners N` count the live loaves no tree reaches and the owners of the
+blocks in use.
 
-Under `CHECK_DISK` every checkpoint walks the trees on disk
-(`sweepdisk()`, `src/disksweep.c`): each loaf reached must be live, in a
-block in use, of the right owner, and reached only once.  The test op
-`orphans N` counts the live loaves no tree reaches.
+What still leaks (REVIEW note `NEW-diskspace.c:space-leaks`): a block is
+freed only when *all* its loaves are dead, and loaves are never moved, so
+one live loaf keeps a block of dead ones (compaction, TODO 28).  This
+settles: repeated rewrites of a small document hold 2 extra blocks and no
+more (`engine-disk.txt`, `disk-space-is-reused`).
 
 ### 2.8 Crum memory and the grim reaper
 
@@ -371,10 +380,10 @@ block from it.
 
 ## 3. The design we are moving to
 
-Decided with the user (2026-12-23; TODO 1).  The goal: an abort at any
+Decided with the user (2026-12-23; TODO item 1, done and removed).  The goal: an abort at any
 point -- an internal error, a crash, a power failure -- loses at most the
 work since the last checkpoint, and the file always opens to exactly that
-checkpoint.  This is what makes "fail fast" affordable (TODO 1-4): rather
+checkpoint.  This is what makes "fail fast" affordable (with TODO 2-4): rather
 than unwinding a half-done request, the server aborts and restarts from a
 consistent state.
 

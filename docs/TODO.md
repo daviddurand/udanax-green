@@ -14,68 +14,10 @@ The approach (discussed 2026-12-23): keep failing fast -- an internal error
 aborts the process -- but make an abort cheap and safe, so that it loses at
 most the request in progress, instead of trying to unwind a half-done
 request (setjmp/longjmp with undo was considered and rejected: every state
-change would need an undo, and an undo bug is silent corruption).  In
-order:
+change would need an undo, and an undo bug is silent corruption).  The
+first step, a copy-on-write disk store with atomic checkpoints (item 1),
+is done: see docs/storage.md.  In order:
 
-1. **Copy-on-write disk store with atomic checkpoints** (stage 1 of the
-   storage design; stage 2 is item 28).  Today the header and bitmap are
-   rewritten in place with no fsync and no atomic swap, new loaves are
-   packed into blocks the committed state uses, refcount changes and the
-   granf/spanf roots (at fixed blocks) are written in place, and an
-   unclean shutdown can leave `enf.enf` inconsistent.  The write path is
-   already nearly copy-on-write: a modified node's sons go to a new loaf,
-   unmodified sons are shared by the old and new parent (that is what the
-   refcounts track), and no loaf is shared otherwise (versions and copies
-   build new trees), so a rewritten node's old loaf is garbage exactly.
-   Decided 2026-12-23:
-   - Two header slots (blocks 0 and 1), each with a magic number, format
-     version, sequence number, block size, the granf and spanf root
-     pointers, pointers to the space map and free list, and a checksum.
-     Opening reads the newer valid slot.  An existing file with no valid
-     slot (or an old format) is refused, never re-initialized; a new file
-     is made only when `enf.enf` does not exist.
-   - The roots are ordinary loaves (no fixed `GRANFDISKLOCATION` /
-     `SPANFDISKLOCATION`).
-   - A block the last checkpoint uses is never written.  New loaves are
-     packed only into blocks allocated since the last checkpoint; partly
-     filled blocks stay in memory for further packing.  Each block holds
-     loaves of one owner (a document, or the granfilade, or the
-     spanfilade) and records the owner in its header (for item 28).
-   - Dead loaves (decided 2026-12-23): the old loaf of a rewritten node
-     is dead at once (one hook, where a node gets a new loaf); loaves freed
-     by deletion or rebalancing (many code paths, indistinguishable from
-     the reaper releasing memory) are found by a sweep of just their
-     owner's tree, run when its blocks look wasteful or at a quiet time.
-     A block's owner is the document address (humber-encoded in the block
-     header), or a marker for the granfilade / spanfilade.
-   - Space accounting instead of refcounts (removed in format 3, with
-     `changerefcount()` / `changeunterrefcount()` and their notes): per
-     block, live bytes, live loaves and owner, in memory; saved at each
-     checkpoint as a space map, with the free list, both copy-on-write.
-     Opening never scans the whole file.  A loaf that dies (the old copy
-     of a rewritten node, a deleted subtree) is released only once the
-     next checkpoint is durable; a block whose loaves are all dead goes to
-     the free list.
-   - A checkpoint: write the new blocks, fsync, write the other header
-     slot, fsync.  Short reads and writes are errors.  The daemon's idle
-     flush becomes a checkpoint.
-   - Tests: crash injection (cut the writes off after N blocks, reopen,
-     expect exactly the last checkpoint) at every N; a full reachability
-     sweep under `CHECK_DISK` verifies the space accounting (and later an
-     offline `fsck`).
-   The disk tests are in `tests/unit/data/engine-disk.txt`; its
-   `delete-everything-of-a-large-document` scenario shows the space that
-   still leaks (the note at the top of `src/diskspace.c`).  Done: the refcounts
-   are gone (format 3); a committed block is never written and the old
-   loaf of a rewritten node is freed after the next checkpoint
-   (`src/diskspace.c`), so every crash point in `engine-crash.txt`
-   recovers the last checkpoint; each block records its owner in its
-   header (format 4; text crums shrank to 863 bytes to leave room for the
-   longest owner); the space map, saved to new blocks at each checkpoint,
-   replaced the bitmap (format 5; no size cap; short reads and writes are
-   errors); every checkpoint under `CHECK_DISK` walks the trees on disk
-   and checks the accounting (`sweepdisk()`).  Still to do: the owner
-   sweep, which releases the loaves orphaned by deletion.
 2. **A checkpoint after every editing request** (correctness first,
    I/O-heavy): at the end of each request that changed something, write
    all modified crums and switch the header.  No disk writes in the middle
@@ -214,7 +156,7 @@ order:
 
 ## Storage management
 
-28. **Storage management, stage 2** (after items 1-4): incremental
+28. **Storage management, stage 2** (after items 2-4): incremental
     compaction.  Propagate storage use up the trees like widths -- for
     each node, its subtree's live bytes and the bytes of the blocks they
     occupy -- so that waste is known per document, per subtree and for the
