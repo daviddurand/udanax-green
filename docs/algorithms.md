@@ -1,0 +1,584 @@
+# The algorithms: enfilades and the operations on them
+
+This document explains how the backend stores documents and links and how
+each request works, for a programmer joining the project.  It builds on
+`docs/tumblers.md`, which defines tumblers, I-space and V-space, the kinds
+of tumbler (I-address, V-position, displacement, span key) and their
+arithmetic; read that first.  The disk side (loaves, checkpoints, the grim
+reaper) is in `docs/storage.md`.
+
+Function and file names refer to the sources at the time of writing.
+Where the code has a known bug, the text describes the intended
+behaviour, says how the code deviates and names the REVIEW note (the full
+list is `docs/KNOWN_BUGS.md`).  Where something is inferred rather than
+certain, the text says so.
+
+Throughout, `D` stands for the document `1.1.0.1.0.1` (the first document
+of the default account `1.1.0.1`), so `D.0.1.5` is `1.1.0.1.0.1.0.1.5`,
+the fifth character ever inserted into `D`.  The examples were checked by
+running them through `engine_test` (`tests/unit/`).
+
+## 1. The three enfilades
+
+An *enfilade* is the original Xanadu name for a balanced tree in which
+every node carries a *width* (`cwid`) and a *displacement* (`cdsp`), so
+that a node's position is found by adding displacements on the way down
+rather than being stored.  That is what makes editing cheap: moving a
+subtree means changing one displacement, not renumbering everything in
+it.  The backend has three kinds (`cenftype`):
+
+| Enfilade | Type | Dimensions | Maps | One per |
+|---|---|---|---|---|
+| granfilade | `GRAN` | 1: `WIDTH` | I-address -> what is stored there: text, or an orgl | backend |
+| POOM | `POOM` | 2: `I`, `V` | V-positions of a document <-> the I-addresses shown there | orgl (document, link, account, node) |
+| spanfilade | `SPAN` | 2: `ORGLRANGE`, `SPANRANGE` | which documents and link ends refer to which I-spans | backend |
+
+* The **granfilade** (`granf`) is the store of everything permanent,
+  ordered by I-address.  Its bottom crums hold either text (`GRANTEXT`: up
+  to `GRANTEXTLENGTH` = 950 bytes at consecutive I-addresses) or an
+  *orgl* (`GRANORGL`): the POOM of the document, link, account or node at
+  that address.  Text is never changed or deleted once it is here.
+* A **POOM** ("permutation matrix") is one document's current
+  arrangement.  Each bottom crum is a run of atoms that are consecutive in
+  both spaces: "V-positions `v .. v+n` show the atoms `i .. i+n`".  Drawn
+  with I across and V down, each bottom crum is a short diagonal segment;
+  editing moves segments in V and never touches I.  A link is an orgl too:
+  its POOM holds its endsets at `1.1` (from), `2.1` (to) and `3.1`
+  (three) (`setlinkvsas()`).
+* The **spanfilade** (`spanf`) is the index that answers "who refers to
+  this content?".  Each bottom crum says "the orgl with span key `k`
+  refers to the I-span `s`": `ORGLRANGE` is a span key (`prefixtumbler()`
+  of the referring orgl's address with a span type: `DOCISPAN` = 4 for a
+  document's content, `LINKFROMSPAN` = 1, `LINKTOSPAN` = 2,
+  `LINKTHREESPAN` = 3 for the ends of a link), with width 0;
+  `SPANRANGE` is the I-span.  It only grows: deleting text from a document
+  does not remove its entries (so FINDDOCSCONTAINING also reports
+  documents that contained the content once; whether that was intended is
+  not recorded).
+
+Every bottom crum of a POOM or the spanfilade also carries a `homedoc`
+(`type2dbottomcruminfo`): in the spanfilade, the referring document; in a
+POOM, the document the content was taken from when it was copied by
+V-spec (zero when it came as I-spans, as inserted text does).  In a
+link's POOM it records which document each endset piece lives in.
+
+The granfilade and spanfilade are reached through the globals `granf` and
+`spanf`; a POOM through `findorgl()` (`src/granf1.c`), which looks the
+address up in the granfilade (`fetchorglgr()`, reading the POOM from disk
+if needed) and pins it for the rest of the request.
+
+## 2. Crums, widths and displacements
+
+A crum (`headers/enf.h`) has a height (0 for a bottom crum), `cwid` and
+`cdsp` (one tumbler per dimension: a `typewid` holds two), and links to
+its family: `leftbroorfather` (the left brother, or the father for the
+leftmost son, flagged by `isleftmost`), `rightbro`, and for upper crums
+`leftson` and `numberofsons`.  The apex (`isapex`) is the root.
+`setwisp()` (`src/wisp.c`) recomputes a crum's wid (and dsp) from its
+sons; `setwispupwards()` repeats that up the tree while something
+changes.
+
+### 2.1 One dimension: the granfilade
+
+In the granfilade the displacement is not stored (`cdsp` stays zero).  A
+crum's position is the sum of the widths of everything to its left in
+tree order, accumulated on the way down (`findcbcseq()` in
+`src/retrie.c`: `offset += cwid` for each left brother passed).  An upper
+crum's width is the sum of its sons' widths (`setwidseq()`).
+
+A bottom crum's width is the distance from its own address to the next
+bottom crum's, gap included; the last bottom crum has width 0, so the
+apex's width is the address of the last bottom crum (`insertseq()` in
+`src/insert.c` maintains this).  Example, a fresh `enf.enf` after creating
+`D` and typing 11 characters:
+
+| Bottom crum | Address | `cwid` |
+|---|---|---|
+| (empty, `GRANNULL`) | `0` | `1.1.0.1` |
+| account | `1.1.0.1` | `0.0.0.0.0.1` |
+| `D` (orgl) | `1.1.0.1.0.1` | `0.0.0.0.0.0.0.1.1` |
+| text "hello world" | `D.0.1.1` | `0` (last) |
+
+`0 + 1.1.0.1 = 1.1.0.1`, `1.1.0.1 + 0.0.0.0.0.1 = 1.1.0.1.0.1` and so on
+(`docs/tumblers.md` section 4).  A lookup (`retrievecrums()`) descends to
+the bottom crum whose interval holds the address; the caller then checks
+whether the crum *starts* there (`fetchorglgr()` compares the found
+offset with the address).
+
+### 2.2 Two dimensions: POOMs and the spanfilade
+
+In the 2D enfilades every crum's displacement is relative to its father,
+and a father is the bounding box of its sons (`setwispnd()`):
+
+* the father's `cdsp` moves to the sons' minimum corner (per dimension,
+  the smallest son `cdsp`), and the sons' `cdsp`s are reduced by the same
+  amount, so that the smallest is zero;
+* the father's `cwid` is, per dimension, the largest `cdsp + cwid` of its
+  sons.
+
+A crum's absolute position, its *grasp*, is the father's grasp plus its
+`cdsp`; its *reach* is grasp plus `cwid` (`prologuend()`).  The apex's own
+`cdsp` is absolute (its father's grasp is zero), so the apex of a POOM
+gives the document's whole V extent: RETRIEVEDOCVSPAN returns the apex's
+`cdsp.dsas[V]` and `cwid.dsas[V]` (`retrievevspanpm()`).
+
+Sibling order carries no meaning in a 2D enfilade -- a new bottom crum is
+adopted as the leftmost son -- and searches visit every son whose box
+qualifies.  (Splitting and recombining order sons "diagonally", by
+`cdsp[0] + cdsp[1]`; that adds an I-displacement to a V-displacement,
+which `docs/tumblers.md` would call invalid, but it is only a heuristic
+for grouping, not a position.)
+
+Example: `D` after inserting "hello world" at `1.1` and then "big " at
+`1.7` (text "hello big world"):
+
+| Crum | `cdsp` (I, V) | `cwid` (I, V) | Means |
+|---|---|---|---|
+| apex | `D.0.1.1`, `1.1` | `0.0.0.0.0.0.0.0.15`, `0.15` | the whole box |
+| A | `0`, `0` | `0.0.0.0.0.0.0.0.6`, `0.6` | V `1.1..1.6` = I `D.0.1.1..D.0.1.6` ("hello ") |
+| C | `0.0.0.0.0.0.0.0.11`, `0.6` | `0.0.0.0.0.0.0.0.4`, `0.4` | V `1.7..1.10` = I `D.0.1.12..D.0.1.15` ("big ") |
+| B | `0.0.0.0.0.0.0.0.6`, `0.10` | `0.0.0.0.0.0.0.0.5`, `0.5` | V `1.11..1.15` = I `D.0.1.7..D.0.1.11` ("world") |
+
+Each bottom crum has equal I and V counts (`docs/tumblers.md` section 3,
+the POOM invariant), which is what lets the code convert between the two
+dimensions with `tumblerintdiff()`.
+
+### 2.3 Where is an address relative to a crum?
+
+`whereoncrum(crum, offset, address, index)` compares an address with the
+crum's interval `[grasp, reach)` in one dimension and answers
+`TOMYLEFT`, `ONMYLEFTBORDER` (= grasp), `THRUME` (strictly inside),
+`ONMYRIGHTBORDER` (= reach) or `TOMYRIGHT`.  Every search and every cut
+is built on it.  A search result is a *context* (`typecontext`,
+`src/context.c`): a copy of a bottom crum's widths and info with its
+absolute position (`totaloffset`), so the caller does not hold pointers
+into a tree the reaper may change.
+
+## 3. Tree maintenance
+
+### 3.1 Fan-out
+
+A crum's sons are stored on disk as one loaf, which must fit a block, so
+the fan-out is small (`headers/diskformat.h`): at most 6 sons for an
+upper crum above height 1 (`MAXUCINLOAF`), 1 bottom crum under a
+granfilade height-1 crum (`MAXBCINLOAF`) and 4 under a POOM or spanfilade
+height-1 crum (`MAX2DBCINLOAF`) (`toomanysons()`, `roomformoresons()` in
+`src/genf.c`).  Every change marks the crum and its ancestors modified
+(`ivemodified()`); see `docs/storage.md` for what that means on disk.
+
+### 3.2 Splitting and levelpush
+
+After an insertion, `splitcrumupwards()` (`src/split.c`) walks up from the
+father while a crum has too many sons:
+
+* at the apex, `levelpush()` (`src/genf.c`) first makes the tree one
+  level taller: a new crum takes over all the apex's sons and becomes its
+  only son; then that crum is split.  This is the only way the tree grows
+  in height.
+* `splitcrumseq()` (granfilade) moves the right half of the sons to a new
+  right brother.
+* `splitcrumpm()` (POOM) peels off the son with the largest V
+  displacement, `splitcrumsp()` (spanfilade) the son that is largest
+  diagonally, into a new right brother (`peelcrumoffnd()`), adjusting its
+  displacement for its new father.
+
+Deviation: for the 2D enfilades `splitcrumupwards()` peels off one son and
+then moves on to the father, so a crum that was more than one son over
+the limit stays overfull (REVIEW note in `split.c`; `splitcrumpminthiscrum()`
+shows the intended "while too many sons" loop).  In practice insertion
+adds one son at a time.
+
+### 3.3 Recombining and levelpull
+
+After deletions and rearrangements (and after an insertion that split
+something), `recombine()` (`src/recombine.c`) merges thin siblings:
+
+* granfilade (`recombineseq()`, for crums of height 3 or more): two
+  adjacent sons whose sons together fit in one crum are merged
+  (`eatbrossubtreeseq()`), or the left one takes over some of the right
+  one's sons (`takeovernephewsseq()`).
+* 2D (`recombinend()`, height 2 or more): the sons are sorted diagonally
+  (`getorderedsons()`, a shell sort on `cdsp[0] + cdsp[1]`), and every
+  pair whose sons fit together (`ishouldbother()`) is merged
+  (`eatbrossubtreend()`), re-expressing the moved grandsons' displacements
+  relative to their new father (`fixdspsofbroschildren()`).
+
+Reserved crums are never merged.  `levelpull()`, which should make the
+tree shorter again when the apex has a single son, is an empty function:
+trees never lose height, except that `deletend()` resets an emptied apex
+to the shape of a new, empty enfilade.
+
+The partial takeover in the 2D case (`takeovernephewsnd()` ->
+`takenephewnd()`) has a REVIEW note (`recombine.c`: the nephew is
+adopted before `makeroomonleftnd()`, so its displacement comes out wrong
+when the father expands leftward).  As far as can be seen, that path is
+not reached from `recombinend()`: `ishouldbother()` only accepts pairs
+whose sons fit into one crum, and for those `takeovernephewsnd()` always
+merges completely.
+
+### 3.4 Cutting
+
+Deleting and rearranging work on whole subtrees, so first the tree is cut
+so that no crum straddles a cut ("knife", `typeknives`: up to
+`MAXCUTS` = 4 V-positions).  `makecutsnd()` (`src/ndcuts.c`) works down
+from the apex:
+
+* a bottom crum that a cut passes through (`THRUME`) is sliced in two by
+  `slicecbcpm()`: both dimensions are cut at the same count, which the
+  POOM invariant makes valid.  Example: crum A above (`V 1.1`, width
+  `0.6`) cut at `1.4` becomes `(0, 0)` width `0.3` and `(0.0.0.0.0.0.0.0.3,
+  0.3)` width `0.3`.
+* an upper crum that a cut passes through has its sons on the far side
+  of the cut moved out (`makeithcutonson()`, `peelsoncorrectly()`): to a
+  brother on that side of the cut that has room, or to a new brother,
+  each son's displacement re-expressed for its new father
+  (`newpeelcrumoffnd()`); this repeats until no crum at any level
+  straddles a cut.  Overfull crums are relieved the same way
+  (`peeloffcorrectson()`), with a `levelpush()` at the apex if needed.
+
+After the cuts, every son of the apex lies entirely between two cuts, so
+the edit can simply classify the apex's sons -- which is why
+`newfindintersectionnd()` (`src/ndinters.c`) just returns the apex (its
+older version, kept in a comment, looked for the lowest crum containing
+all cuts).
+
+Deviation: `slicecbcpm()` sets every dimension's width to the cut count
+measured in the cut's dimension, which is valid only when both dimensions
+have equal one-story widths -- true for POOMs, the only enfilade that is
+cut; and `makecutsbackuptohere()`'s granfilade case would not split the
+text (REVIEW notes in `ndcuts.c`; the granfilade is never cut).
+
+## 4. Address allocation
+
+New I-addresses come from `findisatoinsertgr()` (`src/granf2.c`), given a
+*hint* (`makehint()`, `src/do2.c`): the kind of the parent (`NODE`,
+`ACCOUNT`, `DOCUMENT`), the kind of the new thing (`ACCOUNT`, `DOCUMENT`,
+`ATOM`), the atom type (`TEXTATOM` = 1, `LINKATOM` = 2) and the parent's
+address.  The idea in both cases: find the last address in use under the
+parent (`findpreviousisagr()`: the largest address below an upper bound),
+and take the next one.  How the digits are laid out is in
+`docs/tumblers.md` section 2.1.
+
+**Atoms** (`findisatoinsertmolecule()`): the upper bound is
+`parent.0.(atomtype+1)`, so the last address found is the last atom of
+that type, or something before it.
+
+* nothing under the document yet: `parent.0.atomtype.1`;
+* text: one past the last character (`findlastisaincbcgr()` adds the
+  text crum's length - 1 to its address): after "hello world" at
+  `D.0.1.1`, the next text starts at `D.0.1.12`;
+* links: `parent.0.2.1` if the last address is below `parent.0.2` (only
+  text so far), else one past the last link: `D.0.2.1`, `D.0.2.2`, ...
+
+Inserted text always gets fresh addresses at the end of the document's
+text atoms, wherever it appears in V; that is what makes I-addresses
+permanent and lets versions share content.
+
+**Documents, versions, accounts and nodes**
+(`findisatoinsertnonmolecule()`): with `depth` 1 when parent and child
+are the same kind (a version under a document, a node under a node) and 2
+otherwise (a document under an account), the upper bound is the parent
+moved one place down (`tumblerincrement(parent, depth - 1, 1)`), the last
+address below it is truncated to the parent's length + `depth` digits,
+and incremented: at the child's level if something was there, otherwise
+the first child is made at `depth` (so depth 2 leaves a `0` separator).
+
+* CREATENEWDOCUMENT (`docreatenewdocument()`, hint `ACCOUNT, DOCUMENT`
+  under the request's account): `1.1.0.1.0.1`, then `1.1.0.1.0.2`;
+* CREATENEWVERSION of your own document (hint `DOCUMENT, DOCUMENT`):
+  `1.1.0.1.0.1.1`, then `1.1.0.1.0.1.2`;
+* CREATENODE_OR_ACCOUNT (hint `NODE, NODE` at the address asked for).
+
+When the hint's address has no entry in the granfilade, the new orgl
+gets the hint's address itself (`klugefindisatoinsertnonmolecule()`):
+that is how CREATENODE_OR_ACCOUNT puts a node or account where it is
+asked to.  A new `enf.enf` gets the default account `1.1.0.1` that way
+(`createdefaultaccount()`, `src/entexit.c`).  Deviation: a document
+created under any other account that has no entry gets the account's own
+address (REVIEW note in `granf2.c`; reachable in `backenddaemon`, whose
+clients may log in with any account).  Addresses that need more than
+`NPLACES` digits abort the process (REVIEW note in `tumble.c`) instead of
+failing the request.
+
+CREATENEWVERSION of someone else's document is meant to "duplicate the
+behaviour of docreatenewdocument" (comment in `docreatenewversion()`),
+i.e. put the version under the requesting user's account.  But the
+request handler passes the original document as `wheretoputit`, so the
+hint is `ACCOUNT, DOCUMENT` under the *document's* address; by reading the
+code (not tested), the version would then get an address inside that
+document's atom space, such as `doc.0.2` (not yet noted in the code).
+
+## 5. The operations
+
+The request handlers (`src/fns.c`) parse the request and call a `do*`
+function (`src/do1.c`, `src/do2.c`), most of which are `&&` chains of
+smaller steps.  Specs from the client are V-specs (`typevspec`: a
+document and V-spans) or I-spans; most operations first turn them into
+I-spans (`specset2ispanset()`) or *sporgls* (`specset2sporglset()`,
+`src/sporgl.c`: an I-span plus the document it was seen in).
+
+### 5.1 Converting between V and I (permute)
+
+`vspanset2ispanset()` and `ispan2vspanset()` (`src/orglinks.c`) both go
+through `permute()` / `span2spanset()`: a 2D search of the POOM
+restricted to the given span in one dimension (`retrieverestricted()` ->
+`findcbcinarea2d()`, which descends into every crum whose box overlaps),
+and for each bottom crum found, `context2span()` clips it to the
+restriction and shifts the other dimension by the same count.  The
+results are sorted by the restriction's dimension
+(`incontextlistnd()`; REVIEW note in `context.c`: two crums starting at
+the same place end up at the end of the list, out of order).
+
+Example, with the POOM of section 2.2: the V-span `1.5` width `0.4`
+("o bi") meets A and C.  A gives `D.0.1.5` width `0.0.0.0.0.0.0.0.2`
+(clipped at the left by 4), C gives `D.0.1.12` width
+`0.0.0.0.0.0.0.0.2` (clipped at the right).
+
+### 5.2 Insert text
+
+INSERT (`doinsert()`) is "make new atoms, then copy them in":
+
+1. `inserttextingranf()` -> `inserttextgr()`: allocate the I-addresses
+   (section 4) and store the text in the granfilade (`insertseq()`).  If
+   the bottom crum found is text with room (it is the document's last text
+   crum, because the new addresses follow its last character),
+   `fillupcbcseq()` appends to it; otherwise a new bottom crum is adopted
+   as its right brother and the widths are fixed as in section 2.1.  The
+   result is one I-span.
+2. `docopy()` with that I-span (section 5.3).
+
+Example: "big " into "hello world" at `1.7`.  Step 1 gives the I-span
+`D.0.1.12` width `0.0.0.0.0.0.0.0.4` and appends the bytes to the
+existing text crum.  Step 2, `insertpm()` -> `insertnd()` on the POOM:
+
+* `makegappm()` opens a gap: it cuts at `1.7` and at the start of the next
+  subspace, `2.1` (`findaddressofsecondcutforinsert()`), which slices the
+  single crum into A ("hello ") and B ("world"), and moves every apex son
+  between the two cuts right by the new width: B's V displacement goes
+  from `0.6` to `0.10`.  Links (subspace 2) do not move.  (Nothing is cut
+  when inserting at or after the end.)
+* `doinsertnd()` -> `insertmorend()` descends to height 1, widening crums
+  to the left if the new content lies before them (`makeroomonleftnd()`,
+  `expandcrumleftward()`), choosing the son whose box contains the new
+  span (`findsontoinsertundernd()`); `insertcbcnd()` then either extends
+  an existing bottom crum -- when the new content continues it in both I
+  and V and has the same `homedoc` (`isanextensionnd()`), as when typing
+  at the end -- or adopts a new one (C in the table of section 2.2), and
+  splits upwards if needed.
+
+The spanfilade gets "`D` refers to `D.0.1.12` width 4" (section 5.3);
+since that continues the existing entry for `D.0.1.1` width 11 (same
+span key, same `homedoc`), in this small example `isanextensionnd()`
+extends the existing crum to width 15 instead of adding one.
+
+APPEND (`doappend()` -> `appendpm()`) inserts at the end of the text
+subspace (`findvsatoappend()`).
+
+### 5.3 Copy
+
+COPY (`docopy()`; "vcopy" in some Xanadu literature) puts existing
+content into a document at a V-position, sharing it rather than
+duplicating it:
+
+1. `specset2ispanset()`: the specs as I-spans;
+2. `insertpm()`: for each I-span, `insertnd()` at the V-position, then
+   advance the V-position by its width.  The V width is made from the I
+   width's count at the V-position's last level (`tumblerintdiff()`);
+   deviation: an I width that is not one-story would be truncated (REVIEW
+   note in `orglinks.c`), which the allocation of section 4 does not
+   produce;
+3. `insertspanf(..., DOCISPAN)`: record in the spanfilade that this
+   document now refers to each I-span.
+
+Example (`engine-edit.txt`, scenario `copy`): "hello" (V `1.1` width
+`0.5` of `1.1.0.1.0.1`) copied to the end of "say " in `1.1.0.1.0.2`
+gives "say hello"; the new document's POOM maps `1.5..1.9` to
+`1.1.0.1.0.1.0.1.1..5` -- no new atoms are made.
+
+### 5.4 Delete
+
+DELETEVSPAN (`dodeletevspan()` -> `deletend()`, `src/edit.c`) cuts at the
+start and end of the V-span (section 3.4), then classifies each apex son
+(`deletecutsectionnd()`): inside the span -> freed (`subtreefree()`);
+after it -> V displacement reduced by the width; before -> unchanged.
+Then `setwispupwards()` and `recombine()`.  Nothing is removed from the
+granfilade or the spanfilade: the atoms keep their I-addresses and stay
+reachable from other documents and versions.  Deleting a document's whole
+content resets its POOM to an empty one.
+
+Example: deleting `1.3` width `0.4` from "hello big world" leaves "hebig
+world".
+
+### 5.5 Rearrange
+
+REARRANGE (`dorearrange()` -> `rearrangepm()` -> `rearrangend()`) takes
+three or four cuts, all V-positions in one subspace
+(`rearrangecutsok()`; others make the request fail).  The cuts are sorted
+(`sortknives()`), the tree is cut, and each apex son is moved by the
+offset of the section it is in (`rearrangecutsectionnd()`: the number of
+cuts at or before its start), computed by `makeoffsetsfor3or4cuts()`:
+
+* **3 cuts** `c0 < c1 < c2`: swap `[c0, c1)` and `[c1, c2)`.  Section 1
+  moves by `c2 - c1`, section 2 by `-(c1 - c0)`; the rest stays.
+  "hello world" with cuts `1.1 1.7 1.12`: "hello " moves by `0.5` to
+  `1.6`, "world" by `-0.6` to `1.1`: "worldhello ".
+* **4 cuts** `c0 < c1 < c2 < c3`: swap `[c0, c1)` and `[c2, c3)`, keeping
+  `[c1, c2)` between them.  Section 1 moves by `c3 - c1`, section 2 by
+  `(c3 - c2) - (c1 - c0)`, section 3 by `-(c2 - c0)`.  "ABCDEFGHIJ" with
+  cuts `1.2 1.4 1.7 1.10`: "BC" by `0.6`, "DEF" by `0.1`, "GHI" by `-0.5`:
+  "AGHIDEFBCJ".
+
+The offsets are V-displacements and may be negative; adding them relies
+on the round-trip rules of `docs/tumblers.md` section 4.  Cuts past the
+end of the text are accepted and leave a gap (TODO 27).  Only V moves;
+I-addresses and the spanfilade are untouched.
+
+### 5.6 Create a version
+
+CREATENEWVERSION (`docreatenewversion()`) allocates the version's address
+(section 4) and its empty POOM (`createorglgr()`), opens it, and copies
+the original's content into it (`docopyinternal()`, like COPY without the
+open check), taking the original's whole V extent from its apex
+(`retrievedocumentpartofvspanpm()`).  The version shares every atom with
+the original, so SHOWRELATIONOF2VERSIONS and FINDDOCSCONTAINING relate
+them.
+
+Deviations:
+
+* the V extent of a document with links covers the link subspace too,
+  but `insertpm()` lays the copied I-spans out one after another from the
+  start, so the links' references land in the *text* subspace of the
+  version, right after the text (seen: "hello world" with one link gives a
+  version whose V-span set is `1.1` width `0.12`, and whose text retrieval
+  ends with the link's address).  The intended result is presumably the
+  same arrangement as the original, links at `2.x` (not yet noted in the
+  code);
+* the copy's result is ignored (REVIEW note in `do1.c`), and a failure of
+  the internal open aborts the backend (another note there).
+
+### 5.7 Retrieve
+
+* RETRIEVEDOCVSPAN: the apex's V extent (section 2.2).
+* RETRIEVEDOCVSPANSET (`retrievevspansetpm()`): walk the POOM
+  (`walkorglonvpm()`), collecting the V-span of every crum whose V width
+  is one-story, and merge adjacent ones (`putvspaninlist()`,
+  `cleanupvspanlist()`).  A document with text and a link gives two
+  spans: `1.1` width `0.11` and `2.1` width `0.1`.
+* RETRIEVEV (`doretrievev()`): specs -> I-spans -> the granfilade's
+  bottom crums overlapping each I-span (`ispan2vstuffset()`,
+  `retrieveinspan()` -> `findcbcinspanseq()`) -> text clipped to the span
+  (`context2vtext()`), or, for an orgl in the span (a link in the link
+  subspace), its address.
+
+Deviation: `findcbcinspanseq()` gives every bottom crum after the first
+in a sibling list the first one's offset; harmless only because a
+granfilade height-1 crum has a single bottom crum (REVIEW note in
+`retrie.c`).
+
+### 5.8 Links
+
+**CREATELINK** (`docreatelink()`):
+
+1. allocate the link's address in the home document (`D.0.2.1`, ...)
+   and create its orgl (`createorglingranf()` with a `LINKATOM` hint);
+2. put a reference to the link into the home document's link subspace:
+   the link's address as a one-unit I-span (`tumbler2spanset()`), copied
+   (`docopy()`) to the end of the document's V extent or `2.1`, whichever
+   is later (`findnextlinkvsa()`);
+3. turn the from, to and three specs into sporgls;
+4. insert them into the link's own POOM at `1.1`, `2.1` and `3.1`
+   (`insertendsetsinorgl()`), each piece with its source document as
+   `homedoc`;
+5. record each end in the spanfilade under the link's address, with span
+   type 1, 2 or 3 (`insertendsetsinspanf()`).
+
+**FOLLOWLINK** (`dofollowlink()`): read the link's POOM in V
+`[end, end + 1)` (`link2sporglset()`) to get the end's I-spans with their
+`homedoc`s, and turn them back into V-specs in those documents
+(`linksporglset2specset()`).  Deviation: every piece is converted through
+the POOM of the *first* piece's document, and labelled with that
+document (`linksporglset2vspec()` and `sporglset2vspanset()` use the
+`homedoc` argument, not each sporgl's address, which is commented out).
+An end that spans two documents comes back as the first document twice,
+the second time with no spans (seen; not yet noted in the code).
+
+**RETRIEVEENDSETS** (`retrieveendsetsfromspanf()`): for the given content,
+search the spanfilade in each of the three link-end ranges and convert
+the hits to specs.  Deviation: all of them are labelled with the first
+spec's document (REVIEW note in `spanf1.c`).
+
+**FINDLINKSFROMTOTHREE** (`findlinksfromtothreesp()`): for each of the
+from, to and three specs given, turn them into sporgls and search the
+spanfilade for crums whose `SPANRANGE` overlaps them and whose span key
+lies in that end's range (`sporglset2linksetinrange()`); behead the span
+key to get the link's address.  Then intersect the (up to three) link
+sets (`intersectlinksets()`).  The request's "home set" (which links to
+consider) is ignored: the code always searches the span keys from
+`type` to `type + 0.100` ("`TRUE ||`" in `sporglset2linkset()`), which
+also limits the search to links whose address starts with a digit below
+100 (inferred from the code).  Deviation: a link equal to the last entry
+of a list is added again (REVIEW note in `spanf2.c`).
+FINDNUMOFLINKSFROMTOTHREE counts, FINDNEXTNLINKSFROMTOTHREE pages through
+the same result.
+
+**FINDDOCSCONTAINING** (`finddocscontainingsp()`): search the spanfilade
+for crums in the `DOCISPAN` range (span keys `4` to `5`) whose
+`SPANRANGE` overlaps the given I-spans, and behead the span keys to get
+document addresses, without duplicates.
+
+### 5.9 SHOWRELATIONOF2VERSIONS
+
+`doshowrelationof2versions()` answers "which parts of these two
+documents are the same content, and where is each part in each?" as a
+list of span pairs (document 1 position, document 2 position, width):
+
+1. both specs -> I-span sets (`specset2ispanset()`);
+2. their intersection (`intersectspansets()`, `spanintersection()`): one
+   common I-span for every pair of overlapping I-spans;
+3. restrict each spec to the common content (`restrictspecsetsaccordingtoispans()`:
+   the common I-spans back to V-spans in each document, intersected with
+   the V-spans asked about);
+4. walk the two restricted V-span lists in step (`makespanpairset()`,
+   `makespanpairsforispan()`): take the shorter of the two current spans,
+   pair it with the same width of the other, and advance; `addspanpair()`
+   merges a pair that continues the previous one in both documents.
+
+Example: "helloworld" copied into a second document and "-" inserted at
+its `1.6` gives two pairs: `1.1 <-> 1.1` width 5 and `1.6 <-> 1.7` width 5
+(positions written as `doc.0.vposition`, `docidandvstream2tumbler()`).
+The version scenario in `engine-crash.txt` shows four pairs after a
+rearrangement, an insert and a delete.
+
+Deviations and oddities, all in `correspond.c` and `do2.c`:
+
+* `restrictvspecsetovercommonispans()` advances its spec-set parameter in
+  the inner loop, so only the first common I-span would be processed
+  (REVIEW note) -- masked in practice, because `ispan2vspanset()`
+  follows the I-span's `next` chain and so converts all of them at once;
+* the pair widths are not clipped to what remains of the I-span (REVIEW
+  note);
+* the loop in `makespanpairsforispan()` compares the I-span's width with
+  a sum of V widths; those have different exponents (an I width of
+  `0.0.0.0.0.0.0.0.5` is smaller than any V width), so the loop body runs
+  once per common I-span.  The results are still right in the cases
+  tried, because step 2 already produces one common I-span per piece
+  (observation; not a REVIEW note);
+* `specset2ispanset()` links the caller's I-span items into its result
+  in place, mutating the specs that step 3 reads again (REVIEW note in
+  `do2.c`; the same in `specset2sporglset()`, note in `sporgl.c`).
+
+## 6. Where to look
+
+| Topic | Files |
+|---|---|
+| tumbler arithmetic | `src/tumble.c`, `src/tumbleari.c`, `docs/tumblers.md` |
+| wid/dsp arithmetic | `src/wisp.c` |
+| tree walking, adopt/disown, levelpush | `src/genf.c` |
+| searches and contexts | `src/retrie.c`, `src/context.c` |
+| granfilade | `src/insert.c`, `src/granf1.c`, `src/granf2.c` |
+| 2D insert, cut, split, recombine | `src/insertnd.c`, `src/makeroom.c`, `src/ndcuts.c`, `src/ndinters.c`, `src/split.c`, `src/recombine.c` |
+| delete, rearrange | `src/edit.c` |
+| POOM operations, V/I conversion | `src/orglinks.c` |
+| spanfilade, links | `src/spanf1.c`, `src/spanf2.c`, `src/sporgl.c` |
+| request logic | `src/do1.c`, `src/do2.c`, `src/correspond.c`, `src/fns.c` |
+| consistency checks | `src/test.c` (`asserttreeisok()`, under `CHECK_ENF`) |

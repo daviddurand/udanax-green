@@ -1,0 +1,514 @@
+# Storage: the disk file, crum memory and the migration plan
+
+This document is for a programmer who is about to work on the disk store
+(`enf.enf`) or on crum memory.  It describes how storage works today, the
+design we are moving to, and the order in which we get there, with the
+reasons for each choice.  The planned work itself is tracked in
+`docs/TODO.md` (items 1, 2, 4, 28 and 29) and `docs/PLAN.md`; the
+remaining bugs are in `docs/KNOWN_BUGS.md`.  How the enfilades themselves
+work is in `docs/algorithms.md`; tumblers are in `docs/tumblers.md`.
+
+Function and file names refer to the sources at the time of writing.
+Where something is inferred rather than read in the code, the text says
+so.
+
+## 1. Vocabulary
+
+* **Crum** -- a node of an enfilade (a B-tree-like tree, see
+  `docs/algorithms.md`).  An *upper crum* (`typecuc`) has sons; a *bottom
+  crum* (`typecbc`, `type2dcbc`) holds data: text or an orgl pointer in
+  the granfilade, a mapping entry in a POOM or the spanfilade.
+* **Apex** (*fullcrum*) -- the root crum of an enfilade.
+* **Orgl** -- the POOM of one document, link, account or node, hanging
+  from a bottom crum of the granfilade (`typegranorgl`).  The granfilade
+  and spanfilade themselves are written to disk as if they were orgls.
+* **Loaf** -- the packed sons of one upper crum, as stored on disk.  An
+  upper crum's `sonorigin` names its loaf; a crum whose sons are not in
+  memory has `leftson == NULL` and a valid `sonorigin`.
+* **Block** -- the unit of I/O and allocation in `enf.enf`,
+  `XU_BLOCKSIZE` bytes (1024; `headers/diskformat.h`).  Several loaves can
+  share a block.
+* **Disk pointer** (`typediskloafptr`) -- a block number and the index of
+  a loaf inside that block (`insidediskblocknumber`).
+* **Humber** -- the variable-length integer encoding used inside loaves
+  (`src/tumbleari.c`).  It holds at most 32 bits.
+* **Checkpoint** -- a consistent state of the whole store, named by one of
+  the two checkpoint slots at the start of the file.
+
+## 2. How storage works today
+
+### 2.1 Configuration
+
+Run-time settings live in `src/settings.c` (the table) and
+`headers/settings.h`.  Each has a built-in default; `./xanadu.toml` (or
+the file given with `-c FILE`) changes some, and `-o KEY=VALUE` options
+(repeatable) change them again; `-o help` prints them all as TOML.  An
+unknown key, a value of the wrong type or out of range stops the program.
+The storage-related settings are `memory.crum_budget` (default 3,000,000
+bytes) and `memory.crum_max` (default 0, no limit); see section 2.8.
+
+Settings that change the format of `enf.enf` are compile-time, so that a
+file can never be opened by a build that would misread it:
+`XU_BLOCKSIZE` (`headers/diskformat.h`), `PLACES` / `XU_TUMBLER_PLACES`
+(digits per tumbler), `WORD_BITS` and `ADDRESS_BITS` (`headers/config.h`,
+the Makefile).  The block size and the number of tumbler places are
+recorded in every checkpoint slot and checked when the file is opened.
+The word size does not change the format (raw structures use fixed-width
+fields, everything else is humbers), but with `WORD_BITS=64` a value of
+2^31 or more cannot be stored.  The file is in host byte order
+(`diskhtonl()` and friends are identities; TODO 16).
+
+### 2.2 Layout of enf.enf
+
+| Blocks | Contents |
+|---|---|
+| 0, 1 | checkpoint slots (`typecheckpointslot`, `headers/coredisk.h`) |
+| 2 .. 51 | the free-block bitmap (`diskheader`, 51,196 bytes with 1 KB blocks; `BITMAPDISKLOCATION`, `NUMDISKLOAFSINHEADER` = 50 blocks) |
+| 52 | `PARTIALFREEDISKLOCATION`: reserved; it held the partial-free table, which is no longer saved |
+| 53 .. 55 | unused (`initheader()` marks whole bytes of the bitmap, so blocks up to 55 start out allocated) |
+| 56 .. | loaves |
+
+(The numbers follow from the macros with 1024-byte blocks: the bitmap is
+`sizeof(diskheader)` = 51,200 bytes, so `NUMDISKLOAFSINHEADER` is
+51,200 / 1024 + 1 = 51.)
+
+The roots of the granfilade and spanfilade are ordinary loaves, found
+through the checkpoint slot.  (They used to live at fixed blocks and be
+rewritten in place, one after the other, so a crash between the two left a
+new granfilade with an old spanfilade.)
+
+### 2.3 Checkpoint slots
+
+Each slot holds a magic number (`ENFMAGIC`, "XUG1"), the format
+(`ENFFORMAT` = 3), a 64-bit sequence number, the block size, the number of
+tumbler places, the disk pointers of the granfilade and spanfilade roots,
+and an FNV-1a checksum of all the bytes before it (`checksumof()` in
+`src/diskalloc.c`).
+
+`readcheckpoint()` reads both slots (`readslot()`).  A slot is valid if
+its magic, format and checksum are right; the valid one with the higher
+sequence number wins.  A file with no valid slot is refused (`gerror()`),
+and so is one made with another block size or `PLACES`.  A new file is
+made only when `enf.enf` does not exist (`initenffile()`); an existing
+file is never re-initialized, because that would silently discard
+everything in it.
+
+`writecheckpoint()` writes slot number `sequence & 1`, so consecutive
+checkpoints alternate between the slots and the previous checkpoint stays
+intact while the next one is written.
+
+Why two slots and a checksum: a slot is far smaller than a block, but a
+crash can still tear the write, or the disk can reorder it.  With two
+slots, a torn new slot fails its checksum and the old one is used.
+
+### 2.4 Blocks and loaves
+
+Every block starts with a 6-byte header (`SIZEOFUBERDISKHEADER`): a
+32-bit version (always written as 1, never checked) and a 16-bit count of
+the loaves packed into the block.  The loaves follow one after another,
+from byte 6.  A disk pointer's inside number is the loaf's position in
+that sequence, so loaves are found by walking the block
+(`findinsideloaf()`, `findendofunterloafs()` in `src/multiloaf.c`).  A
+dead loaf can be left as a one-byte tombstone (the humber 1;
+`unterloafsize()`), but nothing creates tombstones today: the only code
+that did (`deallocateinloaf()`) is reachable only from code that is
+compiled out.
+
+A loaf (`varpackloafinto()` in `src/corediskout.c`) is:
+
+    length            3-byte humber (LOAFLENGTHBYTES), patched in last
+    isapex            humber
+    height            humber: the height of the sons
+    enftype           humber: GRAN, POOM or SPAN
+    numberofsons      humber
+    for each son:
+        cdsp          one packed tumbler per dimension (1 for GRAN, 2 otherwise)
+        cwid          likewise
+        upper son:    sonorigin block, inside number (humbers)
+        bottom son:   GRAN: infotype, then text length and bytes,
+                            or the orgl's disk pointer
+                      POOM/SPAN: the homedoc tumbler
+
+An **apex loaf** (`isapex` true) is different: it holds the apex crum
+itself -- its height, enftype, son count, wid and dsp, and its
+`sonorigin` -- not its sons.  An orgl's disk pointer
+(`diskorglptr`) and the roots in the checkpoint slot point at apex loaves;
+`inorglinternal()` (`src/corediskin.c`) reads one.
+
+Limits: a loaf must fit in one block (at most `MAXUNTERLOAFSPACE` = 1018
+bytes).  That is why the fan-out is small (`headers/diskformat.h`): at
+most 6 sons for an upper crum (`MAXUCINLOAF`), 1 bottom crum per
+granfilade height-1 crum (`MAXBCINLOAF`, so that a text crum of
+`GRANTEXTLENGTH` = 950 bytes fits) and 4 bottom crums per POOM or
+spanfilade height-1 crum (`MAX2DBCINLOAF`).  A loaf that does not fit
+anyway (very long tumblers) is refused with `gerror()` rather than
+truncated (REVIEW note in `varpackloaf()`; TODO 17).
+
+### 2.5 Writing crums out
+
+The flag `modified` on a crum means "the copy on disk is stale": for an
+upper crum, its sons' loaf no longer matches its sons in memory; for a
+bottom crum, its data changed (bottom crums are stored in their father's
+loaf).  `ivemodified()` (`src/genf.c`) sets the flag on a crum and on
+every ancestor, because a crum that gets a new loaf changes its father's
+loaf, and so on up to the apex.  A POOM apex's `leftbroorfather` is its
+granfilade bottom crum, so a change to a document also marks the path
+through the granfilade.
+
+Writing out (`subtreewriterecurs()`):
+
+* an unmodified upper crum: its sons are simply freed from memory
+  (`loaffree()`); its `sonorigin` is still right;
+* a modified one: first its sons are written (recursively, and each
+  orgl's POOM through `orglwritepart2()`), then its sons are packed into a
+  **new** loaf (`uniqueoutloaf()`), `sonorigin` is pointed at it, and the
+  sons are freed.
+
+`orglwritepart2()` does the same for a whole orgl: writes the POOM's
+subtree, packs the apex into a new apex loaf and stores the new pointer
+in the granfilade crum (whose `modified` flag stays set, so the
+granfilade is rewritten too).  `writeenfilades()` writes the granfilade
+and the spanfilade this way, through a temporary orgl crum, and records
+their new apex loaves in `granfroot` and `spanfroot` for the next
+checkpoint.
+
+So the write path is copy-on-write: a rewritten crum always gets a new
+loaf, unmodified sons keep theirs, and the old loaf of a rewritten crum
+is referenced by nothing new.  No loaf is shared otherwise -- versions
+and copies build new trees, they do not share subtrees -- so the old loaf
+is garbage exactly.  `uniqueoutloaf()` and `orglwritepart2()` report it
+with `spacekillloaf()` (section 2.7).  (The loaf refcounts that the
+original kept were removed in format 3; they tracked the sharing of sons
+between the old and new copy of a father, and both their bookkeeping and
+their freeing were buggy.)
+
+The grim reaper (section 2.8) uses the same functions to write crums out
+when memory is short, at any point in a request.  Those writes are not a
+checkpoint: they only go to fresh blocks, and the committed state is
+unaffected until the next checkpoint names the new roots.
+
+### 2.6 Allocating space
+
+Two allocators work together:
+
+* `diskalloc()` (`src/diskalloc.c`) takes the first free block from the
+  **bitmap** (a set bit means free).  The bitmap has `BITMAPSIZE` bytes,
+  so `enf.enf` can hold at most `BITMAPSIZE * 8` = 409,536 blocks (about
+  400 MB with 1 KB blocks); beyond that `diskalloc()` aborts with "Out of
+  diskalloc bitmap space".  (Removing this cap is part of the target,
+  section 3.)
+* `partialdiskalloc()` (`src/multiloaf.c`) places a loaf of a given size.
+  It keeps an in-memory table of partly filled blocks, hashed by block
+  and bucketed by free space (50-byte buckets; roughly best fit), and packs the
+  loaf after the last loaf of a block with enough room; if none has room,
+  it takes a new block from `diskalloc()`.  Packing matters because most
+  loaves are small (a few tumblers), and one block per loaf would waste
+  most of the file.
+
+Since increment 3 (section 4), the partial table only ever lists
+**fresh** blocks -- blocks allocated since the last checkpoint -- and it
+is emptied at each checkpoint (`emptyfreediskstructures()`); it is no
+longer saved in the file or read back.
+
+### 2.7 Space accounting (increment 3)
+
+`src/diskspace.c` keeps an in-memory table of the blocks this run has
+touched.  A block is in one of three states:
+
+* **free** -- its bitmap bit is set;
+* **fresh** -- allocated since the last checkpoint, so nothing the last
+  checkpoint names is in it;
+* **committed** -- the last checkpoint may use it.
+
+For each block in the table it records the state, the number of loaves
+(the block header's count), a 128-bit mask of dead loaves and the live
+bytes.
+
+The rule that makes a crash harmless is: **a committed block is never
+written.**  `partialdiskalloc()` registers each new loaf with
+`spacenewloaf()`, which refuses to pack into a block that is not fresh,
+and `writeloaf()` (`src/disk.c`) aborts on a block that is not fresh.
+
+When a crum is rewritten, `spacekillloaf()` marks its old loaf dead.  A
+block whose loaves are all dead is freed:
+
+* a fresh one at once -- the last checkpoint does not know it, so nothing
+  can need it again;
+* a committed one only once the next checkpoint is durable, because until
+  then the last checkpoint may still be the one that is opened after a
+  crash.  `spacecheckpointed()`, at the end of `writecheckpoint()`, frees
+  those blocks and turns the remaining fresh blocks into committed ones.
+
+A committed block first seen in this run (by killing one of its loaves)
+is entered with every loaf assumed live, because the table does not know
+which loaves died in earlier runs.  That errs on the side of leaking, never
+of freeing too early.
+
+A checkpoint is now:
+
+1. `writeenfilades()`: write every modified crum to fresh blocks; the new
+   roots are in `granfroot` and `spanfroot`;
+2. `writeallocinfo()`: write the bitmap in place (blocks 2..51);
+3. `fsync()`;
+4. write the other checkpoint slot;
+5. `fsync()`;
+6. `spacecheckpointed()`.
+
+Why writing the bitmap in place is safe now: every block the bitmap lists
+as free is used by neither the last checkpoint nor the next one (fresh
+blocks are allocated in it, committed blocks are freed only after step 5).
+A crash before step 4 leaves the old slot, the old roots and a bitmap that
+at worst lists as allocated some blocks that nothing uses -- a leak of the
+blocks allocated since the last checkpoint, never a block in use handed
+out again.
+
+Checkpoints happen at a clean exit (`diskexit()`, after QUIT), in the
+daemon whenever no client is connected (`diskflush()`, `src/bed.c`) and in
+the daemon's SIGINT handler (which is not async-signal-safe; REVIEW note
+in `bed.c`).  Writes by the grim reaper in between are not checkpoints.
+
+What still leaks (REVIEW note `NEW-diskspace.c:space-leaks`):
+
+1. a block is freed only when *all* its loaves are dead, and loaves are
+   never moved, so one live loaf keeps a block of dead ones (compaction,
+   TODO 28);
+2. which loaves are dead is known only in memory, so after a restart the
+   loaves that died before it keep their blocks (the saved space map,
+   increment 4);
+3. loaves orphaned other than by a rewrite -- a subtree freed by
+   `deletend()` or by recombining, whose loaves nobody visits -- are never
+   found (the owner sweep, section 3).
+
+So `enf.enf` still grows slowly under editing.
+
+### 2.8 Crum memory and the grim reaper
+
+Every crum is its own `malloc()` block, preceded by a `HEADER` that
+records its size class (`ealloc()` / `efree()` in `src/credel.c`).  A
+freed crum goes onto a per-size free queue (`allocqueuearray`) and is
+reused for the next crum of that size; blocks of more than 500 header
+units are `free()`d.  The queues are kept for speed: crums of a few sizes are
+allocated and freed constantly.  The cost is that memory on the queues is
+never returned to the system and may fragment the heap; whether the
+queues are worth it is to be benchmarked later.  (Crums used to come from
+arenas of our own; those hid use-after-free bugs from AddressSanitizer
+and limited pools to 32 bits, so they were removed.)  Request-scoped
+memory (`talloc()` in `src/task.c`) is plain `malloc()` and is not
+counted.
+
+`crumbytesinuse` counts the bytes of crums in use (not those on the
+queues).  When an allocation would take it beyond `memory.crum_budget`,
+`ealloc()` calls `grimlyreap()` until it fits or nothing more can be
+reaped; beyond `memory.crum_max` (if set) the request fails with
+`xu_fail(XU_ELIMIT)`.  The budget is not a limit: with nothing to reap,
+an allocation goes over it.
+
+The **grim reaper** (`grimlyreap()`) walks the circular list of all crums
+(`grimreaper`, linked through `nextcrum` / `prevcrum`) like a clock: it
+skips reserved crums, ages the others (`age`, from `NEW` = 0 up to
+`AGEMAX`), and reaps the first one `isreapable()` accepts.  The unit of
+reaping is a whole family: a crum is reapable when it and all its
+siblings are old and unreserved, none of them has sons in memory (or an
+orgl in memory), and -- for upper crums -- none is modified; nothing in a
+reserved orgl is reapable.
+Reaping writes the father's sons out and frees them (`reap()` ->
+`subtreewrite()`), or, for an old POOM apex, writes and frees the whole
+orgl (`orglwrite()`).  The granfilade and spanfilade apexes are never
+reaped.  Any access through the tree-walking functions (`findleftson()`,
+`findrightbro()`, `findfather()`, ...) makes a crum young again.
+
+**Reserved** is a flag separate from `age` (`reserve()`,
+`rejuvinate()`).  A request reserves what it must not lose while it
+allocates: `findorgl()` (`src/granf1.c`) pins every orgl it returns with
+`pinorgl()` (`src/task.c`), which reserves the apex, and `isreapable()`
+leaves every crum of a reserved orgl alone; `tfree()` at the end of the
+request calls `unpinorgls()`.  Insertion code reserves the crums it is
+working next to.  (The reserved state used to be the age value 0xff, and
+the reaper's aging made crums permanently reserved after 254 passes.)
+
+Small budgets are for tests: `make check` runs `engine.txt` and
+`engine-edit.txt` a second time with `memory.crum_budget=16384`, which
+makes the reaper write crums out and read them back between and during
+requests.  That has found data loss that is not explained yet (REVIEW
+note `NEW-corediskout.c:small-budget-loss`).
+
+### 2.9 Reading crums in
+
+`findleftson()` (`src/genf.c`) reads a crum's sons on demand: if
+`leftson` is NULL and `sonorigin` is valid, `inloaf()` reads the loaf
+(`readloaf()`) and `varunpackloaf()` creates the son crums, unmodified,
+with their own `sonorigin`s.  `fetchorglgr()` reads an orgl's apex with
+`inorgl()` when its POOM is not in memory.  At start-up, `initkluge()`
+reads the two roots named by the checkpoint slot.
+
+Blocks are read through a small write-through cache (`src/cashedisk.c`):
+301 slots, direct-mapped by block number.  `diskfree()` drops a freed
+block from it.
+
+## 3. The design we are moving to
+
+Decided with the user (2026-12-23; TODO 1).  The goal: an abort at any
+point -- an internal error, a crash, a power failure -- loses at most the
+work since the last checkpoint, and the file always opens to exactly that
+checkpoint.  This is what makes "fail fast" affordable (TODO 1-4): rather
+than unwinding a half-done request, the server aborts and restarts from a
+consistent state.
+
+* **Two header slots**, as today, each naming the roots, the space map
+  and the free list, with a checksum.  Opening reads the newer valid
+  slot and never scans the whole file.
+* **The roots are loaves**, as today.
+* **A committed block is never written** (done in increment 3).  New
+  loaves go only into fresh blocks.
+* **One owner per block**: each block holds loaves of one owner -- a
+  document (its address, humber-encoded in the block header) or a marker
+  for the granfilade or the spanfilade.  This is what makes the owner
+  sweep and compaction (TODO 28) local: they can work on one document's
+  blocks without scanning the file.
+* **Space accounting replaces the bitmap, the partial-free table and the
+  refcounts**: per block, its state (free, committed, fresh), live bytes,
+  live loaves and owner.
+* **Rewrites are tracked exactly**: the old loaf of a rewritten crum dies
+  at one hook, where a crum gets a new loaf (done: `spacekillloaf()`).
+  Everything else -- loaves freed by deletion or rebalancing, which go
+  through many code paths that cannot be told apart from the reaper
+  releasing memory -- is found by an **owner sweep**: walk the tree of one
+  owner, mark the loaves it reaches, and release the rest of that owner's
+  loaves.  It runs when an owner's blocks look wasteful or at a quiet
+  time.
+* **Packing is kept, but only into fresh blocks**: partly filled fresh
+  blocks stay available for more loaves until the checkpoint.
+* **Dead loaves are released only after the next checkpoint** is durable
+  (a loaf in a block that is still fresh can go at once, since no
+  checkpoint knows it; done that way in increment 3).
+* **The space map and the free list are saved at each checkpoint**, copy-
+  on-write like everything else, so the accounting survives a restart
+  and the slot names a consistent set.
+* **No static disk-size cap**: the bitmap's fixed size goes with the
+  bitmap; the device's limits (and the 32-bit humbers, while they last)
+  enforce themselves.
+* **Every checkpoint**: write the new blocks, `fsync()`, write the other
+  slot, `fsync()`.  Short reads and writes are errors.
+
+Why not keep the refcounts and the bitmap: the refcounts were the only
+record of sharing, but with no sharing except "father's old and new copy
+share unmodified sons" (which copy-on-write handles without counts), they
+added a disk write per change and a source of bugs.  The bitmap and the
+partial table are rewritten in place, which a crash can tear and which
+cannot express "free only after the next checkpoint"; the space map can.
+
+### 3.1 Later stages
+
+* **Compaction** (TODO 28, stage 2 of the storage design, after items
+  1-4): propagate storage use up the trees like widths -- for each crum,
+  its subtree's live bytes and the bytes of the blocks they occupy -- so
+  that waste is known per document, per subtree and for the global trees.
+  Repack the subtrees with the most waste into fresh blocks, starting at
+  the root, triggered by a waste threshold so that the cost is amortized
+  over the edits that caused it.  Repacking clusters by document, then by
+  account (user), lays a subtree out in tree order, and may leave slack (a
+  fill factor) so that later inserts rewrite fewer blocks.  How to
+  attribute a shared block's dead space to its subtrees needs measuring
+  first.
+* **Block size per file** (TODO 29): chosen when `enf.enf` is made,
+  recorded in the slot and checked at open (as today, but variable
+  between files).  Larger blocks suit SSDs, which care more about write
+  size than locality, and raise the largest loaf (TODO 17).  It is a
+  compile-time setting until the arrays sized by `NUMBYTESINLOAF` go; the
+  static assertions in `headers/diskformat.h` already tie the derived
+  sizes to `XU_BLOCKSIZE`.
+* **A checkpoint after every editing request** (TODO 2): at the end of
+  each request that changed something, write all modified crums and switch
+  the slot; no disk writes in the middle of a request, so the reaper runs
+  only between requests (where every crum is unmodified and reaping just
+  frees memory), and `ealloc()` grows memory instead of reaping mid-request.
+  Correctness first; it is I/O-heavy.
+* **A request log with replay** (TODO 4): append each successful
+  changing request to a log and `fsync()` before replying; recovery is the
+  last checkpoint plus replay.  Then checkpoints can be rare again, and
+  the reaper may write modified crums at any time (to fresh blocks).
+  Replay must be deterministic, so it also needs the consistency checks
+  kept on.
+
+## 4. The migration, stage by stage
+
+Each increment leaves `make check` passing and the file format
+consistent, and each is verified by crash injection (section 5).  The
+format version (`ENFFORMAT`) changes whenever the file format does; old
+files are refused, not converted (there are no other users of this code).
+
+1. **One header for the disk-format sizes** (done):
+   `headers/diskformat.h`, with static assertions tying the block size,
+   loaf size, header sizes and fan-out together, so that changing
+   `XU_BLOCKSIZE` fails to compile rather than writing a broken file.
+2. **The refcounts removed** (done, format 3): `changerefcount()`,
+   `changeunterrefcount()` and their bugs went; old loaves were simply
+   left (never freed) until increment 3.
+3. **Block states, fresh-only packing, release of dead loaves** (done):
+   `src/diskspace.c` (section 2.7).  The partial-free table is no longer
+   saved or read; block 52 stays reserved.  Every crash point of
+   `engine-crash.txt` now recovers the last checkpoint.  Still missing
+   from the design: per-block owners (the next step), and the leaks of
+   section 2.7.
+4. **The saved space map and free list**: the in-memory table of
+   increment 3, extended to every block, saved copy-on-write at each
+   checkpoint and named by the slot, with the free list; it replaces the
+   bitmap (and with it the disk-size cap and the in-place write of blocks
+   2..51).  Opening reads it instead of scanning, and a restart no longer
+   forgets dead loaves (leak 2).  New format version.
+5. **`fsync()` and short-I/O checks**: `writecheckpoint()` already
+   `fsync()`s before and after the slot; what remains is to treat short
+   reads and writes as errors (REVIEW notes in `actuallyreadrawloaf()`,
+   `actuallywriteloaf()`, `readallocinfo()`, `writeallocinfo()`).
+6. **A reachability sweep under `CHECK_DISK`**: walk every tree from the
+   roots, collect the live loaves, and compare with the space accounting
+   (and later an offline `fsck`).  This checks increments 3 and 4 in every
+   test run, and the same walk restricted to one owner is the owner sweep
+   (leak 3).
+
+Then TODO 2 (a checkpoint per request), TODO 3 (auditing error statuses),
+TODO 4 (the request log) and TODO 28 (compaction), in the order of
+`docs/PLAN.md`.
+
+## 5. How each step is verified: crash injection
+
+`diskwritehook()` (`src/disk.c`) is called before every write to
+`enf.enf` -- loaves, the bitmap and the slot.  When `diskwritelimit` is
+0 or more, that many more writes are done and the next one ends the
+process at once with `_exit(diskcrashstatus)`, as a crash would: nothing
+is flushed, no exit handlers run.
+
+The unit tests drive it with the `crash N` operation of `engine_test`
+(`tests/unit/engine_test.c`): like `restart` (write everything out and
+close the file, as QUIT does), but cut off after N block writes.  The
+scenario then goes on in a new process that opens the file again.
+`tests/unit/data/engine-crash.txt` runs one scenario for every N from 0
+up to past the number of writes a checkpoint needs:
+
+1. write a document and a version of it, and restart (a checkpoint);
+2. edit the version (a rearrangement, an insert, a delete);
+3. `crash N`;
+4. reopen and check, in one step (`febeoneof`), that the version is
+   *exactly* as at the last checkpoint or, if all the writes were done, as
+   edited -- through its V-span set, its text, SHOWRELATIONOF2VERSIONS
+   against the original, and FINDDOCSCONTAINING for the inserted text,
+   which tells the old state from the new and catches a granfilade and a
+   spanfilade from different checkpoints;
+5. go on editing, restart, and check again: a bitmap or free-space table
+   that disagrees with the blocks shows up here, when blocks in use are
+   handed out again.
+
+Before increment 3, every crash point that cut a checkpoint in the middle
+failed at step 5: the crash had appended a loaf to a committed, partly
+filled block, while the free-space table read back still described the
+block without it, so the next allocation in that block found less room
+than the table promised and aborted ("expression negative in
+findandallocateinsidediskblocknumber").  With increment 3 all crash
+points pass.
+
+Each later increment adds scenarios here, and `tests/unit/data/
+disk.txt` / `engine-disk.txt` cover the space accounting directly: the
+`markblocks` / `blocksgrown` operations bound how much the file grows
+under repeated rewrites (`disk-space-is-reused`), and `disk_test` has
+operations to make a checkpoint, kill a loaf and check a block's state,
+live loaves and live bytes (`checkpoint`, `kill`, `space`).

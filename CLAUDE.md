@@ -1,7 +1,9 @@
 # Working on the Udanax Green (Xanadu) port
 
 C17 port of the 1980s Udanax Green backend.  Read `README.md` first; the
-tumbler model is in `docs/TUMBLERS.md`, remaining bugs in
+tumbler model is in `docs/tumblers.md`, the enfilades and the operations
+on them in `docs/algorithms.md`, the disk store, crum memory and the
+storage migration in `docs/storage.md`, remaining bugs in
 `docs/KNOWN_BUGS.md`, planned work in `docs/TODO.md` (item numbers are
 permanent), and the order we are doing it in `docs/PLAN.md` -- take the
 next step from there, and remove its line (and the TODO item) when done.
@@ -88,9 +90,14 @@ next step from there, and remove its line (and the TODO item) when done.
   same-named functions, and clangd's call hierarchy has been seen to miss
   calls made from them; for those, cross-check with grep.  LSP positions are
   line/column: look them up freshly; they go stale after edits.
+- The LSP tool may be deferred: if its schema is not loaded, load it with
+  ToolSearch (`select:LSP`) -- do not fall back to grep because it seems
+  unavailable.  This applies to subagents too: a brief for any agent that
+  reads code must require the LSP tool and say how to load it, with no
+  "if available" escape.
 - For structured edits across many files use Coccinelle (`spatch`, semantic
   patches); for single sites, ordinary edits.  clang-tidy and clang-query are
   not installed (no Homebrew LLVM by choice); use clangd and Coccinelle.
 - Tumbler functions document their contracts (argument and result kinds) in
   comments in `src/tumble.c` and `src/tumbleari.c`; keep these and
-  `docs/TUMBLERS.md` in sync with any change.
+  `docs/tumblers.md` in sync with any change.
