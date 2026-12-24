@@ -36,8 +36,8 @@
  "notes": {
   "disk space leaks: a block is freed only when all its loaves are dead, ": "Use-after-free / leaks / stale data",
   "the home set is ignored: `TRUE ||` makes every call search the default": "Logic errors",
-  "wheretoputit is the original document, but docreatenewversion() expect":"Logic errors",
-  "vspan is the whole V extent of the original (from doretrievedocvspanfo":"Logic errors",
+  "wheretoputit is the original document, but docreatenewversion() expect": "Logic errors",
+  "vspan is the whole V extent of the original (from doretrievedocvspanfo": "Logic errors",
   "every sporgl of the set is converted through the POOM of `homedoc` and": "Logic errors",
   "silent truncation. A result that needs more than NPLACES digits (b's f": "Overflow / silent truncation",
   "data loss under memory pressure: with a small crum budget (memory.crum": "Error handling / crash consistency",
@@ -108,6 +108,7 @@
   "unchecked -- if the log cannot be created (e.g. an unwritable current ": "Server robustness / security",
   "crash-consistency: the daemon calls this whenever no client is connect": "Error handling / crash consistency",
   "crash-consistency: the two roots are rewritten in place one after the ": "Error handling / crash consistency",
-  "this gerror() is reachable from a client request (createnewversion of ": "Server robustness / security"
+  "this gerror() is reachable from a client request (createnewversion of ": "Server robustness / security",
+  "reachable from a client request: a document address that names text (o": "Server robustness / security"
  }
 }

@@ -704,3 +704,13 @@ scenario small-budget-second-link
     febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.1.0.2.1~
     febe 27~0.1.1.0.1.0.2~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.2.0.2.1~
 end
+
+# A text address used as a document address: the request fails.
+# (fetchorglgr() found the text crum and aborted the backend.)
+scenario text-address-as-document
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld~ 35~0.1.1.0.1.0.1~0~
+    febe 35~0.1.1.0.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1.0.1.1~
+    xfail NEW-granf2.c:text-address-as-document febe 1~0.1.1.0.1.0.1.0.1.1~ ?
+end

@@ -62,6 +62,12 @@ typeorgl fetchorglgr(typetask *taskptr, typegranf fullcrumptr, typeisa *address)
         }
     }
     else {
+        /* REVIEW(c17): reachable from a client request: a document address
+           that names text (or a non-orgl crum) of the granfilade, e.g.
+           RETRIEVEDOCVSPANSET of doc.0.1.1 after opening it (opening does
+           not look at the granfilade), ends here and qerror() aborts the
+           backend.  It should return NULL, so that findorgl() fails the
+           request. */
 #if DEBUG_GRANF
         dump((typecorecrum *)context->corecrum);
 #endif
