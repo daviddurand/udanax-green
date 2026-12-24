@@ -73,6 +73,7 @@
 #   addfree B SPACE         addtofreediskstructures() with a raw entry
 #   resize NAME SIZE        writeloaf() new contents of SIZE bytes over NAME,
 #                           in place
+#   truncate BYTES          cut enf.enf to BYTES bytes
 #   checkpoint              writecheckpoint(): the fresh blocks become
 #                           committed, blocks whose loaves are all dead are
 #                           freed
@@ -816,4 +817,25 @@ scenario deallocate-in-loaf
     live 56 1
     dealloc 56 1 498
     live 56 0
+end
+
+# ------------------------------------------------------ a truncated file
+
+# A short read used to be accepted, leaving the rest of the block (or of
+# the bitmap) as it was; now it stops the backend (enf.enf is damaged).
+scenario truncated-loaf-block
+    open new
+    put A 100 56.0 new
+    close
+    truncate 57600                  # part of block 56
+    reopen existing
+    dropcache
+    get A abort
+end
+
+scenario truncated-bitmap
+    open new
+    close
+    truncate 30000                  # inside the bitmap
+    reopen abort
 end

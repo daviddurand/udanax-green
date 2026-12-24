@@ -523,6 +523,19 @@ static bool op_blockowner(char **in, char **out) {
     return want_int("first loaf at", blockloavesoffset((typeuberdiskloaf *)&b), out[1]);
 }
 
+/* Cut enf.enf to BYTES bytes (as a crash or a full disk might). */
+static bool op_truncate(char **in, char **out) {
+    INT n;
+
+    if (!tl_parse_int(in[0], &n))
+        return FALSE;
+    if (truncate("enf.enf", (off_t)n) != 0) {
+        tl_fail("cannot truncate enf.enf");
+        return FALSE;
+    }
+    return TRUE;
+}
+
 /* writecheckpoint(): commit; the fresh blocks become committed. */
 static bool op_checkpoint(char **in, char **out) {
     writecheckpoint(enffiledes);
@@ -710,6 +723,7 @@ static const tl_op ops[] = {
     {"fillall", 1, 1, op_fillall},
     {"get", 1, 0, op_get},
     {"rewrite", 1, 0, op_rewrite},
+    {"truncate", 1, 0, op_truncate},
     {"owner", 1, 0, op_owner},
     {"blockowner", 1, 2, op_blockowner},
     {"checkpoint", 0, 0, op_checkpoint},

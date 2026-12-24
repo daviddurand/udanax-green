@@ -11,6 +11,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 */
+#include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include "crum.h"
@@ -103,17 +104,14 @@ void diskset(typediskloafptrdigit loafptr) {
 
 /* Read the bitmap of an existing enf.enf. */
 bool readallocinfo(int fd) {
-    if (lseek(fd, (off_t)BITMAPDISKLOCATION * NUMBYTESINLOAF, SEEK_SET) < 0) {
-        perror("lseek in readallocinfo");
-        gerror("lseek failed\n");
-    }
-    /* REVIEW(c17): a short read of the ~50 KB bitmap is accepted; the rest of
-       diskheader keeps whatever was there before.  The bitmap is also raw
-       struct bytes (host endianness and padding), so it is not portable
-       between ABIs. */
-    if (read(fd, (char *)&diskheader, sizeof(diskheader)) <= 0) {
-        perror("read");
-        gerror("read\n");
+    /* Fixed: a short read of the ~50 KB bitmap was accepted, leaving the
+       rest of diskheader as it was.  (The bitmap is raw bytes, the same
+       on every ABI: an array of char.) */
+    if (!readfully(fd, (off_t)BITMAPDISKLOCATION * NUMBYTESINLOAF, &diskheader,
+                   sizeof(diskheader))) {
+        fprintf(stderr, "cannot read the bitmap of enf.enf (%s)\n",
+                errno ? strerror(errno) : "the file is too short");
+        gerror("enf.enf: short read\n");
     }
     enffiledes = fd;
     return (TRUE);
@@ -134,21 +132,20 @@ void diskallocexit(int fd) {
 
 /* Write the bitmap. */
 void writeallocinfo(int fd) {
-    if (lseek(fd, (off_t)BITMAPDISKLOCATION * NUMBYTESINLOAF, SEEK_SET) < 0) {
-        perror("lseek in writeallocinfo");
-        gerror("lseek failed");
-    }
-    /* REVIEW(c17): only -1 is treated as failure; a short write of this
-       ~50 KB bitmap is accepted.  The bitmap is rewritten in place; that is
-       safe (diskspace.c: no block it lists as free is used by the last
+
+    /* Fixed: only -1 was treated as failure; a short write of this ~50 KB
+       bitmap was accepted. */
+    /* REVIEW(c17): the bitmap is rewritten in place; that is safe
+       (diskspace.c: no block it lists as free is used by the last
        checkpoint or the next), but after a crash before the slot is
        written, the blocks allocated since the last checkpoint stay
        allocated for good (a leak, until the space map replaces the
        bitmap: docs/TODO.md item 1). */
     diskwritehook();
-    if (write(fd, (char *)&diskheader, sizeof(diskheader)) == -1) {
-        perror("write in writeallocinfo");
-        gerror("write failed");
+    if (!writefully(fd, (off_t)BITMAPDISKLOCATION * NUMBYTESINLOAF, &diskheader,
+                    sizeof(diskheader))) {
+        fprintf(stderr, "cannot write the bitmap of enf.enf (%s)\n", strerror(errno));
+        gerror("enf.enf: write failed\n");
     }
 }
 

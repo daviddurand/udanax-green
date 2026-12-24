@@ -258,6 +258,9 @@ void adjustfreespaceinblock(INT diskblocknumber, INT delta);
 void emptyfreediskstructures(void);
 
 /* diskspace.c: which blocks are fresh, and which loaves are dead */
+bool readfully(int fd, off_t off, void *buf, size_t n);
+bool writefully(int fd, off_t off, const void *buf, size_t n);
+
 void spacereset(void);
 void spacenewloaf(typediskloafptr p, INT size, bool newblock, const typeblockowner *owner);
 bool spaceownedby(INT block, const typeblockowner *owner);

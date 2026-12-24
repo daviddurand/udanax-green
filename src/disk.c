@@ -114,18 +114,14 @@ void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber) {
 #endif
         abort();
     }
-    if (lseek(enffiledes, (long)blocknumber * NUMBYTESINLOAF, 0) < 0) {
-#if DEBUG_DISK
-        perror("lseek in readloaf");
-#endif
-        gerror("lseek failed\n");
-    }
-    /* REVIEW(c17): a short read (e.g. file truncated by a crash) is treated
-       as success, leaving the tail of *loafptr uninitialized; it is then
-       cached in the hash and may be written back to disk. */
-    if (read(enffiledes, (char *)loafptr, sizeof(*loafptr)) <= 0) {
-        perror("read");
-        qerror("read");
+    /* Fixed: a short read (e.g. a file truncated by a crash) was treated as
+       success, leaving the tail of *loafptr uninitialized, to be cached and
+       perhaps written back.  Now any read that does not fill the block is
+       an error (enf.enf is damaged). */
+    if (!readfully(enffiledes, (off_t)blocknumber * NUMBYTESINLOAF, loafptr, sizeof(*loafptr))) {
+        fprintf(stderr, "cannot read block %" XU_PRId " of enf.enf (%s)\n", (INT)blocknumber,
+                errno ? strerror(errno) : "past the end of the file");
+        gerror("enf.enf: short read\n");
     }
     /*dumphexstuff(loafptr);*/
     ++nolread;
@@ -232,23 +228,63 @@ void actuallywriteloaf(typeuberrawdiskloaf *loafptr, INT diskblocknumber) {
     if (!goodblock(diskblocknumber)) {
         qerror("unallocated block.\n");
     }
-    /* REVIEW(c17): this was fseek(enffiledes, ...), but enffiledes is a Unix
-       file descriptor, not a FILE * -- with implicit declarations that passed
-       an int as a FILE * (a crash).  Changed to lseek() so it compiles; this
-       matches the "lseek" error messages and the write() call below. */
-    if (lseek(enffiledes, (off_t)diskblocknumber * NUMBYTESINLOAF, SEEK_SET) < 0) {
-        perror("lseek");
-        gerror("lseek failed\n");
-    }
-    /* REVIEW(c17): a short write is treated as success, and the hash cache
-       was already updated above, so the in-memory and on-disk copies can
-       silently diverge.  No fsync() either. */
+    /* Fixed: this was fseek(enffiledes, ...) on a file descriptor (a crash
+       with implicit declarations); then a short write was treated as
+       success, so the cache (updated above) and the file could silently
+       diverge.  Now the whole block is written or the backend stops.
+       (writecheckpoint() fsyncs before the slot.) */
     diskwritehook();
-    if (write(enffiledes, (char *)loafptr, sizeof(*loafptr)) <= 0) {
-        perror("write");
-        qerror("write\n");
+    if (!writefully(enffiledes, (off_t)diskblocknumber * NUMBYTESINLOAF, loafptr,
+                    sizeof(*loafptr))) {
+        fprintf(stderr, "cannot write block %" XU_PRId " of enf.enf (%s)\n", (INT)diskblocknumber,
+                strerror(errno));
+        gerror("enf.enf: write failed\n");
     }
     ++nolwrote;
+}
+
+/*
+ * readfully(fd, off, buf, n) / writefully(fd, off, buf, n) -- transfer
+ * all n bytes at offset off of fd, retrying partial transfers and
+ * interruptions.  FALSE on an error (errno says which) or, for reading,
+ * at the end of the file (errno 0).
+ */
+bool readfully(int fd, off_t off, void *buf, size_t n) {
+    char *p = buf;
+    ssize_t got;
+
+    while (n > 0) {
+        errno = 0;
+        got = pread(fd, p, n, off);
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (got <= 0)
+            return FALSE;
+        p += got;
+        off += got;
+        n -= (size_t)got;
+    }
+    return TRUE;
+}
+
+bool writefully(int fd, off_t off, const void *buf, size_t n) {
+    const char *p = buf;
+    ssize_t put;
+
+    while (n > 0) {
+        put = pwrite(fd, p, n, off);
+        if (put < 0 && errno == EINTR)
+            continue;
+        if (put <= 0) {
+            if (put == 0)
+                errno = EIO;
+            return FALSE;
+        }
+        p += put;
+        off += put;
+        n -= (size_t)put;
+    }
+    return TRUE;
 }
 
 /*
