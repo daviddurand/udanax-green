@@ -295,11 +295,12 @@ void findcbcinspanseq(typecorecrum *crumptr, typewid *offsetptr, tumbler *spanst
             continue;
         }
         if (crumptr->height == 0) {
-            /* REVIEW(c17): uses offsetptr (offset of the FIRST sibling) instead of localoffset
-             * (offset of this crum), so every bottom crum after the first in a sibling list
-             * gets the wrong totaloffset.  Masked only because MAXBCINLOAF == 1 (one bottom
-             * crum per loaf); raising that limit would silently corrupt retrieved addresses. */
-            context = makecontextfromcbc((typecbc *)crumptr, offsetptr);
+            /* Fixed: this used offsetptr (the offset of the FIRST sibling)
+             * instead of localoffset (this crum's), so every bottom crum after
+             * the first of its brothers got the wrong totaloffset.  Masked
+             * because MAXBCINLOAF is 1 (one granfilade bottom crum per loaf),
+             * so no test shows it. */
+            context = makecontextfromcbc((typecbc *)crumptr, &localoffset);
             oncontextlistseq(headptr, context);
         }
         else {
