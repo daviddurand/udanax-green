@@ -127,16 +127,6 @@ order:
 
 ## Debugging and checks
 
-11. **Re-enable the stubbed consistency checks.**  Their call sites are under
-   `CHECK_<AREA>`, but most of the functions were disabled at the source
-   by the original authors: `asserttreeisok()` starts with
-   `return (TRUE);`, `checkwholesubtree()` and `check()` with
-   `return (0);`, `checkmodifiednotthere()`, `checkpointer()` and
-   `checkspecandstringbefore()` with `return;`.  Re-enable them one at a
-   time, as predicates returning bool used as `assert(treeisok(p))`,
-   and investigate (and note) whatever they find.  Some were probably
-   switched off for speed (a whole-tree walk on every insert), which no
-   longer matters for tests.
 12. **Commented-out debugging statements** (about 190 one-line
    `/*fprintf(...)*/`, `/*foo(...)*/`, `/*checkalloc(...)*/` and more in
    multi-line comments) to become `#if DEBUG_<AREA>` / `#if CHECK_<AREA>`
