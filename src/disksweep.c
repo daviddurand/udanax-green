@@ -7,7 +7,7 @@
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
 /*
- * disksweep.c -- walk every tree of enf.enf on disk (docs/TODO.md item 1).
+ * disksweep.c -- walk every tree of enf.enf on disk (docs/storage.md).
  *
  * sweepdisk() starts at the granfilade and spanfilade roots, follows every
  * upper crum's sons and every orgl crum of the granfilade into its
@@ -19,11 +19,19 @@
  *
  * The trees on disk are complete only right after writeenfilades(): call it
  * then (writecheckpoint() does, under CHECK_DISK).
+ *
+ * The owner sweep (sweepdirtyowners(), at each checkpoint) releases orphans:
+ * loaves no tree reaches any more because editing freed an upper crum -- a
+ * subtree deletend() removed, a brother recombine() emptied
+ * (sweeporphaning() marks the crum's owner dirty).  It walks only each
+ * dirty owner's tree, not descending into other owners' POOMs, and kills
+ * the live loaves of that owner's blocks that the walk did not reach.
  */
 #include "crum.h"
 #include "coredisk.h"
 
 static INT nreached;
+static bool descendorgls; /* follow orgl crums into their POOMs */
 
 /* Read a humber at *pp, before end; damaged enf.enf if it does not fit. */
 static INT sweephumber(char **pp, const char *end) {
@@ -50,16 +58,17 @@ static void sweeptumbler(char **pp, const char *end, tumbler *t) {
 }
 
 /*
- * Walk the loaf at p (apex says whether it is an apex loaf) of owner's
- * tree; offset is the granfilade address of the crum whose loaf it is (its
- * father's for a sons loaf), for the owners of the POOMs below.
+ * Walk the loaf at p (wantapex: an apex loaf) of owner's tree; offset is
+ * where the crum whose loaf it is starts in the granfilade (for the owners
+ * of the POOMs below).  The granfilade is sequential: a son starts where
+ * its left brothers end (their dsps are not kept).
  */
 static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumbler *offset,
                       bool wantapex) {
     typeuberrawdiskloaf block;
     char *lp, *end;
     INT size, isapex, height, enftype, nsons, i, k, nstreams, info;
-    tumbler dsp, here;
+    tumbler dsp, wid, here, pos;
     typediskloafptr son;
     typeblockowner docowner;
 
@@ -87,18 +96,20 @@ static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumb
             sweeptumbler(&lp, end, NULL);
         son.diskblocknumber = sweephumber(&lp, end);
         son.insidediskblocknumber = sweephumber(&lp, end);
-        tumbleradd((tumbler *)offset, &dsp, &here);
         if (son.diskblocknumber != DISKPTRNULL)
-            sweeploaf(son, owner, &here, FALSE);
+            sweeploaf(son, owner, offset, FALSE);
         return;
     }
+    pos = *offset; /* a sequential enfilade: sons follow one another */
     for (i = 0; i < nsons; ++i) {
         sweeptumbler(&lp, end, &dsp);
         for (k = 1; k < nstreams; ++k)
             sweeptumbler(&lp, end, NULL);
-        for (k = 0; k < nstreams; ++k)
+        sweeptumbler(&lp, end, &wid);
+        for (k = 1; k < nstreams; ++k)
             sweeptumbler(&lp, end, NULL);
-        tumbleradd((tumbler *)offset, &dsp, &here);
+        here = pos; /* the granfilade address where this son starts */
+        tumbleradd(&pos, &wid, &pos);
         if (height != 0) {
             son.diskblocknumber = sweephumber(&lp, end);
             son.insidediskblocknumber = sweephumber(&lp, end);
@@ -119,7 +130,7 @@ static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumb
                 memset(&docowner, 0, sizeof(docowner));
                 docowner.kind = OWNERDOCUMENT;
                 docowner.doc = here;
-                if (son.diskblocknumber != DISKPTRNULL)
+                if (son.diskblocknumber != DISKPTRNULL && descendorgls)
                     sweeploaf(son, &docowner, &here, TRUE);
             }
             else if (info != GRANNULL) {
@@ -144,6 +155,7 @@ INT sweepdisk(INT *unreached, INT *unreachedblocks) {
     tumbler zero;
 
     nreached = 0;
+    descendorgls = TRUE;
     spacesweepstart();
     tumblerclear(&zero);
     memset(&owner, 0, sizeof(owner));
@@ -157,4 +169,91 @@ INT sweepdisk(INT *unreached, INT *unreachedblocks) {
     }
     *unreached = spacesweepunreached(unreachedblocks);
     return nreached;
+}
+
+/* ------------------------------------------------------- the owner sweep */
+
+typedef struct {
+    typeblockowner owner;
+    typediskloafptr root; /* a document's orgl loaf, once written */
+    bool hasroot;
+} dirtyowner;
+
+static dirtyowner *dirty;
+static INT ndirty;
+
+static dirtyowner *finddirty(const typeblockowner *owner) {
+    INT i;
+
+    for (i = 0; i < ndirty; ++i)
+        if (ownerequal(&dirty[i].owner, owner))
+            return &dirty[i];
+    return NULL;
+}
+
+/* An editing operation is freeing crum (deletend(), recombine()): if it is
+   an upper crum, the loaves below it may be orphans; mark its owner for
+   the next owner sweep.  The crum must still be in its tree. */
+void sweeporphaning(typecorecrum *crum) {
+    typeblockowner owner;
+
+    if (crum->height == 0)
+        return; /* a bottom crum lives in its father's loaf, rewritten */
+    crumowner(crum, &owner);
+    if (finddirty(&owner))
+        return;
+    if (!(dirty = realloc(dirty, (size_t)(ndirty + 1) * sizeof(*dirty))))
+        gerror("sweeporphaning: out of memory\n");
+    memset(&dirty[ndirty], 0, sizeof(dirty[ndirty]));
+    dirty[ndirty++].owner = owner;
+}
+
+/* owner's tree now has its apex loaf at root (orglwritepart2()). */
+void sweepnoteroot(const typeblockowner *owner, typediskloafptr root) {
+    dirtyowner *d = finddirty(owner);
+
+    if (d) {
+        d->root = root;
+        d->hasroot = TRUE;
+    }
+}
+
+/*
+ * sweepdirtyowners() -- the owner sweep, at a checkpoint after
+ * writeenfilades(): for each dirty owner, walk its tree and kill the
+ * orphans in its blocks.  A document whose new root is not known yet
+ * stays dirty for the next checkpoint.
+ */
+void sweepdirtyowners(void) {
+    INT i, kept = 0;
+    tumbler zero;
+    typediskloafptr root;
+
+    tumblerclear(&zero);
+    for (i = 0; i < ndirty; ++i) {
+        dirtyowner *d = &dirty[i];
+
+        switch (d->owner.kind) {
+            case OWNERGRANF:
+                root = granfroot;
+                break;
+            case OWNERSPANF:
+                root = spanfroot;
+                break;
+            default:
+                if (!d->hasroot) {
+                    dirty[kept++] = *d;
+                    continue;
+                }
+                root = d->root;
+        }
+        nreached = 0;
+        descendorgls = FALSE;
+        spacesweepstart();
+        if (root.diskblocknumber != DISKPTRNULL)
+            sweeploaf(root, &d->owner, d->owner.kind == OWNERDOCUMENT ? &d->owner.doc : &zero,
+                      TRUE);
+        (void)spacekillunreached(&d->owner);
+    }
+    ndirty = kept;
 }

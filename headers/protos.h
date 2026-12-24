@@ -133,6 +133,9 @@ typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allo
 void initqueues(void);
 void dumptable(void);
 
+/* disksweep.c (the rest is in coredisk.h) */
+void sweeporphaning(typecorecrum *crum);
+
 /* disk.c */
 bool initenffile(void);
 void closediskfile(void);

@@ -56,7 +56,7 @@ static char *findliveloaf(typeuberrawdiskloaf *loaf, typediskloafptr diskptr, co
     return lp;
 }
 
-/* Fixed: refcounts are gone (docs/TODO.md item 1, format 3), and with them
+/* Fixed: refcounts are gone (format 3; docs/storage.md), and with them
    changerefcount(), changeunterrefcount() (whose shrinking case never
    moved the following bytes and whose size update had its sign inverted)
    and findnumberofdamnsons(). */

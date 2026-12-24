@@ -7,7 +7,7 @@
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
 /*
- * diskspace.c -- space accounting for enf.enf (docs/TODO.md item 1).
+ * diskspace.c -- space accounting for enf.enf (docs/storage.md).
  *
  * A block of enf.enf is free (its bitmap bit is set), fresh (allocated
  * since the last checkpoint: nothing the last checkpoint names is in it) or
@@ -19,7 +19,7 @@
  *
  * When a node is rewritten (uniqueoutloaf(), orglwritepart2()), its old
  * loaf is dead: no loaf is shared except a son's, by the old and the new
- * copy of its father, so nothing else points at it (docs/TODO.md item 1).
+ * copy of its father, so nothing else points at it (docs/storage.md).
  * spacekillloaf() records that.  A block whose loaves are all dead is
  * freed: a fresh one at once (the last checkpoint does not know it), a
  * committed one only once the next checkpoint is durable
@@ -39,18 +39,13 @@
 #include "crum.h"
 #include "coredisk.h"
 
-/* REVIEW(c17): disk space leaks: two kinds of dead space are never
-   reused.  (1) A block is freed only when all its loaves are dead, and
-   loaves are never moved, so a block with one live loaf keeps all its
-   dead ones (compaction: docs/TODO.md item 28).  (2) Which loaves are dead
-   is known only in memory: after a restart, loaves that died before it
-   keep their blocks (the space map saved at each checkpoint, item 1).
-   (3) Loaves orphaned other than by a rewrite -- a deleted subtree, a
-   recombined node -- are never found (the owner sweep, item 1).  In
-   engine-disk.txt, rewrites settle at 3 blocks of dead space
-   (disk-space-is-reused), and deleting all the text of a large document
-   orphans 9 loaves (delete-everything-of-a-large-document: sweepdisk()
-   finds them; xfail NEW-diskspace.c:space-leaks). */
+/* REVIEW(c17): disk space leaks: a block is freed only when all its
+   loaves are dead, and loaves are never moved, so a block with one live
+   loaf keeps all its dead ones (compaction: docs/TODO.md item 28).  It
+   settles: in engine-disk.txt, repeated rewrites of a small document hold
+   2 blocks of dead space and no more (disk-space-is-reused, xfail
+   NEW-diskspace.c:space-leaks).  (Loaves orphaned by deletion are found by
+   the owner sweep, disksweep.c.) */
 
 _Static_assert(MAXLOAVESPERBLOCK < 128, "the dead-loaf mask has 128 bits");
 
@@ -249,6 +244,34 @@ void spacereach(typediskloafptr p, const typeblockowner *owner) {
     e->reached[i / 64] |= (uint64_t)1 << (i % 64);
 }
 
+/* After a sweep of owner's tree: mark every live loaf of owner's blocks
+   that it did not reach dead (orphans: a deleted subtree, a recombined
+   node).  They are freed like any dead loaf -- at once in a fresh block,
+   after the next checkpoint otherwise.  Only right after a complete sweep
+   of a complete tree (after writeenfilades()): a loaf the walk missed
+   would be freed while in use.  Returns the number killed. */
+INT spacekillunreached(const typeblockowner *owner) {
+    INT i, n = 0, count = 0;
+    spaceentry *e;
+    typediskloafptr *list = NULL;
+    int k;
+
+    for (i = 0; i < SPACEBUCKETS; ++i)
+        for (e = spacetable[i]; e; e = e->next)
+            for (k = 0; k < e->loaves && ownerequal(&e->owner, owner); ++k)
+                if (!isdead(e, k) && !((e->reached[k / 64] >> (k % 64)) & 1)) {
+                    if (!(list = realloc(list, (size_t)(n + 1) * sizeof(*list))))
+                        gerror("spacekillunreached: out of memory\n");
+                    list[n].diskblocknumber = e->block;
+                    list[n].insidediskblocknumber = k;
+                    ++n;
+                }
+    for (i = 0; i < n; ++i, ++count)
+        spacekillloaf(list[i]); /* may free the block: entries change */
+    free(list);
+    return count;
+}
+
 /* After a sweep: the number of live loaves it did not reach (orphans), and
    of blocks holding them. */
 INT spacesweepunreached(INT *blocks) {
@@ -368,6 +391,26 @@ void spacemapload(const unsigned char *buf, size_t length) {
     }
 }
 
+/* For the tests: the number of different owners of the blocks in use. */
+INT spacedistinctowners(void) {
+    INT i, j, n = 0, count = 0;
+    spaceentry *e;
+    typeblockowner *seen = NULL;
+
+    for (i = 0; i < SPACEBUCKETS; ++i)
+        for (e = spacetable[i]; e; e = e->next, ++count) {
+            for (j = 0; j < n && !ownerequal(&seen[j], &e->owner); ++j)
+                ;
+            if (j == n) {
+                if (!(seen = realloc(seen, (size_t)(n + 1) * sizeof(*seen))))
+                    gerror("spacedistinctowners: out of memory\n");
+                seen[n++] = e->owner;
+            }
+        }
+    free(seen);
+    return n;
+}
+
 /* For the tests: the state of block ("fresh", "committed" or "unknown":
    free, or committed and untouched in this run) and its live loaves and
    bytes (0 if unknown). */
@@ -381,14 +424,18 @@ const char *spacestate(INT block, INT *liveloaves, INT *livebytes) {
 
 /* ---------------------------------------------------------- block owners */
 
-/* The address of a granfilade crum: the sum of its and its ancestors'
-   displacements. */
+/* The address of a granfilade crum: the granfilade is sequential, so a
+   crum starts where its left brothers end, at each level up to the full
+   crum.  (Fixed: this summed the crums' dsps, which the granfilade does not
+   keep, so every document's address came out zero: all documents were one
+   owner, sharing blocks.) */
 static void granfaddress(typecorecrum *crum, tumbler *t) {
-    typecorecrum *p;
+    typecorecrum *p, *b;
 
     tumblerclear(t);
-    for (p = crum; p; p = isfullcrum(p) ? NULL : (typecorecrum *)weakfindfather(p))
-        tumbleradd(t, &p->cdsp.dsas[WIDTH], t);
+    for (p = crum; !isfullcrum(p); p = (typecorecrum *)weakfindfather(p))
+        for (b = weakfindleftmostbro(p); b && b != p; b = b->rightbro)
+            tumbleradd(t, &b->cwid.dsas[WIDTH], t);
 }
 
 /*

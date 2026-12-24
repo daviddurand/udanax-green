@@ -332,13 +332,14 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
             temploaf = partialdiskalloc(size, &owner, &newloaf);
             writeloaf(&loaf, temploaf, newloaf);
             spacekillloaf(infoptr->granstuff.orglstuff.diskorglptr);
-            /* Fixed: refcounts are gone (docs/TODO.md item 1).  The new orgl's
+            /* Fixed: refcounts are gone (docs/storage.md).  The new orgl's
                refcount was set to 2 here (a leak that kept old orgls -- and so
                the committed state -- on disk), and the old orgl was released
                through deletefullcrumandgarbageddescendents(), which never
                visited its subtree.  The old loaf is now dead
                (spacekillloaf(): freed once no checkpoint can use it). */
             infoptr->granstuff.orglstuff.diskorglptr = temploaf;
+            sweepnoteroot(&owner, temploaf); /* for the owner sweep */
         }
         /* NULL EFFECT HERE */
         rejuvinate((typecorecrum *)orglcbcptr);

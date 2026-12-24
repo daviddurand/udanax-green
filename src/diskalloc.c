@@ -296,6 +296,7 @@ void writecheckpoint(int fd) {
     size_t length, done;
     INT nblocks, i, *blocks;
 
+    sweepdirtyowners(); /* release the orphans of trees edited since */
 #if CHECK_DISK
     {
         /* Every loaf the trees on disk reach must be live, in use, of

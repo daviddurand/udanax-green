@@ -42,6 +42,7 @@ void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index) 
             case 0:
                 break;
             case 1:
+                sweeporphaning((typecorecrum *)ptr); /* its loaves are orphans */
                 disown((typecorecrum *)ptr);
                 subtreefree((typecorecrum *)ptr);
                 break;

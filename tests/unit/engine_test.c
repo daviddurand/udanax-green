@@ -425,6 +425,25 @@ static bool op_orphans(char **in, char **out) {
     return TRUE;
 }
 
+/* The blocks in use have N different owners (the granfilade, the
+   spanfilade and each document with loaves on disk). */
+static bool op_owners(char **in, char **out) {
+    INT want;
+
+    if (!engineup) {
+        tl_fail("owners before init");
+        return FALSE;
+    }
+    if (!tl_parse_int(in[0], &want))
+        return FALSE;
+    if (spacedistinctowners() != want) {
+        tl_fail("%" XU_PRId " different block owners, expected %" XU_PRId, spacedistinctowners(),
+                want);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 static bool op_blocksgrown(char **in, char **out) {
     long mark;
     INT max, n;
@@ -619,6 +638,7 @@ static const tl_op ops[] = {
     {"markblocks", 0, 0, op_markblocks},
     {"blocksgrown", 1, 0, op_blocksgrown},
     {"orphans", 1, 0, op_orphans},
+    {"owners", 1, 0, op_owners},
     {"reservedleftson", 0, 0, op_reservedleftson},
     {"xufail", 2, 1, op_xufail},
     {NULL, 0, 0, NULL},

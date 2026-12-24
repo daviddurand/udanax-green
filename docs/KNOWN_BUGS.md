@@ -49,7 +49,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/ndcuts.c:230` -- the original note also doubted whether peeling ptr's LEFTMOST son onto a RIGHT brother keeps the enfilade ordered; newpeelcrumoffnd() recomputes the son's displacement relative to its new father, which is what nd enfi...
 - `src/ndcuts.c:395` -- this sets the width in EVERY dimension to the cut offset measured in dimension 'index'.
 - `src/orglinks.c:116` -- the V width is rebuilt from the I width via tumblerintdiff, which yields a single INT digit.
-- `src/recombine.c:235` -- the nephew has already been adopted into me, so if makeroomonleftnd expands me leftward it adds 'base' to the nephew's cdsp as well -- and that cdsp is the very 'origin' being passed in -- so the dspsub below leaves t...
+- `src/recombine.c:238` -- the nephew has already been adopted into me, so if makeroomonleftnd expands me leftward it adds 'base' to the nephew's cdsp as well -- and that cdsp is the very 'origin' being passed in -- so the dspsub below leaves t...
 - `src/retrie.c:298` -- uses offsetptr (offset of the FIRST sibling) instead of localoffset (offset of this crum), so every bottom crum after the first in a sibling list gets the wrong totaloffset.
 - `src/spanf1.c:234` -- only the FIRST spec's docisa is used as homedoc for every result below, so a multi-document specset reports wrong docs; and if the first item is an ISPANID typespan, "docisa" is read from the span's stream field via t...
 - `src/spanf2.c:33` -- the loop stops before testing the LAST element (it only compares nodes that have a successor), so a link equal to the tail -- including the only element of a one-item list -- is appended again as a duplicate.
@@ -90,7 +90,7 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 
 Lifetime errors: freed or dangling memory, resource leaks, stale caches.
 
-- `src/diskspace.c:42` -- disk space leaks: two kinds of dead space are never reused. (1) A block is freed only when all its loaves are dead, and loaves are never moved, so a block with one live loaf keeps all its dead ones (compaction: docs/T...
+- `src/diskspace.c:42` -- disk space leaks: a block is freed only when all its loaves are dead, and loaves are never moved, so a block with one live loaf keeps all its dead ones (compaction: docs/TODO.md item 28).
 
 ## Informational (not bugs) (1)
 
