@@ -235,9 +235,11 @@ order:
     overrides any setting.  Replaces `.backendrc`.  Settings: the memory
     pool (initial size, increment, maximum -- gigabytes in production, a few
     kilobytes for disk-structure tests that must force traffic and reach
-    limits), the daemon's port, and later the largest `enf.enf`.  Compile-
-    time format constants (block size and what derives from it) stay in one
-    header (item 29).
+    limits) and the daemon's port.  No cap on the size of `enf.enf`
+    (decided 2026-12-23): device limits enforce themselves (a failed write
+    is an error), and the bitmap's built-in cap goes with the bitmap
+    (item 1).  Compile-time format constants (block size and what derives
+    from it) stay in one header (item 29).
 
 ## Editing semantics
 
