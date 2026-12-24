@@ -27,7 +27,9 @@ Requires GNU Make and a C17 compiler (clang or gcc).
     make compdb          # write compile_commands.json for clangd / clang tools
     make DEBUG=none CHECK=none   # without debugging output and checks
     make DEBUG=disk,enf          # debugging output for some areas only
-    make clean
+    make clean-config    # remove this configuration's build directory only
+    make clean           # remove build/ (every configuration)
+    make distclean       # also compile_commands.json and clangd's .cache/
 
 Each configuration builds into its own directory,
 `build/w<WORD_BITS>-a<ADDRESS_BITS|native>/` (with `-p<PLACES>` unless

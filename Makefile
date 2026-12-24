@@ -52,7 +52,12 @@
 #                  (fails if a note is not classified; see tools/known_bugs.py)
 #   format         reformat sources with clang-format (via uvx if clang-format
 #                  is not installed)
-#   clean          remove build/ and compile_commands.json
+#   clean-config   remove the build directory of this configuration only
+#                  (honours WORD_BITS, ADDRESS_BITS, PLACES, SANITIZE, DEBUG,
+#                  CHECK: e.g. 'make WORD_BITS=64 clean-config')
+#   clean          remove every configuration's build directory (build/);
+#                  keeps compile_commands.json, so clangd keeps working
+#   distclean      'clean', plus compile_commands.json and clangd's .cache/
 #
 # Examples:
 #   make
@@ -192,7 +197,7 @@ UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o
 # Rules
 # ---------------------------------------------------------------------------
 
-.PHONY: all check unit sanitize check32 compdb known-bugs format clean
+.PHONY: all check unit sanitize check32 compdb known-bugs format clean-config clean distclean
 .DELETE_ON_ERROR:
 
 all: $(PROGRAMS)
@@ -335,7 +340,16 @@ CLANG_FORMAT ?= $(if $(shell command -v clang-format 2>/dev/null),clang-format,u
 format:
 	$(CLANG_FORMAT) -i $(SRC_DIR)/*.c $(INC_DIR)/*.h $(UNIT_DIR)/*.c $(UNIT_DIR)/*.h
 
+# BUILD_DIR always starts with build/w (above); the case guards against an
+# empty or changed value reaching rm -rf.
+clean-config:
+	@case "$(BUILD_DIR)" in build/w?*) rm -rf "$(BUILD_DIR)" && echo "removed $(BUILD_DIR)" ;; \
+	    *) echo "clean-config: unexpected BUILD_DIR '$(BUILD_DIR)'" >&2; exit 1 ;; esac
+
 clean:
-	rm -rf build compile_commands.json
+	rm -rf build
+
+distclean: clean
+	rm -rf compile_commands.json .cache
 
 -include $(wildcard $(OBJ_DIR)/*.d $(UNIT_OBJ_DIR)/*.d)
