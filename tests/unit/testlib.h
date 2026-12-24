@@ -25,6 +25,10 @@ typedef struct {
     int nin;
     int nout;
     bool (*fn)(char **in, char **out);
+    /* If TRUE, a scenario's process ends after this step when it passes, and
+       the following steps run in a new child process in the same directory
+       (e.g. to check what a fresh process reads back from enf.enf). */
+    bool endsprocess;
 } tl_op;
 
 /* Exit status of a driver (tl_main()'s result). */

@@ -32,6 +32,12 @@
 #                            to test the framing itself
 #   flush                    diskflush(): write everything, reload the
 #                            granf/spanf tops from disk
+#   restart                  shut the engine down as backend does on QUIT
+#                            (write everything, close enf.enf); the process
+#                            ends and the scenario goes on in a new one, in
+#                            the same directory, whose init reads enf.enf
+#   reap COUNT               run the grim reaper COUNT times (each writes
+#                            out and frees one crum that may be reaped)
 #   reservedleftson          findleftson() of the RESERVED granf apex,
 #                            whose sons are on disk, loads them
 #   xufail PHASE CODE RESULT a request that enters PHASE (read, change,

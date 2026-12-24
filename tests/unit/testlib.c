@@ -448,7 +448,8 @@ static void sendrec(int fd, int kind, int stepno, int ok) {
     }
 }
 
-static void runchild(const unit *u, int fd, void (*setup)(void)) {
+/* Run steps[from..to-1] (one segment of a unit) in this child process. */
+static void runchild(int from, int to, int fd, void (*setup)(void)) {
     struct rlimit nocore = {0, 0};
     int i;
 
@@ -456,7 +457,7 @@ static void runchild(const unit *u, int fd, void (*setup)(void)) {
     signal(SIGPIPE, SIG_DFL);
     if (setup)
         setup();
-    for (i = u->first; i < u->first + u->count; ++i) {
+    for (i = from; i < to; ++i) {
         step *s = &steps[i];
         bool ok;
 
@@ -478,6 +479,18 @@ static void runchild(const unit *u, int fd, void (*setup)(void)) {
     }
     fflush(stdout);
     _exit(0);
+}
+
+/* End of the segment of a unit that starts at steps[from]: just after the
+   first step whose op ends the process, or the end of the unit. */
+static int segmentend(const unit *u, int from) {
+    int to;
+
+    for (to = from; to < u->first + u->count; ++to) {
+        if (!steps[to].skip && !steps[to].error && steps[to].op->endsprocess)
+            return to + 1;
+    }
+    return to;
 }
 
 static void report(const step *s, const char *what, const char *msg) {
@@ -540,6 +553,7 @@ static void removetree(const char *dir) {
 
 static int rununit(const unit *u, bool use_tmpdir, void (*setup)(void)) {
     enum { NOTRUN, STARTED, DONE };
+    int from, to;
     int state[u->count + 1], okv[u->count + 1];
     char *msgs[u->count + 1];
     char tmpl[512], how[100];
@@ -578,54 +592,71 @@ static int rununit(const unit *u, bool use_tmpdir, void (*setup)(void)) {
             exit(2);
         }
     }
-    if (!(errf = tmpfile()) || pipe(pfd) < 0) {
-        perror("tmpfile/pipe");
+    if (!(errf = tmpfile())) {
+        perror("tmpfile");
         exit(2);
     }
-    fflush(stdout);
-    fflush(stderr);
-    pid = fork();
-    if (pid < 0) {
-        perror("fork");
-        exit(2);
-    }
-    if (pid == 0) {
-        close(pfd[0]);
-        dup2(fileno(errf), 2);
-        if (use_tmpdir && chdir(tmpl) < 0)
-            _exit(4);
-        runchild(u, pfd[1], setup);
-    }
-    close(pfd[1]);
-    for (;;) {
-        size_t got = 0;
-        ssize_t n;
-        while (got < sizeof(r)) {
-            n = read(pfd[0], (char *)&r + got, sizeof(r) - got);
-            if (n < 0 && errno == EINTR)
-                continue;
-            if (n <= 0)
+    /* One child process per segment (see segmentend()); the next segment
+       runs only if this one's child exited normally having run every step. */
+    for (from = u->first;; from = to) {
+        to = segmentend(u, from);
+        if (pipe(pfd) < 0) {
+            perror("pipe");
+            exit(2);
+        }
+        fflush(stdout);
+        fflush(stderr);
+        pid = fork();
+        if (pid < 0) {
+            perror("fork");
+            exit(2);
+        }
+        if (pid == 0) {
+            close(pfd[0]);
+            dup2(fileno(errf), 2);
+            if (use_tmpdir && chdir(tmpl) < 0)
+                _exit(4);
+            runchild(from, to, pfd[1], setup);
+        }
+        close(pfd[1]);
+        for (;;) {
+            size_t got = 0;
+            ssize_t n;
+            while (got < sizeof(r)) {
+                n = read(pfd[0], (char *)&r + got, sizeof(r) - got);
+                if (n < 0 && errno == EINTR)
+                    continue;
+                if (n <= 0)
+                    break;
+                got += (size_t)n;
+            }
+            if (got < sizeof(r))
                 break;
-            got += (size_t)n;
+            i = r.step - u->first;
+            if (i < 0 || i >= u->count)
+                continue;
+            if (r.kind == REC_BEGIN) {
+                state[i] = STARTED;
+            }
+            else {
+                state[i] = DONE;
+                okv[i] = r.ok;
+                r.msg[sizeof(r.msg) - 1] = '\0';
+                msgs[i] = xstrdup(r.msg);
+            }
         }
-        if (got < sizeof(r))
+        close(pfd[0]);
+        while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+            ;
+        if (to >= u->first + u->count || !(WIFEXITED(status) && WEXITSTATUS(status) == 0))
             break;
-        i = r.step - u->first;
-        if (i < 0 || i >= u->count)
-            continue;
-        if (r.kind == REC_BEGIN) {
-            state[i] = STARTED;
+        for (i = from; i < to; ++i) {
+            if (!steps[i].skip && !steps[i].error && state[i - u->first] != DONE)
+                break;
         }
-        else {
-            state[i] = DONE;
-            okv[i] = r.ok;
-            r.msg[sizeof(r.msg) - 1] = '\0';
-            msgs[i] = xstrdup(r.msg);
-        }
+        if (i < to || !okv[to - 1 - u->first]) /* a step not run, or the restart failed */
+            break;
     }
-    close(pfd[0]);
-    while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
-        ;
     describe_status(status, how, sizeof(how));
 
     for (i = 0; i < u->count; ++i) {

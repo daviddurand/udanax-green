@@ -258,6 +258,37 @@ static bool op_feberaw(char **in, char **out) {
     return runfebe(in, out, TRUE);
 }
 
+/* Shut the engine down as backend does on QUIT (what diskexit() does
+   before its exit(): write everything, close enf.enf).  The process then
+   ends; the scenario goes on in a new process, whose init reads enf.enf
+   back. */
+static bool op_restart(char **in, char **out) {
+    if (!engineup) {
+        tl_fail("restart before init");
+        return FALSE;
+    }
+    writeenfilades();
+    closediskfile();
+    engineup = FALSE;
+    return TRUE;
+}
+
+/* Run the grim reaper COUNT times: each run writes out (if modified) and
+   frees one crum that may be reaped, so later requests read it back. */
+static bool op_reap(char **in, char **out) {
+    INT count, i;
+
+    if (!engineup) {
+        tl_fail("reap before init");
+        return FALSE;
+    }
+    if (!tl_parse_int(in[0], &count))
+        return FALSE;
+    for (i = 0; i < count; ++i)
+        grimlyreap();
+    return TRUE;
+}
+
 /* diskflush(): write everything and reload the granf/spanf tops from disk. */
 static bool op_flush(char **in, char **out) {
     diskflush();
@@ -380,6 +411,8 @@ static const tl_op ops[] = {
     {"febe", 1, 1, op_febe},
     {"feberaw", 1, 1, op_feberaw},
     {"flush", 0, 0, op_flush},
+    {"restart", 0, 0, op_restart, TRUE},
+    {"reap", 1, 0, op_reap},
     {"reservedleftson", 0, 0, op_reservedleftson},
     {"xufail", 2, 1, op_xufail},
     {NULL, 0, 0, NULL},
