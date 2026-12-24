@@ -222,8 +222,10 @@ $(UNIT_OBJ_DIR)/%.o: $(UNIT_DIR)/%.c | $(UNIT_OBJ_DIR)
 	$(CC) $(CPPFLAGS) -I$(UNIT_DIR) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
 
 # The engine tests run again with a tiny crum budget, so that the grim reaper
-# writes crums out and reads them back all the time (engine-crash.txt is left
-# out: a small budget moves its crash points).
+# writes crums out and reads them back all the time.  engine-crash.txt is left
+# out (a small budget moves its crash points), and so for now is
+# engine-disk.txt: its large-document scenarios lose text under a small
+# budget (the REVIEW note at subtreewriterecurs(); its own scenario shows it).
 SMALLPOOL       := memory.crum_budget=16384
 SMALLPOOL_FILES := engine.txt engine-edit.txt
 
