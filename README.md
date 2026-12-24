@@ -84,6 +84,17 @@ structures use fixed-width fields, and everything else is stored in the
 in `tumbleari.c`).  The file is in host byte order, so it is not portable
 between big- and little-endian machines.
 
+`enf.enf` (format 2) starts with two checkpoint slots (blocks 0 and 1);
+each names the roots of the granfilade and spanfilade and carries a
+sequence number and checksum, and opening the file uses the newer valid
+one.  A checkpoint (at a clean exit, and in the daemon whenever no client
+is connected) writes everything else first and the other slot last.  A
+file without a valid slot -- damaged, of the old format, or made with
+another block size or `PLACES` -- is refused rather than re-initialized;
+a new file is made only when `enf.enf` does not exist.  Copy-on-write
+checkpoints that survive a crash at any point are work in progress
+(`docs/TODO.md` item 1).
+
 ## Programs
 
 | Program         | Main         | Front end                         | Talks over          |
