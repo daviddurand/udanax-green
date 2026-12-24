@@ -246,6 +246,15 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
            doopen() leaves uninitialized when it fails. */
         gerror("Couldn't do internal doopen for new doc in docreatenewversion\n");
     }
+    /* REVIEW(c17): vspan is the whole V extent of the original (from
+       doretrievedocvspanfoo()), which for a document with links covers the
+       link subspace 2.x too, but docopyinternal() takes it as ONE span and
+       insertpm() lays the I-spans out one after another from vspan.stream
+       (1.1), so the links' references end up in the version's TEXT subspace,
+       right after the text ("hello world" and one link give a version whose
+       V-span set is 1.1 width 0.12, and retrieving it ends with the link's
+       address).  The copy should be made per subspace, keeping the V-addresses
+       (text at 1.x, links at 2.x). */
     /* REVIEW(c17): possible: docopyinternal()'s result is ignored, so a
        failed copy still reports a successful (empty) new version. */
     docopyinternal(taskptr, newisaptr, &vspan.stream, (typespecset)&vspec);

@@ -34,6 +34,7 @@
   }
  ],
  "notes": {
+  "vspan is the whole V extent of the original (from doretrievedocvspanfo":"Logic errors",
   "every sporgl of the set is converted through the POOM of `homedoc` and": "Logic errors",
   "the hash-table cell found above is unlinked but never freed (newptr is": "Use-after-free / leaks / stale data",
   "disk space leaks: three kinds of dead space are never reused. (1) A bl": "Use-after-free / leaks / stale data",

@@ -24,14 +24,14 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 19 |
+| Logic errors | 20 |
 | Server robustness / security | 13 |
 | Error handling / crash consistency | 10 |
 | Use-after-free / leaks / stale data | 2 |
 | Informational (not bugs) | 2 |
-| **Total** | **46** |
+| **Total** | **47** |
 
-## Logic errors (19)
+## Logic errors (20)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
@@ -40,6 +40,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
 - `src/credel.c:121` -- several problems with this block. (1) After the post-increment reaplevel is >= 2 whenever the outer test is true, so the "Recursive grimreaper call" message can never print.
 - `src/do1.c:114` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...
+- `src/do1.c:249` -- vspan is the whole V extent of the original (from doretrievedocvspanfoo()), which for a document with links covers the link subspace 2.x too, but docopyinternal() takes it as ONE span and insertpm() lays the I-spans o...
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
 - `src/granf2.c:41` -- this reads the orglstuff arm of the granstuff union before infotype is checked.
 - `src/granf2.c:179` -- a document created under any other account that has no entry still gets the account's own address -- in backenddaemon, whose clients log in with any account (XACCOUNT) and need not create it first.
@@ -83,7 +84,7 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/disk.c:237` -- a short write is treated as success, and the hash cache was already updated above, so the in-memory and on-disk copies can silently diverge.
 - `src/diskalloc.c:104` -- a short read of the ~50 KB bitmap is accepted; the rest of diskheader keeps whatever was there before.
 - `src/diskalloc.c:135` -- only -1 is treated as failure; a short write of this ~50 KB bitmap is accepted.
-- `src/do1.c:249` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
+- `src/do1.c:258` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get1fe.c:209` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
