@@ -12,17 +12,12 @@
 
 /* use with GRAN */
 
-/* REVIEW(c17): the new bottom crum is adopted (and its father marked
-   modified) before it has its info and widths: splitcrumupwards() runs
-   first, and any allocation in it can run the grim reaper, which writes out
-   a granfilade subtree that holds the half-made crum -- subtreewriterecurs()
-   then aborts on its garbage infotype ("bad infotypein
-   subtreewriterecursive", or "bad in dumpinfo" with DEBUG_DISK).  A large
-   memory pool hides it (the reaper does not run during a split); with a
-   small one (memory.pool_initial = 16 KB) a document of a few thousand
-   characters aborts.  More generally the reaper must not write out
-   structures a request is in the middle of changing (docs/TODO.md item 2).
-   Found by tests/unit (xfail NEW-insert.c:reap-mid-insert). */
+/* Fixed: the new bottom crum was adopted (and its father marked modified)
+   before it had its info and widths: splitcrumupwards() ran first, and any
+   allocation in it can run the grim reaper, which wrote out a granfilade
+   subtree holding the half-made crum (garbage infotype: abort).  With a
+   small memory pool a document of a few thousand characters aborted.  The
+   crum is now complete before the split. */
 void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *info) {
     typecrumcontext *context;
     typecorecrum *new;
@@ -49,9 +44,6 @@ void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *i
     reserve((typecorecrum *)ptr);
     new = createcrum(0, (INT)ptr->cenftype);
     reserve(new);
-    adopt(new, RIGHTBRO, (typecorecrum *)ptr);
-    ivemodified(new);
-    splitsomething = splitcrumupwards(findfather(new));
     if (info->infotype == GRANORGL) {
         info->granstuff.orglstuff.orglptr->leftbroorfather = new;
     }
@@ -66,7 +58,10 @@ void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *i
         tumblersub(&reach.dsas[WIDTH], &nextaddress, &new->cwid.dsas[WIDTH]);
         tumblersub(&nextaddress, &offset.dsas[WIDTH], &ptr->cwid.dsas[WIDTH]);
     }
+    adopt(new, RIGHTBRO, (typecorecrum *)ptr);
+    ivemodified(new);
     ivemodified((typecorecrum *)ptr);
+    splitsomething = splitcrumupwards(findfather(new));
     setwispupwards(findfather((typecorecrum *)ptr), 0);
     setwispupwards(findfather((typecorecrum *)new), 1);
     splitsomething |= splitcrumupwards(findfather((typecorecrum *)ptr));

@@ -27,9 +27,8 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Logic errors | 22 |
 | Server robustness / security | 13 |
 | Error handling / crash consistency | 10 |
-| Use-after-free / leaks / stale data | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **48** |
+| **Total** | **47** |
 
 ## Logic errors (22)
 
@@ -90,12 +89,6 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/get1fe.c:208` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
-
-## Use-after-free / leaks / stale data (1)
-
-Lifetime errors: freed or dangling memory, resource leaks, stale caches.
-
-- `src/insert.c:15` -- the new bottom crum is adopted (and its father marked modified) before it has its info and widths: splitcrumupwards() runs first, and any allocation in it can run the grim reaper, which writes out a granfilade subtree...
 
 ## Informational (not bugs) (2)
 
