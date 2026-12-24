@@ -633,9 +633,10 @@ end
 
 # CREATENEWVERSION of a document with a link: the version has the same
 # V-spans as the original (text at 1.x, the link's reference at 2.x).
-# (docreatenewversion() copies the whole V extent, but insertpm() lays the
-# I-spans out one after another from 1.1, so the link's reference lands in
-# the text subspace.)
+# (docreatenewversion() copied the whole V extent, but insertpm() laid the
+# I-spans out one after another from 1.1, so the link's reference landed in
+# the text subspace.)  Its text and link reference retrieve as the
+# original's do.
 scenario newversion-with-links
     init
     febe 11~ 11~0.1.1.0.1.0.1~
@@ -643,7 +644,8 @@ scenario newversion-with-links
     febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.1.0.2.1~
     febe 1~0.1.1.0.1.0.1~ 1~2~0.1.1~1.11~0.2.1~1.1~
     febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.1.0.1.1~
-    xfail NEW-do1.c:newversion-links febe 35~0.1.1.0.1.0.1.1~1~1~|1~0.1.1.0.1.0.1.1~ 35~0.1.1.0.1.0.1.1~1~1~2~0.1.1~1.11~0.2.1~1.1~
+    febe 35~0.1.1.0.1.0.1.1~1~1~|1~0.1.1.0.1.0.1.1~ 35~0.1.1.0.1.0.1.1~1~2~0.1.1~1.11~0.2.1~1.1~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~|5~1~v~0.1.1.0.1.0.1.1~1~0.2.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.2.1~1.1~ 5~1~t11~hello\sworld5~1~0.1.1.0.1.0.1.0.2.1~5~1~0.1.1.0.1.0.1.0.2.1~
 end
 
 # CREATENEWVERSION of another account's document: the version goes under the
