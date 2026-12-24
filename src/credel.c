@@ -157,9 +157,22 @@ bool isreapable(int *fuckinap, typecorecrum *localreaper) {
         *fuckinap = 1;
         return (FALSE);
     }
+    /* Nothing in an enfilade whose apex is reserved (an orgl a request is
+       using, pinorgl()). */
+    for (p = localreaper; p && !p->isapex; p = (typecorecrum *)weakfindfather(p))
+        ;
+    if (p && p->reserved)
+        return (FALSE);
 
     if (localreaper->isapex) {
         if (localreaper->cenftype != POOM) {
+            return (FALSE);
+        }
+        /* Fixed: an orgl whose granfilade crum is reserved (by a request
+           working next to it, e.g. insertseq()) was reaped anyway, and
+           orglwritepart2()'s reserve() of that crum aborted ("reserve
+           already reserved"; seen with small memory pools). */
+        if (localreaper->leftbroorfather && localreaper->leftbroorfather->reserved) {
             return (FALSE);
         }
         if (localreaper->modified) {

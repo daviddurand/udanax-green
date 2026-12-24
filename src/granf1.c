@@ -29,6 +29,15 @@ bool findorgl(/*BERT*/
         }
     }
     *orglptr = fetchorglgr(taskptr, granfptr, isaptr);
+    /* Fixed: the orgl was not protected from the grim reaper, so an
+       allocation later in the request (any insert or copy into it) could
+       write it out and free it -- the whole POOM -- while the request still
+       used it (use after free; seen with small memory pools as wrong text
+       or "enftype mismatch in varunpackloaf").  It stays reserved, and
+       isreapable() leaves everything in a reserved orgl alone, until the
+       request ends. */
+    if (*orglptr)
+        pinorgl(taskptr, (typecorecrum *)*orglptr);
     return (*orglptr ? TRUE : FALSE);
 }
 

@@ -24,6 +24,7 @@ void inittask(typetask *taskptr) {
     taskptr->charinbuff = FALSE;
     taskptr->charbuff = 0;
     taskptr->framed = FALSE;
+    taskptr->npinned = 0;
     taskptr->reqbuf = NULL;
     taskptr->reqcap = taskptr->reqlen = taskptr->reqpos = 0;
 }
@@ -66,6 +67,26 @@ void tfree(typetask *taskptr) {
         efree((char *)ptr);
     }
     taskptr->tempspacehead = NULL;
+    unpinorgls(taskptr);
+}
+
+/* Keep the orgl with apex orgl (and everything in it) from the grim reaper
+   until the task's request ends: tfree() releases it. */
+void pinorgl(typetask *taskptr, typecorecrum *orgl) {
+    if (!orgl || orgl->reserved)
+        return; /* already protected (by this request or its caller) */
+    if (taskptr->npinned == (int)(sizeof(taskptr->pinned) / sizeof(taskptr->pinned[0])))
+        gerror("pinorgl: too many orgls in one request\n");
+    reserve(orgl);
+    taskptr->pinned[taskptr->npinned++] = orgl;
+}
+
+void unpinorgls(typetask *taskptr) {
+    while (taskptr->npinned > 0) {
+        typecorecrum *orgl = taskptr->pinned[--taskptr->npinned];
+        if (orgl->reserved)
+            rejuvinate(orgl);
+    }
 }
 
 void tfreeexplicit(typetask *taskptr, char *ptr) {

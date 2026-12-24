@@ -115,6 +115,10 @@ typedef struct structtask {
     INT reqcap;
     INT reqlen; /* bytes in the request */
     INT reqpos; /* next byte for pullc() */
+    /* Orgls (POOM apexes) a request uses, reserved so that the grim reaper
+       leaves them alone until the request ends (findorgl(), tfree()). */
+    struct structcorecrumhedr *pinned[32];
+    int npinned;
 } typetask;
 
 /* Largest FEBE request accepted (its length prefix). */

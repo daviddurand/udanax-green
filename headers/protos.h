@@ -616,6 +616,8 @@ bool getaccount(typetask *taskptr, typeisa *accountptr);
 INT *taskalloc(typetask *taskptr, INT nbytes);
 INT *talloc(typetask *taskptr, INT nbytes);
 void tfree(typetask *taskptr);
+void pinorgl(typetask *taskptr, typecorecrum *orgl);
+void unpinorgls(typetask *taskptr);
 void tfreeexplicit(typetask *taskptr, char *ptr);
 void tfreeitemset(typetask *taskptr, typeitemset itemset);
 

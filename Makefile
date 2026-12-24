@@ -221,6 +221,12 @@ $(BUILD_DIR)/%_test: $(UNIT_OBJ_DIR)/%_test.o $(UNIT_LIB_OBJS) $(FEBE_OBJS) $(EN
 $(UNIT_OBJ_DIR)/%.o: $(UNIT_DIR)/%.c | $(UNIT_OBJ_DIR)
 	$(CC) $(CPPFLAGS) -I$(UNIT_DIR) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
 
+# The engine tests run again with a tiny crum pool, so that the grim reaper
+# writes crums out and reads them back all the time (engine-crash.txt is left
+# out: a small pool moves its crash points).
+SMALLPOOL       := memory.pool_initial=16384,memory.pool_increment=4096
+SMALLPOOL_FILES := engine.txt engine-edit.txt engine-disk.txt
+
 # Shell fragment: run every unit-test driver on its data files (GROUP.txt
 # and GROUP-*.txt) and set $status to the worst driver exit status: 0 =
 # every case passed, 1 = the only failures are expected ones (xfail: known
@@ -233,6 +239,12 @@ RUN_UNIT = status=0; \
 	        if [ $$s -gt 2 ]; then s=2; fi; \
 	        if [ $$s -gt $$status ]; then status=$$s; fi; \
 	    done; \
+	done; \
+	for f in $(SMALLPOOL_FILES); do \
+	    echo "with a small memory pool ($(SMALLPOOL)):"; \
+	    XU_TEST_SETTINGS='$(SMALLPOOL)' ./$(BUILD_DIR)/engine_test "$(UNIT_DIR)/data/$$f"; s=$$?; \
+	    if [ $$s -gt 2 ]; then s=2; fi; \
+	    if [ $$s -gt $$status ]; then status=$$s; fi; \
 	done
 
 # Shell fragment: report $status and exit with it.  Success means "no bugs

@@ -226,6 +226,26 @@ static bool op_falloc(char **in, char **out) {
 
 /* Initialize the engine as backend does, in the current (empty)
    directory, with account 1.1.0.1. */
+/* Settings for every scenario, from the environment: XU_TEST_SETTINGS is a
+   comma-separated list of KEY=VALUE (e.g. a tiny memory pool for the whole
+   file).  Applied before the first allocation. */
+static void envsettings(void) {
+    const char *env = getenv("XU_TEST_SETTINGS");
+    char buf[1024], msg[600], *p, *next;
+
+    if (!env || !*env)
+        return;
+    snprintf(buf, sizeof(buf), "%s", env);
+    for (p = buf; p; p = next) {
+        if ((next = strchr(p, ',')))
+            *next++ = '\0';
+        if (*p && !settingsset(p, msg, sizeof(msg))) {
+            fprintf(stderr, "XU_TEST_SETTINGS: %s\n", msg);
+            exit(2);
+        }
+    }
+}
+
 static bool op_init(char **in, char **out) {
 
     febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null", "a");
@@ -625,5 +645,5 @@ static const tl_op ops[] = {
 };
 
 int main(int argc, char **argv) {
-    return tl_main(argc, argv, ops, TRUE, NULL);
+    return tl_main(argc, argv, ops, TRUE, envsettings);
 }
