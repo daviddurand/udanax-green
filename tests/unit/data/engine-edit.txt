@@ -622,6 +622,7 @@ end
 # through, and labelled with, its own document.  (linksporglset2specset()
 # used the first piece's document for all of them.)
 scenario followlink-two-documents
+    set memory.crum_budget=3000000          # the default, not make check's small budget
     init
     febe 11~ 11~0.1.1.0.1.0.1~
     febe 11~ 11~0.1.1.0.1.0.2~
@@ -666,6 +667,7 @@ end
 # document is in the set (here document 2; both documents have a link with
 # the same from-end).  (The home set was ignored.)
 scenario findlinks-home-set
+    set memory.crum_budget=3000000          # the default, not make check's small budget
     init
     febe 11~ 11~0.1.1.0.1.0.1~
     febe 11~ 11~0.1.1.0.1.0.2~
@@ -674,4 +676,19 @@ scenario findlinks-home-set
     febe 27~0.1.1.0.1.0.2~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.2.0.2.1~
     febe 30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~0~ 30~2~0.1.1.0.1.0.1.0.2.1~0.1.1.0.1.0.2.0.2.1~
     xfail NEW-sporgl.c:findlinks-home-set febe 30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~1~0.1.1.0.1.0.2~5.1~ 30~1~0.1.1.0.1.0.2.0.2.1~
+end
+
+# With a small crum budget and 64-bit words, creating a second link, in
+# another document, aborts in varunpackloaf() ("height mismatch"): the father
+# crum it reads sons for is garbage (freed and reused?).  With 32-bit words
+# the same requests work.  make check runs this file with a small budget as
+# well, which is why the scenarios above set the default one.
+scenario small-budget-second-link
+    set memory.crum_budget=16384
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.2~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~|35~0.1.1.0.1.0.2~2~1~ 35~0.1.1.0.1.0.1~0~35~0.1.1.0.1.0.2~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    w64 xfail NEW-corediskin.c:small-budget-w64-father febe 27~0.1.1.0.1.0.2~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.2.0.2.1~
 end

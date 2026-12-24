@@ -27,9 +27,9 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Logic errors | 22 |
 | Server robustness / security | 13 |
 | Error handling / crash consistency | 11 |
-| Use-after-free / leaks / stale data | 2 |
+| Use-after-free / leaks / stale data | 3 |
 | Informational (not bugs) | 2 |
-| **Total** | **50** |
+| **Total** | **51** |
 
 ## Logic errors (22)
 
@@ -92,10 +92,11 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
 
-## Use-after-free / leaks / stale data (2)
+## Use-after-free / leaks / stale data (3)
 
 Lifetime errors: freed or dangling memory, resource leaks, stale caches.
 
+- `src/corediskin.c:77` -- reached with WORD_BITS=64 and a small crum budget (16 KB) when a second CREATELINK is made, in another document, after one in the first (scenario small-budget-second-link): the dump shows `father` as a garbage crum (h...
 - `src/diskspace.c:42` -- disk space leaks: three kinds of dead space are never reused.
 - `src/multiloaf.c:391` -- the hash-table cell found above is unlinked but never freed (newptr is reused for the ordered-table cell): one cell leaks per call -- each time a fresh, partly filled block is freed (diskfree() -> removefromfreediskst...
 
