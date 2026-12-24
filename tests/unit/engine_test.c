@@ -405,6 +405,26 @@ static bool op_markblocks(char **in, char **out) {
 /* The number of blocks in use may have grown by at most MAX since
    markblocks: disk space freed by rewriting crums must be reused, not
    leaked.  A failure prints the growth. */
+/* Walk the trees on disk (sweepdisk(); right after a flush, while they are
+   complete): N live loaves are orphans, reached by no tree. */
+static bool op_orphans(char **in, char **out) {
+    INT want, orphans, blocks;
+
+    if (!engineup) {
+        tl_fail("orphans before init");
+        return FALSE;
+    }
+    if (!tl_parse_int(in[0], &want))
+        return FALSE;
+    (void)sweepdisk(&orphans, &blocks);
+    if (orphans != want) {
+        tl_fail("%" XU_PRId " orphaned loaves in %" XU_PRId " blocks, expected %" XU_PRId, orphans,
+                blocks, want);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 static bool op_blocksgrown(char **in, char **out) {
     long mark;
     INT max, n;
@@ -598,6 +618,7 @@ static const tl_op ops[] = {
     {"checktrees", 0, 0, op_checktrees},
     {"markblocks", 0, 0, op_markblocks},
     {"blocksgrown", 1, 0, op_blocksgrown},
+    {"orphans", 1, 0, op_orphans},
     {"reservedleftson", 0, 0, op_reservedleftson},
     {"xufail", 2, 1, op_xufail},
     {NULL, 0, 0, NULL},

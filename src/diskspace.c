@@ -48,9 +48,9 @@
    (3) Loaves orphaned other than by a rewrite -- a deleted subtree, a
    recombined node -- are never found (the owner sweep, item 1).  In
    engine-disk.txt, rewrites settle at 3 blocks of dead space
-   (disk-space-is-reused), but 20 inserts and deletes of 200 characters
-   leave 4 blocks more, and so on without end
-   (deleted-text-frees-its-blocks, xfail NEW-diskspace.c:space-leaks). */
+   (disk-space-is-reused), and deleting all the text of a large document
+   orphans 9 loaves (delete-everything-of-a-large-document: sweepdisk()
+   finds them; xfail NEW-diskspace.c:space-leaks). */
 
 _Static_assert(MAXLOAVESPERBLOCK < 128, "the dead-loaf mask has 128 bits");
 
@@ -64,6 +64,7 @@ typedef struct spaceentry {
     uint64_t dead[2]; /* bit i set: loaf i is dead */
     INT livebytes;    /* bytes of live loaves */
     typeblockowner owner;
+    uint64_t reached[2]; /* bit i set: the last sweep reached loaf i */
 } spaceentry;
 
 static INT ownerpack(const typeblockowner *owner, char *p);
@@ -209,6 +210,67 @@ void spacecheckpointed(void) {
         }
     }
     emptyfreediskstructures();
+}
+
+/* ------------------------------------------------------------ sweeping */
+
+/* Start a sweep (disksweep.c): no loaf reached yet. */
+void spacesweepstart(void) {
+    INT i;
+    spaceentry *e;
+
+    for (i = 0; i < SPACEBUCKETS; ++i)
+        for (e = spacetable[i]; e; e = e->next)
+            e->reached[0] = e->reached[1] = 0;
+}
+
+/* The loaf at p is part of owner's tree on disk: it must be a live loaf
+   of a block in use, of that owner, and reached only once (no loaf is
+   shared).  Any of these failing means the space accounting is wrong. */
+void spacereach(typediskloafptr p, const typeblockowner *owner) {
+    spaceentry *e = *spaceslot(p.diskblocknumber);
+    int i = (int)p.insidediskblocknumber;
+
+    if (!e) {
+        fprintf(stderr, "sweep: loaf %" XU_PRId ".%d is in a block not in use\n",
+                (INT)p.diskblocknumber, i);
+        gerror("sweep: a reachable loaf in a free block\n");
+    }
+    if (i < 0 || i >= e->loaves)
+        gerror("sweep: a reachable loaf past the end of its block\n");
+    if (isdead(e, i)) {
+        fprintf(stderr, "sweep: loaf %" XU_PRId ".%d is dead\n", (INT)p.diskblocknumber, i);
+        gerror("sweep: a reachable loaf is dead\n");
+    }
+    if ((e->reached[i / 64] >> (i % 64)) & 1)
+        gerror("sweep: a loaf reached twice (shared)\n");
+    if (!ownerequal(&e->owner, owner))
+        gerror("sweep: a reachable loaf in another owner's block\n");
+    e->reached[i / 64] |= (uint64_t)1 << (i % 64);
+}
+
+/* After a sweep: the number of live loaves it did not reach (orphans), and
+   of blocks holding them. */
+INT spacesweepunreached(INT *blocks) {
+    INT i, n = 0;
+    spaceentry *e;
+    int k;
+    bool any;
+
+    *blocks = 0;
+    for (i = 0; i < SPACEBUCKETS; ++i) {
+        for (e = spacetable[i]; e; e = e->next) {
+            any = FALSE;
+            for (k = 0; k < e->loaves; ++k) {
+                if (!isdead(e, k) && !((e->reached[k / 64] >> (k % 64)) & 1)) {
+                    ++n;
+                    any = TRUE;
+                }
+            }
+            *blocks += any;
+        }
+    }
+    return n;
 }
 
 /* ------------------------------------------------------- the space map */

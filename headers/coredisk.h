@@ -167,7 +167,8 @@ typedef struct {
 /* Fixed: with the uint64_t sequence, the slot had 4 bytes of trailing
    padding on 64-bit ABIs and none on i386, so the file differed between
    them (found by make check32: a new file was 1084 bytes there). */
-_Static_assert(sizeof(typecheckpointslot) == 64, "the checkpoint slot has the same layout on every ABI");
+_Static_assert(sizeof(typecheckpointslot) == 64,
+               "the checkpoint slot has the same layout on every ABI");
 _Static_assert(sizeof(typecheckpointslot) <= NUMBYTESINLOAF, "a checkpoint slot must fit a block");
 
 /* The roots of the committed (or being committed) enfilades, and the
@@ -267,6 +268,10 @@ void emptyfreediskstructures(void);
 bool diskmarkinuse(INT n);
 INT diskblocksinuse(void);
 size_t spacemapsave(unsigned char **bufp);
+void spacesweepstart(void);
+void spacereach(typediskloafptr p, const typeblockowner *owner);
+INT spacesweepunreached(INT *blocks);
+INT sweepdisk(INT *unreached, INT *unreachedblocks);
 void spacemapload(const unsigned char *buf, size_t length);
 bool readfully(int fd, off_t off, void *buf, size_t n);
 bool writefully(int fd, off_t off, const void *buf, size_t n);
