@@ -123,8 +123,7 @@ bool createorglgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
 bool findisatoinsertgr(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr) {
 
     if (!isaexistsgr(fullcrumptr, &hintptr->hintisa)) {
-        if (hintptr->subtype != ATOM) {
-
+        if (hintptr->supertype == NODE && hintptr->subtype == NODE) {
             klugefindisatoinsertnonmolecule(fullcrumptr, hintptr, isaptr);
             tumblerjustify(isaptr);
             return (TRUE);
@@ -176,11 +175,13 @@ static void findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typ
    its first document got the account's own address 1.1.0.1 (and
    createnewversion of it aborted); a new enf.enf now gets the default
    account's entry (createdefaultaccount() in entexit.c).
-   REVIEW(c17): a document created under any other account that has no
-   entry still gets the account's own address -- in backenddaemon, whose
-   clients log in with any account (XACCOUNT) and need not create it
-   first.  Creating documents should require the account to exist (or
-   create it). */
+   Fixed: a document created under any other account that had no entry
+   got the account's own address -- in backenddaemon, whose clients log in
+   with any account (XACCOUNT) and need not create it first -- and a
+   version of a document that did not exist got that document's address.
+   Only CREATENODE_OR_ACCOUNT (a NODE, NODE hint) uses a missing address
+   now; anything else fails before changing anything (findisatoinsertgr()):
+   a document's account must exist. */
 static void klugefindisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr,
                                             typeisa *isaptr) {
     tumblercopy(&hintptr->hintisa, isaptr);
