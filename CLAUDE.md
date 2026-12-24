@@ -7,6 +7,9 @@ storage migration in `docs/storage.md`, remaining bugs in
 `docs/KNOWN_BUGS.md`, planned work in `docs/TODO.md` (item numbers are
 permanent), and the order we are doing it in `docs/PLAN.md` -- take the
 next step from there, and remove its line (and the TODO item) when done.
+Each PLAN item is done by its own sub-agent, on its own branch, so that
+the top-level session keeps its context for coordinating; the brief
+carries the ground rules below (they apply to the sub-agent too).
 
 ## Ground rules
 
