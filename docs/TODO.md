@@ -227,6 +227,18 @@ order:
     locality, and raise the largest loaf.  With item 2, a checkpoint
     writes its new blocks as one sequential batch.  Overlaps item 14.
 
+## Configuration
+
+30. **Runtime configuration** (decided 2026-12-23): a TOML file,
+    `xanadu.toml` in the current directory (next to `enf.enf`) or `-c FILE`,
+    read by a small built-in parser for a TOML subset; `-o key=value`
+    overrides any setting.  Replaces `.backendrc`.  Settings: the memory
+    pool (initial size, increment, maximum -- gigabytes in production, a few
+    kilobytes for disk-structure tests that must force traffic and reach
+    limits), the daemon's port, and later the largest `enf.enf`.  Compile-
+    time format constants (block size and what derives from it) stay in one
+    header (item 29).
+
 ## Editing semantics
 
 27. **Rearrange cuts past the end of the text** are accepted: the text
