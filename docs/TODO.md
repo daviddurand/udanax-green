@@ -64,10 +64,14 @@ order:
      sweep under `CHECK_DISK` verifies the space accounting (and later an
      offline `fsck`).
    The disk tests are in `tests/unit/data/engine-disk.txt`; its
-   `disk-space-is-reused` scenario shows that old loaves are never freed
-   (the note in `orglwritepart2()`): the refcounts are gone (format 3), and
-   the space accounting that will release old loaves after the next
-   checkpoint is still to come.
+   `disk-space-is-reused` scenario shows the space that still leaks (the
+   note at the top of `src/diskspace.c`).  Done so far: the refcounts are
+   gone (format 3); a committed block is never written and the old loaf
+   of a rewritten node is freed after the next checkpoint
+   (`src/diskspace.c`, in memory only), so every crash point in
+   `engine-crash.txt` recovers the last checkpoint.  Still to do: the
+   owner per block, and the space map and free list saved at each
+   checkpoint.
 2. **A checkpoint after every editing request** (correctness first,
    I/O-heavy): at the end of each request that changed something, write
    all modified crums and switch the header.  No disk writes in the middle
