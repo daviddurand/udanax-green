@@ -659,7 +659,19 @@ scenario newversion-of-another-accounts-document
     febe 38~0.1.1.0.2~ 38~0.1.1.0.2~
     febe 34~0.1.1.0.2~ 34~
     febe 11~ 11~0.1.1.0.2.0.1~
-    xfail NEW-fns.c:newversion-other-account febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.2.0.2~
+    febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.2.0.2~
+end
+
+# The same with text in the original: the version, under the requesting
+# user's account, has the original's text.
+scenario newversion-of-another-accounts-document-text
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld~ 35~0.1.1.0.1.0.1~0~
+    febe 38~0.1.1.0.2~ 38~0.1.1.0.2~
+    febe 34~0.1.1.0.2~ 34~
+    febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.2.0.1~
+    febe 35~0.1.1.0.2.0.1~1~1~|1~0.1.1.0.2.0.1~|5~1~v~0.1.1.0.2.0.1~1~0.1.1~1.11~ 35~0.1.1.0.2.0.1~1~1~0.1.1~1.11~5~1~t11~hello\sworld
 end
 
 # FINDLINKSFROMTOTHREE restricted by a home set: only links whose home

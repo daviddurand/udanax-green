@@ -24,14 +24,14 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 22 |
+| Logic errors | 21 |
 | Server robustness / security | 13 |
 | Error handling / crash consistency | 5 |
 | Use-after-free / leaks / stale data | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **42** |
+| **Total** | **41** |
 
-## Logic errors (22)
+## Logic errors (21)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
@@ -42,7 +42,6 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/do1.c:114` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...
 - `src/do1.c:249` -- vspan is the whole V extent of the original (from doretrievedocvspanfoo()), which for a document with links covers the link subspace 2.x too, but docopyinternal() takes it as ONE span and insertpm() lays the I-spans o...
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
-- `src/fns.c:227` -- wheretoputit is the original document, but docreatenewversion() expects the account to put the version under (its comments: a version of someone else's document should behave like docreatenewdocument).
 - `src/granf2.c:41` -- this reads the orglstuff arm of the granstuff union before infotype is checked.
 - `src/granf2.c:179` -- a document created under any other account that has no entry still gets the account's own address -- in backenddaemon, whose clients log in with any account (XACCOUNT) and need not create it first.
 - `src/ndcuts.c:60` -- the GRAN case is only half handled.  slicecbcpm treats the crum as 2D: it never splits the text in cinfo.textstuff, and its move2dinfo punning copies just sizeof(tumbler) bytes of the GRAN cinfo union via the type2dcb...

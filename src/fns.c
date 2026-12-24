@@ -224,16 +224,15 @@ void createnewversion(typetask *taskptr) {
     typeisa originaldocisa, newdocisa;
 
     xu_readphase(); /* until the new address is known (createorglgr()) */
-    /* REVIEW(c17): wheretoputit is the original document, but docreatenewversion()
-       expects the account to put the version under (its comments: a version of
-       someone else's document should behave like docreatenewdocument).  With the
-       document as wheretoputit, tumbleraccounteq() is always true, so for another
-       account's document the hint is ACCOUNT, DOCUMENT under the document and the
-       version gets an address inside it (doc.0.1), which the requester cannot
-       open: the internal doopen() fails and the backend aborts.  It should be
-       &taskptr->account. */
+    /* Fixed: the original document was passed as wheretoputit, which
+       docreatenewversion() takes as the account to put the version under, so
+       a version of another account's document got an address inside that
+       document (doc.0.1), which the requester could not open: the internal
+       doopen() failed and the backend aborted.  The version now goes under
+       the requester's account (a version of one's own document still goes
+       under the document). */
     if (getcreatenewversion(taskptr, &originaldocisa) &&
-        docreatenewversion(taskptr, &originaldocisa, &originaldocisa, &newdocisa))
+        docreatenewversion(taskptr, &originaldocisa, &taskptr->account, &newdocisa))
         putcreatenewversion(taskptr, &newdocisa);
     else
         putrequestfailed(taskptr);
