@@ -24,20 +24,19 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 11 |
+| Logic errors | 10 |
 | Server robustness / security | 14 |
 | Error handling / crash consistency | 5 |
 | Use-after-free / leaks / stale data | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **32** |
+| **Total** | **31** |
 
-## Logic errors (11)
+## Logic errors (10)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
-- `src/do1.c:114` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
 - `src/granf2.c:179` -- a document created under any other account that has no entry still gets the account's own address -- in backenddaemon, whose clients log in with any account (XACCOUNT) and need not create it first.
 - `src/orglinks.c:116` -- the V width is rebuilt from the I width via tumblerintdiff, which yields a single INT digit.
@@ -56,7 +55,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/bed.c:150` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
 - `src/bed.c:176` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
 - `src/bed.c:239` -- this handler calls stdio, writeenfilades() and exit(), none of which are async-signal-safe; it can corrupt state if the signal arrives in the middle of a request or a malloc.
-- `src/do1.c:239` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
+- `src/do1.c:209` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
 - `src/get2fe.c:40` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
 - `src/granf2.c:59` -- reachable from a client request: a document address that names text (or a non-orgl crum) of the granfilade, e.g.
 - `src/socketbe.c:141` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
@@ -71,7 +70,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
 - `src/corediskout.c:135` -- refusing is only the safe minimum: a crum whose sons do not fit in one block (possible only with very long tumblers, or text crums near GRANTEXTLENGTH with long addresses) cannot be written at all; that would need spl...
-- `src/do1.c:253` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
+- `src/do1.c:223` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get1fe.c:209` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).

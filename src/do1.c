@@ -107,36 +107,6 @@ bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextse
     return (ret);
 }
 
-void copyspecset(typetask *taskptr, typespec *specptr, typespec *newptr) {
-    typespec *this;
-    if (specptr == NULL)
-        return;
-    /* REVIEW(c17): broken (only used by commented-out debug code): each new
-       node is never linked from the previous one, so the copy's ->next still
-       points into the original list and the talloc'd nodes are orphaned.
-       copyspanset() below likewise never advances 'this', so every span
-       overwrites the same node and only the last one survives. */
-    this = newptr;
-    for (; specptr; specptr = (typespec *)((typeitemheader *)specptr)->next,
-                    this = (typespec *)talloc(taskptr, sizeof(typespec))) {
-        *this = *specptr;
-        copyspanset(taskptr, ((typevspec *)specptr)->vspanset, &((typevspec *)this)->vspanset);
-    }
-    ((typeitemheader *)this)->next = NULL;
-}
-
-void copyspanset(typetask *taskptr, typespan *spanptr, typespan **newptrptr) {
-    typespan *this;
-
-    this = (typespan *)talloc(taskptr, sizeof(typespan));
-    *newptrptr = this;
-    for (; spanptr;
-         spanptr = spanptr->next, this->next = (typespan *)talloc(taskptr, sizeof(typespan))) {
-        *this = *spanptr;
-    }
-    this->next = NULL;
-}
-
 bool dodeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
     typeorgl docorgl;
 
