@@ -6,8 +6,7 @@ The order in which we intend to do things, one line each; details are in
 TODO items not listed here are not scheduled yet.
 
 
-1. A checkpoint after every editing request; no disk writes mid-request (TODO 2)
-2. Stop: audit error statuses so clean failures and aborts can be told apart (TODO 3)
-3. Request log with replay; less frequent checkpoints (TODO 4)
-4. Every request gets exactly one reply (TODO 25)
-5. The other protocol notes in docs/KNOWN_BUGS.md (FEBE readers and writers, handshake)
+1. Stop: audit error statuses so clean failures and aborts can be told apart (TODO 3)
+2. Request log with replay; less frequent checkpoints (TODO 4)
+3. Every request gets exactly one reply (TODO 25)
+4. The other protocol notes in docs/KNOWN_BUGS.md (FEBE readers and writers, handshake)

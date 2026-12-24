@@ -89,14 +89,16 @@ between big- and little-endian machines.
 `enf.enf` (format 3) starts with two checkpoint slots (blocks 0 and 1);
 each names the roots of the granfilade and spanfilade and carries a
 sequence number and checksum, and opening the file uses the newer valid
-one.  A checkpoint (at a clean exit, and in the daemon whenever no client
-is connected) writes everything else first and the other slot last.  A
-file without a valid slot -- damaged, of the old format, or made with
-another block size or `PLACES` -- is refused rather than re-initialized;
-a new file is made only when `enf.enf` does not exist.  Copy-on-write
-checkpoints that survive a crash at any point are work in progress
-(`docs/TODO.md` item 1); `docs/storage.md` describes the disk store, crum
-memory and the migration plan.
+one.  Every request that changes something ends with a checkpoint, before
+its reply is sent: it writes the changed enfilade nodes to new blocks
+(copy-on-write), then the other slot, with an `fsync()` before and after.
+Nothing is written in the middle of a request, so a crash or abort at any
+point loses at most the request in progress, and the file opens to the
+last completed one.  A file without a valid slot -- damaged, of the old
+format, or made with another block size or `PLACES` -- is refused rather
+than re-initialized; a new file is made only when `enf.enf` does not
+exist.  `docs/storage.md` describes the disk store, crum memory and the
+migration plan.
 
 ## Programs
 
@@ -142,7 +144,7 @@ TOML.  The file uses a subset of TOML:
 
     # crum memory (enfilade nodes in core)
     [memory]
-    crum_budget = 3_000_000     # beyond this many bytes, the reaper writes crums out
+    crum_budget = 3_000_000     # crum bytes kept cached between requests
     crum_max = 0                # never more than this; 0: no limit
 
     [daemon]
@@ -150,11 +152,13 @@ TOML.  The file uses a subset of TOML:
 
 An unknown setting, a value of the wrong type or out of range, or a bad
 line stops the program with a message (exit status 2).  Each crum is its own
-`malloc()` block (freed crums are kept on per-size queues for reuse); the
-budget only decides when the grim reaper runs.  Small budgets are for tests
-that must force the reaper to write crums out and read them back
-(`memory.crum_budget = 16384`; `make check` runs some engine tests a second
-time that way); production can use gigabytes (sizes are `size_t`: up to
+`malloc()` block (freed crums are kept on per-size queues for reuse).  During
+a request crum memory grows as needed (up to `crum_max`; a request that
+needs more fails, or aborts once it has changed something); after each
+request the grim reaper frees crums -- all of them written by then -- down
+to the budget.  Small budgets are for tests that must force crums to be
+freed and read back (`memory.crum_budget = 16384`; `make check` runs some
+engine tests a second time that way); production can use gigabytes (sizes are `size_t`: up to
 1 TB with 64-bit addresses, 2 GB with 32-bit ones).  The size of
 `enf.enf` is limited only by the device (and 2^31 blocks).  Settings that
 change the format of `enf.enf` are compile-time (`PLACES`, `WORD_BITS`).
