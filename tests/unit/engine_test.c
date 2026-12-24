@@ -15,6 +15,7 @@
 #include "settings.h"
 
 static typetask task;
+extern tumbler *stubuseraccount; /* stubs.c */
 static bool engineup;
 
 static bool want_str(const char *what, const char *got, size_t gotlen, const char *expect) {
@@ -215,6 +216,7 @@ static bool op_init(char **in, char **out) {
     inittask(&task);
     initmagicktricks();
     movetumbler(&defaultaccount, &task.account);
+    stubuseraccount = &task.account;
     engineup = TRUE;
     return TRUE;
 }

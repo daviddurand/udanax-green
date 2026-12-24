@@ -97,6 +97,13 @@ bool link2sporglset(typetask *taskptr, typeisa *linkisa, typesporglset *sporglse
     }
 }
 
+/* REVIEW(c17): every sporgl of the set is converted through the POOM of
+ * `homedoc` and labelled with it, because the per-sporgl address is commented
+ * out here and in linksporglset2vspec() and sporglset2vspanset().  dofollowlink()
+ * passes the FIRST sporgl's document, so FOLLOWLINK of an end that spans two
+ * documents (doc1 1.1+5 and doc2 1.1+3) returns doc1 twice: 1.1+5, then 1.1+3
+ * looked up in doc1 -- wrong spans, or none -- and doc2 is never named.
+ * (Cf. the note in spanf1.c for RETRIEVEENDSETS.) */
 bool linksporglset2specset(typetask *taskptr, typeisa *homedoc, typesporglset sporglset,
                            typespecset *specsetptr, int type) {
     typespecset specset;
@@ -206,6 +213,13 @@ void contextintosporgl(type2dcontext *context, tumbler *linkid, typesporgl *spor
     movetumbler(&context->contextwid.dsas[index], &sporglptr->sporglwidth);
 }
 
+/* REVIEW(c17): the home set is ignored: `TRUE ||` makes every call search the
+ * default range (span keys from `spantype` to `spantype + 0.100`), and
+ * findlinksfromtothree() in fns.c does not even pass the request's home set
+ * (it passes NULL).  So FINDLINKSFROMTOTHREE (and the count and NEXTN
+ * variants) return links whose home document is outside the home set the
+ * client asked for.  The default range also leaves out links whose address
+ * starts with a digit of 100 or more. */
 void sporglset2linkset(typetask *taskptr, typecuc *spanfptr, typesporglset sporglset,
                        typelinkset *linksetptr, typeispan *homeset, INT spantype) {
     typeispan nullhomeset;

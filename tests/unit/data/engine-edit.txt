@@ -617,3 +617,78 @@ scenario relation-across-ispans
     febe 5~1~v~0.1.1.0.1.0.2.1~1~0.1.1~1.9~ 5~1~t9~y\ssahello
     febe 10~1~v~0.1.1.0.1.0.2~1~0.1.1~1.9~1~v~0.1.1.0.1.0.2.1~1~0.1.1~1.9~ 10~3~0.1.1.0.1.0.2.0.1.3~0.1.1.0.1.0.2.1.0.1.1~1.2~0.1.1.0.1.0.2.0.1.1~0.1.1.0.1.0.2.1.0.1.3~1.2~0.1.1.0.1.0.2.0.1.5~0.1.1.0.1.0.2.1.0.1.5~1.5~
 end
+
+# FOLLOWLINK of an end that spans two documents: each piece is converted
+# through, and labelled with, its own document.  (linksporglset2specset()
+# used the first piece's document for all of them.)
+scenario followlink-two-documents
+    set memory.crum_budget=3000000          # the default, not make check's small budget
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.2~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~|35~0.1.1.0.1.0.2~2~1~|0~0.1.1.0.1.0.2~0.1.1~1~t3~abc~ 35~0.1.1.0.1.0.1~0~35~0.1.1.0.1.0.2~0~
+    febe 27~0.1.1.0.1.0.1~2~v~0.1.1.0.1.0.1~1~0.1.1~1.5~v~0.1.1.0.1.0.2~1~0.1.1~1.3~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    xfail NEW-sporgl.c:followlink-two-documents febe 18~1~0.1.1.0.1.0.1.0.2.1~ 18~2~v~0.1.1.0.1.0.1~1~0.1.1~1.5~v~0.1.1.0.1.0.2~1~0.1.1~1.3~
+    febe 18~2~0.1.1.0.1.0.1.0.2.1~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~
+end
+
+# CREATENEWVERSION of a document with a link: the version has the same
+# V-spans as the original (text at 1.x, the link's reference at 2.x).
+# (docreatenewversion() copies the whole V extent, but insertpm() lays the
+# I-spans out one after another from 1.1, so the link's reference lands in
+# the text subspace.)
+scenario newversion-with-links
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld~ 35~0.1.1.0.1.0.1~0~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    febe 1~0.1.1.0.1.0.1~ 1~2~0.1.1~1.11~0.2.1~1.1~
+    febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.1.0.1.1~
+    xfail NEW-do1.c:newversion-links febe 35~0.1.1.0.1.0.1.1~1~1~|1~0.1.1.0.1.0.1.1~ 35~0.1.1.0.1.0.1.1~1~1~2~0.1.1~1.11~0.2.1~1.1~
+end
+
+# CREATENEWVERSION of another account's document: the version goes under the
+# requesting user's account (as CREATENEWDOCUMENT does), not into the
+# original.  (createnewversion() passed the original document as
+# wheretoputit, so the version got the address doc.0.1, inside the original,
+# which the user cannot open: the internal doopen failed and the backend
+# aborted.)  Account 1.1.0.2 is made first so that its documents get
+# addresses below it; its first document is 1.1.0.2.0.1.
+scenario newversion-of-another-accounts-document
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 38~0.1.1.0.2~ 38~0.1.1.0.2~
+    febe 34~0.1.1.0.2~ 34~
+    febe 11~ 11~0.1.1.0.2.0.1~
+    xfail NEW-fns.c:newversion-other-account febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.2.0.2~
+end
+
+# FINDLINKSFROMTOTHREE restricted by a home set: only links whose home
+# document is in the set (here document 2; both documents have a link with
+# the same from-end).  (The home set was ignored.)
+scenario findlinks-home-set
+    set memory.crum_budget=3000000          # the default, not make check's small budget
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.2~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~|35~0.1.1.0.1.0.2~2~1~ 35~0.1.1.0.1.0.1~0~35~0.1.1.0.1.0.2~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    febe 27~0.1.1.0.1.0.2~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.2.0.2.1~
+    febe 30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~0~ 30~2~0.1.1.0.1.0.1.0.2.1~0.1.1.0.1.0.2.0.2.1~
+    xfail NEW-sporgl.c:findlinks-home-set febe 30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~1~0.1.1.0.1.0.2~5.1~ 30~1~0.1.1.0.1.0.2.0.2.1~
+end
+
+# With a small crum budget and 64-bit words, creating a second link, in
+# another document, aborts in varunpackloaf() ("height mismatch"): the father
+# crum it reads sons for is garbage (freed and reused?).  With 32-bit words
+# the same requests work.  make check runs this file with a small budget as
+# well, which is why the scenarios above set the default one.
+scenario small-budget-second-link
+    set memory.crum_budget=16384
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.2~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~|35~0.1.1.0.1.0.2~2~1~ 35~0.1.1.0.1.0.1~0~35~0.1.1.0.1.0.2~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    w64 xfail NEW-corediskin.c:small-budget-w64-father febe 27~0.1.1.0.1.0.2~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.2.0.2.1~
+end

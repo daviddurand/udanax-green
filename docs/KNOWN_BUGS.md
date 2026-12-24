@@ -24,14 +24,14 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 18 |
+| Logic errors | 22 |
 | Server robustness / security | 13 |
-| Error handling / crash consistency | 10 |
-| Use-after-free / leaks / stale data | 2 |
+| Error handling / crash consistency | 11 |
+| Use-after-free / leaks / stale data | 3 |
 | Informational (not bugs) | 2 |
-| **Total** | **45** |
+| **Total** | **51** |
 
-## Logic errors (18)
+## Logic errors (22)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
@@ -40,7 +40,9 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
 - `src/credel.c:121` -- several problems with this block. (1) After the post-increment reaplevel is >= 2 whenever the outer test is true, so the "Recursive grimreaper call" message can never print.
 - `src/do1.c:114` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...
+- `src/do1.c:249` -- vspan is the whole V extent of the original (from doretrievedocvspanfoo()), which for a document with links covers the link subspace 2.x too, but docopyinternal() takes it as ONE span and insertpm() lays the I-spans o...
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
+- `src/fns.c:227` -- wheretoputit is the original document, but docreatenewversion() expects the account to put the version under (its comments: a version of someone else's document should behave like docreatenewdocument).
 - `src/granf2.c:41` -- this reads the orglstuff arm of the granstuff union before infotype is checked.
 - `src/granf2.c:179` -- a document created under any other account that has no entry still gets the account's own address -- in backenddaemon, whose clients log in with any account (XACCOUNT) and need not create it first.
 - `src/ndcuts.c:60` -- the GRAN case is only half handled.  slicecbcpm treats the crum as 2D: it never splits the text in cinfo.textstuff, and its move2dinfo punning copies just sizeof(tumbler) bytes of the GRAN cinfo union via the type2dcb...
@@ -53,6 +55,8 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/spanf2.c:33` -- the loop stops before testing the LAST element (it only compares nodes that have a successor), so a link equal to the tail -- including the only element of a one-item list -- is appended again as a duplicate.
 - `src/split.c:34` -- for SPAN/POOM, splitcrum peels off only ONE son (peelcrumoffnd), yet the loop then moves on to the father.
 - `src/sporgl.c:20` -- the caller's ISPANID item is spliced into the result list in place, so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL) overwrites that item's ->next and corrupts/truncates the caller's spe...
+- `src/sporgl.c:100` -- every sporgl of the set is converted through the POOM of `homedoc` and labelled with it, because the per-sporgl address is commented out here and in linksporglset2vspec() and sporglset2vspanset().  dofollowlink() pass...
+- `src/sporgl.c:216` -- the home set is ignored: `TRUE ||` makes every call search the default range (span keys from `spantype` to `spantype + 0.100`), and findlinksfromtothree() in fns.c does not even pass the request's home set (it passes ...
 
 ## Server robustness / security (13)
 
@@ -72,7 +76,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/tumble.c:681` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:90` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (10)
+## Error handling / crash consistency (11)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
@@ -80,17 +84,19 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/corediskout.c:357` -- data loss under memory pressure: with a small crum budget (memory.crum_budget = 16 KB) and a document edited by many requests (the grim reaper writes its POOM out and reads it back between them), after writing everyth...
 - `src/disk.c:123` -- a short read (e.g. file truncated by a crash) is treated as success, leaving the tail of *loafptr uninitialized; it is then cached in the hash and may be written back to disk.
 - `src/disk.c:237` -- a short write is treated as success, and the hash cache was already updated above, so the in-memory and on-disk copies can silently diverge.
-- `src/diskalloc.c:104` -- a short read of the ~50 KB bitmap is accepted; the rest of diskheader keeps whatever was there before.
-- `src/diskalloc.c:135` -- only -1 is treated as failure; a short write of this ~50 KB bitmap is accepted.
-- `src/do1.c:249` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
+- `src/diskalloc.c:47` -- a full bitmap is an exhausted limit, not a broken invariant: it should be xu_fail(XU_ELIMIT, ...) (headers/xuerror.h), not gerror().
+- `src/diskalloc.c:110` -- a short read of the ~50 KB bitmap is accepted; the rest of diskheader keeps whatever was there before.
+- `src/diskalloc.c:141` -- only -1 is treated as failure; a short write of this ~50 KB bitmap is accepted.
+- `src/do1.c:258` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get1fe.c:209` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
 
-## Use-after-free / leaks / stale data (2)
+## Use-after-free / leaks / stale data (3)
 
 Lifetime errors: freed or dangling memory, resource leaks, stale caches.
 
+- `src/corediskin.c:77` -- reached with WORD_BITS=64 and a small crum budget (16 KB) when a second CREATELINK is made, in another document, after one in the first (scenario small-budget-second-link): the dump shows `father` as a garbage crum (h...
 - `src/diskspace.c:42` -- disk space leaks: three kinds of dead space are never reused.
 - `src/multiloaf.c:391` -- the hash-table cell found above is unlinked but never freed (newptr is reused for the ordered-table cell): one cell leaks per call -- each time a fresh, partly filled block is freed (diskfree() -> removefromfreediskst...
 

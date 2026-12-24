@@ -74,6 +74,13 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
     }
     hgetfromloaf(&height, loafp);
 
+    /* REVIEW(c17): reached with WORD_BITS=64 and a small crum budget (16 KB)
+       when a second CREATELINK is made, in another document, after one in the
+       first (scenario small-budget-second-link): the dump shows `father` as a
+       garbage crum (height 79 or 121, "bad enftype", no sons), so it looks like
+       a crum that the grim reaper freed (or reused) while a caller still held
+       it.  The backend aborts.  Not seen with 32-bit words; the root cause is
+       not known. */
     if (height != father->height - 1) {
 #if DEBUG_DISK
         dump((typecorecrum *)father);
