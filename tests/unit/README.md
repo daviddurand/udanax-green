@@ -42,6 +42,7 @@ The drivers link the engine and the FEBE front end like `backend` does;
     `docs/KNOWN_BUGS.md`), or `NEW-file.c:function` for a bug that has no
     REVIEW note yet.
   * `w32` / `w64` -- run the case only for `WORD_BITS=32` / `64`.
+  * `a32` / `a64` -- run the case only with 32- / 64-bit addresses.
   * `p11`, `p16`, ... (`pN`) -- run the case only when tumblers have N
     places (`NPLACES`, `make PLACES=N`; default 16).
 * The disk tests use scenarios: `scenario NAME` ... `end` around a sequence

@@ -149,7 +149,9 @@ TOML.  The file uses a subset of TOML:
 An unknown setting, a value of the wrong type or out of range, or a bad
 line stops the program with a message (exit status 2).  Small pools are for
 tests that must force the grim reaper to write crums out and read them back
-(`memory.pool_initial = 16384`); production can use gigabytes.  There is no
+(`memory.pool_initial = 16384`; `make check` runs the engine tests a second
+time that way); production can use gigabytes (pool sizes are `size_t`, up
+to 1 TB with 64-bit addresses, 2 GB with 32-bit ones).  There is no
 limit on the size of `enf.enf` other than the device's.  Settings that
 change the format of `enf.enf` are compile-time (`PLACES`, `WORD_BITS`).
 (This replaces `.backendrc`, which is no longer read.)
