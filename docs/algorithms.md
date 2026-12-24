@@ -182,11 +182,9 @@ father while a crum has too many sons:
   diagonally, into a new right brother (`peelcrumoffnd()`), adjusting its
   displacement for its new father.
 
-Deviation: for the 2D enfilades `splitcrumupwards()` peels off one son and
-then moves on to the father, so a crum that was more than one son over
-the limit stays overfull (REVIEW note in `split.c`; `splitcrumpminthiscrum()`
-shows the intended "while too many sons" loop).  In practice insertion
-adds one son at a time.
+For the 2D enfilades one peel removes one son, so `splitcrumupwards()`
+peels until the crum fits before moving on to the father (insertion adds
+one son at a time, so in practice once).
 
 ### 3.3 Recombining and levelpull
 
@@ -209,19 +207,18 @@ trees never lose height, except that `deletend()` resets an emptied apex
 to the shape of a new, empty enfilade.
 
 The partial takeover in the 2D case (`takeovernephewsnd()` ->
-`takenephewnd()`) has a REVIEW note (`recombine.c`: the nephew is
-adopted before `makeroomonleftnd()`, so its displacement comes out wrong
-when the father expands leftward).  As far as can be seen, that path is
-not reached from `recombinend()`: `ishouldbother()` only accepts pairs
-whose sons fit into one crum, and for those `takeovernephewsnd()` always
-merges completely.
+`takenephewnd()`) is not reached from `recombinend()`: `ishouldbother()`
+only accepts pairs whose sons fit into one crum, and for those
+`takeovernephewsnd()` always merges completely (a trace over all the
+engine tests: 367 merges, no takeovers).  Like `newpeelcrumoffnd()`, it
+makes room in the new father before adopting the nephew.
 
 ### 3.4 Cutting
 
 Deleting and rearranging work on whole subtrees, so first the tree is cut
 so that no crum straddles a cut ("knife", `typeknives`: up to
-`MAXCUTS` = 4 V-positions).  `makecutsnd()` (`src/ndcuts.c`) works down
-from the apex:
+`MAXCUTS` = 4 V-positions).  Only POOMs are cut (`makecutsnd()` checks).
+`makecutsnd()` (`src/ndcuts.c`) works down from the apex:
 
 * a bottom crum that a cut passes through (`THRUME`) is sliced in two by
   `slicecbcpm()`: both dimensions are cut at the same count, which the
@@ -289,24 +286,24 @@ the first child is made at `depth` (so depth 2 leaves a `0` separator).
   `1.1.0.1.0.1.1`, then `1.1.0.1.0.1.2`;
 * CREATENODE_OR_ACCOUNT (hint `NODE, NODE` at the address asked for).
 
-When the hint's address has no entry in the granfilade, the new orgl
-gets the hint's address itself (`klugefindisatoinsertnonmolecule()`):
+When a `NODE, NODE` hint's address has no entry in the granfilade, the
+new orgl gets that address itself (`klugefindisatoinsertnonmolecule()`):
 that is how CREATENODE_OR_ACCOUNT puts a node or account where it is
 asked to.  A new `enf.enf` gets the default account `1.1.0.1` that way
-(`createdefaultaccount()`, `src/entexit.c`).  Deviation: a document
-created under any other account that has no entry gets the account's own
-address (REVIEW note in `granf2.c`; reachable in `backenddaemon`, whose
-clients may log in with any account).  Addresses that need more than
-`NPLACES` digits abort the process (REVIEW note in `tumble.c`) instead of
-failing the request.
+(`createdefaultaccount()`, `src/entexit.c`).  Any other hint whose
+address has no entry fails the request before anything changes
+(`findisatoinsertgr()`): a document can be made only under an account
+that exists -- in `backenddaemon`, whose clients may log in with any
+account, CREATENODE_OR_ACCOUNT must make it first -- and only a document
+that exists can be versioned.  Addresses that need more than `NPLACES`
+digits abort the process (REVIEW note in `tumble.c`) instead of failing
+the request.
 
-CREATENEWVERSION of someone else's document is meant to "duplicate the
-behaviour of docreatenewdocument" (comment in `docreatenewversion()`),
-i.e. put the version under the requesting user's account.  But the
-request handler passes the original document as `wheretoputit`, so the
-hint is `ACCOUNT, DOCUMENT` under the *document's* address; by reading the
-code (not tested), the version would then get an address inside that
-document's atom space, such as `doc.0.2` (not yet noted in the code).
+CREATENEWVERSION of someone else's document behaves like
+CREATENEWDOCUMENT, as `docreatenewversion()`'s comment intends: the
+version goes under the requesting user's account (hint `ACCOUNT,
+DOCUMENT` there), e.g. `1.1.0.2.0.2` for user `1.1.0.2` (scenario
+`newversion-of-another-accounts-document`).
 
 ## 5. The operations
 
@@ -383,10 +380,11 @@ duplicating it:
 1. `specset2ispanset()`: the specs as I-spans;
 2. `insertpm()`: for each I-span, `insertnd()` at the V-position, then
    advance the V-position by its width.  The V width is made from the I
-   width's count at the V-position's last level (`tumblerintdiff()`);
-   deviation: an I width that is not one-story would be truncated (REVIEW
-   note in `orglinks.c`), which the allocation of section 4 does not
-   produce;
+   width's count at the V-position's last level (`tumblerintdiff()`), so
+   the I width must be one-story.  I-spans that come from V-specs are; an
+   I-span the client gives (an `s` item) whose width is zero, negative or
+   across levels makes COPY (and CREATELINK, for its endsets) fail before
+   anything changes (`ispanwidthsok()`, `src/do1.c`);
 3. `insertspanf(..., DOCISPAN)`: record in the spanfilade that this
    document now refers to each I-span.
 
@@ -438,23 +436,15 @@ I-addresses and the spanfilade are untouched.
 CREATENEWVERSION (`docreatenewversion()`) allocates the version's address
 (section 4) and its empty POOM (`createorglgr()`), opens it, and copies
 the original's content into it (`docopyinternal()`, like COPY without the
-open check), taking the original's whole V extent from its apex
-(`retrievedocumentpartofvspanpm()`).  The version shares every atom with
+open check), one span of the original's V-span set at a time
+(`retrievevspansetpm()`: one span per subspace, or per piece if there are
+gaps), each to the same V-address -- text at `1.x`, link references at
+`2.x`.  The version shares every atom with
 the original, so SHOWRELATIONOF2VERSIONS and FINDDOCSCONTAINING relate
 them.
 
-Deviations:
-
-* the V extent of a document with links covers the link subspace too,
-  but `insertpm()` lays the copied I-spans out one after another from the
-  start, so the links' references land in the *text* subspace of the
-  version, right after the text (seen: "hello world" with one link gives a
-  version whose V-span set is `1.1` width `0.12`, and whose text retrieval
-  ends with the link's address).  The intended result is presumably the
-  same arrangement as the original, links at `2.x` (not yet noted in the
-  code);
-* the copy's result is ignored (REVIEW note in `do1.c`), and a failure of
-  the internal open aborts the backend (another note there).
+Deviations: the copy's result is ignored (REVIEW note in `do1.c`), and a
+failure of the internal open aborts the backend (another note there).
 
 ### 5.7 Retrieve
 

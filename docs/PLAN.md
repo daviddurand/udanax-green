@@ -6,7 +6,6 @@ The order in which we intend to do things, one line each; details are in
 TODO items not listed here are not scheduled yet.
 
 
-0. Fix known editing bugs
 1. A checkpoint after every editing request; no disk writes mid-request (TODO 2)
 2. Stop: audit error statuses so clean failures and aborts can be told apart (TODO 3)
 3. Request log with replay; less frequent checkpoints (TODO 4)
