@@ -161,8 +161,13 @@ typedef struct {
     int32_t mapblock;     /* first block of the space map, or DISKPTRNULL */
     uint32_t maplength;   /* bytes in the space map */
     uint32_t mapchecksum; /* FNV-1a of the space map */
+    uint32_t unused;      /* zero; makes the size 64 on every ABI */
     uint32_t checksum;    /* of all the bytes before it */
 } typecheckpointslot;
+/* Fixed: with the uint64_t sequence, the slot had 4 bytes of trailing
+   padding on 64-bit ABIs and none on i386, so the file differed between
+   them (found by make check32: a new file was 1084 bytes there). */
+_Static_assert(sizeof(typecheckpointslot) == 64, "the checkpoint slot has the same layout on every ABI");
 _Static_assert(sizeof(typecheckpointslot) <= NUMBYTESINLOAF, "a checkpoint slot must fit a block");
 
 /* The roots of the committed (or being committed) enfilades, and the
