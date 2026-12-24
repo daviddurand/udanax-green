@@ -38,6 +38,10 @@
 #                            the same directory, whose init reads enf.enf
 #   reap COUNT               run the grim reaper COUNT times (each writes
 #                            out and frees one crum that may be reaped)
+#   markblocks               remember how many blocks of enf.enf are in use
+#                            (kept in a file, so it survives a restart)
+#   blocksgrown MAX          at most MAX more blocks are in use than at
+#                            markblocks
 #   reservedleftson          findleftson() of the RESERVED granf apex,
 #                            whose sons are on disk, loads them
 #   xufail PHASE CODE RESULT a request that enters PHASE (read, change,

@@ -10,6 +10,7 @@
  */
 #include <unistd.h>
 #include "testlib.h"
+#include "coredisk.h"
 
 static typetask task;
 static bool engineup;
@@ -289,6 +290,65 @@ static bool op_reap(char **in, char **out) {
     return TRUE;
 }
 
+/* The number of blocks of enf.enf allocated in the (in-core) bitmap. */
+static INT blocksinuse(void) {
+    INT n = 0, b;
+
+    for (b = 0; b < (INT)BITMAPSIZE * 8; ++b)
+        n += isalloced(b) ? 1 : 0;
+    return n;
+}
+
+#define BLOCKMARKFILE "blocksmark" /* in the scenario's directory */
+
+/* Remember the number of blocks in use (in a file, so that it survives a
+   restart). */
+static bool op_markblocks(char **in, char **out) {
+    FILE *f;
+
+    if (!engineup) {
+        tl_fail("markblocks before init");
+        return FALSE;
+    }
+    if (!(f = fopen(BLOCKMARKFILE, "w")) || fprintf(f, "%" XU_PRId "\n", blocksinuse()) < 0 ||
+        fclose(f) != 0) {
+        tl_fail("cannot write %s", BLOCKMARKFILE);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* The number of blocks in use may have grown by at most MAX since
+   markblocks: disk space freed by rewriting crums must be reused, not
+   leaked.  A failure prints the growth. */
+static bool op_blocksgrown(char **in, char **out) {
+    long mark;
+    INT max, n;
+    FILE *f;
+
+    if (!engineup) {
+        tl_fail("blocksgrown before init");
+        return FALSE;
+    }
+    if (!tl_parse_int(in[0], &max))
+        return FALSE;
+    if (!(f = fopen(BLOCKMARKFILE, "r")) || fscanf(f, "%ld", &mark) != 1) {
+        tl_fail("no %s (markblocks first)", BLOCKMARKFILE);
+        if (f)
+            fclose(f);
+        return FALSE;
+    }
+    fclose(f);
+    n = blocksinuse();
+    if (n - mark > max) {
+        tl_fail("%" XU_PRId " blocks in use, %ld more than at markblocks (at most %" XU_PRId
+                " expected)",
+                n, (long)(n - mark), max);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 /* diskflush(): write everything and reload the granf/spanf tops from disk. */
 static bool op_flush(char **in, char **out) {
     diskflush();
@@ -413,6 +473,8 @@ static const tl_op ops[] = {
     {"flush", 0, 0, op_flush},
     {"restart", 0, 0, op_restart, TRUE},
     {"reap", 1, 0, op_reap},
+    {"markblocks", 0, 0, op_markblocks},
+    {"blocksgrown", 1, 0, op_blocksgrown},
     {"reservedleftson", 0, 0, op_reservedleftson},
     {"xufail", 2, 1, op_xufail},
     {NULL, 0, 0, NULL},

@@ -402,3 +402,72 @@ scenario delete-everything
     xfail NEW-edit.c:delete-all febe 35~0.1.1.0.1.0.1~2~1~|1~0.1.1.0.1.0.1~ 35~0.1.1.0.1.0.1~1~0~
     xfail NEW-edit.c:delete-all febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~again|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 0~5~1~t5~again
 end
+
+# Rewriting a modified document must free the blocks of its old copy: 20
+# rearrangements (swapped and swapped back, so no content is added), each
+# written out, must not make enf.enf use more blocks.  They do (about one
+# block every two or three rewrites): old loaves are not freed, as the
+# REVIEW notes at corediskout.c:336 (refcount 2 for a new POOM orgl) and
+# corediskout.c:395 (the old orgl's subtree is not visited) predict.
+scenario disk-space-is-reused
+    init
+    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    flush
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    markblocks
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
+    flush
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
+    flush
+    xfail corediskout.c:336 blocksgrown 0
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~2~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~
+    febe 1~0.1.1.0.1.0.1.1~ 1~1~0.1.1~1.225~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s(`5~1~t25~cdsp`)\sare\sdisplacements.
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
+    xfail corediskout.c:336 blocksgrown 0
+end
