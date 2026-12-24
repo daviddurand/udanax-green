@@ -185,13 +185,13 @@ order:
 
 ## Tests
 
-18. **Engine-level tests** for the code that is still untested: reading
-    and writing enfilades to disk (`subtreewrite()`, `orglwrite()`,
-    `writeenfilades()`, reading back through `inloaf()` etc., and the
-    delete paths such as `deletefullcrumandgarbageddescendents()`) -- needed
-    before item 1; the 2D enfilade cutting and retrieval paths (`ndcuts.c`, `retrie.c` -- two
-    fixes there have no test), rearrangement (`edit.c`), correspondence
-    (`correspond.c`), links and the spanfilade.
+18. **Engine-level tests** for the code that is still untested: links and
+    the spanfilade (CREATELINK, FOLLOWLINK, FINDLINKS..., FINDDOCSCONTAINING),
+    many versions of one document, and the 2D enfilade cutting and
+    retrieval paths beyond what editing exercises (`ndcuts.c`, `retrie.c` --
+    two fixes there have no test).  Writing and reading enfilades on disk,
+    rearrangement, insert, delete, copy and SHOWRELATIONOF2VERSIONS are
+    covered by `tests/unit/data/engine-edit.txt` and `engine-disk.txt`.
 19. **Protocol-level tests**: scripted FEBE sessions (insert, retrieve,
     rearrange, links, versions) against `backend` and several concurrent
     clients against `backenddaemon`.

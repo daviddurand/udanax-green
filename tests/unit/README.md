@@ -10,6 +10,7 @@ the data file only.
 | disk    | `disk_test.c`    | `data/disk.txt`    | `diskalloc.c` (bitmap, header), `multiloaf.c` (several loaves per block, partial-free tables), `disk.c` (readloaf/writeloaf, refcounts), `cashedisk.c` (block cache) |
 | engine  | `engine_test.c`  | `data/engine.txt`  | `credel.c` (core allocator), `context.c` (retrieval contexts), `test.c` (dumps), `genf.c` (sons on disk), and FEBE requests run against a whole, initialized engine |
 |         |                  | `data/engine-edit.txt` | editing a document end to end through FEBE requests: rearrangement (`edit.c`), each step checked against the text and the V-addresses it should leave |
+|         |                  | `data/engine-disk.txt` | writing enfilades to `enf.enf` and reading them back (`corediskout.c`, `corediskin.c`): edits followed by restarts (a new process reads the file), flushes and forced reaping, a larger document, and whether disk space is reused |
 
 A group may have more data files, `data/GROUP-*.txt`; `make unit` runs each
 with the group's driver.
@@ -41,7 +42,10 @@ The drivers link the engine and the FEBE front end like `backend` does;
     REVIEW note yet.
   * `w32` / `w64` -- run the case only for `WORD_BITS=32` / `64`.
 * The disk tests use scenarios: `scenario NAME` ... `end` around a sequence
-  of steps that share state.  Every step is a case of its own.
+  of steps that share state.  Every step is a case of its own.  A step
+  whose operation ends the process (the engine tests' `restart`) splits a
+  scenario: the steps after it run in a new child process in the same
+  directory, so they see only what was written to disk.
 
 Tumblers are written as for xumain: `1.1.0.1`; leading zeros become a
 negative exponent (`0.0.5` is exp -2, mantissa 5); `0` is zero; `-0.3` is
