@@ -29,11 +29,29 @@
 #define NUMDISKBLOCKSINLOAF 1
 #define NUMBYTESINLOAF (NUMDISKBLOCKSINLOAF * XU_BLOCKSIZE)
 
+/* Bounds on packed values: a humber takes at most 5 bytes, a packed
+   tumbler at most its length, exponent and XU_TUMBLER_PLACES digits. */
+#define MAXPACKEDHUMBER 5
+#define MAXPACKEDTUMBLER ((2 + XU_TUMBLER_PLACES) * MAXPACKEDHUMBER)
+
 /* Every block starts with a 4-byte version and a 2-byte count of the
-   loaves packed into it (typeuberdiskloaf in coredisk.h). */
+   loaves packed into it (typeuberdiskloaf in coredisk.h), then its owner
+   (diskspace.c): a kind byte, and for a document its address as a packed
+   tumbler.  The loaves follow. */
 #define SIZEOFUBERDISKHEADER 6
-/* The most a block can hold of packed loaves: the largest loaf. */
-#define MAXUNTERLOAFSPACE (NUMBYTESINLOAF - SIZEOFUBERDISKHEADER)
+#define MAXBLOCKOWNERBYTES (1 + MAXPACKEDTUMBLER)
+/* The largest loaf: what any block can hold, whatever its owner.  (A block
+   with a short owner address has room for a little more, which packing
+   uses.) */
+#define MAXUNTERLOAFSPACE (NUMBYTESINLOAF - SIZEOFUBERDISKHEADER - MAXBLOCKOWNERBYTES)
+/* The most free space a block can have: empty, with a one-byte owner. */
+#define MAXBLOCKFREESPACE (NUMBYTESINLOAF - SIZEOFUBERDISKHEADER - 1)
+
+/* The most text in one granfilade bottom crum (and in one text element of
+   a request): its loaf, with the other fields of a text crum and a short
+   address (64 bytes), must fit the largest loaf.  So it grows with the
+   block size.  (It was a fixed 950 before the block owner.) */
+#define GRANTEXTLENGTH (MAXUNTERLOAFSPACE - 64)
 /* Each loaf starts with its length as a humber that always takes this many
    bytes (humber3put()), so it can be patched in after packing. */
 #define LOAFLENGTHBYTES 3
@@ -43,7 +61,7 @@
 
 /* Fan-out of the enfilades: the most sons a crum may have, so that its loaf
    fits in a block -- upper crums, sequential (granfilade) bottom crums
-   (one, so that a text crum of GRANTEXTLENGTH bytes fits) and 2D (POOM,
+   (one, so that a text crum of GRANTEXTLENGTH bytes fits), and 2D (POOM,
    spanfilade) bottom crums. */
 #define MAXUCINLOAF 6
 #define MAXBCINLOAF 1

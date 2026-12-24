@@ -134,7 +134,7 @@ typedef struct structcutseq {
     tumbler cutsarray[MAXCUTS];
 } typecutseq;
 
-#define GRANTEXTLENGTH 950
+/* GRANTEXTLENGTH: diskformat.h (derived from the block size) */
 
 extern INT debug; /* defined in init.c */
 

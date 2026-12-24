@@ -149,7 +149,7 @@ extern struct structdiskheader diskheader;
  * fields (host byte order, like the rest of the file).
  */
 #define ENFMAGIC 0x31475558u /* "XUG1" */
-#define ENFFORMAT 3          /* format version of enf.enf (3: no refcounts in loaves) */
+#define ENFFORMAT 4          /* format version of enf.enf (4: block owners) */
 typedef struct {
     uint32_t magic;     /* ENFMAGIC */
     uint32_t format;    /* ENFFORMAT */
@@ -234,7 +234,18 @@ void actuallywriteloaf(typeuberrawdiskloaf *loafptr, INT diskblocknumber);
 void dumpfreediskentry(freediskentry *ptr);
 void addtofreediskstructures(freediskentry *diskentry);
 void changefreediskstructures(freediskentry *diskentry, INT newsize);
-freediskentry *findfreeenoughloafinbucket(INT size);
+/* The owner of a block (diskspace.c): the granfilade, the spanfilade, or
+   the document whose POOM the loaves belong to.  Recorded in the block's
+   header (after the version and the loaf count), so the file says which
+   tree each block is part of. */
+enum { OWNERGRANF = 1, OWNERSPANF = 2, OWNERDOCUMENT = 3 };
+typedef struct {
+    INT kind;    /* OWNERGRANF, OWNERSPANF or OWNERDOCUMENT */
+    tumbler doc; /* OWNERDOCUMENT: the document's address */
+} typeblockowner;
+
+freediskentry *findfreeenoughloafinbucket(INT size, const typeblockowner *owner);
+typediskloafptr partialdiskalloc(INT size, const typeblockowner *owner, INT *newloafp);
 void deletefromfreediskstructures(freediskentry *diskentry);
 INT deallocateinloaf(typeuberdiskloaf *loafp, INT insidediskblocknumber);
 int findandallocateinsidediskblocknumber(INT diskblocknumber, INT size, typeuberdiskloaf *loafp);
@@ -248,7 +259,16 @@ void emptyfreediskstructures(void);
 
 /* diskspace.c: which blocks are fresh, and which loaves are dead */
 void spacereset(void);
-void spacenewloaf(typediskloafptr p, INT size, bool newblock);
+void spacenewloaf(typediskloafptr p, INT size, bool newblock, const typeblockowner *owner);
+bool spaceownedby(INT block, const typeblockowner *owner);
+void crumowner(typecorecrum *crum, typeblockowner *owner);
+bool ownerequal(const typeblockowner *a, const typeblockowner *b);
+INT ownersize(const typeblockowner *owner);
+INT blockstart(typeuberdiskloaf *block, const typeblockowner *owner);
+void spaceowner(INT block, typeblockowner *owner);
+INT blockloavesoffset(typeuberdiskloaf *block);
+bool blockowner(typeuberdiskloaf *block, typeblockowner *owner);
+void checkloafowner(typediskloafptr p, typecorecrum *crum);
 bool spaceisfresh(INT block);
 void spacekillloaf(typediskloafptr p);
 void spacecheckpointed(void);

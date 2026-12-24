@@ -37,6 +37,10 @@ typedef struct {
 static loafrec loaves[MAXLOAVES];
 static int nloaves;
 
+/* The owner of the loaves "put" stores (op owner); the granfilade until
+   set. */
+static typeblockowner curowner = {OWNERGRANF, {0}};
+
 static void setup(void) {
     inithash();
 }
@@ -148,7 +152,7 @@ static bool store(loafrec *l, INT size, const char *expwhere, const char *expnew
         return FALSE;
     }
     buildloaf(l);
-    w = partialdiskalloc(l->size, &isnew);
+    w = partialdiskalloc(l->size, &curowner, &isnew);
     l->where = w;
     if (expwhere) {
         typediskloafptr e;
@@ -430,7 +434,7 @@ static bool op_fillall(char **in, char **out) {
         l.payload = size - HEADERBYTES;
         buildloaf(&l);
         isnew = 0;
-        l.where = partialdiskalloc(l.size, &isnew);
+        l.where = partialdiskalloc(l.size, &curowner, &isnew);
         writeloaf(&l.data, l.where, isnew);
         if (isnew)
             break;
@@ -478,6 +482,45 @@ static bool op_rewrite(char **in, char **out) {
     buildloaf(l);
     writeloaf(&l->data, l->where, FALSE);
     return TRUE;
+}
+
+/* "granf", "spanf" or a document's address. */
+static bool parse_owner(const char *s, typeblockowner *o) {
+    memset(o, 0, sizeof(*o));
+    if (!strcmp(s, "granf"))
+        o->kind = OWNERGRANF;
+    else if (!strcmp(s, "spanf"))
+        o->kind = OWNERSPANF;
+    else if (tl_parse_tumbler(s, &o->doc))
+        o->kind = OWNERDOCUMENT;
+    else
+        return FALSE;
+    return TRUE;
+}
+
+/* The owner of the loaves put stores from now on. */
+static bool op_owner(char **in, char **out) {
+    return parse_owner(in[0], &curowner);
+}
+
+/* Block B's header records OWNER, and its loaves start at byte OFFSET. */
+static bool op_blockowner(char **in, char **out) {
+    typeuberrawdiskloaf b;
+    typeblockowner want, have;
+    INT block;
+
+    if (!parse_block(in[0], &block) || !parse_owner(out[0], &want))
+        return FALSE;
+    actuallyreadrawloaffromhash(&b, block);
+    if (!blockowner((typeuberdiskloaf *)&b, &have)) {
+        tl_fail("block %" XU_PRId ": corrupt owner", block);
+        return FALSE;
+    }
+    if (!ownerequal(&have, &want)) {
+        tl_fail("block %" XU_PRId ": another owner (kind %" XU_PRId ")", block, have.kind);
+        return FALSE;
+    }
+    return want_int("first loaf at", blockloavesoffset((typeuberdiskloaf *)&b), out[1]);
 }
 
 /* writecheckpoint(): commit; the fresh blocks become committed. */
@@ -633,7 +676,7 @@ static bool op_fits(char **in, char **out) {
 
     if (!tl_parse_int(in[0], &size))
         return FALSE;
-    e = findfreeenoughloafinbucket(size);
+    e = findfreeenoughloafinbucket(size, &curowner);
     if (e)
         snprintf(got, sizeof(got), "%" PRId32, (int32_t)diskntohl(e->partialdiskblocknumber));
     else
@@ -667,6 +710,8 @@ static const tl_op ops[] = {
     {"fillall", 1, 1, op_fillall},
     {"get", 1, 0, op_get},
     {"rewrite", 1, 0, op_rewrite},
+    {"owner", 1, 0, op_owner},
+    {"blockowner", 1, 2, op_blockowner},
     {"checkpoint", 0, 0, op_checkpoint},
     {"kill", 1, 0, op_kill},
     {"space", 1, 3, op_space},

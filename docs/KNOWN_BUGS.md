@@ -80,10 +80,10 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
-- `src/corediskout.c:136` -- refusing is only the safe minimum: a crum whose sons do not fit in one block (possible only with very long tumblers, or text crums near GRANTEXTLENGTH with long addresses) cannot be written at all; that would need spl...
-- `src/corediskout.c:357` -- data loss under memory pressure: with a small crum budget (memory.crum_budget = 16 KB) and a document edited by many requests (the grim reaper writes its POOM out and reads it back between them), after writing everyth...
+- `src/corediskout.c:135` -- refusing is only the safe minimum: a crum whose sons do not fit in one block (possible only with very long tumblers, or text crums near GRANTEXTLENGTH with long addresses) cannot be written at all; that would need spl...
+- `src/corediskout.c:359` -- data loss under memory pressure: with a small crum budget (memory.crum_budget = 16 KB) and a document edited by many requests (the grim reaper writes its POOM out and reads it back between them), after writing everyth...
 - `src/disk.c:123` -- a short read (e.g. file truncated by a crash) is treated as success, leaving the tail of *loafptr uninitialized; it is then cached in the hash and may be written back to disk.
-- `src/disk.c:237` -- a short write is treated as success, and the hash cache was already updated above, so the in-memory and on-disk copies can silently diverge.
+- `src/disk.c:243` -- a short write is treated as success, and the hash cache was already updated above, so the in-memory and on-disk copies can silently diverge.
 - `src/diskalloc.c:47` -- a full bitmap is an exhausted limit, not a broken invariant: it should be xu_fail(XU_ELIMIT, ...) (headers/xuerror.h), not gerror().
 - `src/diskalloc.c:110` -- a short read of the ~50 KB bitmap is accepted; the rest of diskheader keeps whatever was there before.
 - `src/diskalloc.c:141` -- only -1 is treated as failure; a short write of this ~50 KB bitmap is accepted.
@@ -98,11 +98,11 @@ Lifetime errors: freed or dangling memory, resource leaks, stale caches.
 
 - `src/corediskin.c:77` -- reached with WORD_BITS=64 and a small crum budget (16 KB) when a second CREATELINK is made, in another document, after one in the first (scenario small-budget-second-link): the dump shows `father` as a garbage crum (h...
 - `src/diskspace.c:42` -- disk space leaks: three kinds of dead space are never reused.
-- `src/multiloaf.c:391` -- the hash-table cell found above is unlinked but never freed (newptr is reused for the ordered-table cell): one cell leaks per call -- each time a fresh, partly filled block is freed (diskfree() -> removefromfreediskst...
+- `src/multiloaf.c:392` -- the hash-table cell found above is unlinked but never freed (newptr is reused for the ordered-table cell): one cell leaks per call -- each time a fresh, partly filled block is freed (diskfree() -> removefromfreediskst...
 
 ## Informational (not bugs) (2)
 
 Notes recording a porting decision.
 
-- `src/disk.c:229` -- this was fseek(enffiledes, ...), but enffiledes is a Unix file descriptor, not a FILE * -- with implicit declarations that passed an int as a FILE * (a crash).
+- `src/disk.c:235` -- this was fseek(enffiledes, ...), but enffiledes is a Unix file descriptor, not a FILE * -- with implicit declarations that passed an int as a FILE * (a crash).
 - `src/get1fe.c:120` -- was "return (getnumber(...))" from a function used as a void request handler; the result is now discarded.

@@ -205,10 +205,16 @@ void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
     }
     else {
         /*fprintf(stderr,"writeloaf A\n");*/
+        typeblockowner owner;
+        INT start;
+
         clear(&loaf, sizeof(loaf));
-        movmem(loafptr, ((char *)&loaf) + SIZEOFUBERDISKHEADER, size);
+        spaceowner(diskptr.diskblocknumber, &owner);
+        start = blockstart((typeuberdiskloaf *)&loaf, &owner);
+        if (size > (INT)sizeof(loaf) - start)
+            gerror("writeloaf: loaf does not fit after its block's header\n");
+        movmem(loafptr, ((char *)&loaf) + start, size);
         /*fprintf(stderr,"writeloaf B\n");*/
-        loaf.xuberdiskloaf.versiondisknumber = diskhtonl(1);
         loaf.xuberdiskloaf.numberofunterloafs = diskhtons(1);
     }
     /*dumphexstuff(&loaf);*/

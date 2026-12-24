@@ -391,9 +391,7 @@ void dumpincoretables(void);
 void dumpfdhashtable(void);
 void dumpfdorderedtable(void);
 void initincorealloctables(void);
-void addallocatedloaftopartialallocedtables(typediskloafptr dp, INT size);
 INT fdhash(INT diskblocknumber);
-typediskloafptr partialdiskalloc(INT size, INT *newloafp);
 
 /* ndcuts.c */
 void makecutsnd(typecuc *fullcrumptr, typeknives *knives);

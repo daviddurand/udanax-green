@@ -122,8 +122,7 @@ static void hputwiddsp(typecuc *ptr, char **loafptrptr) {
  * disk pointer, or infotype and text length), a home-document tumbler and
  * GRANTEXTLENGTH bytes of text.
  */
-#define MAXPACKEDHUMBER 5
-#define MAXPACKEDTUMBLER ((2 + NPLACES) * MAXPACKEDHUMBER)
+/* MAXPACKEDHUMBER, MAXPACKEDTUMBLER: diskformat.h */
 #define MAXPACKEDSON ((2 * MAXLOXIZE + 1) * MAXPACKEDTUMBLER + 2 * MAXPACKEDHUMBER + GRANTEXTLENGTH)
 
 /*
@@ -327,7 +326,10 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
         (void)humber3put(size, (humber)&loaf, &dummy);
 
         {
-            temploaf = partialdiskalloc(size, &newloaf);
+            typeblockowner owner;
+
+            crumowner((typecorecrum *)orglptr, &owner); /* the document (or granf/spanf) */
+            temploaf = partialdiskalloc(size, &owner, &newloaf);
             writeloaf(&loaf, temploaf, newloaf);
             spacekillloaf(infoptr->granstuff.orglstuff.diskorglptr);
             /* Fixed: refcounts are gone (docs/TODO.md item 1).  The new orgl's
@@ -362,9 +364,11 @@ void subtreewrite(typecuc *father) {
    positions retrieves as nothing and SHOWRELATIONOF2VERSIONS finds no
    shared content, although the V-span set is right.  No loaf is freed
    (refcounts are not involved).  Seen with 64-bit words and addresses
-   only (the reaping pattern depends on crum sizes); cause not found yet --
-   this write path is what docs/TODO.md item 1 replaces.  Found by
-   tests/unit (xfail NEW-corediskout.c:small-budget-loss). */
+   (the reaping pattern depends on crum sizes); and, since text crums
+   shrank to 863 bytes (block owners), in every configuration within one
+   request of 30 inserts (engine-disk.txt, large-document-small-pool:
+   text is missing) -- probably the same bug.  Cause not found yet.  Found
+   by tests/unit (xfail NEW-corediskout.c:small-budget-loss). */
 static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
     typecbc *ptr;
     /*fprintf(stderr,"entering subtreewriterecurs \n");*/
@@ -436,6 +440,7 @@ static typeuberdiskloaf zzzerouberloaf;
 static void uniqueoutloaf(typecuc *father) {
     typeuberdiskloaf loaf;
     typediskloafptr oldloaf;
+    typeblockowner owner;
     INT size;
     UINT temp;
     INT newloaf;
@@ -453,7 +458,8 @@ static void uniqueoutloaf(typecuc *father) {
     }
     size = packloaf(father, (typediskloaf *)&loaf, 0);
     oldloaf = father->sonorigin;
-    father->sonorigin = partialdiskalloc(size, &newloaf);
+    crumowner((typecorecrum *)father, &owner);
+    father->sonorigin = partialdiskalloc(size, &owner, &newloaf);
     /*dumphexstuff(&loaf);*/
     (void)humber3put(size, (humber)&loaf, &temp);
     /*dumphexstuff(&loaf);*/

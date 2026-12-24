@@ -61,6 +61,7 @@ typedef struct spaceentry {
     int loaves;       /* loaves in the block (its header's count) */
     uint64_t dead[2]; /* bit i set: loaf i is dead */
     INT livebytes;    /* bytes of live loaves */
+    typeblockowner owner;
 } spaceentry;
 
 #define SPACEBUCKETS 4096
@@ -116,22 +117,33 @@ void spacereset(void) {
 
 /* partialdiskalloc() has given out a loaf of size bytes at p: in a block
    it just allocated (newblock), or after the last loaf of a fresh one. */
-void spacenewloaf(typediskloafptr p, INT size, bool newblock) {
+void spacenewloaf(typediskloafptr p, INT size, bool newblock, const typeblockowner *owner) {
     spaceentry **pp = spaceslot(p.diskblocknumber), *e = *pp;
 
     if (newblock) {
         if (e || p.insidediskblocknumber != 0)
             gerror("spacenewloaf: a new block that is already in use\n");
         e = newentry(pp, p.diskblocknumber, SPACEFRESH);
+        e->owner = *owner;
     }
     else if (!e || e->state != SPACEFRESH) {
         gerror("spacenewloaf: packing into a committed block\n");
+    }
+    else if (!ownerequal(&e->owner, owner)) {
+        gerror("spacenewloaf: packing into another owner's block\n");
     }
     else if (p.insidediskblocknumber != e->loaves) {
         gerror("spacenewloaf: the new loaf is not the block's next\n");
     }
     e->loaves++;
     e->livebytes += size;
+}
+
+/* TRUE if block is fresh and holds owner's loaves (packing may add one). */
+bool spaceownedby(INT block, const typeblockowner *owner) {
+    spaceentry *e = *spaceslot(block);
+
+    return e && e->state == SPACEFRESH && ownerequal(&e->owner, owner);
 }
 
 /* TRUE if block was allocated since the last checkpoint. */
@@ -162,7 +174,9 @@ void spacekillloaf(typediskloafptr p) {
         e->loaves = (int)(unsigned short)diskntohs(loaf.xuberdiskloaf.numberofunterloafs);
         if (e->loaves > MAXLOAVESPERBLOCK || !(lp = findendofunterloafs((typeuberdiskloaf *)&loaf)))
             gerror("spacekillloaf: corrupt block\n");
-        e->livebytes = (INT)(lp - ((char *)&loaf + SIZEOFUBERDISKHEADER));
+        e->livebytes = (INT)(lp - ((char *)&loaf + blockloavesoffset((typeuberdiskloaf *)&loaf)));
+        if (!blockowner((typeuberdiskloaf *)&loaf, &e->owner))
+            gerror("spacekillloaf: corrupt block\n");
     }
     if (i < 0 || i >= e->loaves)
         gerror("spacekillloaf: no such loaf\n");
@@ -211,4 +225,142 @@ const char *spacestate(INT block, INT *liveloaves, INT *livebytes) {
     *liveloaves = e ? e->loaves - deadcount(e) : 0;
     *livebytes = e ? e->livebytes : 0;
     return !e ? "unknown" : e->state == SPACEFRESH ? "fresh" : "committed";
+}
+
+/* ---------------------------------------------------------- block owners */
+
+/* The address of a granfilade crum: the sum of its and its ancestors'
+   displacements. */
+static void granfaddress(typecorecrum *crum, tumbler *t) {
+    typecorecrum *p;
+
+    tumblerclear(t);
+    for (p = crum; p; p = isfullcrum(p) ? NULL : (typecorecrum *)weakfindfather(p))
+        tumbleradd(t, &p->cdsp.dsas[WIDTH], t);
+}
+
+/*
+ * crumowner(crum, owner) -- whose blocks crum's sons (or, for an apex, the
+ * apex) go in: climb to the apex of crum's enfilade; the granfilade and
+ * the spanfilade own their own blocks, and a POOM's owner is its document,
+ * whose orgl crum in the granfilade is the apex's father.  The crums on
+ * the way are all in memory (a crum is only in memory with its father).
+ */
+void crumowner(typecorecrum *crum, typeblockowner *owner) {
+    typecorecrum *p;
+
+    memset(owner, 0, sizeof(*owner));
+    for (p = crum; !isfullcrum(p); p = (typecorecrum *)weakfindfather(p))
+        ;
+    switch (p->cenftype) {
+        case GRAN:
+            owner->kind = OWNERGRANF;
+            break;
+        case SPAN:
+            owner->kind = OWNERSPANF;
+            break;
+        case POOM:
+            if (!p->leftbroorfather)
+                gerror("crumowner: a POOM without its orgl crum\n");
+            owner->kind = OWNERDOCUMENT;
+            granfaddress(p->leftbroorfather, &owner->doc);
+            break;
+        default:
+            gerror("crumowner: bad enfilade type\n");
+    }
+}
+
+bool ownerequal(const typeblockowner *a, const typeblockowner *b) {
+    tumbler x = a->doc, y = b->doc; /* tumblereq() takes non-const pointers */
+
+    return a->kind == b->kind && (a->kind != OWNERDOCUMENT || tumblereq(&x, &y));
+}
+
+/* Pack owner at p (a kind byte, then for a document its address); the
+   number of bytes. */
+static INT ownerpack(const typeblockowner *owner, char *p) {
+    tumbler t = owner->doc;
+
+    *p = (char)owner->kind;
+    return owner->kind == OWNERDOCUMENT ? 1 + tumblerfixedtoptr(&t, (humber)(p + 1)) : 1;
+}
+
+/* The bytes owner takes in a block header. */
+INT ownersize(const typeblockowner *owner) {
+    char buf[MAXBLOCKOWNERBYTES + 8];
+
+    return ownerpack(owner, buf);
+}
+
+/* Write a new block's header for owner into block: the version, no loaves
+   yet, the owner.  Returns the offset of its first loaf. */
+INT blockstart(typeuberdiskloaf *block, const typeblockowner *owner) {
+    block->versiondisknumber = diskhtonl(1);
+    block->numberofunterloafs = diskhtons(0);
+    return SIZEOFUBERDISKHEADER + ownerpack(owner, (char *)block + SIZEOFUBERDISKHEADER);
+}
+
+/* The offset of the first loaf in block (after its header and owner), or 0
+   if the header is corrupt. */
+INT blockloavesoffset(typeuberdiskloaf *block) {
+    unsigned char *p = (unsigned char *)block + SIZEOFUBERDISKHEADER;
+    UINT n;
+
+    switch (*p) {
+        case OWNERGRANF:
+        case OWNERSPANF:
+            return SIZEOFUBERDISKHEADER + 1;
+        case OWNERDOCUMENT:
+            if (lengthof((humber)(p + 1)) > MAXPACKEDHUMBER)
+                return 0;
+            n = intof((humber)(p + 1)); /* the packed tumbler's length */
+            if (n < 1 || n > MAXPACKEDTUMBLER)
+                return 0;
+            return SIZEOFUBERDISKHEADER + 1 + (INT)n;
+        default:
+            return 0;
+    }
+}
+
+/* The owner recorded in block's header; FALSE if it is corrupt. */
+bool blockowner(typeuberdiskloaf *block, typeblockowner *owner) {
+    char *p = (char *)block + SIZEOFUBERDISKHEADER;
+
+    memset(owner, 0, sizeof(*owner));
+    if (!blockloavesoffset(block))
+        return FALSE;
+    owner->kind = (unsigned char)*p;
+    if (owner->kind == OWNERDOCUMENT)
+        (void)tumblerptrtofixed((humber)(p + 1), &owner->doc);
+    return TRUE;
+}
+
+/* The owner of block p's header must be crum's (CHECK_DISK, when reading
+   the loaf at p into crum or its sons). */
+void checkloafowner(typediskloafptr p, typecorecrum *crum) {
+    typeuberrawdiskloaf loaf;
+    typeblockowner have, want;
+
+    actuallyreadrawloaffromhash(&loaf, p.diskblocknumber);
+    if (!blockowner((typeuberdiskloaf *)&loaf, &have))
+        gerror("checkloafowner: corrupt block header\n");
+    crumowner(crum, &want);
+    if (!ownerequal(&have, &want)) {
+#if DEBUG_DISK
+        fprintf(stderr, "block %" XU_PRId ": owner kind %" XU_PRId ", expected %" XU_PRId "\n",
+                (INT)p.diskblocknumber, have.kind, want.kind);
+        dumptumbler(&have.doc);
+        dumptumbler(&want.doc);
+#endif
+        gerror("checkloafowner: the block belongs to another owner\n");
+    }
+}
+
+/* The owner of a fresh block (for writing its header). */
+void spaceowner(INT block, typeblockowner *owner) {
+    spaceentry *e = *spaceslot(block);
+
+    if (!e)
+        gerror("spaceowner: block not known\n");
+    *owner = e->owner;
 }

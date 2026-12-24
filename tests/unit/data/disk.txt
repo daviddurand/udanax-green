@@ -452,7 +452,7 @@ scenario loaves-survive-reopen
     open new
     put A 100 56.0 new
     put B 150 56.1 old
-    put C 900 57.0 new
+    put C 800 57.0 new
     close
     reopen existing
     get A
@@ -473,14 +473,66 @@ scenario loaves-survive-reopen
     count 58 2
 end
 
+# The largest loaf (MAXUNTERLOAFSPACE: 952, 927 or 847 bytes with 11, 16
+# or 32 tumbler places) fits any block, whatever the length of its owner's
+# address; a granfilade block (a one-byte owner) has 65, 90 or 170 bytes
+# left.  (Best fit only offers a block whose free space is in a higher
+# 50-byte bucket than the loaf.)
 scenario full-block
     open new
-    put A 1018 56.0 new # exactly fills the block
+    p11 put A 952 56.0 new
+    p16 put A 927 56.0 new
+    p32 put A 847 56.0 new
     get A
-    put B 10 57.0 new
-    fits 10 57
+    blockowner 56 granf 7
+    put B 10 56.1 old               # 55, 80 or 160 bytes left
+    p11 fits 49 56
+    p11 fits 50 none
+    p16 fits 49 56
+    p16 fits 50 none
+    p32 fits 149 56
+    p32 fits 150 none
     get A
     get B
+end
+
+scenario documents-and-granf-do-not-share-blocks
+    open new
+    put A 100 56.0 new
+    owner 1.1.0.1.0.1
+    put B 100 57.0 new
+    blockowner 57 1.1.0.1.0.1 15
+    put C 100 57.1 old
+    owner 1.1.0.1.0.2
+    put D 100 58.0 new
+    owner granf
+    put E 100 56.1 old
+    owner spanf
+    put F 100 59.0 new
+    blockowner 59 spanf 7
+    get A
+    get B
+    get C
+    get D
+    get E
+    get F
+    blockowner 56 granf 7
+end
+
+# An address of the most places, each of the largest digit, takes the most
+# room in the header; the largest loaf still fits after it.
+scenario longest-owner
+    open new
+    p11 owner 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647
+    p11 put A 952 56.0 new
+    p11 blockowner 56 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647 64
+    p16 owner 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647
+    p16 put A 927 56.0 new
+    p16 blockowner 56 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647 89
+    p32 owner 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647
+    p32 put A 847 56.0 new
+    p32 blockowner 56 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647 170
+    get A
 end
 
 scenario small-loaves-fill-a-block
@@ -498,7 +550,7 @@ end
 
 scenario loaf-ending-6-bytes-before-block-end
     open new
-    put A 518 56.0 new # 500 bytes free
+    put A 517 56.0 new # 500 bytes free
     put B 493 56.1 old
     get A
     get B
@@ -508,7 +560,7 @@ end
 # tail (writeloaf() copied 6 bytes less than partialdiskalloc() gave out).
 scenario loaf-filling-a-block-exactly
     open new
-    put A 518 56.0 new # 500 bytes free
+    put A 517 56.0 new # 500 bytes free
     put B 499 56.1 old
     get A
     get B
@@ -641,25 +693,38 @@ end
 # corrupt table) is dropped instead of indexing past the bucket table.
 scenario free-table-bad-entry
     open new
-    alloc 56
+    p11 put A 952 56.0 new          # fresh, at most 170 bytes free
+    p16 put A 927 56.0 new
+    p32 put A 847 56.0 new
     addfree 56 2000
-    fits 10 none
+    fits 200 none
     addfree 56 65535
-    fits 10 none
-    addfree 56 1018
-    fits 10 56
+    fits 200 none
+    addfree 56 1017                 # the most an empty block has
+    fits 200 56
 end
 
 # ------------------------------------------------- loaves that do not fit
 
-# A block holds at most 1018 bytes of loaves; a bigger loaf used to make the
-# free space negative (an out-of-bounds bucket index) and was truncated.
-scenario loaf-over-1018-bytes-aborts
+# A loaf may have at most MAXUNTERLOAFSPACE bytes (so that it fits a block
+# whatever its owner); a bigger loaf used to make the free space negative
+# (an out-of-bounds bucket index) and was truncated.
+scenario loaf-over-the-largest-aborts-p11
     open new
-    put A 1019 abort
+    p11 put A 953 abort
 end
 
-scenario loaf-over-1018-bytes-after-others-aborts
+scenario loaf-over-the-largest-aborts-p16
+    open new
+    p16 put A 928 abort
+end
+
+scenario loaf-over-the-largest-aborts-p32
+    open new
+    p32 put A 848 abort
+end
+
+scenario loaf-over-the-largest-after-others-aborts
     open new
     put A 100 56.0 new
     put B 1200 abort
@@ -673,24 +738,24 @@ scenario find-inside-past-the-end
     open new
     put A 100 56.0 new
     put B 200 56.1 old
-    inside 56 0 6
-    inside 56 1 106
+    inside 56 0 7                   # after the 7-byte header (granf owner)
+    inside 56 1 107
     inside 56 2 none
     inside 56 50 none
     inside 56 -1 none
-    loafend 56 306
+    loafend 56 307
     readat 56.2 abort
 end
 
-# A block whose count and lengths are garbage: the walkers stop at the end
-# of the block instead of reading past it.
+# A block whose header is garbage: the walkers find no loaves instead of
+# reading past the block.  (0x7f is no owner kind.)
 scenario corrupt-block
     open new
     alloc 56
-    rawwrite 56 7f                  # count 0x7f7f, each "loaf" 127 bytes
-    inside 56 7 895                 # 6 + 7 * 127
-    inside 56 8 none                # would end past the block
-    live 56 8
+    rawwrite 56 7f                  # count 0x7f7f, owner kind 0x7f
+    inside 56 0 none
+    inside 56 8 none
+    live 56 0
     loafend 56 none
     readat 56.20 abort
 end
@@ -735,18 +800,18 @@ end
 
 scenario rewrite-that-does-not-fit-aborts
     open new
-    put A 518 56.0 new
+    put A 517 56.0 new
     put B 499 56.1 old # one byte left
-    resize A 520 abort
+    resize A 519 abort
 end
 
 # deallocateinloaf() (used only by the disabled newpartialdiskfree()) used
 # to copy from past the end of the block.
 scenario deallocate-in-loaf
     open new
-    put A 518 56.0 new
+    put A 517 56.0 new
     put B 499 56.1 old
-    dealloc 56 0 517
+    dealloc 56 0 516
     get B
     live 56 1
     dealloc 56 1 498

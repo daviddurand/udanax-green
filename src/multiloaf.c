@@ -126,7 +126,7 @@ void addtofreediskstructures(freediskentry *diskentry) {
        The free space is now read unsigned, and an entry that cannot be right
        (more than a block can hold, e.g. a corrupt table on disk) is dropped:
        its block is just not offered for partial allocation. */
-    if (freespaceof(diskentry) > MAXUNTERLOAFSPACE) {
+    if (freespaceof(diskentry) > MAXBLOCKFREESPACE) {
         fprintf(stderr, "dropping bad free-space entry: block %" XU_PRId ", %" XU_PRId " bytes\n",
                 (INT)diskntohl(diskentry->partialdiskblocknumber), freespaceof(diskentry));
         free(newde);
@@ -149,15 +149,6 @@ void addtofreediskstructures(freediskentry *diskentry) {
 
     /*dumpincoretables();*/
     /*fprintf(stderr,"exiting addtofreediskstructures\n");*/
-}
-
-void addallocatedloaftopartialallocedtables(typediskloafptr dp, INT size) {
-    freediskentry stuff;
-    /*fprintf(stderr,"addallocatedloaftopartialallocedtables entering\n");*/
-    stuff.partialdiskblocknumber = diskhtonl((int32_t)dp.diskblocknumber);
-    stuff.freespaceinloaf = diskhtons(sizeof(typeuberrawdiskloaf) - size - SIZEOFUBERDISKHEADER);
-    addtofreediskstructures(&stuff);
-    /*fprintf(stderr,"addallocatedloaftopartialallocedtables exiting\n");*/
 }
 
 /*
@@ -247,8 +238,8 @@ void adjustfreespaceinblock(INT diskblocknumber, INT delta) {
     newsize = freespaceof(e) + delta;
     if (newsize < 0)
         newsize = 0;
-    if (newsize > MAXUNTERLOAFSPACE)
-        newsize = MAXUNTERLOAFSPACE;
+    if (newsize > MAXBLOCKFREESPACE)
+        newsize = MAXBLOCKFREESPACE;
     changefreediskstructures(e, newsize);
 }
 
@@ -259,7 +250,9 @@ INT fdhash(INT diskblocknumber) {
 }
 #define BESTFIT
 #ifdef BESTFIT
-freediskentry *findfreeenoughloafinbucket(INT size) {
+/* A fresh block of owner's with room for a loaf of size bytes (only
+   blocks whose free space is in a higher bucket than size), or NULL. */
+freediskentry *findfreeenoughloafinbucket(INT size, const typeblockowner *owner) {
     INT i;
     freediskconscell *ptr;
 
@@ -267,7 +260,8 @@ freediskentry *findfreeenoughloafinbucket(INT size) {
         /* Fixed: the increment was "ptr->next" (no assignment), so this looped
            forever if the first entry in a bucket was too small. */
         for (ptr = fdorderedtable[i]; ptr; ptr = ptr->next) {
-            if (freespaceof(ptr->stuff) >= size) {
+            if (freespaceof(ptr->stuff) >= size &&
+                spaceownedby(diskntohl(ptr->stuff->partialdiskblocknumber), owner)) {
                 return (ptr->stuff);
             }
         }
@@ -275,12 +269,13 @@ freediskentry *findfreeenoughloafinbucket(INT size) {
     return NULL;
 }
 #else /*worst fit*/
-freediskentry *findfreeenoughloafinbucket(INT size) {
+freediskentry *findfreeenoughloafinbucket(INT size, const typeblockowner *owner) {
     INT i;
     freediskconscell *ptr;
     for (i = NUMBEROFFREEDISKBUCKETS - 1; i >= size / SIZEOFFREEDISKBUCKET; i--) {
         for (ptr = fdorderedtable[i]; ptr; ptr = ptr->next) {
-            if (diskntohs(ptr->stuff->freespaceinloaf) >= size) {
+            if (diskntohs(ptr->stuff->freespaceinloaf) >= size &&
+                spaceownedby(diskntohl(ptr->stuff->partialdiskblocknumber), owner)) {
                 return (ptr->stuff);
             }
         }
@@ -288,7 +283,12 @@ freediskentry *findfreeenoughloafinbucket(INT size) {
     return NULL;
 }
 #endif
-typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
+/*
+ * partialdiskalloc(size, owner, newloafp) -- room for a loaf of size bytes
+ * of owner's: after the last loaf of a fresh block of owner's with room for
+ * it, or else (*newloafp TRUE) at the start of a newly allocated block.
+ */
+typediskloafptr partialdiskalloc(INT size, const typeblockowner *owner, INT *newloafp) {
     freediskentry diskentry, *freeentry;
     typediskloafptr dlp;
     typeuberdiskloaf loaf;
@@ -309,15 +309,16 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
 #endif
         gerror("partialdiskalloc: loaf does not fit in a block\n");
     }
-    freeentry = findfreeenoughloafinbucket(size);
+    freeentry = findfreeenoughloafinbucket(size, owner);
     /*fprintf(stderr,"partialdiskalloc freeentry = %x\n",freeentry);*/
     if (!freeentry) {
         dlp = diskalloc();
         dlp.insidediskblocknumber = 0 /*1*/;
         diskentry.partialdiskblocknumber = diskhtonl((int32_t)dlp.diskblocknumber);
-        diskentry.freespaceinloaf = diskhtons(NUMBYTESINLOAF - size - SIZEOFUBERDISKHEADER);
+        diskentry.freespaceinloaf =
+            diskhtons(NUMBYTESINLOAF - SIZEOFUBERDISKHEADER - ownersize(owner) - size);
         addtofreediskstructures(&diskentry);
-        spacenewloaf(dlp, size, TRUE);
+        spacenewloaf(dlp, size, TRUE, owner);
         /*fprintf(stderr,"partialdiskblock returning TRUE with diskblocknumber = %d\n",dlp.diskblocknumber);*/
         *newloafp = TRUE;
         return (dlp);
@@ -340,7 +341,7 @@ typediskloafptr partialdiskalloc(INT size, INT *newloafp) {
             gerror("partialdiskalloc insidediskblocknumber >100\n");
         }
         changefreediskstructures(freeentry, freespaceof(freeentry) - size);
-        spacenewloaf(dlp, size, FALSE);
+        spacenewloaf(dlp, size, FALSE, owner);
         *newloafp = FALSE;
         /*fprintf(stderr,"leaving partialdiskalloc o\n");*/
         return (dlp);
@@ -498,7 +499,9 @@ INT numberofliveunterloafs(typeuberdiskloaf *loafp) {
     UINT temp;
 
     ret = 0;
-    lp = /*(char *)&loafp->fakepartialuberloaf;*/ (char *)loafp + SIZEOFUBERDISKHEADER;
+    if (!blockloavesoffset(loafp))
+        return 0; /* corrupt header */
+    lp = (char *)loafp + blockloavesoffset(loafp);
     number = (unsigned short)diskntohs(loafp->numberofunterloafs);
     for (i = 0; i < (INT)number; i++) {
         if (!(temp = unterloafsize(lp, end)))
@@ -519,7 +522,9 @@ char *findendofunterloafs(typeuberdiskloaf *loafp) {
     UINT number, temp;
     INT i;
 
-    lp = (char *)loafp + SIZEOFUBERDISKHEADER;
+    if (!blockloavesoffset(loafp))
+        return NULL; /* corrupt header */
+    lp = (char *)loafp + blockloavesoffset(loafp);
     number = (unsigned short)diskntohs(loafp->numberofunterloafs);
     for (i = 0; i < (INT)number; i++) {
         if (!(temp = unterloafsize(lp, end)))
@@ -538,7 +543,9 @@ char *findinsideloaf(typeuberdiskloaf *loafp, INT ninsideloaf) {
     /*fprintf(stderr,"findinsideloaf ninsideloaf = %x \n",ninsideloaf);*/
     /*fprintf(stderr,"findinsideloaf loafp = %x \n",loafp);*/
     /*fprintf(stderr,"findinsideloaf lp = %x \n",lp);*/
-    lp = /*(char *)&loafp->fakepartialuberloaf;*/ (char *)loafp + SIZEOFUBERDISKHEADER;
+    if (!blockloavesoffset(loafp))
+        return NULL; /* corrupt header */
+    lp = (char *)loafp + blockloavesoffset(loafp);
 
     number = (unsigned short)diskntohs(loafp->numberofunterloafs);
     /*fprintf(stderr,"findinsideloaf number = %x \n",number);*/

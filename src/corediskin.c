@@ -136,6 +136,9 @@ void inloaf(typecuc *father) {
     if (father->leftson)
         gerror("Its already got sons, and we aren't going to use pseudo-crums!\n");
     readloaf(&loaf, father->sonorigin);
+#if CHECK_DISK
+    checkloafowner(father->sonorigin, (typecorecrum *)father);
+#endif
     unpackloaf(father->sonorigin.insidediskblocknumber, &loaf, father);
 }
 void inorgl(typecbc *granorglptr) {
@@ -191,6 +194,9 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     ptr->leftbroorfather = (typecorecrum *)granorglptr;
     granorglptr->cinfo.granstuff.orglstuff.orglptr = (typecuc *)ptr;
     granorglptr->cinfo.granstuff.orglstuff.orglincore = TRUE;
+#if CHECK_DISK
+    checkloafowner(granorglptr->cinfo.granstuff.orglstuff.diskorglptr, (typecorecrum *)ptr);
+#endif
     rejuvinate((typecorecrum *)ptr);
 
     /*checknumofsons(ptr);*/
