@@ -10,10 +10,6 @@
 
 #include "crum.h"
 
-#ifndef RESERVED
-#define RESERVED -1 /*in this file, this is used to flag calls from coredisk*/
-#endif
-
 bool is2dcrum(typecorecrum *ptr) {
     return (ptr->cenftype != GRAN);
 }
@@ -167,21 +163,21 @@ typecorecrum *findrightmostbro(typecorecrum *leftbro) {
 }
 
 typecorecrum *findleftson(register typecuc *ptr) {
-    INT oldage;
+    bool oldreserved;
     if (ptr == NULL)
         return (NULL);
-    oldage = ptr->age;
+    oldreserved = ptr->reserved;
     if (ptr->leftson == NULL) {
         if (ptr->sonorigin.diskblocknumber == DISKPTRNULL) {
             return (NULL);
         }
         /* Fixed: reserve() calls gerror() if the crum is already RESERVED, yet
-           the "oldage != RESERVED" test below shows that case was expected: a
+           the "!oldreserved" test below shows that case was expected: a
            RESERVED father whose sons were still on disk aborted here instead
            of being loaded.  An already reserved crum is already protected
            from the grim reaper while its sons are read, and stays reserved
            for whoever reserved it. */
-        if (oldage != RESERVED)
+        if (!oldreserved)
             reserve((typecorecrum *)ptr);
         if (ptr->sonorigin.diskblocknumber == 0) {
 #if DEBUG_ENF
@@ -191,7 +187,7 @@ typecorecrum *findleftson(register typecuc *ptr) {
         }
         inloaf(ptr);
         /* THIS IS A REAL REJUVINATE FOR A RESERVE*/
-        if (oldage != RESERVED) /* zzz experimental zz */
+        if (!oldreserved) /* zzz experimental zz */
             rejuvinate((typecorecrum *)ptr);
     }
     rejuvinateifnotRESERVED(ptr->leftson);

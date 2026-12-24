@@ -118,14 +118,16 @@ void splitcrumpm(typecuc *father) {
 void peelcrumoffnd(typecorecrum *ptr) {
     typecuc *father;
     typecorecrum *new;
-    INT ofatherage, optrage;
+    bool ofatherreserved, optrreserved;
     /* fprintf(stderr,"peelcrumoffnd\n");       */
     if (isfullcrum(ptr)) {
         gerror("peeloffcurmnd called with fullcrum");
     }
     father = findfather(ptr);
-    ofatherage = father->age;
-    optrage = ptr->age;
+    ofatherreserved = father->reserved;
+    optrreserved = ptr->reserved;
+    father->reserved = FALSE;
+    ptr->reserved = FALSE;
     father->age = NEW;
     ptr->age = NEW;
     reserve((typecorecrum *)father);
@@ -139,11 +141,11 @@ void peelcrumoffnd(typecorecrum *ptr) {
     rejuvinate(new);
     rejuvinate(ptr);
     rejuvinate((typecorecrum *)father);
-    if (ofatherage == RESERVED) {
-        father->age = RESERVED;
+    if (ofatherreserved) {
+        father->reserved = TRUE;
     }
-    if (optrage == RESERVED) {
-        ptr->age = RESERVED;
+    if (optrreserved) {
+        ptr->reserved = TRUE;
     }
     ivemodified(ptr);
     setwispupwards(father, 0);

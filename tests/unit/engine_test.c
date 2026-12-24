@@ -367,7 +367,7 @@ static bool op_reservedleftson(char **in, char **out) {
     }
     reserve((typecorecrum *)apex);
     son = findleftson(apex);
-    if (apex->age != RESERVED) {
+    if (!apex->reserved) {
         tl_fail("findleftson() released a crum reserved by its caller");
         return FALSE;
     }

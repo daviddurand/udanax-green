@@ -123,7 +123,7 @@ void grimlyreap(void) {
             xgrabmorecore();
             break;
         }
-        if (grimreaper->age == RESERVED) {
+        if (grimreaper->reserved) {
             continue;
         }
         if (isreapable(&eh, grimreaper)) {
@@ -139,16 +139,8 @@ void grimlyreap(void) {
             }
         }
         ++reapnumber;
-        /* REVIEW(c17): ages only grow here, and age is an unsigned char
-           whose top value 0xff is RESERVED: a crum skipped 254 times (each
-           call can go round the ring up to 10 times when nothing can be
-           reaped) becomes RESERVED for good -- never reaped again, and
-           freecrum() of it aborts ("freecrum called with RESERVED crum"),
-           e.g. when writeenfilades() or diskflush() later frees it.  Seen
-           after 50 calls that found nothing to reap; a long-running backend
-           can get there through crums that stay unreapable.  Found by
-           tests/unit (xfail NEW-credel.c:reaper-age). */
-        grimreaper->age++;
+        if (grimreaper->age < AGEMAX)
+            grimreaper->age++;
     }
     ingrimreaper = FALSE;
 }
@@ -160,7 +152,7 @@ bool isreapable(int *fuckinap, typecorecrum *localreaper) {
     *fuckinap = 0;
     if (!localreaper)
         gerror("localreaper NULL\n");
-    if (localreaper->age < OLD || localreaper->age == RESERVED) {
+    if (localreaper->age < OLD || localreaper->reserved) {
         *fuckinap = 1;
         return (FALSE);
     }
@@ -182,7 +174,7 @@ bool isreapable(int *fuckinap, typecorecrum *localreaper) {
                     return (FALSE);
                 }
 
-                if (p->age < OLD || p->age == RESERVED) {
+                if (p->age < OLD || p->reserved) {
                     return (FALSE);
                 }
                 if (p->height > 0 && ((typecuc *)p)->leftson) {
@@ -201,7 +193,7 @@ bool isreapable(int *fuckinap, typecorecrum *localreaper) {
                 if (p->modified) {
                     return (FALSE);
                 }
-                if (p->age < OLD || p->age == RESERVED) {
+                if (p->age < OLD || p->reserved) {
                     return (FALSE);
                 }
                 if (p->height > 0 && ((typecuc *)p)->leftson) {
@@ -235,7 +227,7 @@ bool isreapable(int *fuckinap, typecorecrum *localreaper) {
             }
         }
         for (p = weakfindleftmostbro(localreaper); p; p = p->rightbro) {
-            if (p->age < OLD || p->age == RESERVED) {
+            if (p->age < OLD || p->reserved) {
                 return (FALSE);
             }
             if (p->height == 0 && p->cenftype == GRAN &&
@@ -252,7 +244,7 @@ bool isreapable(int *fuckinap, typecorecrum *localreaper) {
                 if (p->modified) {
                     return (FALSE);
                 }
-                if (p->age < OLD || p->age == RESERVED) {
+                if (p->age < OLD || p->reserved) {
                     return (FALSE);
                 }
                 if (p->height > 0 && ((typecuc *)p)->leftson) {
@@ -266,7 +258,7 @@ bool isreapable(int *fuckinap, typecorecrum *localreaper) {
                 if (p->modified) {
                     return (FALSE);
                 }
-                if (p->age < OLD || p->age == RESERVED) {
+                if (p->age < OLD || p->reserved) {
                     return (FALSE);
                 }
                 if (p->height > 0 && ((typecuc *)p)->leftson) {
@@ -306,7 +298,7 @@ void reap(typecorecrum *localreaper) {
 }
 
 void testforrejuvinate(register typecorecrum *ptr) {
-    if (ptr->age == RESERVED) {
+    if (ptr->reserved) {
         if (!reservnumber)
             gerror("There shouldn't be any more reserved.\n");
         --reservnumber;
@@ -315,7 +307,7 @@ void testforrejuvinate(register typecorecrum *ptr) {
 
 void funcrejuvinate(/* inner if is testing very useful test */
                     register typecorecrum *ptr) {
-    if (ptr->age == RESERVED) {
+    if (ptr->reserved) {
         if (!reservnumber) {
 #if DEBUG_ALLOC
             dump(ptr);
@@ -324,6 +316,7 @@ void funcrejuvinate(/* inner if is testing very useful test */
         }
         --reservnumber;
     }
+    ptr->reserved = FALSE;
     ptr->age = NEW;
 }
 
@@ -332,13 +325,13 @@ void reserve(typecorecrum *ptr) {
 #if DEBUG_ALLOC
     foopointer("reserve\n", ptr);
 #endif
-    if (ptr->age != RESERVED) {
+    if (!ptr->reserved) {
         ++reservnumber;
     }
     else {
         gerror("reserve already reserved \n");
     }
-    ptr->age = RESERVED;
+    ptr->reserved = TRUE;
 }
 
 void testforreservedness(char *msg) {
@@ -348,7 +341,7 @@ void testforreservedness(char *msg) {
 
     for (ptr = grimreaper, first = TRUE; ptr && (first ? TRUE : ptr != grimreaper);
          ptr = ptr->nextcrum, first = FALSE)
-        if (ptr->age == RESERVED) {
+        if (ptr->reserved) {
             ++numreserved;
             if (TRUE || debug)
                 dump(ptr);
@@ -391,7 +384,7 @@ void subtreefree(typecorecrum *ptr) {
 }
 
 void freecrum(typecorecrum *ptr) {
-    if (ptr->age == RESERVED)
+    if (ptr->reserved)
         gerror("freecrum called with RESERVED crum.\n");
     if (grimreaper == ptr) {
         grimreaper = grimreaper->nextcrum;
@@ -506,6 +499,7 @@ typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allo
     ptr->modified = TRUE /*FALSE*/;
     ptr->isleftmost = FALSE;
     ptr->age = NEW;
+    ptr->reserved = FALSE;
     ptr->leftbroorfather = NULL;
     ptr->rightbro = NULL;
     clear(&ptr->cdsp, sizeof(ptr->cdsp));

@@ -24,15 +24,15 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 26 |
+| Logic errors | 25 |
 | Server robustness / security | 14 |
 | Error handling / crash consistency | 13 |
 | Use-after-free / leaks / stale data | 5 |
 | Portability | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **61** |
+| **Total** | **60** |
 
-## Logic errors (26)
+## Logic errors (25)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
@@ -42,8 +42,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
 - `src/credel.c:97` -- several problems with this block. (1) After the post-increment reaplevel is >= 2 whenever the outer test is true, so the "Recursive grimreaper call" message can never print.
-- `src/credel.c:142` -- ages only grow here, and age is an unsigned char whose top value 0xff is RESERVED: a crum skipped 254 times (each call can go round the ring up to 10 times when nothing can be reaped) becomes RESERVED for good -- neve...
-- `src/credel.c:604` -- these extra chunks lie outside zzallocbot..zzalloctop and baseallocated, so checkalloc()/lookatalloc() never see them.
+- `src/credel.c:598` -- these extra chunks lie outside zzallocbot..zzalloctop and baseallocated, so checkalloc()/lookatalloc() never see them.
 - `src/disk.c:140` -- this repeats the test above, so it is dead code; the shrinking case (newlength < oldlength) never moves the following bytes, and humberput() below then writes a shorter refcount, leaving a stale byte that misaligns ev...
 - `src/disk.c:150` -- sign inverted. When the refcount humber grows by (newlength - oldlength) bytes the loaf gets that much LARGER, so this should be size + newlength - oldlength.
 - `src/do1.c:105` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...

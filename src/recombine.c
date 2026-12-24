@@ -44,7 +44,7 @@ void recombineseq(typecuc *father) {
     for (sptr = getleftson(father); sptr && sptr->rightbro; sptr = macrogetrightbro(sptr)) {
         ptr = (typecuc *)sptr;
 
-        if (ptr->age == RESERVED)
+        if (ptr->reserved)
             continue;
         if (ptr->leftson && roomformoresons(ptr)) {
             if (((typecuc *)ptr->rightbro)->leftson) {
@@ -70,7 +70,7 @@ void takeovernephewsseq(typecorecrum *me) {
     for (ptr = (typecuc *)getleftson((typecuc *)(routinegetrightbro(me)));
          ptr && roomformoresons((typecuc *)me); ptr = (typecuc *)next) {
         next = (typecorecrum *)routinegetrightbro((typecorecrum *)ptr);
-        if (ptr->age == RESERVED)
+        if (ptr->reserved)
             continue;
         disown((typecorecrum *)ptr);
         adopt((typecorecrum *)ptr, RIGHTMOSTSON, me);
@@ -141,7 +141,7 @@ bool ishouldbother(typecuc *dest, typecuc *src) {
             return (FALSE);
         }
     }
-    if (dest->age == RESERVED || src->age == RESERVED)
+    if (dest->reserved || src->reserved)
         return (FALSE);
     return (dest->numberofsons + src->numberofsons <=
                 (dest->height > 1 ? MAXUCINLOAF : MAX2DBCINLOAF) &&

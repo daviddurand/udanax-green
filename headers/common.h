@@ -158,13 +158,12 @@ extern long ntaskorcommand; /* defined in init.c */
  * truncates on 64-bit targets.  The value of this macro is never used (it is
  * only evaluated for its side effect), so the arm is now just 0.
  */
-#define rejuvinateifnotRESERVED(x) (((x)->age == RESERVED) ? 0 : ((x)->age = NEW))
+#define rejuvinateifnotRESERVED(x) (((x)->reserved) ? 0 : ((x)->age = NEW))
 
 #define rejuvinate(x)                                                                              \
-    ((x)->age == RESERVED)                                                                         \
-        ? (reservnumber ? --reservnumber : testforrejuvinate((typecorecrum *)(x)))                 \
-        : 0,                                                                                       \
-        (x)->age = NEW
+    ((x)->reserved) ? (reservnumber ? --reservnumber : testforrejuvinate((typecorecrum *)(x)))     \
+                    : 0,                                                                           \
+        (x)->reserved = FALSE, (x)->age = NEW
 /*not needed #define rejuvinate(x) funcrejuvinate(x)*/
 
 #define getrightbro(x) routinegetrightbro((typecorecrum *)(x))

@@ -182,7 +182,7 @@ void assertsubtreeisok(typecorecrum *ptr) {
     }
     assertwidsarepositive(ptr);
     if (!reservnumber) {
-        if (ptr->age == RESERVED) {
+        if (ptr->reserved) {
             dump(ptr);
             gerror("incorrect reserved in assertsubtreeisok");
         }
@@ -316,7 +316,7 @@ void dumphedr(typecorecrumhedr *ptr) {
     fprintf(stderr, "%s %scrum core location = %p\n", temp, full, ptr);
     fprintf(stderr, "height = %x nextcrum = %p  modified = %x\n", ptr->height, ptr->nextcrum,
             ptr->modified);
-    fprintf(stderr, " age = %x ", ptr->age);
+    fprintf(stderr, " age = %x%s ", ptr->age, ptr->reserved ? " reserved" : "");
     fprintf(stderr, "isleftmost = %x leftbro = %p rightbro = %p\n", ptr->isleftmost,
             ptr->leftbroorfather, ptr->rightbro);
     dumpdsp(&ptr->cdsp, ptr->cenftype);
