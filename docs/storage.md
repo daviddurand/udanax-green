@@ -63,9 +63,9 @@ fields, everything else is humbers), but with `WORD_BITS=64` a value of
 | Blocks | Contents |
 |---|---|
 | 0, 1 | checkpoint slots (`typecheckpointslot`, `headers/coredisk.h`) |
-| 2 .. 52 | the free-block bitmap (`diskheader`, `BITMAPDISKLOCATION`, `NUMDISKLOAFSINHEADER` = 51 blocks) |
-| 53 | `PARTIALFREEDISKLOCATION`: reserved; it held the partial-free table, which is no longer saved |
-| 54, 55 | unused (`initheader()` marks whole bytes of the bitmap, so blocks up to 55 start out allocated) |
+| 2 .. 51 | the free-block bitmap (`diskheader`, 51,196 bytes with 1 KB blocks; `BITMAPDISKLOCATION`, `NUMDISKLOAFSINHEADER` = 50 blocks) |
+| 52 | `PARTIALFREEDISKLOCATION`: reserved; it held the partial-free table, which is no longer saved |
+| 53 .. 55 | unused (`initheader()` marks whole bytes of the bitmap, so blocks up to 55 start out allocated) |
 | 56 .. | loaves |
 
 (The numbers follow from the macros with 1024-byte blocks: the bitmap is
@@ -193,7 +193,7 @@ Two allocators work together:
 
 * `diskalloc()` (`src/diskalloc.c`) takes the first free block from the
   **bitmap** (a set bit means free).  The bitmap has `BITMAPSIZE` bytes,
-  so `enf.enf` can hold at most `BITMAPSIZE * 8` = 409,560 blocks (about
+  so `enf.enf` can hold at most `BITMAPSIZE * 8` = 409,536 blocks (about
   400 MB with 1 KB blocks); beyond that `diskalloc()` aborts with "Out of
   diskalloc bitmap space".  (Removing this cap is part of the target,
   section 3.)
@@ -248,7 +248,7 @@ A checkpoint is now:
 
 1. `writeenfilades()`: write every modified crum to fresh blocks; the new
    roots are in `granfroot` and `spanfroot`;
-2. `writeallocinfo()`: write the bitmap in place (blocks 2..52);
+2. `writeallocinfo()`: write the bitmap in place (blocks 2..51);
 3. `fsync()`;
 4. write the other checkpoint slot;
 5. `fsync()`;
@@ -446,7 +446,7 @@ files are refused, not converted (there are no other users of this code).
    left (never freed) until increment 3.
 3. **Block states, fresh-only packing, release of dead loaves** (done):
    `src/diskspace.c` (section 2.7).  The partial-free table is no longer
-   saved or read; block 53 stays reserved.  Every crash point of
+   saved or read; block 52 stays reserved.  Every crash point of
    `engine-crash.txt` now recovers the last checkpoint.  Still missing
    from the design: per-block owners (the next step), and the leaks of
    section 2.7.
@@ -454,7 +454,7 @@ files are refused, not converted (there are no other users of this code).
    increment 3, extended to every block, saved copy-on-write at each
    checkpoint and named by the slot, with the free list; it replaces the
    bitmap (and with it the disk-size cap and the in-place write of blocks
-   2..52).  Opening reads it instead of scanning, and a restart no longer
+   2..51).  Opening reads it instead of scanning, and a restart no longer
    forgets dead loaves (leak 2).  New format version.
 5. **`fsync()` and short-I/O checks**: `writecheckpoint()` already
    `fsync()`s before and after the slot; what remains is to treat short
