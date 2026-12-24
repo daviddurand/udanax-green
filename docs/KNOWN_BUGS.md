@@ -24,18 +24,17 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 19 |
+| Logic errors | 18 |
 | Server robustness / security | 14 |
 | Error handling / crash consistency | 5 |
 | Use-after-free / leaks / stale data | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **40** |
+| **Total** | **39** |
 
-## Logic errors (19)
+## Logic errors (18)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
-- `src/context.c:102` -- if c's start equals nextc's start, whereoncontext(nextc) is ONMYLEFTBORDER, which fails "< ONMYLEFTBORDER"; on the next iteration clist==nextc also gives ONMYLEFTBORDER, failing "> ONMYLEFTBORDER", and so on, so c fal...
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
 - `src/credel.c:135` -- several problems with this block. (1) After the post-increment reaplevel is >= 2 whenever the outer test is true, so the "Recursive grimreaper call" message can never print.

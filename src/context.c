@@ -99,13 +99,14 @@ void incontextlistnd(typecontext **clistptr, typecontext *c, INT index) {
     else {
         for (; nextc = clist->nextcontext; clist = nextc) {
             /* in middle */
-            /* REVIEW(c17): if c's start equals nextc's start, whereoncontext(nextc) is
-             * ONMYLEFTBORDER, which fails "< ONMYLEFTBORDER"; on the next iteration clist==nextc
-             * also gives ONMYLEFTBORDER, failing "> ONMYLEFTBORDER", and so on, so c falls
-             * through and is appended at the END of the list, out of index order.  Likely
-             * should be "<= ONMYLEFTBORDER" for nextc. */
+            /* Fixed: c was put before nextc only if it started strictly
+             * before it, so a c starting where nextc starts went past it and
+             * every later context and was appended at the end, out of index
+             * order.  It now goes before nextc, as it already did at the
+             * head of the list.  (No reply is known to show the old order:
+             * span2spanset()'s results are merged by address.) */
             if ((whereoncontext(clist, &grasp.dsas[index], index) > ONMYLEFTBORDER) &&
-                (whereoncontext(nextc, &grasp.dsas[index], index) < ONMYLEFTBORDER)) {
+                (whereoncontext(nextc, &grasp.dsas[index], index) <= ONMYLEFTBORDER)) {
                 /*if (debug) fprintf (stderr, "middle\n"); */
                 c->nextcontext = nextc;
                 clist->nextcontext = c;
