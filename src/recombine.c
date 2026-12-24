@@ -223,24 +223,24 @@ void eatbrossubtreend(typecuc *me, typecuc *bro) {
 
 void takenephewnd(typecuc *me, typecuc *nephew) {
     typecuc *bro;
-    typedsp nephewsgrasp, grasp, offset;
+    typedsp grasp, offset;
 
     ++notakenephewnd;
     bro = (typecuc *)getfather((typecorecrum *)nephew);
     disown((typecorecrum *)nephew);
     dspadd(&bro->cdsp, &nephew->cdsp, &nephew->cdsp, bro->cenftype);
-    adopt((typecorecrum *)nephew, RIGHTMOSTSON, (typecorecrum *)me);
-    prologuend((typecorecrum *)nephew, &bro->cdsp, &nephewsgrasp, (typedsp *)NULL);
-    /*fprintf(stderr,"in takenephewnd calling makeroomnd \n");*/
     /* Fixed: 'offset' was never initialized; it is now cleared, as in
      * eatbrossubtreend, instead of passing stack garbage to makeroomonleftnd. */
     clear(&offset, sizeof(offset));
-    /* REVIEW(c17): the
-     * nephew has already been adopted into me, so if makeroomonleftnd expands me
-     * leftward it adds 'base' to the nephew's cdsp as well -- and that cdsp is the very
-     * 'origin' being passed in -- so the dspsub below leaves the nephew off by 'base'.
-     * eatbrossubtreend does makeroom before relinking; this order looks wrong. */
+    /* Fixed: the nephew was adopted into me before makeroomonleftnd(), so
+     * when me grew leftward to take it in, the nephew's dsp was shifted along
+     * with me's other sons and the dspsub below left it off by the growth.
+     * Room is now made first, as eatbrossubtreend() does.  (Not reached at
+     * present: ishouldbother() lets recombinend() combine two crums only
+     * when their sons fit in one, and then takeovernephewsnd() eats the
+     * whole brother.) */
     makeroomonleftnd(me, &offset, &nephew->cdsp, &grasp);
+    adopt((typecorecrum *)nephew, RIGHTMOSTSON, (typecorecrum *)me);
     dspsub(&nephew->cdsp, &me->cdsp, &nephew->cdsp, me->cenftype);
     if (bro->numberofsons) { /* an emptied bro is freed by the caller */
         setwispupwards(bro, 0);
