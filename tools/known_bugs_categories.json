@@ -35,6 +35,7 @@
  ],
  "notes": {
   "silent truncation. A result that needs more than NPLACES digits (b's f": "Overflow / silent truncation",
+  "the new bottom crum is adopted (and its father marked modified) before": "Use-after-free / leaks / stale data",
   "a short read of the ~50 KB bitmap is accepted; the rest of diskheader ": "Error handling / crash consistency",
   "only -1 is treated as failure; a short write of this ~50 KB bitmap is ": "Error handling / crash consistency",
   "crash-consistency: the checkpoint slot is written last, but blocks the": "Error handling / crash consistency",

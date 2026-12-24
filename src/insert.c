@@ -12,6 +12,17 @@
 
 /* use with GRAN */
 
+/* REVIEW(c17): the new bottom crum is adopted (and its father marked
+   modified) before it has its info and widths: splitcrumupwards() runs
+   first, and any allocation in it can run the grim reaper, which writes out
+   a granfilade subtree that holds the half-made crum -- subtreewriterecurs()
+   then aborts on its garbage infotype ("bad infotypein
+   subtreewriterecursive", or "bad in dumpinfo" with DEBUG_DISK).  A large
+   memory pool hides it (the reaper does not run during a split); with a
+   small one (memory.pool_initial = 16 KB) a document of a few thousand
+   characters aborts.  More generally the reaper must not write out
+   structures a request is in the middle of changing (docs/TODO.md item 2).
+   Found by tests/unit (xfail NEW-insert.c:reap-mid-insert). */
 void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *info) {
     typecrumcontext *context;
     typecorecrum *new;
