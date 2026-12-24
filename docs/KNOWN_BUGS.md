@@ -24,14 +24,14 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 15 |
+| Logic errors | 12 |
 | Server robustness / security | 14 |
 | Error handling / crash consistency | 5 |
 | Use-after-free / leaks / stale data | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **36** |
+| **Total** | **33** |
 
-## Logic errors (15)
+## Logic errors (12)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
@@ -41,9 +41,6 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/do1.c:114` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
 - `src/granf2.c:179` -- a document created under any other account that has no entry still gets the account's own address -- in backenddaemon, whose clients log in with any account (XACCOUNT) and need not create it first.
-- `src/ndcuts.c:60` -- the GRAN case is only half handled.  slicecbcpm treats the crum as 2D: it never splits the text in cinfo.textstuff, and its move2dinfo punning copies just sizeof(tumbler) bytes of the GRAN cinfo union via the type2dcb...
-- `src/ndcuts.c:230` -- the original note also doubted whether peeling ptr's LEFTMOST son onto a RIGHT brother keeps the enfilade ordered; newpeelcrumoffnd() recomputes the son's displacement relative to its new father, which is what nd enfi...
-- `src/ndcuts.c:395` -- this sets the width in EVERY dimension to the cut offset measured in dimension 'index'.
 - `src/orglinks.c:116` -- the V width is rebuilt from the I width via tumblerintdiff, which yields a single INT digit.
 - `src/spanf1.c:234` -- only the FIRST spec's docisa is used as homedoc for every result below, so a multi-document specset reports wrong docs; and if the first item is an ISPANID typespan, "docisa" is read from the span's stream field via t...
 - `src/spanf2.c:33` -- the loop stops before testing the LAST element (it only compares nodes that have a successor), so a link equal to the tail -- including the only element of a one-item list -- is appended again as a duplicate.

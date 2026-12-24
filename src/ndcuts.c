@@ -12,6 +12,12 @@
 void makecutsnd(typecuc *fullcrumptr, typeknives *knives) {
     typewid offset;
 
+    /* Cuts are made only in POOMs (deletend(), rearrangend() and
+       makegappm() are called on documents only): slicecbcpm() splits a
+       bottom crum as one whose widths in both dimensions are the same
+       count, which a granfilade or spanfilade crum is not. */
+    if (fullcrumptr->cenftype != POOM)
+        gerror("makecutsnd: cuts are made only in POOMs\n");
     logbertmodifiedforcrum(fullcrumptr, user);
     clear(&offset, sizeof(offset));
     makecutsdownnd(fullcrumptr, &offset, knives);
@@ -57,13 +63,9 @@ void makecutsbackuptohere(typecuc *ptr, typewid *offset, typeknives *knives) {
             if (whereoncrum((typecorecrum *)ptr, offset, &knives->blades[i], knives->dimension) ==
                 THRUME) {
                 new = (typecuc *)createcrum((INT)ptr->height, (INT)ptr->cenftype);
-                /* REVIEW(c17): possible: the GRAN case is only half handled.  slicecbcpm treats
-                 * the crum as 2D: it never splits the text in cinfo.textstuff, and its move2dinfo
-                 * punning copies just sizeof(tumbler) bytes of the GRAN cinfo union via the
-                 * type2dcbc layout.  A GRAN text crum cut here would get wrong/duplicated text. */
-                if (ptr->cenftype == GRAN) {
-                    ((typecbc *)new)->cinfo.infotype = ((typecbc *)ptr)->cinfo.infotype;
-                }
+                /* Fixed: a GRAN case here copied only the info type and
+                 * then sliced the crum as a 2D one, never splitting its
+                 * text.  Cuts are now made only in POOMs (makecutsnd()). */
                 slicecbcpm((typecorecrum *)ptr, offset, (typecorecrum *)new, &knives->blades[i],
                            knives->dimension);
                 ivemodified((typecorecrum *)ptr);
@@ -227,11 +229,12 @@ int peeloffcorrectson(typecorecrum *ptr, typeknives *knives) {
          * while ptr walked off the end and findrightbro(NULL) dereferenced NULL;
          * and ptr no longer referred to the crum with too many sons, so the
          * uncle/peel below acted on the wrong crum.
-         * REVIEW(c17): the original note also doubted whether peeling ptr's
-         * LEFTMOST son onto a RIGHT brother keeps the enfilade ordered;
-         * newpeelcrumoffnd() recomputes the son's displacement relative to
-         * its new father, which is what nd enfilades rely on, so it is left
-         * as is (possible). */
+         * The original note also doubted whether peeling ptr's LEFTMOST son
+         * onto a RIGHT brother keeps the enfilade ordered.  It does: the
+         * sons of a 2D crum are in no particular order (getorderedsons()
+         * sorts them where it matters), and newpeelcrumoffnd() makes room
+         * in the new father before adopting the son and recomputes its
+         * displacement relative to it. */
         for (bro = findrightbro(ptr); bro; bro = findrightbro(bro)) {
             if (roomformoresons /*!toomanysons*/ ((typecuc *)bro)) {
                 newpeelcrumoffnd(findleftson((typecuc *)ptr), bro);
@@ -392,12 +395,13 @@ void slicecbcpm(typecorecrum *ptr, typewid *offset, typecorecrum *new, tumbler *
         gerror("level mismatch\n");
 
     movewisp(&ptr->cwid, &newwid);
-    /* REVIEW(c17): possible: this sets the width in EVERY dimension to the cut offset
-     * measured in dimension 'index'.  That is only valid when all dimensions have equal
-     * one-story widths (POOM text, where I and V widths match); for a crum whose
-     * widths differ per dimension (e.g. SPAN ORGLRANGE vs SPANRANGE) the other
-     * dimension's width would be corrupted. */
-    for (i = 0; i < widsize(enftype); i++) { /* I really don't understand this loop */
+    /* Fixed (by restriction): this sets the count of the width in every
+     * dimension (keeping each one's exponent) to the cut offset measured in
+     * dimension 'index', which is right only when the widths in all
+     * dimensions are the same count -- a POOM bottom crum, whose I and V
+     * widths are its length -- and would corrupt a spanfilade crum's
+     * ORGLRANGE width.  Cuts are now made only in POOMs (makecutsnd()). */
+    for (i = 0; i < widsize(enftype); i++) {
         newwid.dsas[i].mantissa[0] = localcut.mantissa[0];
         tumblerjustify(&newwid.dsas[i]);
     }
