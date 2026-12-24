@@ -169,14 +169,18 @@ static void findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typ
         gerror("findisatoinsertmoleculegr\n");
 }
 
-/* REVIEW(c17): likely bug: when the hint's address has no entry in the
-   granfilade (e.g. the default account 1.1.0.1 of a fresh enf.enf), the new
-   orgl gets the hint's address itself, so the first document created gets
-   the account's own address 1.1.0.1 instead of 1.1.0.1.0.1.  Its versions
-   (1.1.0.1.1) then parse as account 1.1, so createnewversion of it fails
-   the internal open and aborts (see docreatenewversion()).  Related to the
-   open question in docs/TUMBLERS.md section 8 about how accounts are
-   created.  (xfail NEW-granf2.c:first-document in engine.txt) */
+/* When the hint's address has no entry in the granfilade, the new orgl gets
+   the hint's address itself: this is how CREATENODE_OR_ACCOUNT puts a node
+   or account at the address asked for.
+   Fixed: a fresh enf.enf had no entry for the default account 1.1.0.1, so
+   its first document got the account's own address 1.1.0.1 (and
+   createnewversion of it aborted); a new enf.enf now gets the default
+   account's entry (createdefaultaccount() in entexit.c).
+   REVIEW(c17): a document created under any other account that has no
+   entry still gets the account's own address -- in backenddaemon, whose
+   clients log in with any account (XACCOUNT) and need not create it
+   first.  Creating documents should require the account to exist (or
+   create it). */
 static void klugefindisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr,
                                             typeisa *isaptr) {
     tumblercopy(&hintptr->hintisa, isaptr);

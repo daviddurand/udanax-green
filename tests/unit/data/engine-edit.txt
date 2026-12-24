@@ -3,9 +3,8 @@
 #
 # Every scenario starts from the same document: the first paragraph of
 # docs/TUMBLERS.md section 3 ("A displacement says ..."), 225 characters at
-# V-positions 1.1 to 1.225, in document 1.1.0.1.0.1.  (Two documents are
-# created because the first one gets the account's own address, a known
-# bug; see engine.txt.)  It is versioned as 1.1.0.1.0.1.1, and only the
+# V-positions 1.1 to 1.225, in document 1.1.0.1.0.1 (the first document of
+# the default account 1.1.0.1).  It is versioned as 1.1.0.1.0.1.1, and only the
 # version is edited, so the original keeps the old positions.  After every
 # step three requests show the version's state:
 #
@@ -34,7 +33,7 @@
 # Sensible rearrangements, one after another on the same document.
 scenario rearrange-sensible
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -80,7 +79,7 @@ end
 # overlapping the text after c3) -- see the REVIEW note in edit.c.
 scenario rearrange-4-cuts-first-shorter
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -97,7 +96,7 @@ end
 
 scenario rearrange-4-cuts-first-longer
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -114,7 +113,7 @@ end
 
 scenario rearrange-4-cuts-whole-document
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -133,7 +132,7 @@ end
 # characters.
 scenario rearrange-halves
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -150,7 +149,7 @@ end
 
 scenario rearrange-empty-first-section
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -167,7 +166,7 @@ end
 
 scenario rearrange-empty-second-section
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -184,7 +183,7 @@ end
 
 scenario rearrange-all-cuts-equal
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -200,7 +199,7 @@ end
 
 scenario rearrange-4-cuts-empty-middle
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -217,7 +216,7 @@ end
 
 scenario rearrange-4-cuts-empty-outer-sections
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -234,7 +233,7 @@ end
 
 scenario rearrange-single-characters
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -260,7 +259,7 @@ end
 # behaviour, kept for now (docs/TODO.md item 27).
 scenario rearrange-past-the-end
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -276,7 +275,7 @@ end
 
 scenario rearrange-all-past-the-end
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -296,7 +295,7 @@ end
 # orders unsorted.)
 scenario rearrange-unsorted-3-cuts
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -313,7 +312,7 @@ end
 
 scenario rearrange-unsorted-4-cuts
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -330,7 +329,7 @@ end
 
 scenario rearrange-unsorted-4-cuts-equal-sections
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -347,7 +346,7 @@ end
 
 scenario rearrange-duplicate-4-cuts
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -364,7 +363,7 @@ end
 
 scenario rearrange-reversed-3-cuts
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -386,7 +385,7 @@ end
 # and the document is unchanged.
 scenario rearrange-cut-before-the-text
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -403,7 +402,7 @@ end
 
 scenario rearrange-cut-at-zero
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -420,7 +419,7 @@ end
 
 scenario rearrange-cut-is-a-displacement
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -437,7 +436,7 @@ end
 
 scenario rearrange-cut-in-the-link-subspace
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -454,7 +453,7 @@ end
 
 scenario rearrange-cut-below-a-character
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -474,7 +473,7 @@ end
 # requests).
 scenario rearrange-two-cuts
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -494,7 +493,7 @@ end
 # to its start; a copy from a document that does not exist fails.
 scenario copy
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 35~0.1.1.0.1.0.1~0~
     febe 11~|35~0.1.1.0.1.0.2~2~1~|0~0.1.1.0.1.0.2~0.1.1~1~t4~say\s 11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.2~0~
     febe 2~0.1.1.0.1.0.2~0.1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 2~
@@ -511,7 +510,7 @@ end
 # writing -- answers "?" (it used to answer "3~" before trying).
 scenario rearrange-reports-failure
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 3~0.1.1.0.1.0.9~3~0.1.1~0.1.3~0.1.16~ ?
     febe 3~0.1.1.0.1.0.1~3~0.1.1~0.1.3~0.1.16~ ?
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 35~0.1.1.0.1.0.1~0~
@@ -526,7 +525,7 @@ end
 # last ispan used to be lost when an ispan gave more than one pair.)
 scenario relation-across-ispans
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 35~0.1.1.0.1.0.1~0~
     febe 11~|35~0.1.1.0.1.0.2~2~1~|0~0.1.1.0.1.0.2~0.1.1~1~t4~say\s 11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.2~0~
     febe 2~0.1.1.0.1.0.2~0.1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 2~

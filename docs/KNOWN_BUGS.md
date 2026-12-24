@@ -47,7 +47,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/edit.c:15` -- when the deletion covers every son of the father it finds (e.g.
 - `src/edit.c:144` -- wrong offset. Swapping [c0,c1) with [c2,c3), section 1 ([c0,c1)) should move to start c0+(c3-c2)+(c2-c1), i.e. diff c3-c1, but this computes c2-c0.
 - `src/granf2.c:41` -- this reads the orglstuff arm of the granstuff union before infotype is checked.
-- `src/granf2.c:172` -- when the hint's address has no entry in the granfilade (e.g. the default account 1.1.0.1 of a fresh enf.enf), the new orgl gets the hint's address itself, so the first document created gets the account's own address 1...
+- `src/granf2.c:179` -- a document created under any other account that has no entry still gets the account's own address -- in backenddaemon, whose clients log in with any account (XACCOUNT) and need not create it first.
 - `src/ndcuts.c:60` -- the GRAN case is only half handled.  slicecbcpm treats the crum as 2D: it never splits the text in cinfo.textstuff, and its move2dinfo punning copies just sizeof(tumbler) bytes of the GRAN cinfo union via the type2dcb...
 - `src/ndcuts.c:230` -- the original note also doubted whether peeling ptr's LEFTMOST son onto a RIGHT brother keeps the enfilade ordered; newpeelcrumoffnd() recomputes the son's displacement relative to its new father, which is what nd enfi...
 - `src/ndcuts.c:395` -- this sets the width in EVERY dimension to the cut offset measured in dimension 'index'.
@@ -63,7 +63,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
-- `src/be.c:147` -- crash if the front end disconnects during the handshake (e.g. input "P1~" then EOF): establishprotocol() runs before init(), so granf and spanf are still NULL and diskexit() -> writeenfilades() dereferences them (SIGS...
+- `src/be.c:146` -- crash if the front end disconnects during the handshake (e.g. input "P1~" then EOF): establishprotocol() runs before init(), so granf and spanf are still NULL and diskexit() -> writeenfilades() dereferences them (SIGS...
 - `src/bed.c:102` -- unchecked -- if the log cannot be created (e.g. an unwritable current directory) interfaceinput is NULL, and the unguarded fprintf(interfaceinput, ...) calls in get1fe.c crash the daemon on the first editing request.
 - `src/bed.c:137` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
 - `src/bed.c:163` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.

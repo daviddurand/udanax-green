@@ -112,28 +112,40 @@ end
 
 scenario insert-flush-retrieve
     init
-    febe 11~|35~0.1.1.0.1~2~1~|0~0.1.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1~35~0.1.1.0.1~0~
-    febe 5~1~v~0.1.1.0.1~1~0.1.3~1.4~ 5~1~t4~llo\s
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.4~ 5~1~t4~llo\s
     flush
     # The granf apex is reserved while its sons are still on disk: this
     # used to abort in reserve().
     reservedleftson
-    febe 5~1~v~0.1.1.0.1~1~0.1.1~1.11~ 5~1~t11~hello\sworld
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~ 5~1~t11~hello\sworld
 end
 
 # A vspec naming document 0 used to reach qerror() (abort).
 scenario retrieve-from-document-0
     init
-    febe 11~ 11~0.1.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 5~1~v~0~1~0.1.1~1.13~ ?
-    febe 11~ 11~0.1.1.0.1.0.1~           # the engine still works
+    febe 11~ 11~0.1.1.0.1.0.2~           # the engine still works
 end
 
-# The first document of a fresh enf.enf gets the account's own address
-# (1.1.0.1) instead of 1.1.0.1.0.1 (granf2.c klugefindisatoinsertnonmolecule).
+# The first document of a fresh enf.enf is 1.1.0.1.0.1, under the default
+# account, which a new enf.enf now has (it used to get the account's own
+# address 1.1.0.1, granf2.c klugefindisatoinsertnonmolecule()); its
+# versions work, also after a restart.
 scenario first-document-address
     init
-    xfail NEW-granf2.c:first-document febe 11~ 11~0.1.1.0.1.0.1~
+    febe 11~|11~ 11~0.1.1.0.1.0.1~11~0.1.1.0.1.0.2~
+    febe 13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1.1~ 13~0.1.1.0.1.0.1.1~13~0.1.1.0.1.0.1.1.1~
+    restart
+    init
+    febe 11~|13~0.1.1.0.1.0.1~ 11~0.1.1.0.1.0.3~13~0.1.1.0.1.0.1.2~
+end
+# Creating an account (CREATENODE_OR_ACCOUNT) gives it the requested address
+# when it has no entry yet.
+scenario create-account
+    init
+    febe 38~0.1.1.0.2~ 38~0.1.1.0.2~
 end
 
 # ------------------------------------------- request-level errors (xu_fail)
@@ -169,16 +181,16 @@ end
 # has extra arguments, cannot make its rest be read as further requests.
 scenario framing-discards-the-rest-of-a-request
     init
-    febe 11~11~ 11~0.1.1.0.1~                  # the second 11~ is ignored
-    febe 11~ 11~0.1.1.0.1.0.1~
-    febe 3~0.1.1.0.1~2~0.1.5~0.1.10~ ?         # 2 cuts: fails, rest dropped
-    febe 5~1~v~ ?                              # too short
+    febe 11~11~ 11~0.1.1.0.1.0.1~              # the second 11~ is ignored
     febe 11~ 11~0.1.1.0.1.0.2~
+    febe 3~0.1.1.0.1.0.1~2~0.1.5~0.1.10~ ?     # 2 cuts: fails, rest dropped
+    febe 5~1~v~ ?                              # too short
+    febe 11~ 11~0.1.1.0.1.0.3~
 end
 scenario framing-raw
     init
-    feberaw 3:11~\n\n3:11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~   # newlines between
-    feberaw 0:3:11~ 11~0.1.1.0.1.0.2~          # an empty request: no reply
+    feberaw 3:11~\n\n3:11~ 11~0.1.1.0.1.0.1~11~0.1.1.0.1.0.2~   # newlines between
+    feberaw 0:3:11~ 11~0.1.1.0.1.0.3~          # an empty request: no reply
 end
 # A stream that cannot be followed ends the connection (frontenddied()).
 scenario framing-no-length

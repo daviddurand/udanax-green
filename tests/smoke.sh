@@ -69,7 +69,7 @@ fr() {
 # handshake (P1~), create document (11~), quit (16~)
 mkdir "$TMP/backend" && cd "$TMP/backend" || exit 1
 out=$(printf '\nP1~%s%s' "$(fr 11~)" "$(fr 16~)" | with_timeout 10 "$BUILD_DIR/backend" 2>&1)
-if [ "$out" = "$(printf '\nP1~11~0.1.1.0.1~16~')" ]; then
+if [ "$out" = "$(printf '\nP1~11~0.1.1.0.1.0.1~16~')" ]; then
     pass "backend completes FEBE handshake and creates a document"
 else
     fail "backend (got: $(printf '%s' "$out" | od -c | head -3))"
@@ -80,20 +80,19 @@ mkdir "$TMP/backendlog" && cd "$TMP/backendlog" || exit 1
 printf '\nP1~%s%s' "$(fr 11~)" "$(fr 16~)" |
     with_timeout 10 "$BUILD_DIR/backend" -l transcript >/dev/null 2>&1
 if grep -q '^fe:' transcript 2>/dev/null && grep -q '^be:' transcript &&
-   grep -q '0\.1\.1\.0\.1~' transcript; then
+   grep -q '0\.1\.1\.0\.1\.0\.1~' transcript; then
     pass "backend -l writes a protocol transcript"
 else
     fail "backend -l (transcript: $(od -c transcript 2>&1 | head -3))"
 fi
 
 # --- backend: an address overflow reaches the request dispatcher ------------
-# Versions of versions of 1.1.0.1.0.1 (the second document: the first gets
-# the account's own address, see granf2.c) until the next one would need
-# PLACES + 1 digits.  The overflow is detected in the request's read phase
+# Versions of versions of 1.1.0.1.0.1 (the first document) until the next
+# one would need PLACES + 1 digits.  The overflow is detected in the request's read phase
 # and reported by dorequest() (which still aborts, for now).
 mkdir "$TMP/backend3" && cd "$TMP/backend3" || exit 1
 d=0.1.1.0.1.0.1
-req="$(fr 11~)$(fr 11~)"
+req="$(fr 11~)"
 k=0
 while [ $k -lt $((PLACES - 5)) ]; do req="$req$(fr "13~$d~")"; d="$d.1"; k=$((k + 1)); done
 printf '\nP1~%s%s' "$req" "$(fr 16~)" | with_timeout 10 "$BUILD_DIR/backend" >/dev/null 2>&1
@@ -109,7 +108,7 @@ fi
 # retrieve whose vspec names document 0, which must fail ('?') instead of
 # aborting the backend (do2.c), and quit.
 mkdir "$TMP/backend2" && cd "$TMP/backend2" || exit 1
-d=0.1.1.0.1~
+d=0.1.1.0.1.0.1~
 out=$( (printf '\nP1~'
     fr 11~; fr "35~${d}2~1~"; fr "0~${d}0.1.1~1~t11~hello world"
     fr "5~1~v~${d}1~0.1.3~1.4~"; fr "5~1~v~${d}1~0.1.20~1.3~"; fr "5~1~v~${d}1~0.1.1~1.30~"
@@ -163,8 +162,8 @@ if command -v nc >/dev/null 2>&1; then
     # that arrive together sit unseen in the FILE buffer (see the
     # REVIEW(c17) note in bed.c).
     # The OPEN (35~) with type 7 is invalid and must just fail ('?').
-    out=$( (printf 'SOCKET\n%s\n\nP1~' "$(fr 34~1.1.0.1~)"; sleep 1; fr 11~; sleep 1
-        fr 35~1.1.0.1~7~1~; sleep 1; fr 16~; sleep 1) |
+    out=$( (printf 'SOCKET\n%s\n\nP1~' "$(fr 34~0.1.1.0.1~)"; sleep 1; fr 11~; sleep 1
+        fr 35~0.1.1.0.1.0.1~7~1~; sleep 1; fr 16~; sleep 1) |
         with_timeout 10 nc localhost "$port" 2>&1)
     if kill -0 "$pid" 2>/dev/null; then
         alive=yes
@@ -173,7 +172,7 @@ if command -v nc >/dev/null 2>&1; then
     fi
     kill "$pid" 2>/dev/null
     wait "$pid" 2>/dev/null
-    if [ "$alive" = yes ] && [ "$out" = "$(printf '\nP1~11~1.1.0.1~?16~')" ]; then
+    if [ "$alive" = yes ] && [ "$out" = "$(printf '\nP1~11~0.1.1.0.1.0.1~?16~')" ]; then
         pass "backenddaemon accepts a client, creates a document, rejects a bad OPEN"
     else
         fail "backenddaemon (alive=$alive, got: $(printf '%s' "$out" | od -c | head -3))"
@@ -244,7 +243,7 @@ start_daemon() {
 
 # A normal, paced session: login, handshake, create a document, quit.
 daemon_works() {
-    out=$(febe "$port" "s:SOCKET\\n$(fr 34~1.1.0.1~)\\n\\nP1~" 'r:1' "s:$(fr 11~)" 'r:2' \
+    out=$(febe "$port" "s:SOCKET\\n$(fr 34~0.1.1.0.1~)\\n\\nP1~" 'r:1' "s:$(fr 11~)" 'r:2' \
         "s:$(fr 16~)" 'r:2')
     case $out in
         "$(printf '\nP1~11~')"*16~) return 0 ;;
@@ -260,8 +259,8 @@ stop_daemon() {
 # Clients that go away at awkward moments must be dropped without taking
 # the daemon down or hanging it.
 for bad in 'login:s:SOCKET\n' \
-    "handshake:s:SOCKET\\n$(fr 34~1.1.0.1~)" \
-    "request:s:SOCKET\\n$(fr 34~1.1.0.1~)\\n\\nP1~$(fr 11~)"; do
+    "handshake:s:SOCKET\\n$(fr 34~0.1.1.0.1~)" \
+    "request:s:SOCKET\\n$(fr 34~0.1.1.0.1~)\\n\\nP1~$(fr 11~)"; do
     what=${bad%%:*}
     start_daemon "daemon-eof-$what"
     febe "$port" "${bad#*:}" c >/dev/null

@@ -23,7 +23,7 @@
 # and a new process reads them (restart), twice.
 scenario read-back
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -50,7 +50,7 @@ end
 # the edited document.
 scenario edits-across-restarts
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -138,7 +138,7 @@ end
 # replace the old ones on disk (deletefullcrumandgarbageddescendents()).
 scenario edit-loaded-crums
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -208,7 +208,7 @@ end
 # from enf.enf.
 scenario reap
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -276,7 +276,7 @@ end
 # reaping, a large delete and a rearrangement across the whole text.
 scenario large-document
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -359,7 +359,7 @@ end
 #
 scenario delete-all-but-one-character
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -384,7 +384,7 @@ end
 # connected), then a restart.
 scenario flush-cycles
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees
@@ -441,7 +441,7 @@ end
 # RESERVED crum").  Reserved is now a separate flag.
 scenario reaper-ages-into-reserved
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     reap 1000
     flush
     febe 11~ 11~0.1.1.0.1.0.2~
@@ -452,7 +452,7 @@ end
 # document, which survives a restart and can be written into again.
 scenario delete-everything
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
     xfail NEW-edit.c:delete-all febe 12~0.1.1.0.1.0.1~0.1.1~1.5~ 12~
     xfail NEW-edit.c:delete-all febe 1~0.1.1.0.1.0.1~ 1~0~
@@ -470,7 +470,7 @@ end
 # corediskout.c:395 (the old orgl's subtree is not visited) predict.
 scenario disk-space-is-reused
     init
-    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\sdisplacement\ssays\s"move\sby\sN\sat\slevel\sL":\sits\sleading\szeros\sare\sthe\sexponent\s(the\slevel),\snot\sseparators.\s\sWidths\sof\sspans\sand\sof\senfilade\snodes\s(`cwid`)\sand\snode\soffsets\srelative\sto\stheir\sparent\s(`cdsp`)\sare\sdisplacements. 35~0.1.1.0.1.0.1~0~
     febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
     checktrees

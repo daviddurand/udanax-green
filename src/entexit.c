@@ -14,6 +14,25 @@
 /* Was a tentative definition in coredisk.h. */
 int varcrums;
 
+tumbler defaultaccount = {NULL, 0, 0, 0, {1, 1, 0, 1}}; /* 1.1.0.1 */
+
+/* A new enf.enf gets the granfilade entry of the default account, as
+   CREATENODE_OR_ACCOUNT would make it, so that documents are allocated
+   under it (1.1.0.1.0.1, ...).
+   Fixed: without it the first document of a fresh enf.enf got the
+   account's own address 1.1.0.1 (klugefindisatoinsertnonmolecule() in
+   granf2.c gives a hint address that has no entry to the new orgl), and
+   createnewversion of that document aborted. */
+static void createdefaultaccount(void) {
+    typetask task;
+
+    inittask(&task);
+    if (!docreatenode_or_account(&task, &defaultaccount) ||
+        !isaexistsgr((typecuc *)granf, &defaultaccount))
+        gerror("cannot create the default account in a new enf.enf\n");
+    tfree(&task);
+}
+
 static INT maxthingies;
 static INT numbytesinloaf;
 static INT numdiskblocksinloaf;
@@ -37,5 +56,6 @@ void initmagicktricks(void) {
     else {
         granf = (typegranf)createenf(GRAN);
         spanf = (typespanf)createenf(SPAN);
+        createdefaultaccount();
     }
 }

@@ -202,14 +202,13 @@ static bool op_falloc(char **in, char **out) {
 /* Initialize the engine as backend does, in the current (empty)
    directory, with account 1.1.0.1. */
 static bool op_init(char **in, char **out) {
-    static tumbler account = {NULL, 0, 0, 0, {1, 1, 0, 1}};
 
     febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null", "a");
     debug = FALSE;
     init(1);
     inittask(&task);
     initmagicktricks();
-    movetumbler(&account, &task.account);
+    movetumbler(&defaultaccount, &task.account);
     engineup = TRUE;
     return TRUE;
 }

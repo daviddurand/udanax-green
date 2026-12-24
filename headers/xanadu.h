@@ -14,6 +14,8 @@
 
 #define typegranf INT * /* temp -- INT for alignment */
 extern typegranf granf;
+/* The account of backend's (single) user, 1.1.0.1 (entexit.c). */
+extern tumbler defaultaccount;
 #define typespanf INT * /* temp -- INT for alignment */
 extern typespanf spanf;
 #define typeorgl INT * /* temp -- INT for alignment */

@@ -24,7 +24,6 @@ static char outputbuffer[BUFSIZ];
 static char inputbuffer[BUFSIZ];
 bool logstuff;
 static typetask *taskptrx;
-static tumbler defaultaccount = {NULL, 0, 0, 0, {1, 1, 0, 1}}; /* 1.1.0.1 */
 
 static void usage(const char *progname) {
     fprintf(stderr,
