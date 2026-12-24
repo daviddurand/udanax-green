@@ -200,10 +200,8 @@ static bool restart(const char *expect) {
         tl_fail("cannot reopen enf.enf");
         return FALSE;
     }
-    existing = readallocinfo(fd);
-    if (!existing)
-        writeallocinfo(fd);
     enffiledes = fd;
+    existing = readcheckpoint(fd) && readallocinfo(fd);
     if (expect && strcmp(expect, existing ? "existing" : "new")) {
         tl_fail("reopen: file was %s, expected %s", existing ? "existing" : "new", expect);
         return FALSE;
@@ -232,8 +230,28 @@ static bool op_reopen(char **in, char **out) {
     return restart(out[0]);
 }
 
-static bool op_hasenftops(char **in, char **out) {
-    return want_bool("diskheader.hasenftops", diskheader.hasenftops, out[0]);
+/* Overwrite checkpoint slot N (0 or 1) with garbage. */
+static bool op_corruptslot(char **in, char **out) {
+    INT n;
+    char junk[64];
+
+    if (!tl_parse_int(in[0], &n) || (n != 0 && n != 1))
+        return FALSE;
+    int fd = open("enf.enf", O_RDWR);
+    bool ok;
+
+    memset(junk, 0x5a, sizeof(junk));
+    ok = fd >= 0 &&
+         pwrite(fd, junk, sizeof(junk), (off_t)n * NUMBYTESINLOAF) == (ssize_t)sizeof(junk);
+    if (fd >= 0)
+        close(fd);
+    if (!ok)
+        tl_fail("cannot write slot %d", (int)n);
+    return ok;
+}
+
+static bool op_sequence(char **in, char **out) {
+    return want_int("checkpoint sequence", (long long)checkpointsequence, out[0]);
 }
 
 static bool op_filesize(char **in, char **out) {
@@ -666,7 +684,8 @@ static const tl_op ops[] = {
     {"open", 0, 1, op_open},
     {"close", 0, 0, op_close},
     {"reopen", 0, 1, op_reopen},
-    {"hasenftops", 0, 1, op_hasenftops},
+    {"sequence", 0, 1, op_sequence},
+    {"corruptslot", 1, 0, op_corruptslot},
     {"filesize", 0, 1, op_filesize},
     {"alloc", 0, 1, op_alloc},
     {"allocmany", 1, 1, op_allocmany},

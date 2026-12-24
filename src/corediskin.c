@@ -23,16 +23,14 @@ void initkluge(typecuc **granfptr, typecuc **spanfptr) {
     /*kluge up a bottum crum, use it to read in granf, similarly for spanf*/
     tempcbc = (typecbc *)createcrum(0, GRAN);
     tempcbc->cinfo.infotype = GRANORGL;
-    tempcbc->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber = GRANFDISKLOCATION;
-    tempcbc->cinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber = 0 /*1*/;
+    tempcbc->cinfo.granstuff.orglstuff.diskorglptr = granfroot;
     inorgl(tempcbc);
     tempcbc->cinfo.granstuff.orglstuff.orglptr->leftbroorfather = NULL;
     *granfptr = tempcbc->cinfo.granstuff.orglstuff.orglptr;
     (*granfptr)->numberofsons = 0; /* hack to make number of sons in granf be correct*/
 
     /* this is a hack to read in the spanf like an orgl! */
-    tempcbc->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber = SPANFDISKLOCATION;
-    tempcbc->cinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber = 0 /*1*/;
+    tempcbc->cinfo.granstuff.orglstuff.diskorglptr = spanfroot;
     inorgl(tempcbc);
     tempcbc->cinfo.granstuff.orglstuff.orglptr->leftbroorfather = NULL;
     *spanfptr = tempcbc->cinfo.granstuff.orglstuff.orglptr;

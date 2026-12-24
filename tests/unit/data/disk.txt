@@ -19,10 +19,12 @@
 #   step that is expected to abort or crash last in its scenario: the rest
 #   of the scenario cannot run after it.
 #
-# LAYOUT of a new enf.enf (both word sizes): the header (bitmap) fills
-# blocks 0..50 (51200 bytes); 52, 53 and 54 are the granf, spanf and
-# partial-free-table blocks; the bitmap reserves 0..55, so the first block
-# diskalloc() hands out is 56.  Block numbers below are literal.
+# LAYOUT of a new enf.enf (both word sizes): blocks 0 and 1 are the two
+# checkpoint slots, the bitmap fills blocks 2..51, the partial-free table
+# starts at block 52; the bitmap reserves 0..55 (rounded up to a byte), so
+# the first block diskalloc() hands out is 56.  A new file gets checkpoint
+# 1 (in slot 1); each close writes the next one, alternating slots.  Block
+# numbers below are literal.
 #
 # OPERATIONS
 #   open new|existing       initenffile(); says whether enf.enf existed
@@ -30,7 +32,9 @@
 #   reopen new|existing     simulate a restart after "close": forget all
 #                           in-memory state (header, cache, free tables) and
 #                           read enf.enf again the way initenffile() does
-#   hasenftops BOOL         diskheader.hasenftops
+#   sequence N              the checkpoint sequence number
+#   corruptslot N           overwrite checkpoint slot N (0 or 1) with
+#                           garbage
 #   filesize N              size of enf.enf in bytes
 #   alloc N                 diskalloc() returns block N
 #   allocmany COUNT N       COUNT diskalloc()s, the last returns block N
@@ -78,15 +82,14 @@
 
 scenario new-file
     open new
-    hasenftops false
-    filesize 51200
+    sequence 1
+    filesize 54272                  # up to and including block 52 (table)
     good 0 false                    # block 0 is never "good"
-    good 1 true                     # header blocks are reserved
-    good 50 true
-    good 52 true                    # granf
-    good 53 true                    # spanf
-    good 54 true                    # partial-free table
-    good 55 true                    # reserved by rounding up to a byte
+    good 1 true                     # the slots and the bitmap are reserved
+    good 51 true
+    good 52 true                    # partial-free table
+    good 53 true                    # reserved by rounding up to a byte
+    good 54 true
     good 56 false
     good 409535 false               # the last block the bitmap covers
     isalloced 55 true
@@ -215,7 +218,7 @@ scenario header-survives-reopen
     free 57
     close
     reopen existing
-    hasenftops true
+    sequence 2
     good 56 true
     good 57 false
     good 58 true
@@ -240,12 +243,37 @@ scenario reopen-twice
     alloc 58
 end
 
-scenario close-writes-header
+scenario close-writes-a-checkpoint
     open new
     alloc 56
     close
-    hasenftops true
-    filesize 56320                  # up to and including block 54 (table)
+    sequence 2
+    filesize 54272
+end
+
+# Opening uses the valid slot with the higher sequence number; a damaged
+# newer slot falls back to the older one.  A file with no valid slot is
+# refused (it used to be re-initialized silently, losing its contents).
+scenario damaged-newer-slot
+    open new
+    close                           # checkpoint 2, in slot 0
+    corruptslot 0
+    reopen existing
+    sequence 1
+end
+scenario damaged-older-slot
+    open new
+    close
+    corruptslot 1
+    reopen existing
+    sequence 2
+end
+scenario no-valid-slot
+    open new
+    close
+    corruptslot 0
+    corruptslot 1
+    reopen abort
 end
 
 scenario many-blocks-survive-reopen

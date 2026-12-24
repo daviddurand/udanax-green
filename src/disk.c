@@ -372,44 +372,39 @@ void actuallywriteloaf(typeuberrawdiskloaf *loafptr, INT diskblocknumber) {
     ++nolwrote;
 }
 
+/*
+ * initenffile() -- open enf.enf: an existing file is read from its newer
+ * valid checkpoint (readcheckpoint() refuses a file without one); a new
+ * one is created and given a first, empty checkpoint (no roots yet).
+ * Returns TRUE for an existing file.
+ */
 bool initenffile(void) {
     int fd;
-    bool ret;
     static int times = 0;
 
     if (times)
         qerror("too many inits\n");
     ++times;
     initincorealloctables();
-    ret = TRUE;
-    fd = open("enf.enf", 2 /*rw*/, 0);
-    if (fd == -1) {
-        errno = 0;
-        if ((fd = creat("enf.enf", 0666)) == -1) {
-            perror("initenffile");
-            gerror("cant open enf.enf or creatit");
-        }
-        initheader();
-        enffileread = FALSE;
-        ret = FALSE;
-    }
-    else {
-        /* REVIEW(c17): crash-consistency: when an existing file is opened the
-           header is not rewritten, so hasenftops stays TRUE on disk for the whole
-           session while blocks (granf/spanf tops, refcounts, partial blocks) are
-           modified in place.  The bitmap and partial-free table are only written
-           by diskallocexit() at clean shutdown.  After a crash the next start
-           trusts a stale bitmap/free table and can hand out blocks that are in
-           use -> silent corruption.  Clearing hasenftops on disk here (and
-           setting it again after a full flush) would at least detect it. */
-        ret = readallocinfo(fd);
+    fd = open("enf.enf", O_RDWR, 0);
+    if (fd != -1) {
+        enffiledes = fd;
         enffileread = TRUE;
+        readcheckpoint(fd);
+        return (readallocinfo(fd));
     }
-    if (!ret) {
-        writeallocinfo(fd);
+    errno = 0;
+    if ((fd = open("enf.enf", O_RDWR | O_CREAT | O_EXCL, 0666)) == -1) {
+        perror("initenffile");
+        gerror("cant open enf.enf or creatit");
     }
     enffiledes = fd;
-    return (ret);
+    enffileread = TRUE;
+    initheader();
+    granfroot.diskblocknumber = spanfroot.diskblocknumber = DISKPTRNULL;
+    checkpointsequence = 0;
+    writecheckpoint(fd);
+    return (FALSE);
 }
 
 void closediskfile(void) {

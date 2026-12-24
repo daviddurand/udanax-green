@@ -131,17 +131,48 @@ typedef union unionuberrawdiskloaf {
 struct structdiskheader {
     unsigned filesize;       /* number of last allocated block */
     char bitmap[BITMAPSIZE]; /* bit set for each free block */
-    bool hasenftops;         /* GRAN & SPAN tops are in file */
 };
-/* header for file; was a tentative definition in this header, now defined
-   in diskalloc.c */
+/* the free-space bitmap; was a tentative definition in this header, now
+   defined in diskalloc.c */
 extern struct structdiskheader diskheader;
 
+/*
+ * Layout of enf.enf: blocks 0 and 1 are the two checkpoint slots; the
+ * bitmap (diskheader) starts at block BITMAPDISKLOCATION and fills
+ * NUMDISKLOAFSINHEADER blocks; the partial-free table starts at
+ * PARTIALFREEDISKLOCATION.  The granfilade and spanfilade roots are
+ * ordinary loaves, found through the checkpoint slot.
+ */
+#define BITMAPDISKLOCATION 2
 #define NUMDISKLOAFSINHEADER (sizeof(diskheader) / NUMBYTESINLOAF + 1)
+#define PARTIALFREEDISKLOCATION (BITMAPDISKLOCATION + NUMDISKLOAFSINHEADER)
 
-#define GRANFDISKLOCATION (NUMDISKLOAFSINHEADER + 1)
-#define SPANFDISKLOCATION (NUMDISKLOAFSINHEADER + 2)
-#define PARTIALFREEDISKLOCATION (NUMDISKLOAFSINHEADER + 3)
+/*
+ * A checkpoint slot (one per block, blocks 0 and 1): what a checkpoint
+ * commits.  Opening enf.enf uses the valid slot with the higher sequence
+ * number; a checkpoint writes the other one, last.  Raw fixed-width
+ * fields (host byte order, like the rest of the file).
+ */
+#define ENFMAGIC 0x31475558u /* "XUG1" */
+#define ENFFORMAT 2          /* format version of enf.enf */
+typedef struct {
+    uint32_t magic;     /* ENFMAGIC */
+    uint32_t format;    /* ENFFORMAT */
+    uint64_t sequence;  /* of the checkpoint; the higher valid slot wins */
+    uint32_t blocksize; /* NUMBYTESINLOAF */
+    uint32_t places;    /* NPLACES */
+    int32_t granfblock; /* granfilade root loaf, or DISKPTRNULL: none yet */
+    int32_t granfinside;
+    int32_t spanfblock; /* spanfilade root loaf, or DISKPTRNULL */
+    int32_t spanfinside;
+    uint32_t checksum; /* of all the bytes before it */
+} typecheckpointslot;
+_Static_assert(sizeof(typecheckpointslot) <= NUMBYTESINLOAF, "a checkpoint slot must fit a block");
+
+/* The roots of the committed (or being committed) enfilades, and the
+   sequence number of the last checkpoint (diskalloc.c). */
+extern typediskloafptr granfroot, spanfroot;
+extern uint64_t checkpointsequence;
 
 /*
  * The partial-free-space table is stored on disk as raw structs (starting

@@ -50,7 +50,9 @@ void initmagicktricks(void) {
     inithash();
     initqueues();
     clear(&ZEROTUMBLERvar, sizeof(tumbler));
-    if (initenffile()) {
+    /* An existing enf.enf whose first checkpoint has no roots yet (the
+       process that made it ended before writing any) is like a new one. */
+    if (initenffile() && granfroot.diskblocknumber != DISKPTRNULL) {
         initkluge((typecuc **)&granf, (typecuc **)&spanf);
     }
     else {

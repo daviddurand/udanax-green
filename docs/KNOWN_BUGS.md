@@ -26,22 +26,22 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 |---|---|
 | Logic errors | 22 |
 | Server robustness / security | 13 |
-| Error handling / crash consistency | 13 |
+| Error handling / crash consistency | 10 |
 | Informational (not bugs) | 2 |
-| **Total** | **50** |
+| **Total** | **47** |
 
 ## Logic errors (22)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
 - `src/context.c:102` -- if c's start equals nextc's start, whereoncontext(nextc) is ONMYLEFTBORDER, which fails "< ONMYLEFTBORDER"; on the next iteration clist==nextc also gives ONMYLEFTBORDER, failing "> ONMYLEFTBORDER", and so on, so c fal...
-- `src/corediskout.c:338` -- packloaf() above already stored refcount 1, so this makes the new POOM orgl's refcount 2; the single deletefullcrumandgarbageddescendents() on replacement only drops it to 1, so old orgl loaves are never freed (disk s...
-- `src/corediskout.c:397` -- this passes the height-0 placeholder tempcbc, not the orgl apex just read into crum2, so the orgl's subtree is never visited and its descendants' refcounts are never decremented (disk leak).
+- `src/corediskout.c:336` -- packloaf() above already stored refcount 1, so this makes the new POOM orgl's refcount 2; the single deletefullcrumandgarbageddescendents() on replacement only drops it to 1, so old orgl loaves are never freed (disk s...
+- `src/corediskout.c:386` -- this passes the height-0 placeholder tempcbc, not the orgl apex just read into crum2, so the orgl's subtree is never visited and its descendants' refcounts are never decremented (disk leak).
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
 - `src/credel.c:97` -- several problems with this block. (1) After the post-increment reaplevel is >= 2 whenever the outer test is true, so the "Recursive grimreaper call" message can never print.
-- `src/disk.c:140` -- this repeats the test above, so it is dead code; the shrinking case (newlength < oldlength) never moves the following bytes, and humberput() below then writes a shorter refcount, leaving a stale byte that misaligns ev...
-- `src/disk.c:150` -- sign inverted. When the refcount humber grows by (newlength - oldlength) bytes the loaf gets that much LARGER, so this should be size + newlength - oldlength.
+- `src/disk.c:152` -- this repeats the test above, so it is dead code; the shrinking case (newlength < oldlength) never moves the following bytes, and humberput() below then writes a shorter refcount, leaving a stale byte that misaligns ev...
+- `src/disk.c:162` -- sign inverted. When the refcount humber grows by (newlength - oldlength) bytes the loaf gets that much LARGER, so this should be size + newlength - oldlength.
 - `src/do1.c:114` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
 - `src/granf2.c:41` -- this reads the orglstuff arm of the granstuff union before infotype is checked.
@@ -75,19 +75,16 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/tumble.c:681` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:89` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (13)
+## Error handling / crash consistency (10)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
-- `src/corediskout.c:45` -- the daemon calls this whenever no client is connected. It rewrites the granf/spanf roots in place but not the header bitmap or the partial-free table (only diskallocexit() at a clean exit writes those), so from then u...
-- `src/corediskout.c:72` -- the two roots are rewritten in place one after the other (granf, then spanf, each at a fixed block), with no fsync and nothing marking the pair as complete; a crash between the two leaves a new granf with an old spanf...
-- `src/corediskout.c:138` -- refusing is only the safe minimum: a crum whose sons do not fit in one block (possible only with very long tumblers, or text crums near GRANTEXTLENGTH with long addresses) cannot be written at all; that would need spl...
-- `src/disk.c:242` -- a short read (e.g. file truncated by a crash) is treated as success, leaving the tail of *loafptr uninitialized; it is then cached in the hash and may be written back to disk.
-- `src/disk.c:352` -- a short write is treated as success, and the hash cache was already updated above, so the in-memory and on-disk copies can silently diverge.
-- `src/disk.c:384` -- when an existing file is opened the header is not rewritten, so hasenftops stays TRUE on disk for the whole session while blocks (granf/spanf tops, refcounts, partial blocks) are modified in place.
-- `src/diskalloc.c:101` -- a short read of the ~50 KB header is accepted; the rest of diskheader keeps whatever was there before.
-- `src/diskalloc.c:111` -- an existing file whose header says !hasenftops (e.g. after a crash before diskallocexit(), or a short read) is silently re-initialized; initenffile() then overwrites its header, discarding all data in enf.enf without ...
-- `src/diskalloc.c:148` -- only -1 is treated as failure; a short write of this ~50 KB header is accepted.
+- `src/corediskout.c:136` -- refusing is only the safe minimum: a crum whose sons do not fit in one block (possible only with very long tumblers, or text crums near GRANTEXTLENGTH with long addresses) cannot be written at all; that would need spl...
+- `src/disk.c:254` -- a short read (e.g. file truncated by a crash) is treated as success, leaving the tail of *loafptr uninitialized; it is then cached in the hash and may be written back to disk.
+- `src/disk.c:364` -- a short write is treated as success, and the hash cache was already updated above, so the in-memory and on-disk copies can silently diverge.
+- `src/diskalloc.c:104` -- a short read of the ~50 KB bitmap is accepted; the rest of diskheader keeps whatever was there before.
+- `src/diskalloc.c:136` -- only -1 is treated as failure; a short write of this ~50 KB bitmap is accepted.
+- `src/diskalloc.c:206` -- the checkpoint slot is written last, but blocks the last checkpoint uses are still written in place before it: new loaves are packed into partly filled committed blocks (partialdiskalloc()), refcount changes and tombs...
 - `src/do1.c:249` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get1fe.c:208` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
@@ -97,5 +94,5 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 
 Notes recording a porting decision.
 
-- `src/disk.c:344` -- this was fseek(enffiledes, ...), but enffiledes is a Unix file descriptor, not a FILE * -- with implicit declarations that passed an int as a FILE * (a crash).
+- `src/disk.c:356` -- this was fseek(enffiledes, ...), but enffiledes is a Unix file descriptor, not a FILE * -- with implicit declarations that passed an int as a FILE * (a crash).
 - `src/get1fe.c:119` -- was "return (getnumber(...))" from a function used as a void request handler; the result is now discarded.

@@ -35,6 +35,9 @@
  ],
  "notes": {
   "silent truncation. A result that needs more than NPLACES digits (b's f": "Overflow / silent truncation",
+  "a short read of the ~50 KB bitmap is accepted; the rest of diskheader ": "Error handling / crash consistency",
+  "only -1 is treated as failure; a short write of this ~50 KB bitmap is ": "Error handling / crash consistency",
+  "crash-consistency: the checkpoint slot is written last, but blocks the": "Error handling / crash consistency",
   "silent truncation when the result needs more than NPLACES digits, as i": "Overflow / silent truncation",
   "silent truncation. n.t needs one digit more than t, and when t already": "Overflow / silent truncation",
   "silent truncation: vstream digits that do not fit after doc.0 are drop": "Overflow / silent truncation",

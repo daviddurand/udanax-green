@@ -42,17 +42,15 @@ static void indiskexit(void) {
 }
 
 /* Update disk copy of all enfilades, and reset core versions for multiuser */
-/* REVIEW(c17): crash-consistency: the daemon calls this whenever no client
-   is connected.  It rewrites the granf/spanf roots in place but not the
-   header bitmap or the partial-free table (only diskallocexit() at a clean
-   exit writes those), so from then until a clean exit the on-disk roots
-   reference blocks that the on-disk bitmap lists as free.  After a crash
-   the next start trusts that bitmap and reallocates them: writeloaf() of a
-   new block clears and overwrites it -> committed data silently destroyed.
-   (The old in-core trees are not leaked: writeenfilades() frees them.) */
+/* The daemon calls this whenever no client is connected: a checkpoint.
+   Fixed: it rewrote the granf/spanf roots in place but not the bitmap or
+   the partial-free table (only a clean exit wrote those), so the on-disk
+   roots referenced blocks the on-disk bitmap listed as free.  (The old
+   in-core trees are not leaked: writeenfilades() frees them.) */
 void diskflush(void) {
 
     writeenfilades();
+    writecheckpoint(enffiledes);
     initkluge((typecuc **)&granf, (typecuc **)&spanf);
 }
 
@@ -69,28 +67,28 @@ void writeenfilades(void) {
        leftbroorfather at this stack crum.  Both are NULL afterwards until
        initkluge() reads the tops again (diskflush()); every other caller
        exits. */
-    /* REVIEW(c17): crash-consistency: the two roots are rewritten in place
-       one after the other (granf, then spanf, each at a fixed block), with no
-       fsync and nothing marking the pair as complete; a crash between the two
-       leaves a new granf with an old spanf (and a torn root block if the OS
-       crashes mid-write).  The roots and the header are not one atomic
-       commit. */
+    /* The roots are written like any orgl, to new loaves; granfroot and
+       spanfroot name them for the next checkpoint (writecheckpoint()).
+       Fixed: they used to be rewritten in place at fixed blocks
+       (GRANFDISKLOCATION, SPANFDISKLOCATION), one after the other, so a
+       crash between the two left a new granf with an old spanf; the
+       checkpoint slot now commits both at once. */
     temporgl.leftbroorfather = NULL;
     temporgl.modified = TRUE;
     temporgl.cinfo.granstuff.orglstuff.orglincore = TRUE;
-    temporgl.cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber = GRANFDISKLOCATION;
-    temporgl.cinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber = 0;
+    temporgl.cinfo.granstuff.orglstuff.diskorglptr = granfroot;
     temporgl.cinfo.granstuff.orglstuff.orglptr = (typecuc *)granf;
     ((typecuc *)granf)->leftbroorfather = (typecorecrum *)&temporgl;
     orglwrite(&temporgl);
+    granfroot = temporgl.cinfo.granstuff.orglstuff.diskorglptr;
 
     temporgl.modified = TRUE;
     temporgl.cinfo.granstuff.orglstuff.orglincore = TRUE;
-    temporgl.cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber = SPANFDISKLOCATION;
-    temporgl.cinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber = 0;
+    temporgl.cinfo.granstuff.orglstuff.diskorglptr = spanfroot;
     temporgl.cinfo.granstuff.orglstuff.orglptr = (typecuc *)spanf;
     ((typecuc *)spanf)->leftbroorfather = (typecorecrum *)&temporgl;
     orglwrite(&temporgl);
+    spanfroot = temporgl.cinfo.granstuff.orglstuff.diskorglptr;
     granf = NULL;
     spanf = NULL;
 }
@@ -332,7 +330,7 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
         size = packloaf(orglptr, &loaf, 1, 1);
         (void)humber3put(size, (humber)&loaf, &dummy);
 
-        if (orglptr->cenftype == POOM) {
+        {
             temploaf = partialdiskalloc(size, &newloaf);
             writeloaf(&loaf, temploaf, newloaf);
             /* REVIEW(c17): possible bug: packloaf() above already stored refcount 1,
@@ -348,15 +346,6 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
             infoptr->granstuff.orglstuff.diskorglptr = temploaf;
             deletefullcrumandgarbageddescendents(olddiskptr, TRUE, (typediskloaf *)NULL,
                                                  olddiskptr /*olddiskptr is just a place holder*/);
-        }
-        else {
-            if (diskheader.hasenftops) {
-                deletefullcrumandgarbageddescendents(olddiskptr, FALSE, &loaf,
-                                                     infoptr->granstuff.orglstuff.diskorglptr);
-            }
-            else {
-                writeloaf(&loaf, infoptr->granstuff.orglstuff.diskorglptr, TRUE);
-            }
         }
         /* NULL EFFECT HERE */
         rejuvinate((typecorecrum *)orglcbcptr);
@@ -426,11 +415,7 @@ void deletewithgarbageddescendents(typediskloafptr diskptr, typecuc *father,
             }
         }
         else if (father->cenftype == GRAN && ((typecbc *)father)->cinfo.infotype == GRANORGL &&
-                 ((typecbc *)father)->cinfo.granstuff.orglstuff.orglincore &&
-                 ((typecbc *)father)->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber !=
-                     GRANFDISKLOCATION &&
-                 ((typecbc *)father)->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber !=
-                     SPANFDISKLOCATION) {
+                 ((typecbc *)father)->cinfo.granstuff.orglstuff.orglincore) {
             deletefullcrumandgarbageddescendents(
                 ((typecbc *)father)->cinfo.granstuff.orglstuff.diskorglptr, TRUE,
                 /*ECH 8-28-88ignoreddiskptr,*/ (typediskloaf *)NULL, ignoreddiskptr);
