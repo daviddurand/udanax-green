@@ -63,14 +63,15 @@ fields, everything else is humbers), but with `WORD_BITS=64` a value of
 | Blocks | Contents |
 |---|---|
 | 0, 1 | checkpoint slots (`typecheckpointslot`, `headers/coredisk.h`) |
-| 2 .. 51 | the free-block bitmap (`diskheader`, 51,196 bytes with 1 KB blocks; `BITMAPDISKLOCATION`, `NUMDISKLOAFSINHEADER` = 50 blocks) |
-| 52 | `PARTIALFREEDISKLOCATION`: reserved; it held the partial-free table, which is no longer saved |
-| 53 .. 55 | unused (`initheader()` marks whole bytes of the bitmap, so blocks up to 55 start out allocated) |
-| 56 .. | loaves |
+| 2 .. (`FIRSTDATABLOCK`) | loaves, and the blocks of the space map |
 
-(The numbers follow from the macros with 1024-byte blocks: the bitmap is
-`sizeof(diskheader)` = 51,200 bytes, so `NUMDISKLOAFSINHEADER` is
-51,200 / 1024 + 1 = 51.)
+Format 5 has no fixed area besides the slots.  The slot names the space
+map (section 2.7): a chain of blocks (`typespacemapblock`: the next
+block, the bytes used, the data) holding one entry per block in use.
+Every block below the slot's high-water mark that the map does not list
+is free.  (Format 4 and earlier had a free-block bitmap in blocks 2..51,
+which capped the file at 409,536 blocks, about 400 MB, and was rewritten
+in place at each checkpoint.)
 
 The roots of the granfilade and spanfilade are ordinary loaves, found
 through the checkpoint slot.  (They used to live at fixed blocks and be
@@ -204,12 +205,11 @@ unaffected until the next checkpoint names the new roots.
 
 Two allocators work together:
 
-* `diskalloc()` (`src/diskalloc.c`) takes the first free block from the
-  **bitmap** (a set bit means free).  The bitmap has `BITMAPSIZE` bytes,
-  so `enf.enf` can hold at most `BITMAPSIZE * 8` = 409,536 blocks (about
-  400 MB with 1 KB blocks); beyond that `diskalloc()` aborts with "Out of
-  diskalloc bitmap space".  (Removing this cap is part of the target,
-  section 3.)
+* `diskalloc()` (`src/diskalloc.c`) takes the lowest free block, or
+  grows the file by one.  Which blocks are in use is a bit per block
+  below the high-water mark, in memory only (built from the space map at
+  opening), so there is no size limit but the device's (and 2^31
+  blocks).
 * `partialdiskalloc()` (`src/multiloaf.c`) places a loaf of a given size.
   It keeps an in-memory table of partly filled blocks, hashed by block
   and bucketed by free space (50-byte buckets; roughly best fit), and packs the
@@ -223,19 +223,20 @@ Since increment 3 (section 4), the partial table only ever lists
 is emptied at each checkpoint (`emptyfreediskstructures()`); it is no
 longer saved in the file or read back.
 
-### 2.7 Space accounting (increment 3)
+### 2.7 Space accounting and the space map (increments 3 and 4)
 
-`src/diskspace.c` keeps an in-memory table of the blocks this run has
-touched.  A block is in one of three states:
+`src/diskspace.c` keeps a table of every block in use.  A block is in one
+of three states:
 
-* **free** -- its bitmap bit is set;
+* **free** -- not in use (below the high-water mark, not in the table, not
+  a block of the current space map);
 * **fresh** -- allocated since the last checkpoint, so nothing the last
   checkpoint names is in it;
 * **committed** -- the last checkpoint may use it.
 
 For each block in the table it records the state, the number of loaves
-(the block header's count), a 128-bit mask of dead loaves and the live
-bytes.
+(the block header's count), a 128-bit mask of dead loaves, the live
+bytes and the owner.
 
 The rule that makes a crash harmless is: **a committed block is never
 written.**  `partialdiskalloc()` registers each new loaf with
@@ -252,28 +253,31 @@ block whose loaves are all dead is freed:
   crash.  `spacecheckpointed()`, at the end of `writecheckpoint()`, frees
   those blocks and turns the remaining fresh blocks into committed ones.
 
-A committed block first seen in this run (by killing one of its loaves)
-is entered with every loaf assumed live, because the table does not know
-which loaves died in earlier runs.  That errs on the side of leaking, never
-of freeing too early.
+**The space map** is the table, saved at each checkpoint
+(`spacemapsave()`): for each block, as humbers, its number, loaves, live
+bytes and dead-loaf mask, then its owner as in the block header.  Blocks
+whose loaves are all dead are left out -- the new checkpoint does not use
+them, and they are freed once it is durable.  Opening reads the map
+(`readallocinfo()`, `spacemapload()`), so the dead loaves of earlier runs
+are known, and nothing else of the file is scanned.
 
 A checkpoint is now:
 
 1. `writeenfilades()`: write every modified crum to fresh blocks; the new
    roots are in `granfroot` and `spanfroot`;
-2. `writeallocinfo()`: write the bitmap in place (blocks 2..51);
+2. write the space map into newly allocated blocks (the lowest free ones);
 3. `fsync()`;
-4. write the other checkpoint slot;
+4. write the other checkpoint slot: the roots, the high-water mark, and
+   the map's first block, length and checksum;
 5. `fsync()`;
-6. `spacecheckpointed()`.
+6. free the previous map's blocks, then `spacecheckpointed()`: free the
+   blocks whose loaves are all dead and commit the fresh ones.
 
-Why writing the bitmap in place is safe now: every block the bitmap lists
-as free is used by neither the last checkpoint nor the next one (fresh
-blocks are allocated in it, committed blocks are freed only after step 5).
-A crash before step 4 leaves the old slot, the old roots and a bitmap that
-at worst lists as allocated some blocks that nothing uses -- a leak of the
-blocks allocated since the last checkpoint, never a block in use handed
-out again.
+Nothing the last checkpoint uses is written, and nothing it uses is freed
+before the next slot is durable, so a crash at any point opens the last
+checkpoint intact -- with no leak either: blocks allocated since then are
+free in its map.  The map is rewritten whole at each checkpoint, which
+costs time proportional to the file (TODO 32).
 
 Checkpoints happen at a clean exit (`diskexit()`, after QUIT), in the
 daemon whenever no client is connected (`diskflush()`, `src/bed.c`) and in
@@ -284,15 +288,13 @@ What still leaks (REVIEW note `NEW-diskspace.c:space-leaks`):
 
 1. a block is freed only when *all* its loaves are dead, and loaves are
    never moved, so one live loaf keeps a block of dead ones (compaction,
-   TODO 28);
-2. which loaves are dead is known only in memory, so after a restart the
-   loaves that died before it keep their blocks (the saved space map,
-   increment 4);
-3. loaves orphaned other than by a rewrite -- a subtree freed by
+   TODO 28).  This settles: repeated rewrites of a small document hold 3
+   extra blocks and no more (`engine-disk.txt`, `disk-space-is-reused`);
+2. loaves orphaned other than by a rewrite -- a subtree freed by
    `deletend()` or by recombining, whose loaves nobody visits -- are never
-   found (the owner sweep, section 3).
-
-So `enf.enf` still grows slowly under editing.
+   found (the owner sweep, section 3).  This does not settle: inserting
+   and deleting text leaks without end (`deleted-text-frees-its-blocks`,
+   xfail).
 
 ### 2.8 Crum memory and the grim reaper
 
@@ -465,12 +467,13 @@ files are refused, not converted (there are no other users of this code).
    its header (section 2.4) and holds only that owner's loaves.  Text
    crums shrank to 863 bytes to make room for the longest owner.  Still
    missing from the design: the leaks of section 2.7.
-4. **The saved space map and free list**: the in-memory table of
-   increment 3, extended to every block, saved copy-on-write at each
-   checkpoint and named by the slot, with the free list; it replaces the
-   bitmap (and with it the disk-size cap and the in-place write of blocks
-   2..51).  Opening reads it instead of scanning, and a restart no longer
-   forgets dead loaves (leak 2).  New format version.
+4. **The saved space map** (done, format 5): the table of increment 3,
+   extended to every block, written to new blocks at each checkpoint and
+   named by the slot; the free list is implicit (the blocks below the
+   high-water mark it does not list).  It replaced the bitmap, and with it
+   the disk-size cap and the in-place write of blocks 2..51.  Opening
+   reads it instead of scanning, and a restart no longer forgets dead
+   loaves.
 5. **`fsync()` and short-I/O checks**: `writecheckpoint()` already
    `fsync()`s before and after the slot; what remains is to treat short
    reads and writes as errors (REVIEW notes in `actuallyreadrawloaf()`,
@@ -488,7 +491,7 @@ TODO 4 (the request log) and TODO 28 (compaction), in the order of
 ## 5. How each step is verified: crash injection
 
 `diskwritehook()` (`src/disk.c`) is called before every write to
-`enf.enf` -- loaves, the bitmap and the slot.  When `diskwritelimit` is
+`enf.enf` -- loaves, the space map and the slot.  When `diskwritelimit` is
 0 or more, that many more writes are done and the next one ends the
 process at once with `_exit(diskcrashstatus)`, as a crash would: nothing
 is flushed, no exit handlers run.
@@ -509,7 +512,7 @@ up to past the number of writes a checkpoint needs:
    against the original, and FINDDOCSCONTAINING for the inserted text,
    which tells the old state from the new and catches a granfilade and a
    spanfilade from different checkpoints;
-5. go on editing, restart, and check again: a bitmap or free-space table
+5. go on editing, restart, and check again: a space map or free-space table
    that disagrees with the blocks shows up here, when blocks in use are
    handed out again.
 

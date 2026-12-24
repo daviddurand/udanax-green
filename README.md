@@ -154,9 +154,7 @@ that must force the reaper to write crums out and read them back
 (`memory.crum_budget = 16384`; `make check` runs some engine tests a second
 time that way); production can use gigabytes (sizes are `size_t`: up to
 1 TB with 64-bit addresses, 2 GB with 32-bit ones).  The size of
-`enf.enf` is limited by its free-block bitmap (about 400,000 blocks,
-some 400 MB with 1 KB blocks; the space map of `docs/storage.md` will
-remove that limit).  Settings that
+`enf.enf` is limited only by the device (and 2^31 blocks).  Settings that
 change the format of `enf.enf` are compile-time (`PLACES`, `WORD_BITS`).
 (This replaces `.backendrc`, which is no longer read.)
 
