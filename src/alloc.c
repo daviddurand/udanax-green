@@ -126,9 +126,11 @@ INT *falloc(unsigned nbytes) {
         base.s.ptr = allocp = q = &base;
         base.s.size = 0;
     }
+#if CHECK_ALLOC
     else {
-        /*checkalloc("");*/
+        checkalloc("");
     }
+#endif
     for (p = q->s.ptr;; q = p, p = p->s.ptr) {
         if (p->s.size >= nunits) {
             if (p->s.size == nunits)
@@ -212,7 +214,9 @@ void ffree(char *ap) {
         q->s.ptr = p;
     }
     allocp = q;
-    /*checkalloc("");*/
+#if CHECK_ALLOC
+    checkalloc("");
+#endif
 }
 
 INT statusofalloc(char *c) {

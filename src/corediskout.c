@@ -509,15 +509,13 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
     loaffree(father);
 }
 
+/* Fixed: this started with "return;". */
 void checkmodifiednotthere(typecuc *father, char *string) {
-    return;
-#if 0 /* disabled check, kept for docs/TODO.md item 11 */
     if (father->modified && (!father->leftson) /*&&father->sonor.diskblocknumber== DISKPTRNULL*/) {
-        dump(father);
+        dump((typecorecrum *)father);
         fprintf(stderr, "in %s subtreewrite", string);
         gerror("in   subtreewriterecurs bad crum\n");
     }
-#endif
 }
 static typeuberdiskloaf zzzerouberloaf;
 

@@ -169,7 +169,6 @@ bool dorearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr);
 bool docopy(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset specset);
 bool docopyinternal(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset specset);
 bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextset textset);
-void checkspecandstringbefore(void);
 void copyspecset(typetask *taskptr, typespec *specptr, typespec *newptr);
 void copyspanset(typetask *taskptr, typespan *spanptr, typespan **newptrptr);
 bool dodeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr);

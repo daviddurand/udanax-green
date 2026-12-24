@@ -93,11 +93,6 @@ bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextse
     return (ret);
 }
 
-void checkspecandstringbefore(void) {
-    return;
-    /*if(debug){ assertspecisstring(&spec2,uppervstuffset->xxtest.string); }*/
-}
-
 void copyspecset(typetask *taskptr, typespec *specptr, typespec *newptr) {
     typespec *this;
     if (specptr == NULL)

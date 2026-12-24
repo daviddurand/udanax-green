@@ -164,14 +164,23 @@ void assertspecisstring(typespecset specptr, char *string) {
     fprintf(stderr, "assertspecisstring leaving \n");
 }
 
+/*
+ * Consistency checks of the enfilades (CHECK_ENF call sites; docs/TODO.md
+ * item 11).  They look only at what is in core (leftson / rightbro, never
+ * findleftson(), which would read sons from disk and rejuvenate them), do
+ * not change anything, and gerror() with a dump when something is wrong;
+ * otherwise they return TRUE (asserttreeisok()) or 0 (check()).
+ */
+
+/* Fixed: this started with "return (TRUE);", so the whole check was off;
+   it now checks the whole enfilade that ptr belongs to. */
 bool asserttreeisok(typecorecrum *ptr) {
+    if (!ptr)
+        gerror("asserttreeisok: NULL\n");
+    while (!isfullcrum(ptr))
+        ptr = (typecorecrum *)findfather(ptr);
+    assertsubtreeisok(ptr);
     return (TRUE);
-    /*fprintf(stderr,"entering asserttreeisok\n");*/
-    /*        for(;!isfullcrum(ptr);ptr=(typecorecrum *)findfather(ptr))
-     ;
-     assertsubtreeisok(ptr);
-     return(TRUE);
-     */
 }
 
 void assertsubtreeisok(typecorecrum *ptr) {
@@ -188,6 +197,13 @@ void assertsubtreeisok(typecorecrum *ptr) {
         }
     }
     if (ptr->height == 0) {
+        /* POOM bottom crum: as many atoms as positions (docs/TUMBLERS.md
+           section 7: the last digits of its I- and V-widths are equal). */
+        if (ptr->cenftype == POOM &&
+            lastdigitintumbler(&ptr->cwid.dsas[I]) != lastdigitintumbler(&ptr->cwid.dsas[V])) {
+            dump(ptr);
+            gerror("POOM crum: I-width and V-width count differently\n");
+        }
         return;
     }
     assertsonswispmatchesfather((typecuc *)ptr);
@@ -197,6 +213,55 @@ void assertsubtreeisok(typecorecrum *ptr) {
     }
 }
 
+/*
+ * wispmatchessons(father) -- whether father's wid is what its sons in core
+ * make it (and, for POOM and SPAN, whether the sons' dsps are normalized:
+ * their minimum is zero), and whether numberofsons counts them.  Without
+ * side effects (setwisp() computes the same but changes the crums).
+ * Returns TRUE if the sons are not in core.
+ */
+static bool wispmatchessons(typecuc *father) {
+    typecorecrum *son;
+    typewid sum, reach;
+    typedsp mindsp;
+    INT n = 0, enftype = father->cenftype;
+
+    if (!father->leftson)
+        return (TRUE);
+    clear(&sum, sizeof(sum));
+    for (son = father->leftson; son; son = son->rightbro) {
+        if (enftype == GRAN) {
+            lockadd(sum.dsas, son->cwid.dsas, sum.dsas, (unsigned)widsize(GRAN));
+        }
+        else {
+            if (n == 0)
+                movewisp(&son->cdsp, &mindsp);
+            else
+                lockmin(mindsp.dsas, son->cdsp.dsas, mindsp.dsas, (unsigned)dspsize(enftype));
+            lockadd(son->cdsp.dsas, son->cwid.dsas, reach.dsas, (unsigned)widsize(enftype));
+            lockmax(sum.dsas, reach.dsas, sum.dsas, (unsigned)widsize(enftype));
+        }
+        ++n;
+    }
+    if (n != father->numberofsons) {
+        fprintf(stderr, "numberofsons is %" XU_PRId " but %" XU_PRId " sons are in core\n",
+                father->numberofsons, n);
+        return (FALSE);
+    }
+    if (enftype != GRAN && !iszerolock(mindsp.dsas, (unsigned)dspsize(enftype))) {
+        fprintf(stderr, "the sons' dsps are not normalized (minimum not zero)\n");
+        return (FALSE);
+    }
+    if (!lockeq(sum.dsas, father->cwid.dsas, (unsigned)widsize(enftype))) {
+        fprintf(stderr, "the father's wid is not what its sons make it\n");
+        return (FALSE);
+    }
+    return (TRUE);
+}
+
+/* Fixed: this called setwisp(), which changes the father and its sons'
+   dsps, so a check run "repaired" the tree it was checking (and a
+   mismatch it found was already gone in the dump). */
 void assertsonswispmatchesfather(typecuc *father) {
     if (father->numberofsons == 0) {
         if (father->sonorigin.diskblocknumber != DISKPTRNULL) {
@@ -205,12 +270,11 @@ void assertsonswispmatchesfather(typecuc *father) {
         fprintf(stderr, "zerosons in assert\n");
         return;
     }
-    if (setwisp((typecorecrum *)father)) {
+    if (!wispmatchessons(father)) {
         fprintf(stderr, "assert wisp matched father failed \n");
         dump((typecorecrum *)father);
         dumpwholetree((typecorecrum *)father);
-        /*fprintf(stderr,*/ gerror(
-            /**/ "father didn't match sons wid and disp\n");
+        gerror("father didn't match sons wid and disp\n");
     }
 }
 void assertwidsarepositive(typecorecrum *ptr) {
@@ -237,9 +301,8 @@ void dumpwholetree(typecorecrum *ptr) {
     dumpwholesubtree((typecuc *)ptr);
 }
 
+/* Fixed: this and check() started with "return (0);". */
 int checkwholesubtree(typecuc *father) {
-    return (0);
-#if 0 /* disabled check, kept for docs/TODO.md item 11 */
     typecorecrum *ptr;
     if (!father)
         return (0);
@@ -252,20 +315,19 @@ int checkwholesubtree(typecuc *father) {
     if (father->height <= 0)
         return (0);
     for (ptr = father->leftson; ptr; ptr = ptr->rightbro)
-        if (checkwholesubtree(ptr))
+        if (checkwholesubtree((typecuc *)ptr))
             return (1);
     return (0);
-#endif
 }
 
+/* check(ptr): a modified crum whose sons are not in core has lost them
+   (writing sons out clears modified, loaffree()). */
 int check(typecuc *ptr) {
-    return (0);
-#if 0 /* disabled check, kept for docs/TODO.md item 11 */
     if (ptr->height == 0) {
         return (0);
     }
     if (ptr->leftson == NULL /*&&ptr->sonorigin.diskblocknumber==-1*/ && ptr->modified) {
-        dump(ptr);
+        dump((typecorecrum *)ptr);
         gerror("in check\n");
     }
     else {
@@ -273,7 +335,6 @@ int check(typecuc *ptr) {
     }
     gerror("check: can't get ther\n");
     return (0);
-#endif
 }
 /* dump a core crum */
 void dump(typecorecrum *ptr) {
@@ -927,34 +988,22 @@ void checkitem(char *msg, typeitem *ptr) {
     }
 }
 
+/* Fixed: this started with "return;"; its body tested addresses of a
+   1980s machine (frame buffer, high and low memory, below &end).  What
+   remains portable is kept: NULL is reported (when debugging), and a
+   pointer that is not aligned for a pointer is an error. */
 void checkpointer(char *msg, char *ptr) {
-    return; /*
-     if (!ptr) {
-     if (debug) {
-     fprintf (stderr, msg);
-     fprintf (stderr, "NULL pointer\n");
-     }
-     return;
-     }
-     if (((unsigned)ptr) & 1) {
-     fprintf (stderr, msg);
-     gerror ("Pointer non-aligned.\n");
-     }
-     if (ptr > (char *) 0x1bffff) {
-     fprintf (stderr, msg);
-     if (ptr < (char *) 0x1e0000)
-     fprintf (stderr, "Pointer in framebuffer\n");
-     gerror ("Pointer in high-mem\n");
-     }
-     if (ptr < (char *) 0x40000) {
-     fprintf (stderr, msg);
-     gerror ("Pointer to hardware protected low memory.\n");
-     }
-     if (ptr < &end//etext//) {
-     fprintf (stderr, msg);
-     gerror ("Pointer below end\n");
-     }
-     */
+    if (!ptr) {
+        if (debug) {
+            fputs(msg, stderr);
+            fprintf(stderr, "NULL pointer\n");
+        }
+        return;
+    }
+    if ((xu_uintptr)ptr % _Alignof(void *) != 0) {
+        fputs(msg, stderr);
+        gerror("Pointer non-aligned.\n");
+    }
 }
 
 void dumpspanpairset(typespanpairset spanpairset) {

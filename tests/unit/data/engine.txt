@@ -41,6 +41,8 @@
 #                            the same directory, whose init reads enf.enf
 #   reap COUNT               run the grim reaper COUNT times (each writes
 #                            out and frees one crum that may be reaped)
+#   checktrees               run the consistency checks (test.c) on every
+#                            enfilade in core: granf, spanf, each POOM
 #   markblocks               remember how many blocks of enf.enf are in use
 #                            (kept in a file, so it survives a restart)
 #   blocksgrown MAX          at most MAX more blocks are in use than at

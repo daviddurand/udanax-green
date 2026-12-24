@@ -17,12 +17,8 @@ void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
     INT bothertorecombine;
     INT oldheight;
 
-#if 0 /* disabled check, kept for docs/TODO.md item 11 */
-    foo("insertnd\n");
-    if ((ntaskorcommand % 100) == 0) { /* do only 1/n of the time */
-        fprintf(stderr, "entering insertnd\n");
-        asserttreeisok(fullcrumptr);
-    }
+#if CHECK_ENF
+    asserttreeisok((typecorecrum *)fullcrumptr); /* was every 100th request, then off */
 #endif
     oldheight = fullcrumptr->height;
     if (iszerotumbler(&width->dsas[index]))
@@ -31,9 +27,6 @@ void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
 
         case POOM:
             makegappm(taskptr, fullcrumptr, origin, width);
-#if CHECK_ENF
-            checkspecandstringbefore();
-#endif
             setwispupwards(fullcrumptr, 0);
             bothertorecombine = doinsertnd(fullcrumptr, origin, width, infoptr, index);
             setwispupwards(fullcrumptr, 1);

@@ -389,6 +389,39 @@ static bool op_blocksgrown(char **in, char **out) {
     return TRUE;
 }
 
+/* Check every enfilade in core: the granfilade, the spanfilade and each
+   document's POOM that is in core (the consistency checks of test.c:
+   assertsubtreeisok(), checkwholesubtree()).  They abort with a dump when
+   something is wrong. */
+static void checkorglsin(typecorecrum *ptr) {
+    typecorecrum *son;
+    typecbc *bottom;
+
+    if (ptr->height > 0) {
+        for (son = ((typecuc *)ptr)->leftson; son; son = son->rightbro)
+            checkorglsin(son);
+        return;
+    }
+    bottom = (typecbc *)ptr;
+    if (bottom->cinfo.infotype == GRANORGL && bottom->cinfo.granstuff.orglstuff.orglincore) {
+        assertsubtreeisok((typecorecrum *)bottom->cinfo.granstuff.orglstuff.orglptr);
+        checkwholesubtree(bottom->cinfo.granstuff.orglstuff.orglptr);
+    }
+}
+
+static bool op_checktrees(char **in, char **out) {
+    if (!engineup) {
+        tl_fail("checktrees before init");
+        return FALSE;
+    }
+    assertsubtreeisok((typecorecrum *)granf);
+    checkwholesubtree((typecuc *)granf);
+    assertsubtreeisok((typecorecrum *)spanf);
+    checkwholesubtree((typecuc *)spanf);
+    checkorglsin((typecorecrum *)granf);
+    return TRUE;
+}
+
 /* diskflush(): write everything and reload the granf/spanf tops from disk. */
 static bool op_flush(char **in, char **out) {
     diskflush();
@@ -514,6 +547,7 @@ static const tl_op ops[] = {
     {"flush", 0, 0, op_flush},
     {"restart", 0, 0, op_restart, TRUE},
     {"reap", 1, 0, op_reap},
+    {"checktrees", 0, 0, op_checktrees},
     {"markblocks", 0, 0, op_markblocks},
     {"blocksgrown", 1, 0, op_blocksgrown},
     {"reservedleftson", 0, 0, op_reservedleftson},
