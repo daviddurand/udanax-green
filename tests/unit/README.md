@@ -11,6 +11,7 @@ the data file only.
 | engine  | `engine_test.c`  | `data/engine.txt`  | `credel.c` (core allocator), `context.c` (retrieval contexts), `test.c` (dumps), `genf.c` (sons on disk), and FEBE requests run against a whole, initialized engine |
 |         |                  | `data/engine-edit.txt` | editing a document end to end through FEBE requests: rearrangement (`edit.c`), each step checked against the text and the V-addresses it should leave |
 |         |                  | `data/engine-disk.txt` | writing enfilades to `enf.enf` and reading them back (`corediskout.c`, `corediskin.c`): edits followed by restarts (a new process reads the file), flushes and forced reaping, a larger document, and whether disk space is reused |
+|         |                  | `data/engine-crash.txt` | crashes while everything is written out (`crash N` cuts the writes off after N blocks): what a new process reads back must be the last completed write-out |
 
 A group may have more data files, `data/GROUP-*.txt`; `make unit` runs each
 with the group's driver.
