@@ -542,8 +542,8 @@ static struct queue allocqueuearray[MAXALLOCQUEUEARRAY];
 
 void initqueues(void) {
     INT i;
-    INT num;
-    INT j;
+    size_t num;
+    size_t j;
     for (i = 0; i < MAXALLOCQUEUEARRAY; i++) {
         qinit(&allocqueuearray[i]);
     }
@@ -585,7 +585,7 @@ void freetoqueue(char *ptr) {
     /* back before the tag is the sizeof the block in align uints includint the
      header  */
     /*dumptable();*/
-    n = ((HEADER *)(ptr - sizeof(HEADER)))->s.size - 1;
+    n = (INT)(((HEADER *)(ptr - sizeof(HEADER)))->s.size - 1);
     /*fprintf(stderr,"freetoqueue called with %x n = %d\n",ptr,n);*/
     qpush(&allocqueuearray[n], (struct queue *)ptr);
 
@@ -604,8 +604,8 @@ static void grabmorecore(size_t minbytes) {
 
     size_t want = minbytes, room;
 
-    if (incrementalallocsize > 0 && (size_t)incrementalallocsize > want)
-        want = (size_t)incrementalallocsize;
+    if (incrementalallocsize > want)
+        want = incrementalallocsize;
     /* memory.pool_max (settings.c): grow by less if that is all the room
        left, and fail the request (XU_ELIMIT) if not even minbytes fit. */
     if (poolmaxbytes > 0) {
@@ -632,7 +632,7 @@ static void grabmorecore(size_t minbytes) {
     if (!tmp) {
         gerror("no more memory in xgrabmorecore\n");
     }
-    ((HEADER *)tmp)->s.size = (unsigned)nunits;
+    ((HEADER *)tmp)->s.size = nunits;
     registerarena(tmp, nunits * sizeof(HEADER));
     ffree(tmp + sizeof(HEADER));
     fprintf(stderr, "xgrabmorecore got another %zu\n", nunits * sizeof(HEADER));

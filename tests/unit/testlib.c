@@ -315,6 +315,10 @@ static int wordbits_ok(const char *tok, bool *skip) {
         *skip |= XU_WORD_BITS != 64;
         return 1;
     }
+    if (!strcmp(tok, "a32") || !strcmp(tok, "a64")) {
+        *skip |= (int)(sizeof(void *) * 8) != (tok[1] == '3' ? 32 : 64);
+        return 1;
+    }
     /* pN: only when tumblers hold N digits (NPLACES) */
     if (tok[0] == 'p' && isdigit((unsigned char)tok[1]) &&
         strspn(tok + 1, "0123456789") == strlen(tok + 1)) {

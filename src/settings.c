@@ -20,12 +20,20 @@
 #include "port.h"
 #include "alloc.h"
 
-INT allocsize = ALLOCSIZE;
-INT incrementalallocsize = INCREMENTALALLOCSIZE;
+size_t allocsize = ALLOCSIZE;
+size_t incrementalallocsize = INCREMENTALALLOCSIZE;
 long long poolmaxbytes = 0;
 int portname = PORT;
 
 typedef enum { S_INT, S_BOOL, S_STRING } settingtype;
+
+/* The largest arena: sizes are size_t, so with 64-bit addresses pools can
+   be very large (1 TB here, as a sanity bound); with 32-bit addresses 2 GB. */
+#if SIZE_MAX > 0xFFFFFFFFu
+#define POOLSIZEMAX (1LL << 40)
+#else
+#define POOLSIZEMAX 2000000000LL
+#endif
 
 /* One setting: where it lives, its type, range and meaning.  The default is
    the variable's initial value. */
@@ -39,10 +47,10 @@ typedef struct {
 } setting;
 
 static const setting settings[] = {
-    {"memory.pool_initial", S_INT, &allocsize, sizeof(allocsize), 16384, 2000000000,
+    {"memory.pool_initial", S_INT, &allocsize, sizeof(allocsize), 16384, POOLSIZEMAX,
      "bytes in the first arena of the crum memory pool (enfilade nodes in core)"},
     {"memory.pool_increment", S_INT, &incrementalallocsize, sizeof(incrementalallocsize), 1024,
-     2000000000, "bytes added to the pool at a time when nothing can be reaped"},
+     POOLSIZEMAX, "bytes added to the pool at a time when nothing can be reaped"},
     {"memory.pool_max", S_INT, &poolmaxbytes, sizeof(poolmaxbytes), 0, LLONG_MAX,
      "most bytes in the crum pool's arenas together (0: no limit); within it the grim reaper writes crums out, beyond it a request fails"},
     {"daemon.port", S_INT, &portname, sizeof(portname), 1, 65535,
@@ -260,7 +268,7 @@ bool settingsreadfile(const char *path, char *errbuf, size_t errsize) {
 }
 
 bool settingscheck(char *errbuf, size_t errsize) {
-    if (poolmaxbytes && poolmaxbytes < allocsize)
+    if (poolmaxbytes && (unsigned long long)poolmaxbytes < (unsigned long long)allocsize)
         return fail(errbuf, errsize,
                     "memory.pool_max (%lld) is smaller than memory.pool_initial (%lld)",
                     poolmaxbytes, (long long)allocsize);

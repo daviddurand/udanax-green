@@ -24,14 +24,14 @@ typedef max_align_t ALIGN;
 union header {
     struct {
         union header *ptr;
-        unsigned size;
+        size_t size; /* in HEADER units; size_t, so pools can exceed 4 GB with 64-bit addresses */
     } s;
     ALIGN x;
 };
 
 typedef union header HEADER;
-extern INT allocsize;
-extern INT incrementalallocsize;
+extern size_t allocsize;
+extern size_t incrementalallocsize;
 
 /* alloc.c */
 void lookatalloc(void);

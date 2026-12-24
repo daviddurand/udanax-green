@@ -114,7 +114,7 @@ INT validallocthinge(char *ptr) {
 }
 INT *falloc(unsigned nbytes) {
     register HEADER *p, *q;
-    register unsigned nunits;
+    register size_t nunits;
 
     if (ingrimreaper) {
 #if DEBUG_ALLOC
@@ -161,11 +161,11 @@ INT *falloc(unsigned nbytes) {
 static HEADER *weresurethatthisisourmorecore(void) {
     char *cp;
     HEADER *up;
-    INT temp;
+    size_t temp;
 
     if (flag)
         return (NULL);
-    cp = malloc((long)allocsize);
+    cp = malloc(allocsize);
     zzalloctop = (char *)cp + allocsize;
     zzallocbot = (char *)cp;
     /* Fixed: tested only for (char *)-1, sbrk()'s failure value; malloc()
@@ -177,13 +177,13 @@ static HEADER *weresurethatthisisourmorecore(void) {
     up = (HEADER *)cp;
     registerarena(cp, (size_t)allocsize / sizeof(HEADER) * sizeof(HEADER));
 
-    temp = up->s.size = ((unsigned)allocsize) / sizeof(HEADER);
+    temp = up->s.size = allocsize / sizeof(HEADER);
 
     if (temp == 0) {
         gerror("this dumb fucker doesnt do arithmetic right");
     }
     baseallocated.s.ptr = (HEADER *)cp;
-    baseallocated.s.size = (unsigned)temp;
+    baseallocated.s.size = up->s.size;
     ffree((char *)(cp + sizeof(HEADER) /*up +1*/));
     flag = 1;
     return (allocp);
@@ -242,7 +242,7 @@ void ffree(char *ap) {
 
 INT statusofalloc(char *c) {
     HEADER *r;
-    unsigned number, maxsize, cumsize;
+    size_t number, maxsize, cumsize;
 
     /*      checkalloc (c);*/
     number = maxsize = cumsize = 0;
@@ -251,6 +251,6 @@ INT statusofalloc(char *c) {
         cumsize += r->s.size;
         number++;
     }
-    fprintf(stderr, "%d free hunks %d maxsize %d total free\n", number, maxsize, cumsize);
+    fprintf(stderr, "%zu free hunks %zu maxsize %zu total free\n", number, maxsize, cumsize);
     return (TRUE);
 }

@@ -113,6 +113,14 @@ scenario settings-checked
     badset memory.pool_max=8192     # smaller than the first arena
     set memory.pool_max=1_000_000   # TOML-style _ separators
 end
+# Pool sizes are size_t: with 64-bit addresses they can exceed 4 GB (up to
+# a sanity bound of 1 TB); with 32-bit addresses 2 GB is the limit.
+scenario large-pool-settings
+    a64 set memory.pool_increment=5_000_000_000
+    a32 badset memory.pool_increment=5_000_000_000
+    badset memory.pool_increment=2_000_000_000_000
+    set memory.pool_max=8_000_000_000
+end
 
 # -------------------------------------------------------------- dumpinfo
 

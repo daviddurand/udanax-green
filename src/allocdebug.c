@@ -13,7 +13,7 @@
 void lookatalloc2(/*baseallocated is statics in alloc.d*/
                   HEADER *abaseallocated) {
     register HEADER *p;
-    unsigned allocated = 0, unallocated = 0, maxunallocatedblock = 0; /*in header units*/
+    size_t allocated = 0, unallocated = 0, maxunallocatedblock = 0; /*in header units*/
     p = abaseallocated->s.ptr;
     for (; p < abaseallocated->s.ptr + abaseallocated->s.size;) {
         if (!p->s.ptr) { /* allocated*/
