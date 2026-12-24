@@ -213,6 +213,13 @@ void contextintosporgl(type2dcontext *context, tumbler *linkid, typesporgl *spor
     movetumbler(&context->contextwid.dsas[index], &sporglptr->sporglwidth);
 }
 
+/* REVIEW(c17): the home set is ignored: `TRUE ||` makes every call search the
+ * default range (span keys from `spantype` to `spantype + 0.100`), and
+ * findlinksfromtothree() in fns.c does not even pass the request's home set
+ * (it passes NULL).  So FINDLINKSFROMTOTHREE (and the count and NEXTN
+ * variants) return links whose home document is outside the home set the
+ * client asked for.  The default range also leaves out links whose address
+ * starts with a digit of 100 or more. */
 void sporglset2linkset(typetask *taskptr, typecuc *spanfptr, typesporglset sporglset,
                        typelinkset *linksetptr, typeispan *homeset, INT spantype) {
     typeispan nullhomeset;
