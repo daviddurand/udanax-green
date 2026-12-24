@@ -348,58 +348,37 @@ typediskloafptr partialdiskalloc(INT size, const typeblockowner *owner, INT *new
     }
 }
 
+/* Fixed: the hash-table cell was unlinked but never freed (newptr was
+   reused for the ordered-table cell), one cell leaked per call -- each
+   time a fresh, partly filled block was freed; and an entry missing from
+   its ordered-table bucket spliced the ordered list with a hash-chain
+   pointer.  Now both cells are unlinked and freed, and a missing entry is
+   an error.  (changefreediskstructures() had the same bugs.) */
 void deletefromfreediskstructures(freediskentry *diskentry) {
-    INT temp;
-    freediskconscell *ptr, *newptr, *oldptr;
-    /* first change hash table*/
-    temp = fdhash(diskntohl(diskentry->partialdiskblocknumber));
-    /* Fixed: newptr was uninitialized when no entry matched, and the
-       not-found test (oldptr == newptr) could never fire. */
-    oldptr = 0;
-    newptr = NULL;
-    for (ptr = fdhashtable[temp]; ptr; ptr = ptr->next) {
-        if (ptr->stuff->partialdiskblocknumber == diskentry->partialdiskblocknumber) {
-            newptr = ptr;
+    freediskconscell **pp, *hashcell, *orderedcell;
+    int32_t block = diskentry->partialdiskblocknumber;
+    freediskentry *stuff;
+
+    for (pp = &fdhashtable[fdhash(diskntohl(block))]; *pp; pp = &(*pp)->next)
+        if ((*pp)->stuff->partialdiskblocknumber == block)
             break;
-        }
-        oldptr = ptr;
-    }
-    if (newptr == NULL) {
-        gerror("in hashfromdiskblock not found\n");
-    }
-    if (oldptr == 0) {
-        fdhashtable[temp] = newptr->next;
-    }
-    else {
-        oldptr->next = newptr->next;
-    }
-    /* next change ordered table */
-    temp = freespaceof(diskentry) / SIZEOFFREEDISKBUCKET;
-    oldptr = 0;
-    for (ptr = fdorderedtable[temp]; ptr; ptr = ptr->next) {
-        if (ptr->stuff->partialdiskblocknumber == diskentry->partialdiskblocknumber) {
-            newptr = ptr;
+    if (!*pp)
+        gerror("deletefromfreediskstructures: block not in the hash table\n");
+    hashcell = *pp;
+    *pp = hashcell->next;
+    stuff = hashcell->stuff;
+
+    for (pp = &fdorderedtable[freespaceof(stuff) / SIZEOFFREEDISKBUCKET]; *pp; pp = &(*pp)->next)
+        if ((*pp)->stuff == stuff)
             break;
-        }
-        oldptr = ptr;
-    }
-    if (oldptr == 0) {
-        fdorderedtable[temp] = newptr->next;
-    }
-    else {
-        oldptr->next = newptr->next;
-    }
-    /* REVIEW(c17): the hash-table cell found above is unlinked but never
-       freed (newptr is reused for the ordered-table cell): one cell leaks
-       per call -- each time a fresh, partly filled block is freed
-       (diskfree() -> removefromfreediskstructures()).  And when the entry
-       is missing from its ordered-table bucket (an inconsistent table),
-       newptr is still the hash cell, so the ordered list is spliced with a
-       hash-chain pointer and the hash cell is freed: corruption instead of
-       an error (changefreediskstructures() had the same bugs, fixed). */
-    /*then delete stuff left lying around  do this more efficiently later */
-    free((char *)newptr->stuff);
-    free((char *)newptr);
+    if (!*pp)
+        gerror("deletefromfreediskstructures: block not in the ordered table\n");
+    orderedcell = *pp;
+    *pp = orderedcell->next;
+
+    free(stuff);
+    free(hashcell);
+    free(orderedcell);
 }
 
 INT deallocateinloaf(typeuberdiskloaf *loafp, INT insidediskblocknumber) {
