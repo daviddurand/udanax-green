@@ -376,3 +376,14 @@ scenario flush-cycles
     febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~ 5~1~t25~dispent\sA\ssays(x)\s\s"move\s5~1~t25~by\sN\sat\slevel\sL":\sits\slea5~1~t25~ding\szeros\sare\sthe\sexpone5~1~t25~nt\s(the\slevel),\snot\ssepar5~1~t25~ators.\s\sWidths\sof\sspans\sa5~1~t25~nd\sof\senfilade\snodes\s(`cw5~1~t25~id`)\sand\snode\soffsets\srel5~1~t25~ative\sto\stheir\sparent\s(`c5~1~t24~dsp`)\sare\sdisplacements.
     febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.224~ 10~5~0.1.1.0.1.0.1.0.1.3~0.1.1.0.1.0.1.1.0.1.1~1.4~0.1.1.0.1.0.1.0.1.12~0.1.1.0.1.0.1.1.0.1.5~1.4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.9~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.11~1.4~0.1.1.0.1.0.1.0.1.20~0.1.1.0.1.0.1.1.0.1.19~1.206~
 end
+
+# The reaper increments the age of every crum it cannot reap, and an age of
+# 0xff means RESERVED: after enough fruitless runs crums become RESERVED,
+# and writing them out aborts ("freecrum called with RESERVED crum").
+scenario reaper-ages-into-reserved
+    init
+    febe 11~|11~ 11~0.1.1.0.1~11~0.1.1.0.1.0.1~
+    reap 50
+    xfail NEW-credel.c:reaper-age flush
+    xfail NEW-credel.c:reaper-age febe 11~ 11~0.1.1.0.1.0.2~
+end

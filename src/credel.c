@@ -139,6 +139,15 @@ void grimlyreap(void) {
             }
         }
         ++reapnumber;
+        /* REVIEW(c17): ages only grow here, and age is an unsigned char
+           whose top value 0xff is RESERVED: a crum skipped 254 times (each
+           call can go round the ring up to 10 times when nothing can be
+           reaped) becomes RESERVED for good -- never reaped again, and
+           freecrum() of it aborts ("freecrum called with RESERVED crum"),
+           e.g. when writeenfilades() or diskflush() later frees it.  Seen
+           after 50 calls that found nothing to reap; a long-running backend
+           can get there through crums that stay unreapable.  Found by
+           tests/unit (xfail NEW-credel.c:reaper-age). */
         grimreaper->age++;
     }
     ingrimreaper = FALSE;
