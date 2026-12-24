@@ -429,6 +429,17 @@ const char *spacestate(INT block, INT *liveloaves, INT *livebytes) {
    crum.  (Fixed: this summed the crums' dsps, which the granfilade does not
    keep, so every document's address came out zero: all documents were one
    owner, sharing blocks.) */
+/* REVIEW(c17): the widths are added from the bottom level up, but tumbler
+   addition is not commutative: adding a higher-level displacement after a
+   lower-level one discards the lower digits (6.1 + 0.1.1.0.1.0.1.3 is
+   0.1.1.0.1.0.1.3).  Once the granfilade has height 3, a document whose
+   orgl crum is not the first of its family gets the address of the first
+   one: with a document and four versions, versions 4-6 are given version
+   3's owner, so their POOM loaves go into version 3's blocks.  The sweep
+   (disksweep.c) adds top-down, gets it right, and under CHECK_DISK aborts
+   at the next checkpoint ("a reachable loaf in another owner's block");
+   without it, an owner sweep of version 3 would kill the other versions'
+   loaves in those blocks (data loss). */
 static void granfaddress(typecorecrum *crum, tumbler *t) {
     typecorecrum *p, *b;
 
