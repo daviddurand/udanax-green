@@ -7,6 +7,9 @@
 #
 # Configuration (see headers/config.h):
 #   WORD_BITS=32|64      width of INT, the engine's integer type (default 32)
+#   PLACES=11..32        digits in a tumbler, NPLACES (default 16; build dir
+#                        gets -p<N> otherwise).  enf.enf files are not
+#                        portable between values.
 #   ADDRESS_BITS=32|64   add -m32 / -m64; empty (default) = compiler's native
 #                        target.  Note: current macOS SDKs cannot link 32-bit
 #                        programs; ADDRESS_BITS=32 needs a platform that can.
@@ -65,6 +68,15 @@ endif
 
 WORD_BITS    ?= 32
 ADDRESS_BITS ?=
+PLACES       ?= 16
+ifneq ($(shell [ "$(PLACES)" -ge 11 ] 2>/dev/null && [ "$(PLACES)" -le 32 ] && echo ok),ok)
+$(error PLACES must be a number from 11 to 32)
+endif
+ifeq ($(PLACES),16)
+PLACES_TAG :=
+else
+PLACES_TAG := -p$(PLACES)
+endif
 
 ifneq ($(filter-out 32 64,$(WORD_BITS)),)
 $(error WORD_BITS must be 32 or 64)
@@ -117,7 +129,7 @@ DBG_TAG := -d$(subst $(space),+,$(call areas_of,$(DEBUG)))-c$(subst $(space),+,$
 endif
 DBG_FLAGS := $(call switch_flags,DEBUG,$(DEBUG)) $(call switch_flags,CHECK,$(CHECK))
 
-BUILD_DIR := build/w$(WORD_BITS)-a$(ADDR_TAG)$(SAN_TAG)$(DBG_TAG)
+BUILD_DIR := build/w$(WORD_BITS)-a$(ADDR_TAG)$(PLACES_TAG)$(SAN_TAG)$(DBG_TAG)
 OBJ_DIR   := $(BUILD_DIR)/obj
 
 SRC_DIR := src
@@ -139,7 +151,8 @@ WARNINGS += $(CLANG_WARNINGS)
 endif
 # -std=c17 is strict ISO C, so POSIX functions (fdopen, select, ...) must be
 # requested explicitly or glibc leaves them undeclared.
-CPPFLAGS += -I$(INC_DIR) -DXU_WORD_BITS=$(WORD_BITS) -D_XOPEN_SOURCE=700 \
+CPPFLAGS += -I$(INC_DIR) -DXU_WORD_BITS=$(WORD_BITS) -DXU_TUMBLER_PLACES=$(PLACES) \
+            -D_XOPEN_SOURCE=700 \
             $(DBG_FLAGS)
 CFLAGS   += $(CSTD) -fno-common $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS) $(SAN_FLAGS)
 LDFLAGS  += $(ARCH_FLAGS) $(SAN_FLAGS)
@@ -248,7 +261,7 @@ unit: $(UNIT_PROGS)
 
 check: all $(UNIT_PROGS)
 	@$(MAKE) --no-print-directory -s DEBUG=none CHECK=none all
-	@./tests/smoke.sh $(BUILD_DIR); smoke=$$?; \
+	@./tests/smoke.sh $(BUILD_DIR) $(PLACES); smoke=$$?; \
 	$(RUN_UNIT); \
 	if [ $$smoke -ne 0 ]; then status=2; fi; \
 	$(VERDICT)

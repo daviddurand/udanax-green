@@ -28,9 +28,8 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Server robustness / security | 14 |
 | Error handling / crash consistency | 13 |
 | Use-after-free / leaks / stale data | 5 |
-| Portability | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **60** |
+| **Total** | **59** |
 
 ## Logic errors (25)
 
@@ -108,12 +107,6 @@ Lifetime errors: freed or dangling memory, resource leaks, stale caches.
 - `src/edit.c:21` -- passes the ADDRESS of the context's corecrum field (a pointer inside the typecrumcontext), not the crum itself, so freecrum operates on the context struct.
 - `src/multiloaf.c:223` -- the hash-table cell unlinked here is never freed (only the ordered-table cell is freed below): one cell leaks per partial allocation in a long-running backend.
 - `src/recombine.c:179` -- use-after-free / double free: takenephewnd() itself frees bro (disown + freecrum) once its last son is taken, after which this reads bro->numberofsons and then disowns and frees bro a second time.
-
-## Portability (1)
-
-Code that depends on word size, ABI or platform details.
-
-- `src/bert.c:26` -- hashoftumbler() indexes primes[] by digit position up to NPLACES, so this table must have at least NPLACES entries (20 today); it would read past the end if NPLACES were raised above 20.
 
 ## Informational (not bugs) (2)
 

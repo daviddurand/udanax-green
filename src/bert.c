@@ -23,12 +23,13 @@ typedef struct conscell {
     bertentry *stuff;
 } conscell;
 
-/* REVIEW(c17): hashoftumbler() indexes primes[] by digit position up to
-   NPLACES, so this table must have at least NPLACES entries (20 today); it
-   would read past the end if NPLACES were raised above 20.  Nothing checks
-   this. */
-static int primes[] = {3,   7,   11,  17,  37,  41,  59,  71,  97,  103,
-                       113, 131, 151, 137, 277, 421, 433, 567, 643, 743};
+/* Fixed: hashoftumbler() indexes primes[] by digit position up to NPLACES,
+   and nothing checked that the table (20 entries) was that long; it now has
+   32 (the largest NPLACES, headers/config.h) and a static check. */
+static int primes[] = {3,   7,   11,  17,  37,  41,  59,  71,  97,  103, 113,
+                       131, 151, 137, 277, 421, 433, 567, 643, 743, 751, 757,
+                       761, 769, 773, 787, 797, 809, 811, 821, 823, 827};
+_Static_assert(sizeof(primes) / sizeof(primes[0]) >= NPLACES, "primes[] needs NPLACES entries");
 #define NUMBEROFBERTTABLE 1327
 
 static conscell *berttable[NUMBEROFBERTTABLE];

@@ -28,6 +28,15 @@
  * Any combination of the two is accepted (32/32, 32-bit words on a 64-bit
  * address machine, 64/64, ...).
  *
+ *   Tumbler places (XU_TUMBLER_PLACES)
+ *       The number of digits a tumbler holds (NPLACES): addresses and
+ *       displacements longer than this are an overflow error.  Default 16
+ *       (the original was 11, which a link in a version of a version
+ *       already exceeds); 11 to 32.  It sets the size of every tumbler in
+ *       memory (about 12 + 4 * NPLACES bytes with 32-bit words) and of the
+ *       tumbler fields in enf.enf, so a file written with one value cannot
+ *       be read with another.  The Makefile's PLACES variable sets it.
+ *
  * The types defined here:
  *
  *   INT / UINT    signed / unsigned engine word (XU_WORD_BITS wide)
@@ -115,6 +124,17 @@ typedef uint64_t xu_uint;
 
 /* Small packed integer used in crum and loaf headers (heights, enf types). */
 #define SINT unsigned char
+
+/* ------------------------------------------------------------------ */
+/* Tumbler places: XU_TUMBLER_PLACES (default 16).                    */
+/* ------------------------------------------------------------------ */
+
+#ifndef XU_TUMBLER_PLACES
+#define XU_TUMBLER_PLACES 16
+#endif
+#if XU_TUMBLER_PLACES < 11 || XU_TUMBLER_PLACES > 32
+#error "XU_TUMBLER_PLACES must be between 11 and 32."
+#endif
 
 /* ------------------------------------------------------------------ */
 /* Sanity checks.                                                     */

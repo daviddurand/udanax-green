@@ -44,10 +44,10 @@ typedef int bool;
 #define metachar int /* a getc() result: a char or EOF */
 
 #define BIT
-#define ESC '\033'  /* Standard ASCII 'escape' character */
-#define OK 0        /* General purpose "no error" return value */
-#define MAXLINE 400 /* Longest line of input expected from the console */
-#define NPLACES 11  /* places in mantissa of tumbler */
+#define ESC '\033'                /* Standard ASCII 'escape' character */
+#define OK 0                      /* General purpose "no error" return value */
+#define MAXLINE 400               /* Longest line of input expected from the console */
+#define NPLACES XU_TUMBLER_PLACES /* places in mantissa of tumbler (headers/config.h) */
 #define RECURSIVE
 typedef unsigned char *humber;
 #define TUMBLERMINUS 129

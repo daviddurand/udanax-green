@@ -1,14 +1,18 @@
 #!/bin/sh
 # Smoke test: check that each program starts up and answers a few requests.
 #
-# Usage: tests/smoke.sh BUILD_DIR
+# Usage: tests/smoke.sh BUILD_DIR [PLACES]
+#
+# PLACES is the number of digits in a tumbler the programs were built with
+# (NPLACES, make PLACES=...; default 16).
 #
 # Each program writes enf.enf (and logs) into its current directory, so every
 # test runs in a fresh temporary directory.
 
 set -u
 
-BUILD_DIR=${1:?usage: $0 BUILD_DIR}
+BUILD_DIR=${1:?usage: $0 BUILD_DIR [PLACES]}
+PLACES=${2:-16}
 case $BUILD_DIR in
     /*) ;;
     *) BUILD_DIR=$(pwd)/$BUILD_DIR ;;
@@ -84,13 +88,14 @@ fi
 
 # --- backend: an address overflow reaches the request dispatcher ------------
 # Versions of versions of 1.1.0.1.0.1 (the second document: the first gets
-# the account's own address, see granf2.c) until the next one would need a
-# 12th digit.  The overflow is detected in the request's read phase and
-# reported by dorequest() (which still aborts, for now).
+# the account's own address, see granf2.c) until the next one would need
+# PLACES + 1 digits.  The overflow is detected in the request's read phase
+# and reported by dorequest() (which still aborts, for now).
 mkdir "$TMP/backend3" && cd "$TMP/backend3" || exit 1
 d=0.1.1.0.1.0.1
 req="$(fr 11~)$(fr 11~)"
-for k in 1 2 3 4 5 6; do req="$req$(fr "13~$d~")"; d="$d.1"; done
+k=0
+while [ $k -lt $((PLACES - 5)) ]; do req="$req$(fr "13~$d~")"; d="$d.1"; k=$((k + 1)); done
 printf '\nP1~%s%s' "$req" "$(fr 16~)" | with_timeout 10 "$BUILD_DIR/backend" >/dev/null 2>&1
 if grep -q 'request 13 failed (tumbler overflow)' backenderror 2>/dev/null; then
     pass "backend reports an address overflow at the request level"

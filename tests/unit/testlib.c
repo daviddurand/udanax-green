@@ -307,6 +307,12 @@ static int wordbits_ok(const char *tok, bool *skip) {
         *skip |= XU_WORD_BITS != 64;
         return 1;
     }
+    /* pN: only when tumblers hold N digits (NPLACES) */
+    if (tok[0] == 'p' && isdigit((unsigned char)tok[1]) &&
+        strspn(tok + 1, "0123456789") == strlen(tok + 1)) {
+        *skip |= atoi(tok + 1) != NPLACES;
+        return 1;
+    }
     return 0;
 }
 
@@ -756,9 +762,10 @@ int tl_main(int argc, char **argv, const tl_op *ops, bool use_tmpdir, void (*set
         rununit(&units[i], use_tmpdir, setup);
     base = strrchr(datafile, '/');
     base = base ? base + 1 : datafile;
-    printf("%s (WORD_BITS=%d): %d cases: %d passed, %d failed (%d expected [known bugs], %d "
-           "unexpected), %d xpass, %d skipped",
-           base, XU_WORD_BITS, nsteps, npass, nxfail + nfail, nxfail, nfail, nxpass, nskip);
+    printf(
+        "%s (WORD_BITS=%d, NPLACES=%d): %d cases: %d passed, %d failed (%d expected [known bugs], %d "
+        "unexpected), %d xpass, %d skipped",
+        base, XU_WORD_BITS, NPLACES, nsteps, npass, nxfail + nfail, nxfail, nfail, nxpass, nskip);
     if (errors)
         printf(", %d data file error%s", errors, errors == 1 ? "" : "s");
     printf("\n");

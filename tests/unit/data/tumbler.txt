@@ -11,6 +11,8 @@
 #                 Reported as XFAIL while it fails, as XPASS (an error) once
 #                 it passes -- then drop the prefix.
 #     w32 / w64   run the case only when INT is 32 / 64 bits wide.
+#     p11 / p16   run the case only when a tumbler has 11 / 16 places
+#                 (NPLACES; any pN works).
 #   Instead of the expected result(s) the last token may be "abort": the
 #   operation must abort() (gerror/qerror).  Each case runs in its own child
 #   process, so aborts and crashes are contained.
@@ -262,24 +264,34 @@ weaksub 1.1 1.1 0
 weaksub 2.1 1.1 1
 weaksub 1.5 1.2 abort               # lower digits differ
 weaksub 1.2 0.5 abort               # 2 - 5
-# Exponent differences of NPLACES (11) or more used to index past the
-# mantissa (stack overflow; seen with make sanitize).
+# Exponent differences of NPLACES or more used to index past the mantissa
+# (stack overflow; seen with make sanitize).  Cases marked p11 / p16 are for
+# NPLACES 11 / 16 (headers/config.h, make PLACES=...).
 # @-11:5 is 0.0.0.0.0.0.0.0.0.0.0.5 (11 leading zeros).
 # Adding a displacement that is MORE significant than the position is fine:
 # the position's lower digits are discarded by the rules of addition.
-absadd @-11:5 1 1
+p11 absadd @-11:5 1 1
+p16 absadd @-16:5 1 1
 absadd @-40:7 1.2.3 1.2.3
-add @-11:5 1 1
+p11 add @-11:5 1 1
+p16 add @-16:5 1 1
 # A result that needs more than NPLACES digits cannot be represented: it is
 # an overflow (xu_fail(XU_EOVERFLOW), which aborts outside a request; it
 # used to be cut to NPLACES digits silently).  Likewise a digit sum that
 # does not fit.
-absadd 1 @-11:5 abort
+p11 absadd 1 @-11:5 abort
+p16 absadd 1 @-11:5 1.0.0.0.0.0.0.0.0.0.0.5
+p16 absadd 1 @-16:5 abort
 absadd 1.2.3 @-40:7 abort
-add 1 @-11:5 abort
-add 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.0.1 abort
-add 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.1.1 abort
+p11 add 1 @-11:5 abort
+p16 add 1 @-16:5 abort
+p11 add 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.0.1 abort
+p16 add 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.0.1 1.2.3.4.5.6.7.8.9.10.11.1
+p16 add 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16 0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.1 abort
+p11 add 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.1.1 abort
+p16 add 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16 0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.1.1 abort
 add 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.1 1.2.3.4.5.6.7.8.9.10.12
+p16 add 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16 0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.1 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.17
 w32 add 4294967295 1 abort
 w32 add 1.4294967295 0.1 abort
 w32 add 4294967294 1 4294967295
@@ -288,6 +300,7 @@ w64 add 18446744073709551615 1 abort
 # position's last place: that digit of the position is 0 (used to be
 # dropped silently).
 weaksub 1 @-11:5 abort
+weaksub 1 @-16:5 abort
 weaksub 1.2 @-40:3 abort
 # All NPLACES digits equal but not the same tumbler (sign or exponent
 # differ): the digit comparison used to run past the mantissa.
@@ -309,8 +322,12 @@ incr 0.5 1 1 0.5.1
 incr 0.0.5 0 2 0.0.7
 incr 1.1 9 1 1.1.0.0.0.0.0.0.0.0.1
 incr 1.2.3.4.5.6.7.8.9.10.11 0 1 1.2.3.4.5.6.7.8.9.10.12
-incr 1.1 10 1 abort                 # would need a 12th place
-incr 1.2.3.4.5.6.7.8.9.10.11 1 1 abort
+p11 incr 1.1 10 1 abort             # would need a 12th place
+p16 incr 1.1 10 1 1.1.0.0.0.0.0.0.0.0.0.1
+p16 incr 1.1 15 1 abort             # would need a 17th place
+p11 incr 1.2.3.4.5.6.7.8.9.10.11 1 1 abort
+p16 incr 1.2.3.4.5.6.7.8.9.10.11 1 1 1.2.3.4.5.6.7.8.9.10.11.1
+p16 incr 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16 1 1 abort
 incr 127 0 1 128
 incr 4294967294 0 1 4294967295
 # A digit that would wrap around is an overflow (it used to wrap silently).
@@ -394,10 +411,13 @@ prefix 0 3 3
 prefix 0.5 3 3.0.5
 prefix 1.2.3.4.5.6.7.8.9.10 1 1.1.2.3.4.5.6.7.8.9.10
 # The span key of a link in a version of a version needs 12 digits: an
-# overflow (it used to drop the last digit, so links ...0.2.5 and ...0.2.6
-# got the same key).
-prefix 1.1.0.1.0.1.1.1.0.2.5 1 abort
-prefix 1.1.0.1.0.1.1.1.0.2.6 1 abort
+# overflow with 11 places (it used to drop the last digit, so links ...0.2.5
+# and ...0.2.6 got the same key).
+p11 prefix 1.1.0.1.0.1.1.1.0.2.5 1 abort
+p11 prefix 1.1.0.1.0.1.1.1.0.2.6 1 abort
+p16 prefix 1.1.0.1.0.1.1.1.0.2.5 1 1.1.1.0.1.0.1.1.1.0.2.5
+p16 prefix 1.1.0.1.0.1.1.1.0.2.6 1 1.1.1.0.1.0.1.1.1.0.2.6
+p16 prefix 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16 1 abort
 behead 1.2.3 2.3
 behead 1 0
 behead 1.0.3 0.3
@@ -412,10 +432,15 @@ docvstream 1 1 1.0.1
 docvstream 1.2.3.4.5.6.7.8.9 7 1.2.3.4.5.6.7.8.9.0.7
 # A V address that does not fit after doc.0 is an overflow (it used to be
 # cut off silently).  ("abort": xu_fail() outside a request.)
-docvstream 1.1.0.1.0.1.0.1 1.2.3 abort
-docvstream 1.2.3.4.5.6.7.8.9.10 5 abort
+p11 docvstream 1.1.0.1.0.1.0.1 1.2.3 abort
+p16 docvstream 1.1.0.1.0.1.0.1 1.2.3 1.1.0.1.0.1.0.1.0.1.2.3
+p11 docvstream 1.2.3.4.5.6.7.8.9.10 5 abort
+p16 docvstream 1.2.3.4.5.6.7.8.9.10 5 1.2.3.4.5.6.7.8.9.10.0.5
 docvstream 1.2.3.4.5.6.7.8 1.2 1.2.3.4.5.6.7.8.0.1.2
-docvstream 1.2.3.4.5.6.7.8 1.2.3 abort
+p11 docvstream 1.2.3.4.5.6.7.8 1.2.3 abort
+p16 docvstream 1.2.3.4.5.6.7.8 1.2.3 1.2.3.4.5.6.7.8.0.1.2.3
+p16 docvstream 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15 5 abort
+p16 docvstream 1.2.3.4.5.6.7.8.9.10.11.12.13 1.2.3 abort
 
 # ------------------------------------------------------- tumblercheck
 check 0 true
