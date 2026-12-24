@@ -24,20 +24,19 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 9 |
+| Logic errors | 8 |
 | Server robustness / security | 13 |
 | Error handling / crash consistency | 5 |
 | Use-after-free / leaks / stale data | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **29** |
+| **Total** | **28** |
 
-## Logic errors (9)
+## Logic errors (8)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
-- `src/diskspace.c:432` -- the widths are added from the bottom level up, but tumbler addition is not commutative: adding a higher-level displacement after a lower-level one discards the lower digits (6.1 + 0.1.1.0.1.0.1.3 is 0.1.1.0.1.0.1.3).
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
 - `src/spanf1.c:234` -- only the FIRST spec's docisa is used as homedoc for every result below, so a multi-document specset reports wrong docs; and if the first item is an ISPANID typespan, "docisa" is read from the span's stream field via t...
 - `src/spanf2.c:33` -- the loop stops before testing the LAST element (it only compares nodes that have a successor), so a link equal to the tail -- including the only element of a one-item list -- is appended again as a duplicate.

@@ -801,15 +801,16 @@ scenario large-document-small-budget-many-requests
     febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.2025~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.601~1.225~
 end
 
-# A document and four versions of it: the granfilade grows to height 3 and
-# granfaddress() (diskspace.c) gives versions 4-6 the owner of version 3,
-# so the checkpoint's sweep (CHECK_DISK) finds their POOM loaves in
-# another owner's blocks and aborts.
+# A document and four versions of it: the granfilade grows to height 3.
+# granfaddress() (diskspace.c) gave version 4 the owner of version 3, so
+# the checkpoint's sweep (CHECK_DISK) found its POOM loaves in another
+# owner's blocks and aborted.
 scenario versions-are-their-own-owners
     init
     febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~|36~0.1.1.0.1.0.1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~36~
     febe 13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~ 13~0.1.1.0.1.0.1.1~13~0.1.1.0.1.0.1.2~13~0.1.1.0.1.0.1.3~13~0.1.1.0.1.0.1.4~
-    xfail NEW-diskspace.c:granfaddress restart
-    xfail NEW-diskspace.c:granfaddress init
-    xfail NEW-diskspace.c:granfaddress febe 35~0.1.1.0.1.0.1.4~1~1~|5~1~v~0.1.1.0.1.0.1.4~1~0.1.1~1.5~ 35~0.1.1.0.1.0.1.4~5~1~t5~hello
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1.4~1~1~|5~1~v~0.1.1.0.1.0.1.4~1~0.1.1~1.5~ 35~0.1.1.0.1.0.1.4~5~1~t5~hello
+    owners 8                        # granf, spanf, the account, the document, 4 versions
 end

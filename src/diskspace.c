@@ -428,25 +428,25 @@ const char *spacestate(INT block, INT *liveloaves, INT *livebytes) {
    crum starts where its left brothers end, at each level up to the full
    crum.  (Fixed: this summed the crums' dsps, which the granfilade does not
    keep, so every document's address came out zero: all documents were one
-   owner, sharing blocks.) */
-/* REVIEW(c17): the widths are added from the bottom level up, but tumbler
-   addition is not commutative: adding a higher-level displacement after a
-   lower-level one discards the lower digits (6.1 + 0.1.1.0.1.0.1.3 is
-   0.1.1.0.1.0.1.3).  Once the granfilade has height 3, a document whose
-   orgl crum is not the first of its family gets the address of the first
-   one: with a document and four versions, versions 4-6 are given version
-   3's owner, so their POOM loaves go into version 3's blocks.  The sweep
-   (disksweep.c) adds top-down, gets it right, and under CHECK_DISK aborts
-   at the next checkpoint ("a reachable loaf in another owner's block");
-   without it, an owner sweep of version 3 would kill the other versions'
-   loaves in those blocks (data loss). */
+   owner, sharing blocks.)
+   Fixed: the widths were added from the bottom level up, but tumbler
+   addition is not commutative -- adding a higher-level displacement after
+   a lower-level one discards the lower digits -- so once the granfilade had
+   height 3, a document whose orgl crum was not the first of its family got
+   the first one's address (with a document and four versions, versions 4-6
+   had version 3's owner and their POOM loaves went into its blocks; an
+   owner sweep of version 3 would have freed them).  They are now added from
+   the top down, as the sweep (disksweep.c) does. */
 static void granfaddress(typecorecrum *crum, tumbler *t) {
-    typecorecrum *p, *b;
+    typecorecrum *b;
 
-    tumblerclear(t);
-    for (p = crum; !isfullcrum(p); p = (typecorecrum *)weakfindfather(p))
-        for (b = weakfindleftmostbro(p); b && b != p; b = b->rightbro)
-            tumbleradd(t, &b->cwid.dsas[WIDTH], t);
+    if (isfullcrum(crum)) {
+        tumblerclear(t);
+        return;
+    }
+    granfaddress((typecorecrum *)weakfindfather(crum), t); /* where the father starts */
+    for (b = weakfindleftmostbro(crum); b && b != crum; b = b->rightbro)
+        tumbleradd(t, &b->cwid.dsas[WIDTH], t);
 }
 
 /*
