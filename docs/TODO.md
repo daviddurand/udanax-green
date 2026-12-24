@@ -41,6 +41,13 @@ order:
      filled blocks stay in memory for further packing.  Each block holds
      loaves of one owner (a document, or the granfilade, or the
      spanfilade) and records the owner in its header (for item 28).
+   - Dead loaves (decided 2026-12-23): the old loaf of a rewritten node
+     is dead at once (one hook, where a node gets a new loaf); loaves freed
+     by deletion or rebalancing (many code paths, indistinguishable from
+     the reaper releasing memory) are found by a sweep of just their
+     owner's tree, run when its blocks look wasteful or at a quiet time.
+     A block's owner is the document address (humber-encoded in the block
+     header), or a marker for the granfilade / spanfilade.
    - Space accounting instead of refcounts (which go, with
      `changerefcount()` / `changeunterrefcount()` and their notes): per
      block, live bytes, live loaves and owner, in memory; saved at each
