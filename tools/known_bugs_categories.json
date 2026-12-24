@@ -52,7 +52,6 @@
   "likely bug: sign inverted. When the refcount humber grows by (newlengt": "Logic errors",
   "broken (only used by commented-out debug code): each new node is never": "Logic errors",
   "possible: ISPAN items from the caller's specset are linked into the re": "Logic errors",
-  "wrong offset. Swapping [c0,c1) with [c2,c3), section 1 ([c0,c1)) shoul": "Logic errors",
   "a document created under any other account that has no entry still get": "Logic errors",
   "when the deletion covers every son of the father it finds (e.g. DELETE": "Logic errors",
   "ages only grow here, and age is an unsigned char whose top value 0xff ": "Logic errors",

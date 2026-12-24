@@ -24,13 +24,13 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 24 |
+| Logic errors | 23 |
 | Server robustness / security | 14 |
 | Error handling / crash consistency | 13 |
 | Informational (not bugs) | 2 |
-| **Total** | **53** |
+| **Total** | **52** |
 
-## Logic errors (24)
+## Logic errors (23)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
@@ -45,7 +45,6 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/do1.c:100` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
 - `src/edit.c:15` -- when the deletion covers every son of the father it finds (e.g.
-- `src/edit.c:144` -- wrong offset. Swapping [c0,c1) with [c2,c3), section 1 ([c0,c1)) should move to start c0+(c3-c2)+(c2-c1), i.e. diff c3-c1, but this computes c2-c0.
 - `src/granf2.c:41` -- this reads the orglstuff arm of the granstuff union before infotype is checked.
 - `src/granf2.c:179` -- a document created under any other account that has no entry still gets the account's own address -- in backenddaemon, whose clients log in with any account (XACCOUNT) and need not create it first.
 - `src/ndcuts.c:60` -- the GRAN case is only half handled.  slicecbcpm treats the crum as 2D: it never splits the text in cinfo.textstuff, and its move2dinfo punning copies just sizeof(tumbler) bytes of the GRAN cinfo union via the type2dcb...
