@@ -1,7 +1,7 @@
 # Working on the Udanax Green (Xanadu) port
 
 C17 port of the 1980s Udanax Green backend.  Read `README.md` first; the
-tumbler model is in `docs/TUMBLERS.md`, remaining bugs in
+tumbler model is in `docs/tumblers.md`, remaining bugs in
 `docs/KNOWN_BUGS.md`, planned work in `docs/TODO.md` (item numbers are
 permanent), and the order we are doing it in `docs/PLAN.md` -- take the
 next step from there, and remove its line (and the TODO item) when done.
@@ -93,4 +93,4 @@ next step from there, and remove its line (and the TODO item) when done.
   not installed (no Homebrew LLVM by choice); use clangd and Coccinelle.
 - Tumbler functions document their contracts (argument and result kinds) in
   comments in `src/tumble.c` and `src/tumbleari.c`; keep these and
-  `docs/TUMBLERS.md` in sync with any change.
+  `docs/tumblers.md` in sync with any change.

@@ -123,7 +123,7 @@ order:
 
 ## Tumblers
 
-6. **Validators and debug assertions** -- specified in `docs/TUMBLERS.md`
+6. **Validators and debug assertions** -- specified in `docs/tumblers.md`
    section 7: kind validators (I-address, V-position, displacement,
    one-story, span key) and assertions at request boundaries, address
    allocation, arithmetic (the round-trip invariant `b + (a - b) == a`),
@@ -134,11 +134,11 @@ order:
    runtime role tag (the unused `varandnotfixed` byte of the tumbler struct
    is free) or distinct C types at module boundaries (requests, allocation,
    I/V conversion, link/span code) with the generic enfilade core on raw
-   tumblers behind conversion functions.  See `docs/TUMBLERS.md`.
+   tumblers behind conversion functions.  See `docs/tumblers.md`.
 9. **Variable-length tumblers** (long term; the original struct's unused
    `xvartumbler` / `varandnotfixed` fields suggest this was planned).  Best
    combined with 7.
-10. **Settle the open questions** in `docs/TUMBLERS.md` section 8: whether
+10. **Settle the open questions** in `docs/tumblers.md` section 8: whether
    V-positions are always two digits; how an account's `node.0.account`
    separator is created (nodes and accounts are both allocated with depth
    1); whether I-displacements can be negative.

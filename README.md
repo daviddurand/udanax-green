@@ -170,7 +170,7 @@ change the format of `enf.enf` are compile-time (`PLACES`, `WORD_BITS`).
                        `make check`; see tests/unit/README.md)
     .clang-format      formatting rules (`make format`)
     tools/             known_bugs.py (`make known-bugs`), comments-only.sh
-    docs/              TUMBLERS.md (tumbler model), KNOWN_BUGS.md (generated),
+    docs/              tumblers.md (tumbler model), KNOWN_BUGS.md (generated),
                        TODO.md (planned work), PLAN.md (the order)
     CLAUDE.md          working methods for Claude Code sessions
 
