@@ -24,14 +24,14 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 20 |
+| Logic errors | 19 |
 | Server robustness / security | 14 |
 | Error handling / crash consistency | 5 |
 | Use-after-free / leaks / stale data | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **41** |
+| **Total** | **40** |
 
-## Logic errors (20)
+## Logic errors (19)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
@@ -41,8 +41,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/credel.c:135` -- several problems with this block. (1) After the post-increment reaplevel is >= 2 whenever the outer test is true, so the "Recursive grimreaper call" message can never print.
 - `src/do1.c:114` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
-- `src/granf2.c:41` -- this reads the orglstuff arm of the granstuff union before infotype is checked.
-- `src/granf2.c:185` -- a document created under any other account that has no entry still gets the account's own address -- in backenddaemon, whose clients log in with any account (XACCOUNT) and need not create it first.
+- `src/granf2.c:179` -- a document created under any other account that has no entry still gets the account's own address -- in backenddaemon, whose clients log in with any account (XACCOUNT) and need not create it first.
 - `src/ndcuts.c:60` -- the GRAN case is only half handled.  slicecbcpm treats the crum as 2D: it never splits the text in cinfo.textstuff, and its move2dinfo punning copies just sizeof(tumbler) bytes of the GRAN cinfo union via the type2dcb...
 - `src/ndcuts.c:230` -- the original note also doubted whether peeling ptr's LEFTMOST son onto a RIGHT brother keeps the enfilade ordered; newpeelcrumoffnd() recomputes the son's displacement relative to its new father, which is what nd enfi...
 - `src/ndcuts.c:395` -- this sets the width in EVERY dimension to the cut offset measured in dimension 'index'.
@@ -67,7 +66,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/bed.c:239` -- this handler calls stdio, writeenfilades() and exit(), none of which are async-signal-safe; it can corrupt state if the signal arrives in the middle of a request or a malloc.
 - `src/do1.c:239` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
 - `src/get2fe.c:40` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
-- `src/granf2.c:65` -- reachable from a client request: a document address that names text (or a non-orgl crum) of the granfilade, e.g.
+- `src/granf2.c:59` -- reachable from a client request: a document address that names text (or a non-orgl crum) of the granfilade, e.g.
 - `src/socketbe.c:141` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
 - `src/socketbe.c:154` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
 - `src/socketbe.c:255` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.

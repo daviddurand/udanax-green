@@ -38,16 +38,10 @@ typeorgl fetchorglgr(typetask *taskptr, typegranf fullcrumptr, typeisa *address)
         return (NULL);
     }
 
-    /* REVIEW(c17): possible: this reads the orglstuff arm of the granstuff union before
-     * infotype is checked.  For a GRANTEXT crum it reinterprets text bytes as a pointer
-     * and a disk block number, so text that happens to start with zero bytes (and the
-     * right pattern after) aborts with a bogus "No orgl core ptr" error.  Move this
-     * check inside the GRANORGL branch. */
-    if (!context->corecrum->cinfo.granstuff.orglstuff.orglptr &&
-        context->corecrum->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber == DISKPTRNULL) {
-        gerror("No orgl core ptr when diskptr is null.\n");
-    }
-
+    /* Fixed: a check here read the orglstuff arm of the granstuff union
+       before infotype was checked, so for a text crum it took text bytes for
+       an orgl pointer and a disk block number.  The checks below, made for
+       orgl crums only, cover the same cases. */
     if (context->corecrum->cinfo.infotype == GRANORGL) {
         if (!context->corecrum->cinfo.granstuff.orglstuff.orglincore) {
             if (context->corecrum->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber ==
