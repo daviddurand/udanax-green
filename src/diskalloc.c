@@ -164,11 +164,6 @@ void initheader(void) {
     initincorealloctables();
 }
 
-/* At a clean exit: a checkpoint. */
-void diskallocexit(int fd) {
-    writecheckpoint(fd);
-}
-
 /* FNV-1a, for the checkpoint slots and the space map. */
 static uint32_t checksumof(const void *p, size_t n) {
     const unsigned char *b = p;

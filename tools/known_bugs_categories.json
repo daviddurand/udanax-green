@@ -111,6 +111,7 @@
   "this gerror() is reachable from a client request (createnewversion of ": "Server robustness / security",
   "reachable from a client request: a document address that names text (o": "Server robustness / security",
   "freeing an orgl marks the granfilade modified. subtreefree() disown()s": "Logic errors",
-  "the widths are added from the bottom level up, but tumbler addition is": "Logic errors"
+  "the widths are added from the bottom level up, but tumbler addition is": "Logic errors",
+  "this handler calls stdio, close() and exit(), which (apart from close(": "Server robustness / security"
  }
 }

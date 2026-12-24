@@ -5,13 +5,14 @@
 # docs/tumblers.md section 3 in document 1.1.0.1.0.1 and a version of it,
 # 1.1.0.1.0.1.1, which alone is edited.  The steps that touch the disk:
 #
-#   restart   everything is written and enf.enf closed (as on QUIT); the
-#             scenario goes on in a new process, which reads enf.enf (init)
-#             and opens both documents again -- so nothing can come from
-#             memory
-#   flush     diskflush(): everything is written and the tops reloaded
-#   reap N    the grim reaper writes out and frees crums, which later
-#             requests read back
+#   restart   enf.enf is closed (as on QUIT; every request that changed
+#             something ended with a checkpoint); the scenario goes on in a
+#             new process, which reads enf.enf (init) and opens both
+#             documents again -- so nothing can come from memory
+#   flush     diskflush(): everything is written, all crums freed and the
+#             tops reloaded
+#   reap N    the grim reaper frees crums (all written already), which
+#             later requests read back
 #
 # After every step the version's state is checked as in engine-edit.txt:
 # its V-span set, its text in 25-character windows, and
@@ -204,8 +205,7 @@ scenario edit-loaded-crums
     febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.225~ 10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.225~
 end
 
-# The grim reaper writes out and frees crums; later requests read them back
-# from enf.enf.
+# The grim reaper frees crums; later requests read them back from enf.enf.
 scenario reap
     init
     febe 11~ 11~0.1.1.0.1.0.1~
@@ -380,8 +380,8 @@ scenario delete-all-but-one-character
     febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.1~ 10~1~0.1.1.0.1.0.1.0.1.225~0.1.1.0.1.0.1.1.0.1.1~1.1~
 end
 
-# diskflush() between edits (as the daemon does when no client is
-# connected), then a restart.
+# diskflush() between edits (everything written, all crums freed and
+# read back as needed), then a restart.
 scenario flush-cycles
     init
     febe 11~ 11~0.1.1.0.1.0.1~
@@ -751,8 +751,8 @@ scenario small-pool-reap-while-reading
 end
 
 # The same 30 inserts with a small crum budget, each its own request: the
-# grim reaper writes the version's POOM out and reads it back between
-# requests.  After writing everything out and reading it back, the crums of
+# grim reaper frees the version's POOM between requests and the next
+# request reads it back.  After writing everything out and reading it back, the crums of
 # the original text had lost their I-addresses (text empty, no shared
 # content with the original) with 64-bit words and addresses; fixed with
 # the reaper bug of small-pool-reap-while-reading.

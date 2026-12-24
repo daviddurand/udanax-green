@@ -38,6 +38,12 @@ extern INT ingrimreaper;
 
 /* disk.c: the enf.enf file and I/O counters */
 extern int enffiledes;
+
+/* disk.c: while a request runs (xu_runrequest()) and while the reaper frees crums
+   between requests (reaptobudget()), nothing may be written to enf.enf:
+   every write belongs to the checkpoint at the end of a request
+   (docs/storage.md, TODO 2).  diskwritehook() aborts a write then. */
+extern bool diskwritesforbidden;
 extern INT nolread;
 extern INT nolwrote;
 

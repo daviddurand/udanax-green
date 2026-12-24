@@ -136,7 +136,10 @@ int main(int argc, char *argv[]) {
     }
     for (;;) {
         if (n_players < 1) {
-            diskflush(); /* Write out everything when no one around */
+            /* Nothing to write: every changing request ends with a
+               checkpoint (dorequest()).  (This checkpointed, diskflush(),
+               whenever no client was connected -- the only checkpoint
+               besides a clean exit.) */
             mightbeblocked = TRUE;
             new_players(player, &n_players, TRUE, &task); /* wait for fe to talk to */
             mightbeblocked = FALSE;
@@ -182,8 +185,7 @@ int main(int argc, char *argv[]) {
                             fprintf(interfaceinput, "%d~\n", QUIT);
                             fclose(interfaceinput);
                         }
-                        writeenfilades();
-                        closediskfile();
+                        closediskfile(); /* checkpointed after each request */
                         exit(0);
                     }
                     ntaskorcommand++;
@@ -208,6 +210,12 @@ void xanadu(typetask *taskptr) {
     if (setjmp(frontendeof)) {
         frontendeofjmp = NULL;
         xu_resetrequest(); /* the longjmp may have left a request */
+        /* The client went away while its request was being read (EOF, a
+           framing error): nothing has been changed yet.  An output error
+           does not jump here (xuputc()), so no request is ever left
+           half-done with its change in memory and not checkpointed. */
+        if (enfiladesmodified())
+            gerror("front end gone in the middle of a change\n");
         dobertexit(user);
         player[user].wantsout = TRUE;
     }
@@ -236,17 +244,18 @@ void xanadu(typetask *taskptr) {
 
 void flagquitting(int sig) { /* SIGINT handler */
     (void)sig;
-    /* REVIEW(c17): this handler calls stdio, writeenfilades() and exit(),
-       none of which are async-signal-safe; it can corrupt state if the
-       signal arrives in the middle of a request or a malloc. */
+    /* REVIEW(c17): this handler calls stdio, close() and exit(), which
+       (apart from close()) are not async-signal-safe; it can corrupt state
+       if the signal arrives in the middle of a malloc.  (It no longer
+       writes the enfilades: every change is checkpointed at the end of its
+       request.) */
     signal(SIGINT, SIG_IGN); /* Don't die too early */
     if (mightbeblocked) {
         if (interfaceinput) {
             fprintf(interfaceinput, "%d~\n", QUIT);
             fclose(interfaceinput);
         }
-        writeenfilades();
-        closediskfile();
+        closediskfile(); /* checkpointed after each request */
         exit(0);
     }
     else

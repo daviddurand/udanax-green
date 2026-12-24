@@ -32,7 +32,7 @@
 #
 # OPERATIONS
 #   open new|existing       initenffile(); says whether enf.enf existed
-#   close                   closediskfile() (a checkpoint)
+#   close                   writecheckpoint(), then closediskfile()
 #   reopen new|existing     simulate a restart after "close": forget all
 #                           in-memory state (header, cache, free tables,
 #                           which blocks are fresh) and

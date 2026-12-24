@@ -59,6 +59,7 @@ bool xu_changephase(void) {
 
 void xu_resetrequest(void) {
     requestjmp = NULL;
+    diskwritesforbidden = FALSE;
     inreadphase = FALSE;
     changing = FALSE;
 }
@@ -72,7 +73,8 @@ xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr) {
         return failcode;
     }
     requestjmp = &here;
-    inreadphase = FALSE; /* every request starts in the change phase */
+    diskwritesforbidden = TRUE; /* the checkpoint comes after (dorequest()) */
+    inreadphase = FALSE;        /* every request starts in the change phase */
     changing = FALSE;
     fn(taskptr);
     xu_resetrequest();
@@ -81,7 +83,13 @@ xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr) {
 
 /* Run request number 'request' (already read by getrequest()).  A request
    that fails in its read phase still aborts the process for now; later it
-   will answer "request failed" (see headers/xuerror.h). */
+   will answer "request failed" (see headers/xuerror.h).
+   Then the end of the request (docs/storage.md, TODO 2): if it changed
+   anything, a checkpoint -- before the caller sends the reply, so that a
+   reply means the change is durable; then the orgls it pinned are released
+   and the reaper frees crum memory down to memory.crum_budget (only
+   freeing: everything is unmodified now).  Nothing is written to enf.enf
+   while the request runs. */
 void dorequest(typetask *taskptr, typerequest request) {
     xu_status code;
 
@@ -91,4 +99,7 @@ void dorequest(typetask *taskptr, typerequest request) {
                 xu_statusname(code), xu_failmessage());
         abort();
     }
+    requestcheckpoint();
+    unpinorgls(taskptr);
+    reaptobudget();
 }

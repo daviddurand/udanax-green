@@ -75,6 +75,17 @@ else
     fail "backend (got: $(printf '%s' "$out" | od -c | head -3))"
 fi
 
+# The front end gone in the middle of the handshake: a clean exit, no enf.enf
+# (it used to crash in diskexit(), before init()).
+mkdir "$TMP/handshake" && cd "$TMP/handshake" || exit 1
+printf '\nP1' | with_timeout 10 "$BUILD_DIR/backend" >/dev/null 2>&1
+st=$?
+if [ $st -eq 0 ] && [ ! -e enf.enf ]; then
+    pass "backend exits cleanly when the front end closes during the handshake"
+else
+    fail "backend, front end gone during the handshake (status $st)"
+fi
+
 # --- backend: configuration (xanadu.toml, -c FILE, -o KEY=VALUE) -------------
 mkdir "$TMP/config" && cd "$TMP/config" || exit 1
 out=$("$BUILD_DIR/backend" -o help 2>&1)

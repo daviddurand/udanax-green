@@ -50,5 +50,8 @@ void initmagicktricks(void) {
         granf = (typegranf)createenf(GRAN);
         spanf = (typespanf)createenf(SPAN);
         createdefaultaccount();
+        /* Commit the new store at once, so that between requests nothing is
+           ever modified (docs/storage.md, TODO 2). */
+        checkpointenfilades();
     }
 }

@@ -22,10 +22,15 @@ bool firstputforrequest;
 #define TEXTFLAG 't'
 #define FAILFLAG '?'
 
+/* An output error is not acted on here: it stays recorded in the stream
+   (ferror()), the request runs to its end -- and its checkpoint -- and the
+   front end checks ferror() afterwards and drops the client.  (This called
+   frontenddied(), which longjmp()ed out of the request handler in the
+   daemon, after the change had been made, or exited in the backend,
+   bypassing the request's checkpoint.) */
 void xuputc(int c, FILE *fd) {
     if (putc(c, fd) == EOF) {
-        perror("xuputc");
-        frontenddied();
+        return;
     }
     else if (febelog && febelog != nulllog) {
         if (firstputforrequest)

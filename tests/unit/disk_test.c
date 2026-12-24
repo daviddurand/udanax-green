@@ -211,7 +211,9 @@ static bool op_open(char **in, char **out) {
     return TRUE;
 }
 
+/* A checkpoint, then closediskfile() (which no longer writes one). */
 static bool op_close(char **in, char **out) {
+    writecheckpoint(enffiledes);
     closediskfile();
     return TRUE;
 }

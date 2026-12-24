@@ -33,17 +33,19 @@
 #                            OUTPUT
 #   feberaw BYTES OUTPUT     send BYTES as they are (no length prefixes),
 #                            to test the framing itself
-#   flush                    diskflush(): write everything, reload the
-#                            granf/spanf tops from disk
+#   flush                    diskflush(): write everything, free all
+#                            crums, reload the granf/spanf tops from disk
 #   restart                  shut the engine down as backend does on QUIT
-#                            (write everything, close enf.enf); the process
-#                            ends and the scenario goes on in a new one, in
-#                            the same directory, whose init reads enf.enf
-#   crash N                  like restart, but the writes to enf.enf are
-#                            cut off after N blocks: the process ends at
-#                            the next write (as in a crash), or normally if
-#                            there are no more; either way the scenario goes
-#                            on in a new process
+#                            (every change is checkpointed already: close
+#                            enf.enf); the process ends and the scenario
+#                            goes on in a new one, in the same directory,
+#                            whose init reads enf.enf
+#   crash N REQUESTS         run REQUESTS as febe does (replies not checked)
+#                            with the writes to enf.enf cut off after N
+#                            blocks: the process ends at the next write (a
+#                            crash in a request's checkpoint), or as restart
+#                            does if there are no more; either way the
+#                            scenario goes on in a new process
 #   febeoneof REQUESTS OUT1 OUT2
 #                            as febe, but either output passes
 #   reap COUNT               run the grim reaper COUNT times (each writes
@@ -56,6 +58,11 @@
 #                            markblocks
 #   reservedleftson          findleftson() of the RESERVED granf apex,
 #                            whose sons are on disk, loads them
+#   checkpoints N            N checkpoints since init or the last
+#                            "checkpoints", and nothing left modified
+#   crummemory MAX           at most MAX bytes of crums in memory
+#   writeinrequest           a request that writes to enf.enf (as the
+#                            reaper used to): must abort
 #   xufail PHASE CODE RESULT a request that enters PHASE (read, change,
 #                            readchange, readchangeread, nofail) and calls
 #                            xu_fail(CODE)
@@ -176,6 +183,65 @@ end
 scenario create-account
     init
     febe 38~0.1.1.0.2~ 38~0.1.1.0.2~
+end
+
+# ------------------------------------------- request checkpoints (TODO 2)
+
+# Every request that changes something ends with a checkpoint
+# (dorequest(), docs/storage.md); a request that changes nothing writes
+# nothing (any write to enf.enf during a request or by the reaper aborts:
+# every test runs with that check).  Opening and closing a document only
+# change the open-document table, which is not stored.
+scenario a-checkpoint-per-editing-request
+    init
+    checkpoints 0                   # a fresh store is checkpointed at init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    checkpoints 1
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    checkpoints 0
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 0~
+    checkpoints 1
+    febe 0~0.1.1.0.1.0.1~0.1.6~1~t6~\sworld~|0~0.1.1.0.1.0.1~0.1.1~1~t1~>~ 0~0~
+    checkpoints 2
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.12~|1~0.1.1.0.1.0.1~|22~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~ 5~1~t12~>hello\sworld1~1~0.1.1~1.12~22~1~0.1.1.0.1.0.1~
+    checkpoints 0
+    febe 36~0.1.1.0.1.0.1~ 36~
+    checkpoints 0
+    febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.1.0.1.1~
+    checkpoints 1
+end
+
+# An edit is durable when its request ends: a crash in the next request's
+# checkpoint (before any of its writes) loses only that request.
+scenario an-edit-is-durable-when-its-request-ends
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    crash 0 0~0.1.1.0.1.0.1~0.1.6~1~t6~\sworld~
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~ 35~0.1.1.0.1.0.1~5~1~t5~hello
+end
+
+# A write to enf.enf in the middle of a request aborts.
+scenario no-disk-write-in-a-request
+    init
+    writeinrequest abort
+end
+
+# Between requests the reaper frees crum memory down to memory.crum_budget
+# (it only frees: everything is checkpointed); during a request memory
+# grows instead.
+scenario crum-memory-trimmed-between-requests
+    set memory.crum_budget=16384
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t40~0123456789012345678901234567890123456789~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t40~0123456789012345678901234567890123456789~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.41~1~t40~0123456789012345678901234567890123456789~ 0~
+    febe 36~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~ 36~13~0.1.1.0.1.0.1.1~13~0.1.1.0.1.0.1.2~13~0.1.1.0.1.0.1.3~13~0.1.1.0.1.0.1.4~
+    checkpoints 8                   # create, 3 inserts, 4 versions
+    crummemory 16384
+    febe 35~0.1.1.0.1.0.1.3~1~1~|5~1~v~0.1.1.0.1.0.1.3~1~0.1.1~1.10~ 35~0.1.1.0.1.0.1.3~5~1~t10~0123456789
+    crummemory 16384
 end
 
 # ------------------------------------------- request-level errors (xu_fail)

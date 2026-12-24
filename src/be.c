@@ -110,6 +110,10 @@ void xanadu(typetask *taskptr) {
     if (getrequest(taskptr, &request)) {
         dorequest(taskptr, request);
         sendresultoutput(taskptr);
+        if (ferror(taskptr->outp)) { /* the front end is gone (e.g. EPIPE) */
+            perror("output to the front end");
+            frontenddied();
+        }
     }
     else {
         taskptr->inp = stdin;
@@ -157,11 +161,12 @@ bool establishprotocol(FILE *inp, FILE *outp) {
 }
 
 void frontenddied(void) {
-    /* REVIEW(c17): crash if the front end disconnects during the handshake
-       (e.g. input "P1~" then EOF): establishprotocol() runs before init(),
-       so granf and spanf are still NULL and diskexit() -> writeenfilades()
-       dereferences them (SIGSEGV; UBSan: corediskout.c writeenfilades).
-       After the first request the same path exits normally. */
+    /* Fixed: a crash if the front end disconnected during the handshake
+       (e.g. input "P1" then EOF): establishprotocol() runs before init(),
+       so granf and spanf were still NULL and diskexit() -> writeenfilades()
+       dereferenced them (SIGSEGV).  diskexit() no longer writes anything
+       (every change is checkpointed at the end of its request), and
+       closediskfile() does nothing before enf.enf is opened. */
     fprintf(stderr, "The frontend apparently has died.\n");
     diskexit();
     gerror("The frontend died");
