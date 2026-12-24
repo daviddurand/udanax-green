@@ -595,8 +595,9 @@ static void grabmorecore(size_t minbytes) {
        sizeof(HEADER) the free list claimed up to sizeof(HEADER)-1 bytes past
        the end of the malloc'd block (heap overrun).  The chunk is now a whole
        number of units, all of them allocated.
-       REVIEW(c17): these extra chunks lie outside zzallocbot..zzalloctop and
-       baseallocated, so checkalloc()/lookatalloc() never see them. */
+       Fixed: these extra chunks lay outside zzallocbot..zzalloctop, so
+       checkalloc() never saw them; they are now registered as arenas
+       (alloc.c), which checkalloc() and ffree()'s check use. */
     nunits = (minbytes + sizeof(HEADER) - 1) / sizeof(HEADER);
     if (nunits < 2)
         nunits = 2;
@@ -605,6 +606,7 @@ static void grabmorecore(size_t minbytes) {
         gerror("no more memory in xgrabmorecore\n");
     }
     ((HEADER *)tmp)->s.size = (unsigned)nunits;
+    registerarena(tmp, nunits * sizeof(HEADER));
     ffree(tmp + sizeof(HEADER));
     fprintf(stderr, "xgrabmorecore got another %zu\n", nunits * sizeof(HEADER));
 }

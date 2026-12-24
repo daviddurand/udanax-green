@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include "testlib.h"
 #include "coredisk.h"
+#include "alloc.h"
 
 static typetask task;
 static bool engineup;
@@ -154,6 +155,45 @@ static bool op_context2d(char **in, char **out) {
     memset(&c->contextinfo, 0x33, sizeof(c->contextinfo));
     ((type2dcontext *)c)->context2dinfo.homedoc.exp = 0;
     contextfree(c);
+    return TRUE;
+}
+
+/* COUNT falloc()s of 100 bytes, then ACTION: free (each once; then
+   checkalloc()), double (free the first one twice) or foreign (free a
+   malloc()ed pointer).  ffree() must reject the last two (abort). */
+static bool op_falloc(char **in, char **out) {
+    INT count, i;
+    char **blocks;
+    char *foreign;
+
+    if (!tl_parse_int(in[0], &count) || count < 1)
+        return FALSE;
+    blocks = malloc((size_t)count * sizeof(*blocks));
+    for (i = 0; i < count; ++i) {
+        blocks[i] = (char *)falloc(100);
+        if (blocks[i] == NULL) {
+            tl_fail("falloc returned NULL");
+            return FALSE;
+        }
+    }
+    if (!strcmp(in[1], "free")) {
+        for (i = 0; i < count; ++i)
+            ffree(blocks[i]);
+        checkalloc("");
+    }
+    else if (!strcmp(in[1], "double")) {
+        ffree(blocks[0]);
+        ffree(blocks[0]);
+    }
+    else if (!strcmp(in[1], "foreign")) {
+        foreign = malloc(256);
+        ffree(foreign + 64);
+    }
+    else {
+        tl_fail("unknown action %s", in[1]);
+        return FALSE;
+    }
+    free(blocks);
     return TRUE;
 }
 
@@ -464,6 +504,7 @@ static bool op_xufail(char **in, char **out) {
 
 static const tl_op ops[] = {
     {"ealloc", 2, 0, op_ealloc},
+    {"falloc", 2, 0, op_falloc},
     {"dumpinfo", 2, 1, op_dumpinfo},
     {"vtext", 4, 1, op_vtext},
     {"context2d", 0, 0, op_context2d},

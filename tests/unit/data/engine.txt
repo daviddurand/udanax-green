@@ -13,6 +13,9 @@
 # OPERATIONS
 #   ealloc COUNT SIZE        COUNT ealloc(SIZE)s before any crum exists
 #                            (nothing to reap: core must be grabbed)
+#   falloc COUNT ACTION      COUNT falloc(100)s, then ACTION: free (each
+#                            once, then checkalloc()), double (free one
+#                            twice) or foreign (free a malloc()ed pointer)
 #   dumpinfo TEXT LEN OUT    dumpinfo() of a text crum holding TEXT (then
 #                            'X' up to GRANTEXTLENGTH, no NUL) with
 #                            textlength LEN prints "text:  OUT"
@@ -60,6 +63,19 @@ scenario ealloc-beyond-the-first-pool
     ealloc 10 100
     ealloc 50000 100                # 5 MB: more than the 3 MB first pool
     ealloc 1000 4000
+end
+
+# ffree() checks what it frees: a block of one of falloc()'s arenas, not
+# already free.  (The check used to be a stub, so a double free or a
+# foreign pointer silently corrupted the free list.)
+scenario falloc-ffree
+    falloc 100 free
+end
+scenario ffree-double-free
+    falloc 10 double abort
+end
+scenario ffree-foreign-pointer
+    falloc 10 foreign abort
 end
 
 # -------------------------------------------------------------- dumpinfo

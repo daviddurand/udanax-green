@@ -198,65 +198,59 @@ void addallocatedloaftopartialallocedtables(typediskloafptr dp, INT size) {
     /*fprintf(stderr,"addallocatedloaftopartialallocedtables exiting\n");*/
 }
 
+/*
+ * changefreediskstructures(entry, newsize) -- the block of entry now has
+ * newsize bytes free: move its entry to the right ordered-table bucket.
+ * Each entry is on two lists, the hash table (by block) and the ordered
+ * table (by free space), through two cells that share it.
+ */
+/* Fixed: the hash-table cell was unlinked but never freed (one cell leaked
+   per partial allocation), and an entry missing from the ordered table left
+   newptr pointing at the hash cell, so the ordered list was spliced with a
+   hash-chain pointer.  Both cells are now unlinked and freed, and a missing
+   entry is an error. */
 void changefreediskstructures(freediskentry *diskentry, INT newsize) {
-    INT temp;
-    freediskconscell *ptr, *newptr, *oldptr;
-    /* first change hash table*/
-    /*fprintf(stderr,"entering changefreediskstructures-----------------\n");*/
-    /*dumpfdhashtable();*/
-    temp = fdhash(diskntohl(diskentry->partialdiskblocknumber));
-    /* Fixed: newptr was uninitialized when no entry matched, and the
-       not-found test (oldptr == newptr) could never fire. */
-    oldptr = 0;
-    newptr = NULL;
-    for (ptr = fdhashtable[temp]; ptr; ptr = ptr->next) {
-        if (ptr->stuff->partialdiskblocknumber == diskentry->partialdiskblocknumber) {
-            newptr = ptr;
+    freediskconscell *ptr, *prev, *hashcell, *orderedcell;
+    freediskentry *stuff;
+    INT hash, bucket;
+
+    hash = fdhash(diskntohl(diskentry->partialdiskblocknumber));
+    bucket = freespaceof(diskentry) / SIZEOFFREEDISKBUCKET;
+
+    prev = NULL;
+    for (ptr = fdhashtable[hash]; ptr; prev = ptr, ptr = ptr->next) {
+        if (ptr->stuff->partialdiskblocknumber == diskentry->partialdiskblocknumber)
             break;
-        }
-        oldptr = ptr;
     }
-    if (newptr == NULL) {
-        gerror("in hashfromdiskblock not found\n");
-    }
-    if (oldptr == 0) {
-        /* REVIEW(c17): the hash-table cell unlinked here is never freed (only the
-           ordered-table cell is freed below): one cell leaks per partial
-           allocation in a long-running backend.  Also, if the entry is missing
-           from the ordered table, newptr still points at this hash cell and the
-           ordered list is spliced with a hash-chain pointer. */
-        fdhashtable[temp] = newptr->next;
-    }
-    else {
-        oldptr->next = newptr->next;
-    }
-    /* next change ordered table */
-    /*dumpfdhashtable();*/
-    /*fprintf(stderr," I changefreediskstructures---------------\n");*/
-    /*dumpfdorderedtable();*/
-    temp = freespaceof(diskentry) / SIZEOFFREEDISKBUCKET;
-    oldptr = 0;
-    for (ptr = fdorderedtable[temp]; ptr; ptr = ptr->next) {
-        if (ptr->stuff->partialdiskblocknumber == diskentry->partialdiskblocknumber) {
-            newptr = ptr;
+    if (ptr == NULL)
+        gerror("changefreediskstructures: block not in the hash table\n");
+    hashcell = ptr;
+    if (prev)
+        prev->next = ptr->next;
+    else
+        fdhashtable[hash] = ptr->next;
+
+    prev = NULL;
+    for (ptr = fdorderedtable[bucket]; ptr; prev = ptr, ptr = ptr->next) {
+        if (ptr->stuff->partialdiskblocknumber == diskentry->partialdiskblocknumber)
             break;
-        }
-        oldptr = ptr;
     }
-    if (oldptr == 0) {
-        fdorderedtable[temp] = newptr->next;
-    }
-    else {
-        oldptr->next = newptr->next;
-    }
-    /* last change size in entry */
-    newptr->stuff->freespaceinloaf = diskhtons(newsize);
-    addtofreediskstructures(newptr->stuff); /* just call standard routine*/
-    /*then delete stuff left lying around  do this more efficiently later */
-    free((char *)newptr->stuff);
-    free((char *)newptr);
-    /*dumpfdorderedtable();*/
-    /*fprintf(stderr," X changefreediskstructures++++++++++++++++++++\n");*/
+    if (ptr == NULL)
+        gerror("changefreediskstructures: block not in the ordered table\n");
+    orderedcell = ptr;
+    if (prev)
+        prev->next = ptr->next;
+    else
+        fdorderedtable[bucket] = ptr->next;
+
+    stuff = hashcell->stuff;
+    stuff->freespaceinloaf = diskhtons(newsize);
+    addtofreediskstructures(stuff); /* adds a copy, on both lists */
+    if (orderedcell->stuff != stuff)
+        free((char *)orderedcell->stuff);
+    free((char *)stuff);
+    free((char *)hashcell);
+    free((char *)orderedcell);
 }
 
 /* The free-table entry for a block, or NULL if the block has none. */

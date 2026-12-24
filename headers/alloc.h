@@ -38,6 +38,7 @@ void lookatalloc(void);
 INT checkalloc(char *c);
 void checkallocedptr(char *ptr, char *string);
 INT validallocthinge(char *ptr);
+void registerarena(char *start, size_t bytes);
 INT *falloc(unsigned nbytes);
 void ffree(char *ap);
 INT statusofalloc(char *c);

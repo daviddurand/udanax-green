@@ -49,10 +49,7 @@ static void indiskexit(void) {
    reference blocks that the on-disk bitmap lists as free.  After a crash
    the next start trusts that bitmap and reallocates them: writeloaf() of a
    new block clears and overwrites it -> committed data silently destroyed.
-   Also, initkluge() re-reads granf/spanf without freeing the old in-core
-   trees (a leak per idle period); they stay on the reaper ring, and their
-   apexes' leftbroorfather still points at writeenfilades()'s dead stack
-   crum, which reap() would pass to orglwrite(). */
+   (The old in-core trees are not leaked: writeenfilades() frees them.) */
 void diskflush(void) {
 
     writeenfilades();
@@ -67,8 +64,11 @@ void writeenfilades(void) {
        i386 Linux). */
     typecbc temporgl = {0};
 
-    /* REVIEW(c17): granf/spanf->leftbroorfather are left pointing at this
-       stack object after return (dangling if they outlive the call). */
+    /* Fixed: granf and spanf were left pointing at their apexes, which
+       orglwrite() frees (orglfree(): the whole tree), and the apexes'
+       leftbroorfather at this stack crum.  Both are NULL afterwards until
+       initkluge() reads the tops again (diskflush()); every other caller
+       exits. */
     /* REVIEW(c17): crash-consistency: the two roots are rewritten in place
        one after the other (granf, then spanf, each at a fixed block), with no
        fsync and nothing marking the pair as complete; a crash between the two
@@ -91,6 +91,8 @@ void writeenfilades(void) {
     temporgl.cinfo.granstuff.orglstuff.orglptr = (typecuc *)spanf;
     ((typecuc *)spanf)->leftbroorfather = (typecorecrum *)&temporgl;
     orglwrite(&temporgl);
+    granf = NULL;
+    spanf = NULL;
 }
 
 #define hputinloaf(hp, lp, tp)                                                                     \

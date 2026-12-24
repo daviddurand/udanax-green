@@ -20,12 +20,32 @@ static INT flag = 0;
 static char *zzalloctop = 0, *zzallocbot = 0;
 static INT alloccount = 0;
 
+/* Every block of memory falloc() hands out from: the first arena and the
+   chunks grabmorecore() (credel.c) adds. */
+static struct {
+    char *start, *end;
+} *arenas;
+static size_t narenas, arenacap;
+
+void registerarena(char *start, size_t bytes) {
+    if (narenas == arenacap) {
+        arenacap = arenacap ? 2 * arenacap : 16;
+        arenas = realloc(arenas, arenacap * sizeof(*arenas));
+        if (arenas == NULL)
+            gerror("registerarena: out of memory\n");
+    }
+    arenas[narenas].start = start;
+    arenas[narenas].end = start + bytes;
+    ++narenas;
+}
+
 void lookatalloc(void) {
     lookatalloc2(&baseallocated);
 }
 
 INT checkalloc(char *c) {
     HEADER *r;
+    size_t i;
 
     if (!flag) {
         return 0;
@@ -33,14 +53,19 @@ INT checkalloc(char *c) {
     if (debug && *c) {
         fprintf(stderr, "%s", c);
     }
-    for (r = base.s.ptr; flag && (r != &base) && (r != (HEADER *)zzalloctop); r = r + r->s.size) {
-        validallocthinge((char *)r);
-        if (r->s.size == 0 && r != (HEADER *)zzalloctop) {
-            fprintf(stderr, "checkalloc glorphed with ptr = %p bottom = %p top = %p\n", r,
-                    zzallocbot, zzalloctop);
-            statusofalloc("");
-            gerror("found zero size in alloced stuff");
-            return (1);
+    /* Fixed: this walked from the free list's first block by block sizes
+       up to zzalloctop, i.e. only through the first arena (and from wherever
+       the free list happened to start); every arena is now walked from its
+       start: its blocks, allocated or free, must tile it exactly. */
+    for (i = 0; i < narenas; ++i) {
+        for (r = (HEADER *)arenas[i].start; (char *)r < arenas[i].end; r = r + r->s.size) {
+            if (r->s.size == 0 || (char *)(r + r->s.size) > arenas[i].end) {
+                fprintf(stderr, "checkalloc glorphed with ptr = %p arena = %p .. %p\n", (void *)r,
+                        (void *)arenas[i].start, (void *)arenas[i].end);
+                statusofalloc("");
+                gerror("found a bad block size in alloced stuff");
+                return (1);
+            }
         }
     }
     return (TRUE);
@@ -52,7 +77,33 @@ void checkallocedptr(char *ptr, char *string) {
         gerror("found null size\n");
     }
 }
+/*
+ * validallocthinge(ptr) -- whether ptr is the header of a block falloc()
+ * could have handed out: inside an arena, on a HEADER boundary from its
+ * start, with a size that fits.  With CHECK_ALLOC also that the block is not
+ * already free (a double free), which walks the free list.
+ */
+/* Fixed: this was a stub that always returned 1, so ffree() spliced a
+   double free or a foreign pointer into the free list unchecked. */
 INT validallocthinge(char *ptr) {
+    HEADER *p = (HEADER *)ptr, *r;
+    size_t i;
+
+    for (i = 0; i < narenas; ++i) {
+        if (ptr >= arenas[i].start && ptr < arenas[i].end)
+            break;
+    }
+    if (i == narenas || (size_t)(ptr - arenas[i].start) % sizeof(HEADER) != 0 || p->s.size == 0 ||
+        p->s.size > (size_t)(arenas[i].end - ptr) / sizeof(HEADER))
+        return (0);
+#if CHECK_ALLOC
+    for (r = base.s.ptr; r && r != &base; r = r->s.ptr) {
+        if (p >= r && p < r + r->s.size)
+            return (0);
+    }
+#else
+    (void)r;
+#endif
     return (1);
 }
 INT *falloc(unsigned nbytes) {
@@ -116,6 +167,7 @@ static HEADER *weresurethatthisisourmorecore(void) {
         return (NULL);
     }
     up = (HEADER *)cp;
+    registerarena(cp, (size_t)allocsize / sizeof(HEADER) * sizeof(HEADER));
 
     temp = up->s.size = ((unsigned)allocsize) / sizeof(HEADER);
 
@@ -133,9 +185,6 @@ void ffree(char *ap) {
     register HEADER *p, *q;
 
     p = (HEADER *)ap - 1;
-    /* REVIEW(c17): validallocthinge() is a stub that always returns 1, so this
-       check never fires.  A double free or a pointer not obtained from falloc()
-       is spliced into the free list unchecked and silently corrupts the arena. */
     if (flag) {
 
         if (!validallocthinge((char *)p))

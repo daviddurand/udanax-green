@@ -24,37 +24,35 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 25 |
+| Logic errors | 24 |
 | Server robustness / security | 14 |
 | Error handling / crash consistency | 13 |
-| Use-after-free / leaks / stale data | 5 |
 | Informational (not bugs) | 2 |
-| **Total** | **59** |
+| **Total** | **53** |
 
-## Logic errors (25)
+## Logic errors (24)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
 - `src/context.c:102` -- if c's start equals nextc's start, whereoncontext(nextc) is ONMYLEFTBORDER, which fails "< ONMYLEFTBORDER"; on the next iteration clist==nextc also gives ONMYLEFTBORDER, failing "> ONMYLEFTBORDER", and so on, so c fal...
-- `src/corediskout.c:336` -- packloaf() above already stored refcount 1, so this makes the new POOM orgl's refcount 2; the single deletefullcrumandgarbageddescendents() on replacement only drops it to 1, so old orgl loaves are never freed (disk s...
-- `src/corediskout.c:395` -- this passes the height-0 placeholder tempcbc, not the orgl apex just read into crum2, so the orgl's subtree is never visited and its descendants' refcounts are never decremented (disk leak).
+- `src/corediskout.c:338` -- packloaf() above already stored refcount 1, so this makes the new POOM orgl's refcount 2; the single deletefullcrumandgarbageddescendents() on replacement only drops it to 1, so old orgl loaves are never freed (disk s...
+- `src/corediskout.c:397` -- this passes the height-0 placeholder tempcbc, not the orgl apex just read into crum2, so the orgl's subtree is never visited and its descendants' refcounts are never decremented (disk leak).
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
 - `src/credel.c:97` -- several problems with this block. (1) After the post-increment reaplevel is >= 2 whenever the outer test is true, so the "Recursive grimreaper call" message can never print.
-- `src/credel.c:598` -- these extra chunks lie outside zzallocbot..zzalloctop and baseallocated, so checkalloc()/lookatalloc() never see them.
 - `src/disk.c:140` -- this repeats the test above, so it is dead code; the shrinking case (newlength < oldlength) never moves the following bytes, and humberput() below then writes a shorter refcount, leaving a stale byte that misaligns ev...
 - `src/disk.c:150` -- sign inverted. When the refcount humber grows by (newlength - oldlength) bytes the loaf gets that much LARGER, so this should be size + newlength - oldlength.
 - `src/do1.c:105` -- broken (only used by commented-out debug code): each new node is never linked from the previous one, so the copy's ->next still points into the original list and the talloc'd nodes are orphaned. copyspanset() below li...
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
-- `src/edit.c:33` -- when the deletion covers every son of the father it finds (e.g.
-- `src/edit.c:162` -- wrong offset. Swapping [c0,c1) with [c2,c3), section 1 ([c0,c1)) should move to start c0+(c3-c2)+(c2-c1), i.e. diff c3-c1, but this computes c2-c0.
+- `src/edit.c:15` -- when the deletion covers every son of the father it finds (e.g.
+- `src/edit.c:144` -- wrong offset. Swapping [c0,c1) with [c2,c3), section 1 ([c0,c1)) should move to start c0+(c3-c2)+(c2-c1), i.e. diff c3-c1, but this computes c2-c0.
 - `src/granf2.c:41` -- this reads the orglstuff arm of the granstuff union before infotype is checked.
 - `src/granf2.c:172` -- when the hint's address has no entry in the granfilade (e.g. the default account 1.1.0.1 of a fresh enf.enf), the new orgl gets the hint's address itself, so the first document created gets the account's own address 1...
 - `src/ndcuts.c:60` -- the GRAN case is only half handled.  slicecbcpm treats the crum as 2D: it never splits the text in cinfo.textstuff, and its move2dinfo punning copies just sizeof(tumbler) bytes of the GRAN cinfo union via the type2dcb...
 - `src/ndcuts.c:230` -- the original note also doubted whether peeling ptr's LEFTMOST son onto a RIGHT brother keeps the enfilade ordered; newpeelcrumoffnd() recomputes the son's displacement relative to its new father, which is what nd enfi...
 - `src/ndcuts.c:395` -- this sets the width in EVERY dimension to the cut offset measured in dimension 'index'.
 - `src/orglinks.c:116` -- the V width is rebuilt from the I width via tumblerintdiff, which yields a single INT digit.
-- `src/recombine.c:236` -- the nephew has already been adopted into me, so if makeroomonleftnd expands me leftward it adds 'base' to the nephew's cdsp as well -- and that cdsp is the very 'origin' being passed in -- so the dspsub below leaves t...
+- `src/recombine.c:235` -- the nephew has already been adopted into me, so if makeroomonleftnd expands me leftward it adds 'base' to the nephew's cdsp as well -- and that cdsp is the very 'origin' being passed in -- so the dspsub below leaves t...
 - `src/retrie.c:298` -- uses offsetptr (offset of the FIRST sibling) instead of localoffset (offset of this crum), so every bottom crum after the first in a sibling list gets the wrong totaloffset.
 - `src/spanf1.c:234` -- only the FIRST spec's docisa is used as homedoc for every result below, so a multi-document specset reports wrong docs; and if the first item is an ISPANID typespan, "docisa" is read from the span's stream field via t...
 - `src/spanf2.c:33` -- the loop stops before testing the LAST element (it only compares nodes that have a successor), so a link equal to the tail -- including the only element of a one-item list -- is appended again as a duplicate.
@@ -86,7 +84,7 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 
 - `src/corediskout.c:45` -- the daemon calls this whenever no client is connected. It rewrites the granf/spanf roots in place but not the header bitmap or the partial-free table (only diskallocexit() at a clean exit writes those), so from then u...
 - `src/corediskout.c:72` -- the two roots are rewritten in place one after the other (granf, then spanf, each at a fixed block), with no fsync and nothing marking the pair as complete; a crash between the two leaves a new granf with an old spanf...
-- `src/corediskout.c:136` -- refusing is only the safe minimum: a crum whose sons do not fit in one block (possible only with very long tumblers, or text crums near GRANTEXTLENGTH with long addresses) cannot be written at all; that would need spl...
+- `src/corediskout.c:138` -- refusing is only the safe minimum: a crum whose sons do not fit in one block (possible only with very long tumblers, or text crums near GRANTEXTLENGTH with long addresses) cannot be written at all; that would need spl...
 - `src/disk.c:242` -- a short read (e.g. file truncated by a crash) is treated as success, leaving the tail of *loafptr uninitialized; it is then cached in the hash and may be written back to disk.
 - `src/disk.c:352` -- a short write is treated as success, and the hash cache was already updated above, so the in-memory and on-disk copies can silently diverge.
 - `src/disk.c:384` -- when an existing file is opened the header is not rewritten, so hasenftops stays TRUE on disk for the whole session while blocks (granf/spanf tops, refcounts, partial blocks) are modified in place.
@@ -97,16 +95,6 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/get1fe.c:208` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
-
-## Use-after-free / leaks / stale data (5)
-
-Lifetime errors: freed or dangling memory, resource leaks, stale caches.
-
-- `src/alloc.c:136` -- validallocthinge() is a stub that always returns 1, so this check never fires.
-- `src/corediskout.c:70` -- granf/spanf->leftbroorfather are left pointing at this stack object after return (dangling if they outlive the call).
-- `src/edit.c:21` -- passes the ADDRESS of the context's corecrum field (a pointer inside the typecrumcontext), not the crum itself, so freecrum operates on the context struct.
-- `src/multiloaf.c:223` -- the hash-table cell unlinked here is never freed (only the ordered-table cell is freed below): one cell leaks per partial allocation in a long-running backend.
-- `src/recombine.c:179` -- use-after-free / double free: takenephewnd() itself frees bro (disown + freecrum) once its last son is taken, after which this reads bro->numberofsons and then disowns and frees bro a second time.
 
 ## Informational (not bugs) (2)
 

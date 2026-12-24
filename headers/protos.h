@@ -216,7 +216,6 @@ bool ispansetandspecsets2spanpairset(typetask *taskptr, typeispanset ispanset, t
                                      typespecset specset2, typespanpairset *pairsetptr);
 
 /* edit.c */
-void deleteseq(typecuc *fullcrumptr, tumbler *address, INT index);
 void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index);
 void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index);
 void makeoffsetsfor3or4cuts(typeknives *knives, tumbler diff[]);

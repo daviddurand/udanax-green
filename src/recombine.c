@@ -176,10 +176,9 @@ int takeovernephewsnd(typecuc **meptr, typecuc **broptr) {
             ret = TRUE;
         }
     }
-    /* REVIEW(c17): possible use-after-free / double free: takenephewnd() itself frees
-     * bro (disown + freecrum) once its last son is taken, after which this reads
-     * bro->numberofsons and then disowns and frees bro a second time.  (Appears hard to
-     * reach from recombinend, since ishouldbother normally routes to the eat path.) */
+    /* Fixed: takenephewnd() itself freed bro (disown + freecrum) once its last son
+     * was taken, after which this read bro->numberofsons and then disowned and freed
+     * bro a second time.  takenephewnd() now leaves an emptied bro to this code. */
     if (bro->numberofsons)
         setwispupwards(bro, 0);
     else {
@@ -240,11 +239,7 @@ void takenephewnd(typecuc *me, typecuc *nephew) {
      * eatbrossubtreend does makeroom before relinking; this order looks wrong. */
     makeroomonleftnd(me, &offset, &nephew->cdsp, &grasp);
     dspsub(&nephew->cdsp, &me->cdsp, &nephew->cdsp, me->cenftype);
-    if (!bro->numberofsons) {
-        disown((typecorecrum *)bro);
-        freecrum((typecorecrum *)bro);
-    }
-    else {
+    if (bro->numberofsons) { /* an emptied bro is freed by the caller */
         setwispupwards(bro, 0);
     }
     ivemodified((typecorecrum *)nephew);

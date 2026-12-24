@@ -11,24 +11,6 @@
 #include "xanadu.h"
 #include "enf.h"
 
-/* use with GRAN */
-void deleteseq(typecuc *fullcrumptr, tumbler *address, INT index) {
-    typecrumcontext *context;
-    typecbc *ptr;
-
-    context = retrievecrums(fullcrumptr, address, index);
-    ptr = (typecbc *)context->corecrum;
-    /* REVIEW(c17): passes the ADDRESS of the context's corecrum field (a pointer inside
-     * the typecrumcontext), not the crum itself, so freecrum operates on the context
-     * struct.  If it were &*ptr instead, the next lines would be use-after-free:
-     * crumcontextfree rejuvinates context->corecrum and findfather(ptr) walks the freed
-     * crum.  Either way this is broken (deleteseq appears to be unused). */
-    freecrum((typecorecrum *)&context->corecrum);
-    crumcontextfree(context);
-    setwispupwards(findfather((typecorecrum *)ptr), 1);
-    recombine(findfather((typecorecrum *)ptr));
-}
-
 /* use with SPAN and POOM */
 /* REVIEW(c17): when the deletion covers every son of the father it finds
    (e.g. DELETEVSPAN of a document's whole text, where the father is the
