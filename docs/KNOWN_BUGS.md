@@ -24,21 +24,20 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 9 |
+| Logic errors | 8 |
 | Server robustness / security | 12 |
 | Error handling / crash consistency | 5 |
 | Use-after-free / leaks / stale data | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **28** |
+| **Total** | **27** |
 
-## Logic errors (9)
+## Logic errors (8)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
-- `src/settings.c:284` -- table is set to the whole key ("memory.crum_budget"), so strlen(table) never equals the table name's length and every key gets its own "[memory]" header: a table defined twice, which TOML forbids (other TOML readers r...
 - `src/spanf1.c:234` -- only the FIRST spec's docisa is used as homedoc for every result below, so a multi-document specset reports wrong docs; and if the first item is an ISPANID typespan, "docisa" is read from the span's stream field via t...
 - `src/spanf2.c:33` -- the loop stops before testing the LAST element (it only compares nodes that have a successor), so a link equal to the tail -- including the only element of a one-item list -- is appended again as a duplicate.
 - `src/sporgl.c:20` -- the caller's ISPANID item is spliced into the result list in place, so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL) overwrites that item's ->next and corrupts/truncates the caller's spe...
@@ -60,7 +59,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/socketbe.c:255` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
 - `src/socketbe.c:298` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
 - `src/tumble.c:681` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
-- `src/xumain.c:90` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
+- `src/xumain.c:94` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
 ## Error handling / crash consistency (5)
 

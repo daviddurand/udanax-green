@@ -94,6 +94,15 @@ if echo "$out" | grep -q '^\[memory\]' && echo "$out" | grep -q '^crum_max = 0';
 else
     fail "backend -o help (got: $(echo "$out" | head -3))"
 fi
+# Each table once (a TOML table must not be defined twice), and the output
+# reads back as a settings file.
+echo "$out" >help.toml
+if [ "$(grep -c '^\[memory\]' help.toml)" -eq 1 ] &&
+    "$BUILD_DIR/backend" -c help.toml -o help >/dev/null 2>&1; then
+    pass "backend -o help prints each table once, and reads it back"
+else
+    fail "backend -o help: tables repeated or unreadable ($(grep -c '^\[memory\]' help.toml) [memory])"
+fi
 out=$("$BUILD_DIR/backend" -o memory.nosuch=1 </dev/null 2>&1); st=$?
 if [ $st -eq 2 ] && echo "$out" | grep -q 'unknown setting "memory.nosuch"'; then
     pass "backend refuses an unknown -o setting"

@@ -277,6 +277,7 @@ bool settingscheck(char *errbuf, size_t errsize) {
 void settingsprint(FILE *f) {
     int i;
     const char *table = "", *dot;
+    size_t tablelen = 0;
 
     for (i = 0; i < NSETTINGS; ++i) {
         const setting *s = &settings[i];
@@ -284,13 +285,15 @@ void settingsprint(FILE *f) {
 
         dot = strchr(s->key, '.');
         tl = (size_t)(dot - s->key);
-        /* REVIEW(c17): table is set to the whole key ("memory.crum_budget"),
-           so strlen(table) never equals the table name's length and every
-           key gets its own "[memory]" header: a table defined twice, which
-           TOML forbids (other TOML readers refuse `-o help`'s output). */
-        if (strlen(table) != tl || strncmp(table, s->key, tl)) {
+        /* Fixed: table was the whole key ("memory.crum_budget") and was
+           compared as if it were the table name, so every key got its own
+           "[memory]" header -- a table defined twice, which TOML forbids.
+           table is the key of the setting that started the current table,
+           and tablelen the length of that table's name. */
+        if (tablelen != tl || strncmp(table, s->key, tl)) {
             fprintf(f, "%s[%.*s]\n", i ? "\n" : "", (int)tl, s->key);
             table = s->key;
+            tablelen = tl;
         }
         fprintf(f, "# %s\n%s = ", s->description, dot + 1);
         switch (s->type) {
