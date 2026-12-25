@@ -181,7 +181,9 @@ in the middle of a request (item 2), are done: see docs/storage.md
     space map (`spacemapsave()`), about 10 bytes per block in use, so its
     cost grows with the file -- a problem now that every editing request
     makes a checkpoint (item 2, done; costs measured in docs/storage.md
-    section 2.10).  Split the map into pages, each covering a fixed range
+    section 2.10).  `spacecheckpointed()`, which walks the whole space
+    table at each checkpoint, needs the same treatment: visit only the
+    blocks that became fresh or gained dead loaves since the last one.  Split the map into pages, each covering a fixed range
     of block numbers, rewrite only the pages that changed (copy-on-write,
     like loaves) and save a small index of pages in the slot or in its
     own block.
