@@ -75,7 +75,7 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 
 Lifetime errors: freed or dangling memory, resource leaks, stale caches.
 
-- `src/diskspace.c:42` -- disk space leaks: a block is freed only when all its loaves are dead, and loaves are never moved, so a block with one live loaf keeps all its dead ones (compaction: docs/TODO.md item 28).
+- `src/diskspace.c:46` -- disk space leaks: a block is freed only when all its loaves are dead, and loaves are never moved, so a block with one live loaf keeps all its dead ones (compaction: docs/TODO.md item 28).
 
 ## Informational (not bugs) (1)
 

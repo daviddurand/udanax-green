@@ -65,11 +65,12 @@ fields, everything else is humbers), but with `WORD_BITS=64` a value of
 | 0, 1 | checkpoint slots (`typecheckpointslot`, `headers/coredisk.h`) |
 | 2 .. (`FIRSTDATABLOCK`) | loaves, and the blocks of the space map |
 
-Format 5 has no fixed area besides the slots.  The slot names the space
-map (section 2.7): a chain of blocks (`typespacemapblock`: the next
-block, the bytes used, the data) holding one entry per block in use.
-Every block below the slot's high-water mark that the map does not list
-is free.  (Format 4 and earlier had a free-block bitmap in blocks 2..51,
+Format 6 has no fixed area besides the slots.  The slot names the root
+of the space map (section 2.7), a tree of map blocks
+(`typespacemapblock`) with a record for each block in use.  Every block
+below the slot's high-water mark that the map does not list is free.
+(Format 5 kept the map as a chain of blocks rewritten whole at each
+checkpoint; format 4 and earlier had a free-block bitmap in blocks 2..51,
 which capped the file at 409,536 blocks, about 400 MB, and was rewritten
 in place at each checkpoint.)
 
@@ -81,10 +82,11 @@ new granfilade with an old spanfilade.)
 ### 2.3 Checkpoint slots
 
 Each slot holds a magic number (`ENFMAGIC`, "XUG1"), the format
-(`ENFFORMAT` = 3), a 64-bit sequence number, the block size, the number of
+(`ENFFORMAT` = 6), a 64-bit sequence number, the block size, the number of
 tumbler places, the disk pointers of the granfilade and spanfilade roots,
-and an FNV-1a checksum of all the bytes before it (`checksumof()` in
-`src/diskalloc.c`).
+the high-water mark, the space map's root block, its level and the map's
+geometry (section 2.7), and an FNV-1a checksum of all the bytes before it
+(`enfchecksum()` in `src/diskalloc.c`).
 
 `readcheckpoint()` reads both slots (`readslot()`).  A slot is valid if
 its magic, format and checksum are right; the valid one with the higher
@@ -258,31 +260,65 @@ block whose loaves are all dead is freed:
   crash.  `spacecheckpointed()`, at the end of `writecheckpoint()`, frees
   those blocks and turns the remaining fresh blocks into committed ones.
 
-**The space map** is the table, saved at each checkpoint
-(`spacemapsave()`): for each block, as humbers, its number, loaves, live
-bytes and dead-loaf mask, then its owner as in the block header.  Blocks
-whose loaves are all dead are left out -- the new checkpoint does not use
-them, and they are freed once it is durable.  Opening reads the map
-(`readallocinfo()`, `spacemapload()`), so the dead loaves of earlier runs
-are known, and nothing else of the file is scanned.
+**The space map** (format 6, since TODO 32) is the table, saved at each
+checkpoint: a radix tree of map blocks (`typespacemapblock`,
+`headers/coredisk.h`; `spacemapwrite()`, `spacemapread()` in
+`src/diskspace.c`).  A **leaf** covers a fixed range of block numbers --
+63 with 1 KB blocks -- with a 16-byte record per block: its loaves (0: not
+listed), its live bytes and its dead-loaf mask.  An **index block** has
+up to 253 children, the blocks of the nodes below covering its range in
+order (or none: nothing listed there).  The slot names the root, its
+level and the geometry (blocks per leaf, children per index block); the
+root's level is the lowest that covers the highest block listed, so 63
+blocks take one leaf, 16,000 a root over 253 leaves, 4 million three
+levels.  Each map block carries an FNV-1a checksum, its level and the
+first block it covers.  Blocks whose loaves are all dead are left out --
+the new checkpoint does not use them, and they are freed once it is
+durable.  The owner is not in the map: a block's header has it, and it is
+read from there when asked for (only the `CHECK_DISK` sweep and test
+operations ask for a committed block's owner).  Opening reads the map,
+so the dead loaves of earlier runs are known, and nothing else of the
+file is scanned.
+
+The map is **copied on write**, like loaves, and a checkpoint costs what
+changed, not the size of the file.  The table keeps a **dirty list**: the
+blocks that are fresh or gained dead loaves since the last checkpoint.  A
+checkpoint rewrites, bottom up, only the leaves that hold a dirty block
+and the index blocks above them, each into a newly allocated block (a
+node that would list nothing is dropped, and its father lists nothing
+there); if a dirty block is past the range of the root, new levels go on
+top, with the old root as the first child.  The blocks of the copies
+replaced are freed once the slot is durable, and `spacecheckpointed()`
+visits only the dirty blocks.  So the last checkpoint's map is never
+written, as no other block it uses is.  Under `CHECK_DISK` each
+checkpoint reads the whole map back and compares it with the table
+(`checkspacemap()`).
+
+The geometry is the largest that fits a block unless a test chose
+smaller for new files (`spacemapgeometry()`, the `mapgeometry L F` test
+operation): with leaves of 2 blocks and 2 children, a file of a few
+dozen blocks has a map 5 levels deep, so the tests reach every level.  A
+reopened file keeps the geometry its slot records.
 
 A checkpoint is now:
 
 1. `checkpointenfilades()` (or `writeenfilades()`): write every modified
    crum to fresh blocks; the new roots are in `granfroot` and `spanfroot`;
-2. write the space map into newly allocated blocks (the lowest free ones);
+2. write the changed map blocks into newly allocated blocks (the lowest
+   free ones; `spacemapwrite()`);
 3. `fsync()`;
 4. write the other checkpoint slot: the roots, the high-water mark, and
-   the map's first block, length and checksum;
+   the map's root, level and geometry;
 5. `fsync()` (`F_FULLFSYNC` on macOS: `syncenffile()`);
-6. free the previous map's blocks, then `spacecheckpointed()`: free the
-   blocks whose loaves are all dead and commit the fresh ones.
+6. `spacecheckpointed()`: free the map blocks replaced and the dirty
+   blocks whose loaves are all dead, and commit the fresh ones.
 
 Nothing the last checkpoint uses is written, and nothing it uses is freed
 before the next slot is durable, so a crash at any point opens the last
 checkpoint intact -- with no leak either: blocks allocated since then are
-free in its map.  The map is rewritten whole at each checkpoint, which
-costs time proportional to the file (TODO 32).
+free in its map.  (Until TODO 32 the map was rewritten whole at each
+checkpoint, about 10 bytes per block in use, and `spacecheckpointed()`
+walked the whole table: a cost per checkpoint that grew with the file.)
 
 Checkpoints happen at the end of every request that changed something
 (section 2.10) and when a new `enf.enf` has been initialized.  Closing the
@@ -466,9 +502,10 @@ is gone.  What grows now:
   `releaseorphans()`, whose cost is what is deleted.
 * **The reaper's clock scan** after every request over the budget (12%):
   now once per many requests (`memory.crum_low_water`).
-* **The space map** is rewritten whole at each checkpoint, and
-  `spacecheckpointed()` walks the whole space table (TODO 32); with the
-  file growing as above this is what is still superlinear.
+* **The space map** was rewritten whole at each checkpoint, and
+  `spacecheckpointed()` walked the whole space table: with the file
+  growing as above, this was what was still superlinear.  Since TODO 32
+  a checkpoint rewrites only the map blocks that changed (below).
 
 With `F_FULLFSYNC` (since 2026-12-25; `syncenffile()`, `src/diskalloc.c`,
 which on macOS makes the drive flush its cache, as `fsync()` does not) and
@@ -482,8 +519,33 @@ in brackets; the replies are identical to those of the code before):
 | 8,000 | -- | 117 s (40 s), `enf.enf` 24 MB |
 
 Most of the wall time is now the two full syncs per changing request
-(about 12 ms here); the remaining CPU growth is the space map and space
-table (TODO 32) on a file that grows faster than the text (TODO 28).
+(about 12 ms here).
+
+**The incremental space map** (TODO 32, 2026-12-25; same sessions and
+machine, `tools/bench-inserts.py`):
+
+| N | before: time (CPU) | map blocks written | after: time (CPU) | map blocks written |
+|---|---|---|---|---|
+| 2,000 | 22.3 s (4.0 s) | 12,791 | 22.9 s (2.8 s) | -- |
+| 5,000 | 67.2 s (21.7 s) | 258,622 | 62.0 s (14.5 s) | -- |
+| 8,000 | 119 s (45 s) | 1,252,275 | 110 s (36 s) | 141,515 |
+
+Before, the last checkpoints of the 8,000 wrote about 155 map blocks
+(158 KB) each, 1.27 GB over the session, and `writecheckpoint()` took 20
+s of the CPU time (encoding the map 12 s, `spacecheckpointed()` 3 s, the
+rest its checksum and freeing the old map).  After, a checkpoint changes
+32 entries on average (69 at the end) spread over 15-26 leaves, and
+writes 17.7 map blocks on average; the map code is about 2% of the
+samples late in the session, down from 10% (the syncs are two thirds).
+What remains:
+
+* **The loaf writes**: 1.84 million block writes for the 8,000 inserts,
+  229 per checkpoint -- a fresh block is written again each time a loaf
+  is packed into it, so a block of a dozen small loaves is written a
+  dozen times in one checkpoint.
+* **The reaper's scans** (`isreapable()`, about 9% of the samples).
+* **The file** still grows faster than the text (TODO 28), and the
+  syncs dominate the wall time (TODO 4).
 
 ## 3. The design we are moving to
 
@@ -591,7 +653,8 @@ files are refused, not converted (there are no other users of this code).
    high-water mark it does not list).  It replaced the bitmap, and with it
    the disk-size cap and the in-place write of blocks 2..51.  Opening
    reads it instead of scanning, and a restart no longer forgets dead
-   loaves.
+   loaves.  Since format 6 (TODO 32) it is a tree of map blocks of which a
+   checkpoint rewrites only what changed (section 2.7).
 5. **`fsync()` and short-I/O checks**: `writecheckpoint()` already
    `fsync()`s before and after the slot; what remains is to treat short
    reads and writes as errors (REVIEW notes in `actuallyreadrawloaf()`,
@@ -609,7 +672,7 @@ Then TODO 2, a checkpoint per request (done, section 2.10), and TODO 3
 ## 5. How each step is verified: crash injection
 
 `diskwritehook()` (`src/disk.c`) is called before every write to
-`enf.enf` -- loaves, the space map and the slot.  When `diskwritelimit` is
+`enf.enf` -- loaves, the space map's blocks and the slot.  When `diskwritelimit` is
 0 or more, that many more writes are done and the next one ends the
 process at once with `_exit(diskcrashstatus)`, as a crash would: nothing
 is flushed, no exit handlers run.
@@ -621,7 +684,10 @@ of that request -- and then ends the process (as `restart` does, if the
 crash did not come).  The scenario then goes on in a new process that
 opens the file again.  `tests/unit/data/engine-crash.txt` (since TODO 2)
 runs one scenario for each of three editing requests and every N from 0
-to 15 (their checkpoints take 7, 12 and 8 writes):
+to 15 (their checkpoints take 7, 12 and 8 writes), and again, with a
+space map of tiny pages (`mapgeometry 2 2`: its root at level 4, 10 to 13
+map blocks per checkpoint), for every N from 0 to 23 (19, 21 and 17
+writes), so that crashes cut the writing of every level of the map:
 
 1. write a document and a version of it, and reopen the file;
 2. edit the version (a rearrangement, an insert, a delete, each a request
