@@ -554,7 +554,11 @@ point -- an internal error, a crash, a power failure -- loses at most the
 work since the last checkpoint, and the file always opens to exactly that
 checkpoint.  This is what makes "fail fast" affordable (with TODO 2-4): rather
 than unwinding a half-done request, the server aborts and restarts from a
-consistent state.
+consistent state.  The list below is the loaf design as decided then and
+mostly built; section 3.2 (2026-12-25) replaces loaves with one node per
+block, which keeps its principles -- copy-on-write, two slots, one owner
+per block, a committed block never written -- and drops the parts about
+loaves, packing and compaction.
 
 * **Two header slots**, as today, each naming the roots, the space map
   and the free list, with a checksum.  Opening reads the newer valid
@@ -600,17 +604,11 @@ cannot express "free only after the next checkpoint"; the space map can.
 
 ### 3.1 Later stages
 
-* **Compaction** (TODO 28, stage 2 of the storage design, after items
-  1-4): propagate storage use up the trees like widths -- for each crum,
-  its subtree's live bytes and the bytes of the blocks they occupy -- so
-  that waste is known per document, per subtree and for the global trees.
-  Repack the subtrees with the most waste into fresh blocks, starting at
-  the root, triggered by a waste threshold so that the cost is amortized
-  over the edits that caused it.  Repacking clusters by document, then by
-  account (user), lays a subtree out in tree order, and may leave slack (a
-  fill factor) so that later inserts rewrite fewer blocks.  How to
-  attribute a shared block's dead space to its subtrees needs measuring
-  first.
+* **Compaction** (TODO 28) was planned to repack the subtrees with the
+  most dead space into fresh blocks.  One node per block (section 3.2)
+  makes it unnecessary for dead space, which then goes away with the
+  node's block; what is left is underfilled nodes, which recombine
+  handles, and perhaps later clustering a document's blocks.
 * **Block size per file** (TODO 29): chosen when `enf.enf` is made,
   recorded in the slot and checked at open (as today, but variable
   between files).  Larger blocks suit SSDs, which care more about write
@@ -624,6 +622,112 @@ cannot express "free only after the next checkpoint"; the space map can.
   the reaper may write modified crums at any time (to fresh blocks).
   Replay must be deterministic, so it also needs the consistency checks
   kept on.
+
+### 3.2 One node per block, and reaping by node
+
+Decided with the user on 2026-12-25, after TODO 2 and TODO 32 had
+measured the loaf design.  Packing crums into loaves and loaves into
+blocks is two levels of clustering, and it multiplies the cost of
+updates:
+
+* **Dead space is pinned.**  A block is freed only when all its loaves
+  are dead, so one live loaf keeps a block of dead ones
+  (`NEW-diskspace.c:space-leaks`).  `enf.enf` reached 24 MB for 320 KB of
+  text (section 2.10).
+* **Writes are amplified.**  `writeloaf()` writes the whole fresh block
+  again for every loaf packed into it: about 50 block writes per insert,
+  229 per checkpoint late in a long session.
+* **Bookkeeping is per loaf.**  Loaf counts, dead-loaf masks, live bytes,
+  inside numbers and the partial allocator (`src/multiloaf.c`) are what
+  made the space map large (TODO 32) and compaction necessary (TODO 28).
+
+A committed block is never rewritten because loaves in it died: deaths
+are recorded only in the space map.
+
+**The design: the sons of an upper crum fill exactly one block** (a
+copy-on-write B-tree, as in LMDB or btrfs).  A block dies exactly when its
+node is rewritten, so dead space goes away with no compaction.
+
+* **Blocks stay fixed-size** (`XU_BLOCKSIZE`; perhaps chosen per file,
+  TODO 29).  Free space is then one state per block, with no
+  fragmentation between blocks.
+* **A disk pointer is a block number.**  Inside numbers,
+  `findinsideloaf()`, tombstones, `partialdiskalloc()` and its tables go.
+  Each new node takes a fresh block from `diskalloc()`.
+* **A block is a header and one node**: the owner (kept for `CHECK_DISK`
+  and locality), then isapex, height, enftype and the son count, then the
+  sons encoded as today's loaf sons (`varpackloafinto()`).
+* **Fan-out by bytes, not by son count.**  `toomanysons()` and
+  `roomformoresons()` (`src/genf.c`) compare the packed size of a crum's
+  sons with the block's payload; recombine merges two brothers when they
+  fit together within a fill target (such as 75% of a block), so that
+  splits and merges do not alternate.  A son's packed size changes when
+  its tumblers do (a width that gains a digit), so a node can overflow
+  without gaining a son: each crum keeps its sons' packed size up to date
+  as they change.  With typical sons of 20 to 40 bytes, a 1 KB block holds
+  about 25 to 45 of them instead of 4 to 6, and the trees are much
+  shallower (10,000 bottom crums: 2 to 3 levels instead of about 5).
+* **The apex lives in its father's record**: a POOM's apex (height, wid,
+  dsp, son block) in its orgl crum in the granfilade, the granfilade and
+  spanfilade apexes in the checkpoint slot.  Otherwise every document
+  would pay a block for a single crum, and every path one more write.
+* **Space accounting per block**: state (free, fresh, committed) and
+  owner.  `spacekillloaf()` becomes "kill block"; `releaseorphans()`
+  kills blocks.
+* **Arrays sized by son count** (`d2dbcarray`, `ducarray` in
+  `headers/coredisk.h`, recombine's `sons[]`) get bounds derived from the
+  payload, or become dynamic.
+* **Limits**: a node with one son must fit, which caps a tumbler at about
+  a fifth of the payload -- far above today's limits, and it replaces the
+  refusal in `varpackloaf()` (TODO 17).  A text crum must still fit alone
+  (`GRANTEXTLENGTH`), but granfilade leaves hold many text crums
+  (`MAXBCINLOAF` = 1 goes), and text can be split to fill a block.
+* **Space overhead**: the tail of each block (less than one son) and the
+  fill factor -- B-trees under random inserts settle near 70% full -- so
+  roughly 1.3 to 1.5 times the live bytes, bounded, where the loaf design's
+  growth is not.
+
+**The reaper by node.**  Today `grimlyreap()` (`src/credel.c`) is a clock
+over every crum, bottom crums included.  At each one `isreapable()`
+climbs to the apex (`weakfindfather()` walks the left brothers: depth ×
+fan-out) and scans all the crum's brothers, and it does so once for each
+member of a family, so a pass costs the square of the fan-out per family;
+a family whose sons have sons in memory cannot go, so trees are freed one
+level per lap.  With fan-out 4 to 6 and the default 3 MB budget this was
+9 to 12% of the CPU of a long session; with fan-out 35 to 140 and a
+production budget of millions of crums, one reap to the low-water mark
+would pause for seconds.  The replacement:
+
+* **The unit is a node** -- a father's set of sons, one loaf today and
+  one block later -- with a reference bit or LRU links (set where the
+  tree-walking functions now rejuvenate crums), a count of its sons that
+  have sons in memory, and a cheap test for a pinned tree.
+* **A node is reapable** when the count is 0, it is unmodified (always,
+  between requests) and its tree is not pinned: an O(1) test.  Such nodes
+  are the candidates, in LRU or clock order; freeing one decrements its
+  father's count, which becomes a candidate at 0.  A reap costs the nodes
+  it frees, whatever the fan-out and the memory size.
+* **Memory**: a node's crums are allocated as one slab, so freeing a node
+  is one `free()` (replacing the per-crum `malloc()` and the size
+  queues); text in memory becomes variable-length (every text crum now
+  carries an 863-byte array).  `crumbytesinuse` counts slabs.
+* With TODO 4 the reaper may run in the middle of a request again; a
+  modified node is then written to a fresh block before it is freed.
+
+**Sizes.**  Tests keep small sizes, which exercise splitting and reaping
+(a 16 KB crum budget, 1 KB blocks); production-size benchmarks (TODO 33)
+give the baselines, and the production defaults of the crum budget and
+the block size are chosen from them (TODO 14, 29).
+
+**Stages** (TODO 33 to 36, in the order of `docs/PLAN.md`): each fresh block
+written once per checkpoint; production-size benchmarks; the reaper by
+node, before the fan-out grows; fan-out by bytes with loaves kept; then,
+in one step and one format change (format 7), the apex in its father's
+record and one node per block, with the slab per node and
+variable-length text.  Fan-out by
+bytes comes before the layout change so that the balancing change -- in
+the code where most of the crashes fixed so far were -- lands while the
+disk layout is unchanged.
 
 ## 4. The migration, stage by stage
 

@@ -77,7 +77,8 @@ in the middle of a request (item 2), are done: see docs/storage.md
    tumblers behind conversion functions.  See `docs/tumblers.md`.
 9. **Variable-length tumblers** (long term; the original struct's unused
    `xvartumbler` / `varandnotfixed` fields suggest this was planned).  Best
-   combined with 7.
+   combined with 7.  In memory only: on disk tumblers are already packed
+   as humbers of variable length.
 10. **Settle the open questions** in `docs/tumblers.md` section 8: whether
    V-positions are always two digits; how an account's `node.0.account`
    separator is created (nodes and accounts are both allocated with depth
@@ -123,7 +124,9 @@ in the middle of a request (item 2), are done: see docs/storage.md
 16. **Explicit byte order** for the raw structures (file header, block
     header, free-space table), which are now in host byte order.
 17. **Split crums that do not fit one disk block** instead of refusing them
-    (`corediskout.c`).
+    (`corediskout.c`).  Fan-out by bytes (item 36) makes the refusal
+    impossible by construction; only a single son too large for a block
+    remains, which caps a tumbler at about a fifth of the payload.
 
 ## Tests
 
@@ -151,7 +154,10 @@ in the middle of a request (item 2), are done: see docs/storage.md
 ## Storage management
 
 28. **Storage management, stage 2** (after items 2-4): incremental
-    compaction.  Propagate storage use up the trees like widths -- for
+    compaction.  *Superseded by item 36* (one node per block): dead space
+    then goes away with its node's block, and underfilled nodes are
+    recombine's job; what may remain is clustering a document's blocks.
+    Kept as the record of the loaf design.  Propagate storage use up the trees like widths -- for
     each node, its subtree's live bytes and the bytes of the blocks they
     occupy -- so that waste is known per document, per subtree and for the
     global trees; repack the subtrees with the most waste into fresh
@@ -176,6 +182,52 @@ in the middle of a request (item 2), are done: see docs/storage.md
     check` should also run a 512-byte-block build, and a large-block one
     for the per-block limits (`MAXLOAVESPERBLOCK`, the 3-byte loaf
     length).
+33. **Production-size benchmarks.**  Every test and benchmark so far uses
+    deliberately small sizes (a 16 KB or 3 MB crum budget, 1 KB blocks),
+    which exercise reaping and splitting but say little about production.
+    Extend `tools/bench-inserts.py`: parameters for block size, crum budget
+    and places; many documents, with a working set larger than the budget;
+    read-heavy sessions that hit the cache; report time spent reaping per
+    request, the longest pause, block writes per request, `enf.enf` size
+    and RSS.  These are the baselines for items 35 and 36 (after item 34, so that
+    they do not measure the redundant writes); the production
+    defaults for the crum budget and block size (items 14, 29) are chosen
+    from them, with the user.
+34. **Write each fresh block once per checkpoint.**  `writeloaf()`
+    (`src/disk.c`) writes the whole fresh block again for every loaf
+    packed into it (about 50 block writes per insert, 229 per checkpoint
+    late in a long session).  Keep fresh blocks in the block cache (they
+    already pass through `writethruhash()`) and write each dirty one once
+    before the checkpoint's first `fsync()`.  No format change; crash
+    injection then crashes at each block flush.  Before item 33; measure
+    with the existing `tools/bench-inserts.py` (block writes per request,
+    the session timings of docs/storage.md section 2.10).
+35. **Reap by node** (docs/storage.md section 3.2).  `grimlyreap()` is a
+    clock over every crum and `isreapable()` climbs to the apex and scans
+    all brothers at each one: a cost per family of the square of the
+    fan-out, 9-12% of a long session now, and much worse with item 36's
+    fan-out and production budgets.  Make the node (a father's sons) the
+    unit: a reference bit or LRU links, a count of sons with sons in
+    memory, a cheap pinned-tree test; candidates are the nodes whose count
+    is 0, so a reap costs the nodes it frees.  Before item 36's fan-out
+    change.  With item 36's layout: one slab per node and variable-length
+    text in memory (each text crum now carries an 863-byte array).
+36. **One node per block** (docs/storage.md section 3.2): the sons of an
+    upper crum fill exactly one block, so a block dies exactly when its
+    node is rewritten and dead space needs no compaction (replaces item
+    28).  Two steps:
+    a. *Fan-out by bytes, loaves kept*: `toomanysons()`,
+       `roomformoresons()` and recombine compare the sons' packed size with
+       the payload (merging within a fill target), with each crum's sons'
+       size kept up to date as tumblers change; the `MAX*INLOAF` counts
+       become bounds.  No format change; tests with `PLACES` and
+       `XU_BLOCKSIZE` variants.
+    b. *The apex in its father's record and one node per block, together*
+       (format 7): a POOM's apex in its orgl crum, the global apexes in the
+       slot; disk pointers become block numbers; inside numbers,
+       `multiloaf.c`, loaf masks and live bytes go; the space map shrinks to
+       state and owner per block.  Show that `enf.enf` stays proportional
+       to the live data.
 
 ## Editing semantics
 
