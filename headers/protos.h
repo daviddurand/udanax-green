@@ -86,6 +86,11 @@ void hgetinfo(typecbc *ptr, char **loafptrptr);
 void diskexit(void);
 void diskflush(void);
 void writeenfilades(void);
+bool enfiladesmodified(void);
+void checkpointenfilades(void);
+void requestcheckpoint(void);
+void checknothingmodified(void);
+void checktreesondisk(void);
 void hputinfo(typecbc *ptr, char **loafptrptr);
 void orglwrite(typecbc *orglcbcptr);
 void subtreewrite(typecuc *father);
@@ -116,6 +121,7 @@ INT *ealloc(unsigned nbytes);
 void efree(char *ptr);
 void initgrimreaper(void);
 bool grimlyreap(void);
+void reaptobudget(void);
 bool isreapable(int *fuckinap, typecorecrum *localreaper);
 void reap(typecorecrum *localreaper);
 void testforrejuvinate(typecorecrum *ptr);
@@ -134,7 +140,7 @@ void initqueues(void);
 void dumptable(void);
 
 /* disksweep.c (the rest is in coredisk.h) */
-void sweeporphaning(typecorecrum *crum);
+void releaseorphans(typecorecrum *crum, bool subtree);
 
 /* disk.c */
 bool initenffile(void);
@@ -146,7 +152,6 @@ typediskloafptr diskalloc(void);
 void diskfree(typediskloafptrdigit loafptr);
 bool readallocinfo(int fd);
 void initheader(void);
-void diskallocexit(int fd);
 bool readcheckpoint(int fd);
 void writecheckpoint(int fd);
 bool goodblock(typediskloafptrdigit diskptr);

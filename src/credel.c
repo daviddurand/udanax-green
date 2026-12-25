@@ -45,9 +45,10 @@ INT *eallocwithtag(unsigned nbytes, tagtype tag) {
  * that records its size class (in HEADER units, header included); a freed
  * crum goes onto the queue of its size class and is reused for the next
  * crum of that size (small, common sizes; larger blocks are free()d).
- * crumbytesinuse counts the blocks in use (not the queued ones): when an
- * allocation would take it over memory.crum_budget the grim reaper writes
- * crums out first, and beyond memory.crum_max the request fails.
+ * crumbytesinuse counts the blocks in use (not the queued ones).  During a
+ * request it only grows (up to memory.crum_max, beyond which the request
+ * fails); after each request reaptobudget() frees crums down to
+ * memory.crum_budget.
  * Fixed: crums came from arenas of our own (alloc.c), whose size was what
  * made the reaper run; the arenas hid crum memory from AddressSanitizer (a
  * crum used after it was freed went unnoticed) and limited pools to 32 bits.
@@ -82,12 +83,11 @@ INT *ealloc(/* with tag*/
     HEADER *h;
     char *ret;
 
-    /* Over the budget: reap (writing crums out) while anything can be
-       reaped; never from inside the reaper. */
-    while (crumbudget && crumbytesinuse + need > crumbudget && !ingrimreaper && grimreaper) {
-        if (!grimlyreap())
-            break;
-    }
+    /* No reaping here: a request may have modified crums, and writing them
+       out mid-request is what TODO 2 removed (docs/storage.md).  Memory
+       grows during a request; reaptobudget() trims it after the request's
+       checkpoint, when reaping only frees.  (This reaped -- writing crums
+       out -- whenever memory.crum_budget was exceeded.) */
     if (crummaxbytes > 0 && crumbytesinuse + need > (size_t)crummaxbytes)
         xu_fail(XU_ELIMIT, "crum memory limit (memory.crum_max = %lld bytes) reached",
                 crummaxbytes);
@@ -173,6 +173,26 @@ bool grimlyreap(void) {
     }
     ingrimreaper = FALSE;
     return (FALSE);
+}
+
+/*
+ * Between requests: once crum memory exceeds memory.crum_budget, free crums
+ * until it is within memory.crum_low_water percent of the budget or nothing
+ * more can be reaped -- fewer, larger reaps, since the reaper's clock scan
+ * costs time in proportion to the crums in memory.  It runs after the
+ * request's checkpoint, so every crum is unmodified and reaping only frees
+ * memory; a write to enf.enf here aborts (diskwritesforbidden).
+ */
+void reaptobudget(void) {
+    bool forbidden = diskwritesforbidden;
+    size_t lowwater = crumbudget / 100 * (size_t)crumlowwater;
+
+    if (!crumbudget || crumbytesinuse <= crumbudget)
+        return;
+    diskwritesforbidden = TRUE;
+    while (crumbytesinuse > lowwater && grimreaper && grimlyreap())
+        ;
+    diskwritesforbidden = forbidden;
 }
 
 bool isreapable(int *fuckinap, typecorecrum *localreaper) {
@@ -467,6 +487,13 @@ void loaffree(typecuc *father) {
     father->modified = FALSE;
 }
 
+/* Fixed: freeing an orgl marked the granfilade modified.  subtreefree()
+   disown()s the apex's sons, and disown() calls ivemodified(apex); the apex
+   still pointed to its orgl crum in the granfilade (leftbroorfather), so the
+   mark climbed from there to the granfilade apex: when the reaper freed an
+   unmodified POOM, the granfilade crums above it were rewritten at the next
+   checkpoint for nothing and could not be reaped until then.  The apex is
+   now detached from its orgl crum first. */
 void orglfree(typecuc *ptr) {
     if (!ptr)
         qerror("orglfree called with no orglptr.\n");
@@ -477,6 +504,7 @@ void orglfree(typecuc *ptr) {
         qerror("orglfree called with unwritten-out orgl.\n");
     ((typecbc *)ptr->leftbroorfather)->cinfo.granstuff.orglstuff.orglincore = FALSE;
     ((typecbc *)ptr->leftbroorfather)->cinfo.granstuff.orglstuff.orglptr = NULL;
+    ptr->leftbroorfather = NULL;
     subtreefree((typecorecrum *)ptr);
 }
 

@@ -1,0 +1,31 @@
+# End-to-end tests of editing a document through FEBE requests, run by
+# build/.../engine_test (format and operations as in engine.txt).
+#
+# Every scenario starts from the same document: the first paragraph of
+# docs/tumblers.md section 3 ("A displacement says ..."), 225 characters at
+# V-positions 1.1 to 1.225, in document 1.1.0.1.0.1 (the first document of
+# the default account 1.1.0.1).  It is versioned as 1.1.0.1.0.1.1, and only the
+# version is edited, so the original keeps the old positions.  After every
+# step three requests show the version's state:
+#
+#   1~V~                   its V-span set (one span per subspace, gaps
+#                          included)
+#   5~...                  its text, retrieved 25 positions at a time, so a
+#                          gap or overlap shows up in the window where it is
+#   10~original~version~   SHOWRELATIONOF2VERSIONS: for each piece of the
+#                          original, where it now is -- triples of original
+#                          V-address, new V-address and width, ordered by
+#                          new address; pieces that are sequential in both
+#                          are one triple.
+#
+# Expected results follow the intended meaning of the requests:
+#
+#   REARRANGE (3~doc~N~c0~...~)  N = 3 or 4 cuts, V-positions given in any
+#       order and sorted.  3 cuts swap [c0,c1) and [c1,c2); 4 cuts swap
+#       [c0,c1) and [c2,c3), with [c1,c2) moving to between them.  Text
+#       outside [c0, last cut) stays where it is.
+#
+# To see what the engine does, put "febe 15~1~ ?" before a step (and
+# "febe 15~0~ ?" after it) and run with XU_TEST_STDERR=all in the
+# environment: rearrangend() then prints the cuts, the offsets and each
+# crum's move (DEBUG_ENF).

@@ -4,6 +4,10 @@ Data-driven tests of the lowest layers of the engine.  Each group has a small
 driver program and a plain-text data file; new cases are added by editing
 the data file only.
 
+`engine-edit.txt`, `engine-disk.txt` and `engine-crash.txt` are generated
+by `tools/testgen/` (see its README): add their cases there and
+regenerate.
+
 | Group   | Driver           | Data file          | Covers |
 |---------|------------------|--------------------|--------|
 | tumbler | `tumbler_test.c` | `data/tumbler.txt` | `tumble.c` (compare, add, subtract, increment, justify, ...), `tumbleari.c` (humber and vartumbler encoding) |
@@ -11,7 +15,7 @@ the data file only.
 | engine  | `engine_test.c`  | `data/engine.txt`  | `credel.c` (core allocator), `context.c` (retrieval contexts), `test.c` (dumps), `genf.c` (sons on disk), and FEBE requests run against a whole, initialized engine |
 |         |                  | `data/engine-edit.txt` | editing a document end to end through FEBE requests: rearrangement (`edit.c`), each step checked against the text and the V-addresses it should leave |
 |         |                  | `data/engine-disk.txt` | writing enfilades to `enf.enf` and reading them back (`corediskout.c`, `corediskin.c`): edits followed by restarts (a new process reads the file), flushes and forced reaping, a larger document, and whether disk space is reused |
-|         |                  | `data/engine-crash.txt` | crashes while everything is written out (`crash N` cuts the writes off after N blocks): what a new process reads back must be the last completed write-out |
+|         |                  | `data/engine-crash.txt` | crashes in the checkpoint at the end of an editing request (`crash N REQUEST` cuts its writes off after N blocks): what a new process reads back must be the state before or after that request |
 
 A group may have more data files, `data/GROUP-*.txt`; `make unit` runs each
 with the group's driver.

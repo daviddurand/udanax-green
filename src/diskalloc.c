@@ -22,6 +22,11 @@
  * that the map does not list is free.  The previous map's blocks, like
  * dead loaves, are freed only once the new slot is durable.
  */
+/* F_FULLFSYNC (syncenffile()) is a Darwin extension, hidden by the
+   Makefile's _XOPEN_SOURCE unless _DARWIN_C_SOURCE is set. */
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE 1
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -164,11 +169,6 @@ void initheader(void) {
     initincorealloctables();
 }
 
-/* At a clean exit: a checkpoint. */
-void diskallocexit(int fd) {
-    writecheckpoint(fd);
-}
-
 /* FNV-1a, for the checkpoint slots and the space map. */
 static uint32_t checksumof(const void *p, size_t n) {
     const unsigned char *b = p;
@@ -281,8 +281,25 @@ bool readcheckpoint(int fd) {
    next checkpoint (diskspace.c), and the space map is written to new
    blocks.  Shown by tests/unit/data/engine-crash.txt. */
 /*
- * writecheckpoint(fd) -- commit what has been written (under CHECK_DISK,
- * first check it with sweepdisk()): the space map, into
+ * Make what has been written to fd durable.  On macOS fsync() only hands
+ * the data to the drive, whose cache may still lose it in a power failure;
+ * F_FULLFSYNC asks the drive to flush too.  Some file systems refuse it,
+ * and then fsync() is the best there is.
+ */
+static void syncenffile(int fd) {
+#if defined(F_FULLFSYNC)
+    if (fcntl(fd, F_FULLFSYNC) == 0)
+        return;
+#endif
+    if (fsync(fd) != 0) {
+        perror("fsync");
+        gerror("fsync failed\n");
+    }
+}
+
+/*
+ * writecheckpoint(fd) -- commit what has been written (the engine's callers
+ * first check it under CHECK_DISK: checktreesondisk()): the space map, into
  * newly allocated blocks; an fsync; the next checkpoint slot, which names
  * the roots granfroot and spanfroot (writeenfilades() has written them)
  * and the map; an fsync.  Then the blocks the new checkpoint no longer
@@ -296,16 +313,6 @@ void writecheckpoint(int fd) {
     size_t length, done;
     INT nblocks, i, *blocks;
 
-    sweepdirtyowners(); /* release the orphans of trees edited since */
-#if CHECK_DISK
-    {
-        /* Every loaf the trees on disk reach must be live, in use, of
-           the right owner and reached once (disksweep.c). */
-        INT orphans, orphanblocks;
-
-        (void)sweepdisk(&orphans, &orphanblocks);
-    }
-#endif
     length = spacemapsave(&map);
     nblocks = (INT)((length + sizeof(mb.data) - 1) / sizeof(mb.data));
     if (!(blocks = malloc((size_t)(nblocks ? nblocks : 1) * sizeof(*blocks))))
@@ -324,10 +331,7 @@ void writecheckpoint(int fd) {
             gerror("enf.enf: write failed\n");
         }
     }
-    if (fsync(fd) != 0) {
-        perror("fsync");
-        gerror("fsync failed\n");
-    }
+    syncenffile(fd);
     memset(&slot, 0, sizeof(slot));
     slot.magic = ENFMAGIC;
     slot.format = ENFFORMAT;
@@ -348,10 +352,7 @@ void writecheckpoint(int fd) {
         fprintf(stderr, "cannot write the checkpoint slot (%s)\n", strerror(errno));
         gerror("enf.enf: write failed\n");
     }
-    if (fsync(fd) != 0) {
-        perror("fsync");
-        gerror("fsync failed\n");
-    }
+    syncenffile(fd);
     checkpointsequence = slot.sequence;
     free(map);
     /* The new checkpoint is durable: the old map's blocks are free. */

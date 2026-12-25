@@ -51,6 +51,7 @@ void settingsload(const char *file, char **overrides, int noverrides);
 /* The settings (settings.c). */
 extern size_t crumbudget;      /* memory.crum_budget: reap beyond this many bytes of crums */
 extern long long crummaxbytes; /* memory.crum_max: fail beyond this; 0 = no limit */
+extern int crumlowwater;       /* memory.crum_low_water: percent of the budget to reap down to */
 extern int portname;           /* daemon.port */
 
 #endif /* XU_SETTINGS_H */

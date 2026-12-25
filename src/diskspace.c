@@ -44,8 +44,8 @@
    loaf keeps all its dead ones (compaction: docs/TODO.md item 28).  It
    settles: in engine-disk.txt, repeated rewrites of a small document hold
    2 blocks of dead space and no more (disk-space-is-reused, xfail
-   NEW-diskspace.c:space-leaks).  (Loaves orphaned by deletion are found by
-   the owner sweep, disksweep.c.) */
+   NEW-diskspace.c:space-leaks).  (Loaves orphaned by deletion are released
+   when it happens: releaseorphans(), disksweep.c.) */
 
 _Static_assert(MAXLOAVESPERBLOCK < 128, "the dead-loaf mask has 128 bits");
 
@@ -244,34 +244,6 @@ void spacereach(typediskloafptr p, const typeblockowner *owner) {
     e->reached[i / 64] |= (uint64_t)1 << (i % 64);
 }
 
-/* After a sweep of owner's tree: mark every live loaf of owner's blocks
-   that it did not reach dead (orphans: a deleted subtree, a recombined
-   node).  They are freed like any dead loaf -- at once in a fresh block,
-   after the next checkpoint otherwise.  Only right after a complete sweep
-   of a complete tree (after writeenfilades()): a loaf the walk missed
-   would be freed while in use.  Returns the number killed. */
-INT spacekillunreached(const typeblockowner *owner) {
-    INT i, n = 0, count = 0;
-    spaceentry *e;
-    typediskloafptr *list = NULL;
-    int k;
-
-    for (i = 0; i < SPACEBUCKETS; ++i)
-        for (e = spacetable[i]; e; e = e->next)
-            for (k = 0; k < e->loaves && ownerequal(&e->owner, owner); ++k)
-                if (!isdead(e, k) && !((e->reached[k / 64] >> (k % 64)) & 1)) {
-                    if (!(list = realloc(list, (size_t)(n + 1) * sizeof(*list))))
-                        gerror("spacekillunreached: out of memory\n");
-                    list[n].diskblocknumber = e->block;
-                    list[n].insidediskblocknumber = k;
-                    ++n;
-                }
-    for (i = 0; i < n; ++i, ++count)
-        spacekillloaf(list[i]); /* may free the block: entries change */
-    free(list);
-    return count;
-}
-
 /* After a sweep: the number of live loaves it did not reach (orphans), and
    of blocks holding them. */
 INT spacesweepunreached(INT *blocks) {
@@ -428,14 +400,25 @@ const char *spacestate(INT block, INT *liveloaves, INT *livebytes) {
    crum starts where its left brothers end, at each level up to the full
    crum.  (Fixed: this summed the crums' dsps, which the granfilade does not
    keep, so every document's address came out zero: all documents were one
-   owner, sharing blocks.) */
+   owner, sharing blocks.)
+   Fixed: the widths were added from the bottom level up, but tumbler
+   addition is not commutative -- adding a higher-level displacement after
+   a lower-level one discards the lower digits -- so once the granfilade had
+   height 3, a document whose orgl crum was not the first of its family got
+   the first one's address (with a document and four versions, versions 4-6
+   had version 3's owner and their POOM loaves went into its blocks; an
+   owner sweep of version 3 would have freed them).  They are now added from
+   the top down, as the sweep (disksweep.c) does. */
 static void granfaddress(typecorecrum *crum, tumbler *t) {
-    typecorecrum *p, *b;
+    typecorecrum *b;
 
-    tumblerclear(t);
-    for (p = crum; !isfullcrum(p); p = (typecorecrum *)weakfindfather(p))
-        for (b = weakfindleftmostbro(p); b && b != p; b = b->rightbro)
-            tumbleradd(t, &b->cwid.dsas[WIDTH], t);
+    if (isfullcrum(crum)) {
+        tumblerclear(t);
+        return;
+    }
+    granfaddress((typecorecrum *)weakfindfather(crum), t); /* where the father starts */
+    for (b = weakfindleftmostbro(crum); b && b != crum; b = b->rightbro)
+        tumbleradd(t, &b->cwid.dsas[WIDTH], t);
 }
 
 /*

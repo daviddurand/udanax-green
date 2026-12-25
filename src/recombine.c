@@ -89,7 +89,7 @@ void eatbrossubtreeseq(typecuc *me) {
     bro->leftson->isleftmost = FALSE;
 
     me->numberofsons += bro->numberofsons;
-    sweeporphaning((typecorecrum *)bro); /* bro's loaf is an orphan */
+    releaseorphans((typecorecrum *)bro, FALSE); /* bro's loaf is an orphan */
     disown((typecorecrum *)bro);
     freecrum((typecorecrum *)bro);
     setwispupwards(me, 1);
@@ -183,7 +183,7 @@ int takeovernephewsnd(typecuc **meptr, typecuc **broptr) {
     if (bro->numberofsons)
         setwispupwards(bro, 0);
     else {
-        sweeporphaning((typecorecrum *)bro); /* bro's loaf is an orphan */
+        releaseorphans((typecorecrum *)bro, FALSE); /* bro's loaf is an orphan */
         disown((typecorecrum *)bro);
         freecrum((typecorecrum *)bro);
         *broptr = NULL;
@@ -213,7 +213,7 @@ void eatbrossubtreend(typecuc *me, typecuc *bro) {
     }
     oldfather = (typecuc *)findfather((typecorecrum *)bro);
     rejuvinate(bro);
-    sweeporphaning((typecorecrum *)bro); /* bro's loaf is an orphan */
+    releaseorphans((typecorecrum *)bro, FALSE); /* bro's loaf is an orphan */
     disown((typecorecrum *)bro);
     freecrum((typecorecrum *)bro);
     setwispupwards(me, 0);

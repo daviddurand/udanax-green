@@ -44,7 +44,11 @@ int main(void) /* inside temporary */
          fprintf(stderr,"%d ",i++);
          */
         xanadu(&task);
+        /* A walk over every crum in memory: a consistency check, so under
+           CHECK_ALLOC (it ran after every request unconditionally). */
+#if CHECK_ALLOC
         testforreservedness("main");
+#endif
     }
 }
 

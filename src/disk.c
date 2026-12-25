@@ -24,7 +24,11 @@ INT diskwritelimit = -1;
 int diskcrashstatus = 1;
 
 /* Called before every write to enf.enf (crash injection, coredisk.h). */
+bool diskwritesforbidden = FALSE;
+
 void diskwritehook(void) {
+    if (diskwritesforbidden)
+        gerror("enf.enf written in the middle of a request or by the reaper\n");
     if (diskwritelimit < 0)
         return;
     if (diskwritelimit == 0)
@@ -35,6 +39,7 @@ INT nolwrote = 0 /* same for writes */;
 
 int enffiledes;          /* enfilade file descriptor where disk stuff is */
 static bool enffileread; /* yeah another external */
+static bool enffileopen; /* initenffile() has opened enf.enf */
 
 /*
  * The live unterloaf that diskptr names inside the block read into loaf.
@@ -304,6 +309,7 @@ bool initenffile(void) {
     fd = open("enf.enf", O_RDWR, 0);
     if (fd != -1) {
         enffiledes = fd;
+        enffileopen = TRUE;
         enffileread = TRUE;
         readcheckpoint(fd);
         return (readallocinfo(fd));
@@ -314,6 +320,7 @@ bool initenffile(void) {
         gerror("cant open enf.enf or creatit");
     }
     enffiledes = fd;
+    enffileopen = TRUE;
     enffileread = TRUE;
     initheader();
     granfroot.diskblocknumber = spanfroot.diskblocknumber = DISKPTRNULL;
@@ -322,8 +329,14 @@ bool initenffile(void) {
     return (FALSE);
 }
 
+/* Close enf.enf.  Nothing is written: the last checkpoint (at the end of
+   the last request that changed something) is the state to reopen.  (It
+   used to write a checkpoint here, the one at a clean exit.)  Nothing to
+   do if it was never opened (the front end gone during the handshake). */
 void closediskfile(void) {
-    diskallocexit(enffiledes);
+    if (!enffileopen)
+        return;
+    enffileopen = FALSE;
     if (close(enffiledes) != 0) {
         perror("close in closediskfile");
         gerror("close failed");

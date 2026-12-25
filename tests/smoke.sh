@@ -75,6 +75,17 @@ else
     fail "backend (got: $(printf '%s' "$out" | od -c | head -3))"
 fi
 
+# The front end gone in the middle of the handshake: a clean exit, no enf.enf
+# (it used to crash in diskexit(), before init()).
+mkdir "$TMP/handshake" && cd "$TMP/handshake" || exit 1
+printf '\nP1' | with_timeout 10 "$BUILD_DIR/backend" >/dev/null 2>&1
+st=$?
+if [ $st -eq 0 ] && [ ! -e enf.enf ]; then
+    pass "backend exits cleanly when the front end closes during the handshake"
+else
+    fail "backend, front end gone during the handshake (status $st)"
+fi
+
 # --- backend: configuration (xanadu.toml, -c FILE, -o KEY=VALUE) -------------
 mkdir "$TMP/config" && cd "$TMP/config" || exit 1
 out=$("$BUILD_DIR/backend" -o help 2>&1)
@@ -82,6 +93,15 @@ if echo "$out" | grep -q '^\[memory\]' && echo "$out" | grep -q '^crum_max = 0';
     pass "backend -o help lists the settings"
 else
     fail "backend -o help (got: $(echo "$out" | head -3))"
+fi
+# Each table once (a TOML table must not be defined twice), and the output
+# reads back as a settings file.
+echo "$out" >help.toml
+if [ "$(grep -c '^\[memory\]' help.toml)" -eq 1 ] &&
+    "$BUILD_DIR/backend" -c help.toml -o help >/dev/null 2>&1; then
+    pass "backend -o help prints each table once, and reads it back"
+else
+    fail "backend -o help: tables repeated or unreadable ($(grep -c '^\[memory\]' help.toml) [memory])"
 fi
 out=$("$BUILD_DIR/backend" -o memory.nosuch=1 </dev/null 2>&1); st=$?
 if [ $st -eq 2 ] && echo "$out" | grep -q 'unknown setting "memory.nosuch"'; then

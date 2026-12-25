@@ -15,6 +15,8 @@ static void subtreewriterecurs(typetask *taskptr, typecuc *father);
 static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr);
 static void indiskexit(void);
 static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int flag);
+static void writeapex(typecuc *apex, typediskloafptr *diskptr);
+static void keepwriteorgl(typecbc *orglcbcptr);
 
 typegranf granf;
 typespanf spanf;
@@ -23,33 +25,31 @@ void diskexit(void) {
     indiskexit();
 }
 
-/* make sure file is up to date when exitting program */
+/* At a clean exit (QUIT, or the front end gone): every change was
+   checkpointed at the end of its request (requestcheckpoint()), so there is
+   nothing to write; just close enf.enf.  (It used to write everything out
+   here, the only checkpoint of a session besides the daemon's idle one.) */
 static void indiskexit(void) {
 
     if (decrementusers()) {
         return;
     }
-    writeenfilades();
-
+    if (enfiladesmodified())
+        gerror("diskexit: changes that no checkpoint has written\n");
     closediskfile();
-    /*record = fopen ("diskiocount", "a");
-     fprintf (record, "%s:  ", (isxumain?"xumain":"backend"));
-     fprintf (record, "%5ld reads, %5ld writes, ", nolread, nolwrote);
-     fprintf (record, "%5ld isb, %5ld ebnd, %5ld tnnd\n",noishouldbother,
-     noeatbrosnd, notakenephewnd);
-     fclose (record);*/
     exit(0);
 }
 
-/* Update disk copy of all enfilades, and reset core versions for multiuser */
-/* The daemon calls this whenever no client is connected: a checkpoint.
-   Fixed: it rewrote the granf/spanf roots in place but not the bitmap or
-   the partial-free table (only a clean exit wrote those), so the on-disk
-   roots referenced blocks the on-disk bitmap listed as free.  (The old
-   in-core trees are not leaked: writeenfilades() frees them.) */
+/* Write everything out as a checkpoint, then free all crums and read the
+   granf/spanf tops back from disk: everything is read back on demand.  No
+   longer used by the server (every changing request ends with a checkpoint,
+   requestcheckpoint()); the tests use it to read everything back. */
 void diskflush(void) {
 
     writeenfilades();
+#if CHECK_DISK
+    checktreesondisk();
+#endif
     writecheckpoint(enffiledes);
     initkluge((typecuc **)&granf, (typecuc **)&spanf);
 }
@@ -303,14 +303,8 @@ static typediskloaf zzzeroloaf;
 
 static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
     typegranbottomcruminfo *infoptr;
-    typediskloaf loaf;
-    typediskloafptr temploaf;
-    INT size;
-    UINT dummy;
-    INT newloaf;
     typecuc *orglptr;
 
-    loaf = zzzeroloaf;
     if (!orglcbcptr)
         gerror("orglwrite argh!");
     infoptr = &orglcbcptr->cinfo;
@@ -322,25 +316,7 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
     if (infoptr->granstuff.orglstuff.orglincore) {
         reserve((typecorecrum *)orglcbcptr);
         subtreewriterecurs(taskptr, orglptr);
-        size = packloaf(orglptr, &loaf, 1);
-        (void)humber3put(size, (humber)&loaf, &dummy);
-
-        {
-            typeblockowner owner;
-
-            crumowner((typecorecrum *)orglptr, &owner); /* the document (or granf/spanf) */
-            temploaf = partialdiskalloc(size, &owner, &newloaf);
-            writeloaf(&loaf, temploaf, newloaf);
-            spacekillloaf(infoptr->granstuff.orglstuff.diskorglptr);
-            /* Fixed: refcounts are gone (docs/storage.md).  The new orgl's
-               refcount was set to 2 here (a leak that kept old orgls -- and so
-               the committed state -- on disk), and the old orgl was released
-               through deletefullcrumandgarbageddescendents(), which never
-               visited its subtree.  The old loaf is now dead
-               (spacekillloaf(): freed once no checkpoint can use it). */
-            infoptr->granstuff.orglstuff.diskorglptr = temploaf;
-            sweepnoteroot(&owner, temploaf); /* for the owner sweep */
-        }
+        writeapex(orglptr, &infoptr->granstuff.orglstuff.diskorglptr);
         /* NULL EFFECT HERE */
         rejuvinate((typecorecrum *)orglcbcptr);
         orglfree(orglptr);
@@ -348,6 +324,136 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
     else {
         return; /*zzz*/
     }
+}
+
+/* Write apex itself (its sons are written) to a new loaf; *diskptr, its
+   old loaf, is dead and names the new one afterwards. */
+static void writeapex(typecuc *apex, typediskloafptr *diskptr) {
+    typediskloaf loaf = zzzeroloaf;
+    typediskloafptr temploaf;
+    typeblockowner owner;
+    INT size, newloaf;
+    UINT dummy;
+
+    size = packloaf(apex, &loaf, 1);
+    (void)humber3put(size, (humber)&loaf, &dummy);
+    crumowner((typecorecrum *)apex, &owner); /* the document (or granf/spanf) */
+    temploaf = partialdiskalloc(size, &owner, &newloaf);
+    writeloaf(&loaf, temploaf, newloaf);
+    spacekillloaf(*diskptr);
+    /* Fixed: refcounts are gone (docs/storage.md).  The new orgl's refcount
+       was set to 2 here (a leak that kept old orgls -- and so the committed
+       state -- on disk), and the old orgl was released through
+       deletefullcrumandgarbageddescendents(), which never visited its
+       subtree.  The old loaf is now dead (spacekillloaf(): freed once no
+       checkpoint can use it). */
+    *diskptr = temploaf;
+}
+
+/*
+ * The checkpoint at the end of a request (docs/storage.md, TODO 2): write
+ * every modified crum to a new loaf, sons before fathers, as
+ * subtreewriterecurs() and orglwritepart2() do, but keep the crums in
+ * memory (unmodified now) instead of freeing them, so that the next request
+ * finds them cached.  A crum is modified only if its father is (ivemodified()
+ * marks the way up, through a POOM apex to its orgl crum in the granfilade),
+ * so an unmodified subtree is skipped whole.
+ */
+static void keepwritesubtree(typecuc *father) {
+    typecorecrum *ptr;
+
+    if (!father->modified)
+        return;
+    for (ptr = father->leftson; ptr; ptr = ptr->rightbro) {
+        if (ptr->height != 0)
+            keepwritesubtree((typecuc *)ptr);
+        else if (ptr->cenftype == GRAN && ((typecbc *)ptr)->cinfo.infotype == GRANORGL)
+            keepwriteorgl((typecbc *)ptr);
+        ptr->modified = FALSE;
+    }
+    uniqueoutloaf(father);
+}
+
+/* A modified orgl crum of the granfilade: write its POOM if it is in memory
+   (otherwise its diskorglptr is already the one to record). */
+static void keepwriteorgl(typecbc *orglcbcptr) {
+    typecuc *apex = orglcbcptr->cinfo.granstuff.orglstuff.orglptr;
+
+    if (!orglcbcptr->modified || !orglcbcptr->cinfo.granstuff.orglstuff.orglincore)
+        return;
+    keepwritesubtree(apex);
+    writeapex(apex, &orglcbcptr->cinfo.granstuff.orglstuff.diskorglptr);
+}
+
+/* The granfilade or spanfilade apex, whose loaf the checkpoint slot names
+   (root). */
+static void keepwriteroot(typecuc *apex, typediskloafptr *root) {
+    if (!apex->modified && root->diskblocknumber != DISKPTRNULL)
+        return;
+    keepwritesubtree(apex);
+    writeapex(apex, root);
+    apex->modified = FALSE;
+}
+
+/* Something in the granfilade or the spanfilade (a POOM included) has
+   changed since the last checkpoint. */
+bool enfiladesmodified(void) {
+    return (granf && ((typecuc *)granf)->modified) || (spanf && ((typecuc *)spanf)->modified);
+}
+
+/* Every crum in memory is unmodified (after a checkpoint). */
+void checknothingmodified(void) {
+    typecorecrum *ptr;
+
+    if (!grimreaper)
+        return;
+    ptr = grimreaper;
+    do {
+        if (ptr->modified) {
+#if DEBUG_DISK
+            dump(ptr);
+#endif
+            gerror("checkpointenfilades: a crum is still modified\n");
+        }
+        ptr = ptr->nextcrum;
+    }
+    while (ptr != grimreaper);
+}
+
+/* The trees on disk, complete after everything is written: every loaf
+   they reach must be live, in use, of the right owner and reached once
+   (sweepdisk()), and every live loaf must be reached -- the loaves an edit
+   orphans are released when it happens (releaseorphans(), disksweep.c). */
+void checktreesondisk(void) {
+    INT orphans, orphanblocks;
+
+    (void)sweepdisk(&orphans, &orphanblocks);
+    if (orphans != 0) {
+        fprintf(stderr,
+                "checktreesondisk: %" XU_PRId " live loaves in %" XU_PRId
+                " blocks are reached by no tree\n",
+                orphans, orphanblocks);
+        gerror("checktreesondisk: orphaned loaves\n");
+    }
+}
+
+/* A checkpoint that keeps the crums in memory: write what has changed,
+   then commit it (writecheckpoint()). */
+void checkpointenfilades(void) {
+    keepwriteroot((typecuc *)granf, &granfroot);
+    keepwriteroot((typecuc *)spanf, &spanfroot);
+#if CHECK_DISK
+    checknothingmodified();
+    checktreesondisk();
+#endif
+    writecheckpoint(enffiledes);
+}
+
+/* The end of a request: if it changed anything, checkpoint (docs/storage.md,
+   TODO 2).  A request that changed nothing writes nothing. */
+void requestcheckpoint(void) {
+    if (enfiladesmodified())
+        checkpointenfilades();
 }
 
 void subtreewrite(typecuc *father) {

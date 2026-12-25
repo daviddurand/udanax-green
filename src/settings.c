@@ -21,6 +21,7 @@
 
 size_t crumbudget = 3000000;
 long long crummaxbytes = 0;
+int crumlowwater = 50;
 int portname = PORT;
 
 typedef enum { S_INT, S_BOOL, S_STRING } settingtype;
@@ -46,9 +47,11 @@ typedef struct {
 
 static const setting settings[] = {
     {"memory.crum_budget", S_INT, &crumbudget, sizeof(crumbudget), 1024, CRUMBUDGETMAX,
-     "bytes of crums (enfilade nodes in core) beyond which the grim reaper writes crums out"},
+     "bytes of crums (enfilade nodes in core) kept cached between requests; the grim reaper frees the rest after each request"},
+    {"memory.crum_low_water", S_INT, &crumlowwater, sizeof(crumlowwater), 1, 100,
+     "percent of crum_budget the grim reaper frees down to once the budget is exceeded (fewer, larger reaps)"},
     {"memory.crum_max", S_INT, &crummaxbytes, sizeof(crummaxbytes), 0, LLONG_MAX,
-     "most bytes of crums (0: no limit); an allocation beyond it, with nothing left to reap, fails the request"},
+     "most bytes of crums (0: no limit); a request that needs more fails (it aborts once it has changed something)"},
     {"daemon.port", S_INT, &portname, sizeof(portname), 1, 65535,
      "TCP port backenddaemon listens on"},
 };
@@ -274,6 +277,7 @@ bool settingscheck(char *errbuf, size_t errsize) {
 void settingsprint(FILE *f) {
     int i;
     const char *table = "", *dot;
+    size_t tablelen = 0;
 
     for (i = 0; i < NSETTINGS; ++i) {
         const setting *s = &settings[i];
@@ -281,9 +285,15 @@ void settingsprint(FILE *f) {
 
         dot = strchr(s->key, '.');
         tl = (size_t)(dot - s->key);
-        if (strlen(table) != tl || strncmp(table, s->key, tl)) {
+        /* Fixed: table was the whole key ("memory.crum_budget") and was
+           compared as if it were the table name, so every key got its own
+           "[memory]" header -- a table defined twice, which TOML forbids.
+           table is the key of the setting that started the current table,
+           and tablelen the length of that table's name. */
+        if (tablelen != tl || strncmp(table, s->key, tl)) {
             fprintf(f, "%s[%.*s]\n", i ? "\n" : "", (int)tl, s->key);
             table = s->key;
+            tablelen = tl;
         }
         fprintf(f, "# %s\n%s = ", s->description, dot + 1);
         switch (s->type) {

@@ -1,0 +1,156 @@
+
+# FOLLOWLINK of an end that spans two documents: each piece is converted
+# through, and labelled with, its own document.  (linksporglset2specset()
+# used the first piece's document for all of them.)
+scenario followlink-two-documents
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.2~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~|35~0.1.1.0.1.0.2~2~1~|0~0.1.1.0.1.0.2~0.1.1~1~t3~abc~ 35~0.1.1.0.1.0.1~0~35~0.1.1.0.1.0.2~0~
+    febe 27~0.1.1.0.1.0.1~2~v~0.1.1.0.1.0.1~1~0.1.1~1.5~v~0.1.1.0.1.0.2~1~0.1.1~1.3~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    xfail NEW-sporgl.c:followlink-two-documents febe 18~1~0.1.1.0.1.0.1.0.2.1~ 18~2~v~0.1.1.0.1.0.1~1~0.1.1~1.5~v~0.1.1.0.1.0.2~1~0.1.1~1.3~
+    febe 18~2~0.1.1.0.1.0.1.0.2.1~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~
+end
+
+# CREATENEWVERSION of a document with a link: the version has the same
+# V-spans as the original (text at 1.x, the link's reference at 2.x).
+# (docreatenewversion() copied the whole V extent, but insertpm() laid the
+# I-spans out one after another from 1.1, so the link's reference landed in
+# the text subspace.)  Its text and link reference retrieve as the
+# original's do.
+scenario newversion-with-links
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld~ 35~0.1.1.0.1.0.1~0~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    febe 1~0.1.1.0.1.0.1~ 1~2~0.1.1~1.11~0.2.1~1.1~
+    febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.1.0.1.1~
+    febe 35~0.1.1.0.1.0.1.1~1~1~|1~0.1.1.0.1.0.1.1~ 35~0.1.1.0.1.0.1.1~1~2~0.1.1~1.11~0.2.1~1.1~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~|5~1~v~0.1.1.0.1.0.1.1~1~0.2.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.2.1~1.1~ 5~1~t11~hello\sworld5~1~0.1.1.0.1.0.1.0.2.1~5~1~0.1.1.0.1.0.1.0.2.1~
+end
+
+# CREATENEWVERSION of another account's document: the version goes under the
+# requesting user's account (as CREATENEWDOCUMENT does), not into the
+# original.  (createnewversion() passed the original document as
+# wheretoputit, so the version got the address doc.0.1, inside the original,
+# which the user cannot open: the internal doopen failed and the backend
+# aborted.)  Account 1.1.0.2 is made first so that its documents get
+# addresses below it; its first document is 1.1.0.2.0.1.
+scenario newversion-of-another-accounts-document
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 38~0.1.1.0.2~ 38~0.1.1.0.2~
+    febe 34~0.1.1.0.2~ 34~
+    febe 11~ 11~0.1.1.0.2.0.1~
+    febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.2.0.2~
+end
+
+# The same with text in the original: the version, under the requesting
+# user's account, has the original's text.
+scenario newversion-of-another-accounts-document-text
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld~ 35~0.1.1.0.1.0.1~0~
+    febe 38~0.1.1.0.2~ 38~0.1.1.0.2~
+    febe 34~0.1.1.0.2~ 34~
+    febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.2.0.1~
+    febe 35~0.1.1.0.2.0.1~1~1~|1~0.1.1.0.2.0.1~|5~1~v~0.1.1.0.2.0.1~1~0.1.1~1.11~ 35~0.1.1.0.2.0.1~1~1~0.1.1~1.11~5~1~t11~hello\sworld
+end
+
+# FINDLINKSFROMTOTHREE restricted by a home set: only links whose home
+# document is in the set (here document 2; both documents have a link with
+# the same from-end).  (The home set was ignored.)
+scenario findlinks-home-set
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.2~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~|35~0.1.1.0.1.0.2~2~1~ 35~0.1.1.0.1.0.1~0~35~0.1.1.0.1.0.2~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    febe 27~0.1.1.0.1.0.2~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.2.0.2.1~
+    febe 30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~0~ 30~2~0.1.1.0.1.0.1.0.2.1~0.1.1.0.1.0.2.0.2.1~
+    xfail NEW-sporgl.c:findlinks-home-set febe 30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~1~0.1.1.0.1.0.2~5.1~ 30~1~0.1.1.0.1.0.2.0.2.1~
+end
+
+# With a small crum budget and 64-bit words, creating a second link, in
+# another document, aborts in varunpackloaf() ("height mismatch"): the father
+# crum it reads sons for is garbage (freed and reused?).  With 32-bit words
+# the same requests work.  make check runs this file with a small budget as
+# well, which is why the scenarios above set the default one.
+scenario small-budget-second-link
+    set memory.crum_budget=16384
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.2~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~|35~0.1.1.0.1.0.2~2~1~ 35~0.1.1.0.1.0.1~0~35~0.1.1.0.1.0.2~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    febe 27~0.1.1.0.1.0.2~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.2.0.2.1~
+end
+
+# A text address used as a document address: the requests fail, and the
+# document is unharmed.  (fetchorglgr() found the text crum and aborted
+# the backend.)
+scenario text-address-as-document
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld~ 35~0.1.1.0.1.0.1~0~
+    febe 35~0.1.1.0.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1.0.1.1~
+    febe 1~0.1.1.0.1.0.1.0.1.1~ ?
+    febe 5~1~v~0.1.1.0.1.0.1.0.1.1~1~0.1.1~1.5~ ?
+    febe 1~0.1.1.0.1.0.1~ 1~1~0.1.1~1.11~
+end
+
+# SHOWRELATIONOF2VERSIONS when part of the original appears twice in the
+# version ("abcdefghij" rearranged to "hijdefgabc", then "def" copied to the
+# end): every piece of the original is reported, the copied one at both
+# places.  (restrictvspecsetovercommonispans() converts only the first of
+# the common I-spans, so pieces are missing and the rest are mispaired.)
+scenario relation-with-repeated-piece
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t10~abcdefghij~ 35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.8~0.1.11~ 3~
+    febe 3~0.1.1.0.1.0.1.1~3~0.1.4~0.1.7~0.1.11~ 3~
+    febe 2~0.1.1.0.1.0.1.1~0.1.11~1~v~0.1.1.0.1.0.1.1~1~0.1.4~1.3~ 2~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.13~ 5~1~t13~hijdefgabcdef
+    xfail correspond.c:46 febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.10~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.13~ 10~4~0.1.1.0.1.0.1.0.1.8~0.1.1.0.1.0.1.1.0.1.1~1.3~0.1.1.0.1.0.1.0.1.4~0.1.1.0.1.0.1.1.0.1.4~1.4~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.8~1.3~0.1.1.0.1.0.1.0.1.4~0.1.1.0.1.0.1.1.0.1.11~1.3~
+end
+
+# COPY and CREATELINK with I-spans ("s" items): a one-story width copies
+# that run of content; a width across levels (from the text into the link
+# subspace) or a zero width fails the request and changes nothing (the
+# document stays empty, and RETRIEVEDOCVSPANSET of an empty one fails).
+# (insertpm() made the V width from the I width's last digit, so a
+# document got a corrupt crum, and a zero width aborted the backend.)
+scenario copy-ispan-widths
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld~ 35~0.1.1.0.1.0.1~0~
+    febe 11~ 11~0.1.1.0.1.0.2~
+    febe 35~0.1.1.0.1.0.2~2~1~ 35~0.1.1.0.1.0.2~
+    febe 2~0.1.1.0.1.0.2~0.1.1~1~s~0.1.1.0.1.0.1.0.1.1~7.1.3~ ?
+    febe 2~0.1.1.0.1.0.2~0.1.1~1~s~0.1.1.0.1.0.1.0.1.1~0~ ?
+    febe 27~0.1.1.0.1.0.2~1~s~0.1.1.0.1.0.1.0.1.1~7.1.3~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ ?
+    febe 1~0.1.1.0.1.0.2~ ?
+    febe 2~0.1.1.0.1.0.2~0.1.1~1~s~0.1.1.0.1.0.1.0.1.1~8.5~ 2~
+    febe 1~0.1.1.0.1.0.2~ 1~1~0.1.1~1.5~
+    febe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.5~ 5~1~t5~hello
+    febe 27~0.1.1.0.1.0.2~1~s~0.1.1.0.1.0.1.0.1.1~8.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.2.0.2.1~
+    checktrees
+end
+
+# Creating a document needs its account: a user logged in (XACCOUNT) as an
+# account that does not exist cannot create documents until
+# CREATENODE_OR_ACCOUNT has made it, and a version of a document that does
+# not exist fails.  Neither changes anything.  (The document got the
+# account's own address, 1.1.0.5, and the version the missing document's.)
+scenario documents-need-their-account
+    init
+    febe 13~0.1.1.0.1.0.7~ ?
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 34~0.1.1.0.5~ 34~
+    febe 11~ ?
+    febe 38~0.1.1.0.5~ 38~0.1.1.0.5~
+    febe 11~ 11~0.1.1.0.5.0.1~
+    febe 13~0.1.1.0.5.0.1~ 13~0.1.1.0.5.0.1.1~
+end

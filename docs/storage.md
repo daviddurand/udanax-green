@@ -196,10 +196,15 @@ original kept were removed in format 3; they tracked the sharing of sons
 between the old and new copy of a father, and both their bookkeeping and
 their freeing were buggy.)
 
-The grim reaper (section 2.8) uses the same functions to write crums out
-when memory is short, at any point in a request.  Those writes are not a
-checkpoint: they only go to fresh blocks, and the committed state is
-unaffected until the next checkpoint names the new roots.
+`writeenfilades()` frees every crum it writes (`loaffree()`,
+`orglfree()`); it is used where everything is to be read back from disk
+(`diskflush()`, a test operation).  The checkpoint at the end of a request
+(section 2.10) writes the same way -- `checkpointenfilades()`,
+`keepwritesubtree()` -- but keeps the crums in memory, unmodified, so that
+the next request finds them cached; both share `writeapex()` and
+`uniqueoutloaf()`.  Nothing else writes crums: the grim reaper used to
+write modified crums out at any point in a request (section 2.8); since
+TODO 2 it only frees crums that are already written.
 
 ### 2.6 Allocating space
 
@@ -263,13 +268,13 @@ are known, and nothing else of the file is scanned.
 
 A checkpoint is now:
 
-1. `writeenfilades()`: write every modified crum to fresh blocks; the new
-   roots are in `granfroot` and `spanfroot`;
+1. `checkpointenfilades()` (or `writeenfilades()`): write every modified
+   crum to fresh blocks; the new roots are in `granfroot` and `spanfroot`;
 2. write the space map into newly allocated blocks (the lowest free ones);
 3. `fsync()`;
 4. write the other checkpoint slot: the roots, the high-water mark, and
    the map's first block, length and checksum;
-5. `fsync()`;
+5. `fsync()` (`F_FULLFSYNC` on macOS: `syncenffile()`);
 6. free the previous map's blocks, then `spacecheckpointed()`: free the
    blocks whose loaves are all dead and commit the fresh ones.
 
@@ -279,31 +284,39 @@ checkpoint intact -- with no leak either: blocks allocated since then are
 free in its map.  The map is rewritten whole at each checkpoint, which
 costs time proportional to the file (TODO 32).
 
-Checkpoints happen at a clean exit (`diskexit()`, after QUIT), in the
-daemon whenever no client is connected (`diskflush()`, `src/bed.c`) and in
-the daemon's SIGINT handler (which is not async-signal-safe; REVIEW note
-in `bed.c`).  Writes by the grim reaper in between are not checkpoints.
+Checkpoints happen at the end of every request that changed something
+(section 2.10) and when a new `enf.enf` has been initialized.  Closing the
+file -- a clean exit (`diskexit()`, after QUIT), the daemon's SIGINT
+handler and its quit-after-request -- writes nothing; the daemon no longer
+checkpoints when no client is connected.
 
-**The owner sweep** (`src/disksweep.c`) finds the loaves orphaned other
-than by a rewrite: a subtree freed by `deletend()`, a brother freed by
-`recombine()`.  Those paths call `sweeporphaning()` on the upper crum
-they free, which marks its owner dirty (bottom crums live in their
-father's loaf, which is rewritten anyway).  At each checkpoint, after
-`writeenfilades()`, `sweepdirtyowners()` walks each dirty owner's tree on
-disk -- a document's POOM from the apex loaf `orglwritepart2()` just wrote,
-or the granfilade or spanfilade from its root, never into other owners'
-trees -- and marks dead every live loaf of that owner's blocks that the
-walk did not reach.  The cost is the size of the trees edited, not of the
-file.  Deleting all the text of a large document orphans 9 loaves, all
-released at the next checkpoint (`delete-everything-of-a-large-document`).
-(Inserting and deleting text does grow the file, but not by leaking: the
-granfilade keeps all content, deleted or not.)
+**Orphans** -- loaves that no tree reaches any more other than by a
+rewrite -- come from two editing paths: a subtree freed by `deletend()`
+and a brother freed by `recombine()` once its sons have moved to another
+father.  Both call `releaseorphans()` (`src/disksweep.c`) on the upper
+crum they free (bottom crums live in their father's loaf, which is
+rewritten anyway): for a deleted subtree it kills the crum's loaf and
+every loaf below it -- through the sons in memory, and where a crum's sons
+are on disk by parsing their loaves without building crums -- and for an
+emptied brother only its own loaf, the old copy of its sons.  The cost is
+the size of what is deleted.  Deleting all the text of a large document
+orphans 9 loaves, all released by the delete
+(`delete-everything-of-a-large-document`).  (Inserting and deleting text
+does grow the file, but not by leaking: the granfilade keeps all
+content, deleted or not.)  Until 2026-12-25 an **owner sweep** did this:
+those paths only marked the owner dirty, and at each checkpoint
+`sweepdirtyowners()` walked each dirty owner's whole tree on disk and
+killed the loaves it did not reach -- a cost per checkpoint of the size
+of the documents edited, which made a session of edits quadratic once
+every request checkpointed (section 2.10).
 
-Under `CHECK_DISK` every checkpoint also walks *all* the trees on disk
-(`sweepdisk()`): each loaf reached must be live, in a block in use, of
-the right owner, and reached only once.  The test ops `orphans N` and
-`owners N` count the live loaves no tree reaches and the owners of the
-blocks in use.
+Under `CHECK_DISK` every checkpoint of the engine (`checkpointenfilades()`,
+`diskflush()`) also walks *all* the trees on disk (`checktreesondisk()` ->
+`sweepdisk()`): each loaf reached must be live, in a block in use, of the
+right owner, and reached only once, and every live loaf must be reached --
+so every test checks that `releaseorphans()` missed nothing.  The test
+ops `orphans N` and `owners N` count the live loaves no tree reaches and
+the owners of the blocks in use.
 
 What still leaks (REVIEW note `NEW-diskspace.c:space-leaks`): a block is
 freed only when *all* its loaves are dead, and loaves are never moved, so
@@ -327,11 +340,19 @@ memory (`talloc()` in `src/task.c`) is plain `malloc()` and is not
 counted.
 
 `crumbytesinuse` counts the bytes of crums in use (not those on the
-queues).  When an allocation would take it beyond `memory.crum_budget`,
-`ealloc()` calls `grimlyreap()` until it fits or nothing more can be
-reaped; beyond `memory.crum_max` (if set) the request fails with
-`xu_fail(XU_ELIMIT)`.  The budget is not a limit: with nothing to reap,
-an allocation goes over it.
+queues).  During a request it only grows: `ealloc()` never reaps (TODO 2),
+and beyond `memory.crum_max` (if set) the request fails with
+`xu_fail(XU_ELIMIT)` -- an abort once the request has changed something,
+which the per-request checkpoint makes safe.  After each request, and
+after its checkpoint, if crum memory exceeds `memory.crum_budget`,
+`reaptobudget()` calls `grimlyreap()` until it is within
+`memory.crum_low_water` percent of the budget (default 50) or nothing
+more can be reaped: the reaper's clock scan costs time in proportion to
+the crums in memory, so it runs once per many requests, not after each.
+Every crum is unmodified then, so reaping only frees memory; a write to
+`enf.enf` while the reaper runs (or while a request runs) aborts
+(`diskwritesforbidden`, checked in `diskwritehook()`).  The budget is
+thus the size of the cache kept between requests, not a limit.
 
 The **grim reaper** (`grimlyreap()`) walks the circular list of all crums
 (`grimreaper`, linked through `nextcrum` / `prevcrum`) like a clock: it
@@ -344,9 +365,9 @@ reserved orgl, and no son of a reserved father, is reapable.  (The last
 rule protects the sons `inloaf()` has read while it creates the rest:
 `findleftson()` reserves the father, and each new son can run the
 reaper.  Without it the reaper freed them and the father lost sons.)
-Reaping writes the father's sons out and frees them (`reap()` ->
-`subtreewrite()`), or, for an old POOM apex, writes and frees the whole
-orgl (`orglwrite()`).  The granfilade and spanfilade apexes are never
+Reaping frees the father's sons (`reap()` -> `subtreewrite()`, which
+would write them first if they were modified), or, for an old POOM apex,
+the whole orgl (`orglwrite()`).  The granfilade and spanfilade apexes are never
 reaped.  Any access through the tree-walking functions (`findleftson()`,
 `findrightbro()`, `findfather()`, ...) makes a crum young again.
 
@@ -358,12 +379,16 @@ leaves every crum of a reserved orgl alone; `tfree()` at the end of the
 request calls `unpinorgls()`.  Insertion code reserves the crums it is
 working next to.  (The reserved state used to be the age value 0xff, and
 the reaper's aging made crums permanently reserved after 254 passes.)
+Since the reaper no longer runs during a request, pins and reservations
+protect nothing at the moment; they stay for TODO 4, which lets the
+reaper run mid-request again.
 
 Small budgets are for tests: `make check` runs `engine.txt` and
 `engine-edit.txt` a second time with `memory.crum_budget=16384`, which
-makes the reaper write crums out and read them back between and during
-requests.  That has found the reaper freeing sons while they were being
-read (above).
+makes the reaper free nearly everything after each request, so that the
+next request reads it back.  (Before TODO 2 the reaper also wrote crums
+out during requests; that found it freeing sons while they were being
+read, above.)
 
 ### 2.9 Reading crums in
 
@@ -377,6 +402,88 @@ reads the two roots named by the checkpoint slot.
 Blocks are read through a small write-through cache (`src/cashedisk.c`):
 301 slots, direct-mapped by block number.  `diskfree()` drops a freed
 block from it.
+
+### 2.10 A checkpoint at the end of every editing request (TODO 2)
+
+`dorequest()` (`src/xuerror.c`), which every front end calls (`be.c`,
+`bed.c`, `xumain.c`, and `engine_test`), runs a request and then:
+
+1. if the request changed something -- the granfilade or spanfilade apex
+   is modified (`enfiladesmodified()`): `ivemodified()` marks every crum
+   up to its apex, and a POOM apex's father is its orgl crum in the
+   granfilade -- makes a checkpoint (`requestcheckpoint()` ->
+   `checkpointenfilades()`), before the front end sends the reply, so a
+   reply means the change is durable;
+2. releases the orgls the request pinned;
+3. frees crum memory down to the budget (`reaptobudget()`, section 2.8).
+
+A request that changes nothing writes nothing.  Nothing is written while
+a request runs: `xu_runrequest()` sets `diskwritesforbidden`, and
+`diskwritehook()` aborts a write then -- every test runs with that check.
+Under `CHECK_DISK` each checkpoint also checks that no crum in memory is
+left modified (`checknothingmodified()`).  A new `enf.enf` is checkpointed
+at once (`initmagicktricks()`), so between requests nothing is ever
+modified, and closing the file writes nothing.
+
+A request is never left half-done with its change in memory: an output
+error no longer `longjmp()`s out of the handler (`xuputc()` leaves it in
+the stream's error flag; the front end drops the client after the
+request), and the daemon's `longjmp()` for a client gone while its request
+is read happens before any change (if anything is modified there, it is an
+internal error).  A request that fails after it has started changing
+things aborts; the restart opens the last checkpoint.
+
+**Cost** (measured 2026-12-24 with `DEBUG=none CHECK=none`, 32-bit words,
+on macOS/APFS with plain `fsync()`, which does not force the drive's
+cache -- before `F_FULLFSYNC`, below; a backend
+session of N inserts of 40 characters at random places in one document,
+each followed by a retrieval):
+
+| N | before (time, `enf.enf`) | after (time, `enf.enf`) |
+|---|---|---|
+| 2,000 | 0.35 s, 0.2 MB | 1.0 s, 0.8 MB |
+| 3,000 | 30 s, -- | 2.3 s, 2.2 MB |
+| 5,000 | more than 60 s | 8.5 s, 7.3 MB |
+| 8,000 | -- | 49 s, 22.6 MB |
+
+At 2,000 inserts the block writes went from 1,480 (one write-out at QUIT)
+to about 100,000 loaf writes (about 50 per insert: the paths of the
+granfilade, spanfilade and POOM from the change up to the apex, each loaf
+packed into a fresh block that is rewritten as loaves are added), plus
+about 5 space-map blocks and the slot per checkpoint, and two `fsync()`s.
+Before TODO 2 the default budget was exceeded at about 3,000 inserts, with
+every crum modified and so nothing reapable: each allocation then scanned
+the whole crum list ten times, and the session effectively stalled; that
+is gone.  What grows now:
+
+* **The file**: dead loaves are freed only with their whole block, and
+  every checkpoint leaves a few live loaves in each block it writes, so
+  `enf.enf` grows much faster than the text (22.6 MB for 320 KB of text);
+  compaction (TODO 28) or rarer checkpoints (TODO 4) are needed.
+* **The owner sweep** (section 2.7) walked the whole tree of every owner
+  an edit orphaned loaves in, at every checkpoint: 41,700 of the 44,300
+  block reads at 2,000 inserts, 56% of the time at 8,000.  Replaced by
+  `releaseorphans()`, whose cost is what is deleted.
+* **The reaper's clock scan** after every request over the budget (12%):
+  now once per many requests (`memory.crum_low_water`).
+* **The space map** is rewritten whole at each checkpoint, and
+  `spacecheckpointed()` walks the whole space table (TODO 32); with the
+  file growing as above this is what is still superlinear.
+
+With `F_FULLFSYNC` (since 2026-12-25; `syncenffile()`, `src/diskalloc.c`,
+which on macOS makes the drive flush its cache, as `fsync()` does not) and
+both fixes above, the same sessions take (wall time; CPU time, user + sys,
+in brackets; the replies are identical to those of the code before):
+
+| N | with the owner sweep | without it |
+|---|---|---|
+| 2,000 | 23.0 s (4.2 s) | 21.5 s (3.0 s) |
+| 5,000 | 67.5 s (20.0 s) | 60.2 s (14.6 s) |
+| 8,000 | -- | 117 s (40 s), `enf.enf` 24 MB |
+
+Most of the wall time is now the two full syncs per changing request
+(about 12 ms here); the remaining CPU growth is the space map and space
+table (TODO 32) on a file that grows faster than the text (TODO 28).
 
 ## 3. The design we are moving to
 
@@ -403,12 +510,11 @@ consistent state.
   live loaves and owner.
 * **Rewrites are tracked exactly**: the old loaf of a rewritten crum dies
   at one hook, where a crum gets a new loaf (done: `spacekillloaf()`).
-  Everything else -- loaves freed by deletion or rebalancing, which go
-  through many code paths that cannot be told apart from the reaper
-  releasing memory -- is found by an **owner sweep**: walk the tree of one
-  owner, mark the loaves it reaches, and release the rest of that owner's
-  loaves.  It runs when an owner's blocks look wasteful or at a quiet
-  time.
+  Everything else -- loaves freed by deletion or rebalancing -- was to be
+  found by an **owner sweep** (walk one owner's tree and release the
+  loaves it does not reach); it turned out that only two editing paths
+  orphan loaves, and they now release them where they happen
+  (`releaseorphans()`, section 2.7).
 * **Packing is kept, but only into fresh blocks**: partly filled fresh
   blocks stay available for more loaves until the checkpoint.
 * **Dead loaves are released only after the next checkpoint** is durable
@@ -450,12 +556,6 @@ cannot express "free only after the next checkpoint"; the space map can.
   compile-time setting until the arrays sized by `NUMBYTESINLOAF` go; the
   static assertions in `headers/diskformat.h` already tie the derived
   sizes to `XU_BLOCKSIZE`.
-* **A checkpoint after every editing request** (TODO 2): at the end of
-  each request that changed something, write all modified crums and switch
-  the slot; no disk writes in the middle of a request, so the reaper runs
-  only between requests (where every crum is unmodified and reaping just
-  frees memory), and `ealloc()` grows memory instead of reaping mid-request.
-  Correctness first; it is I/O-heavy.
 * **A request log with replay** (TODO 4): append each successful
   changing request to a log and `fsync()` before replying; recovery is the
   last checkpoint plus replay.  Then checkpoints can be rare again, and
@@ -499,12 +599,12 @@ files are refused, not converted (there are no other users of this code).
 6. **A reachability sweep under `CHECK_DISK`**: walk every tree from the
    roots, collect the live loaves, and compare with the space accounting
    (and later an offline `fsck`).  This checks increments 3 and 4 in every
-   test run, and the same walk restricted to one owner is the owner sweep
-   (leak 3).
+   test run (done: `checktreesondisk()`, which also requires that no
+   live loaf is unreached).
 
-Then TODO 2 (a checkpoint per request), TODO 3 (auditing error statuses),
-TODO 4 (the request log) and TODO 28 (compaction), in the order of
-`docs/PLAN.md`.
+Then TODO 2, a checkpoint per request (done, section 2.10), and TODO 3
+(auditing error statuses), TODO 4 (the request log) and TODO 28
+(compaction), in the order of `docs/PLAN.md`.
 
 ## 5. How each step is verified: crash injection
 
@@ -514,25 +614,36 @@ TODO 4 (the request log) and TODO 28 (compaction), in the order of
 process at once with `_exit(diskcrashstatus)`, as a crash would: nothing
 is flushed, no exit handlers run.
 
-The unit tests drive it with the `crash N` operation of `engine_test`
-(`tests/unit/engine_test.c`): like `restart` (write everything out and
-close the file, as QUIT does), but cut off after N block writes.  The
-scenario then goes on in a new process that opens the file again.
-`tests/unit/data/engine-crash.txt` runs one scenario for every N from 0
-up to past the number of writes a checkpoint needs:
+The unit tests drive it with the `crash N REQUEST` operation of
+`engine_test` (`tests/unit/engine_test.c`): it runs the FEBE request with
+the writes cut off after N blocks -- a crash in the checkpoint at the end
+of that request -- and then ends the process (as `restart` does, if the
+crash did not come).  The scenario then goes on in a new process that
+opens the file again.  `tests/unit/data/engine-crash.txt` (since TODO 2)
+runs one scenario for each of three editing requests and every N from 0
+to 15 (their checkpoints take 7, 12 and 8 writes):
 
-1. write a document and a version of it, and restart (a checkpoint);
-2. edit the version (a rearrangement, an insert, a delete);
-3. `crash N`;
-4. reopen and check, in one step (`febeoneof`), that the version is
-   *exactly* as at the last checkpoint or, if all the writes were done, as
-   edited -- through its V-span set, its text, SHOWRELATIONOF2VERSIONS
-   against the original, and FINDDOCSCONTAINING for the inserted text,
-   which tells the old state from the new and catches a granfilade and a
-   spanfilade from different checkpoints;
-5. go on editing, restart, and check again: a space map or free-space table
-   that disagrees with the blocks shows up here, when blocks in use are
-   handed out again.
+1. write a document and a version of it, and reopen the file;
+2. edit the version (a rearrangement, an insert, a delete, each a request
+   with its own checkpoint), the crashed request being one of the three;
+3. reopen and check, in one step (`febeoneof`), that the version is
+   *exactly* as before the crashed request or, if all its writes were
+   done, as after it -- through its V-span set, its text,
+   SHOWRELATIONOF2VERSIONS against the original, and FINDDOCSCONTAINING
+   for the inserted text, which tells the old state from the new and
+   catches a granfilade and a spanfilade from different checkpoints;
+4. go on editing, reopen, and check again: a space map that disagrees
+   with the blocks shows up here, when blocks in use are handed out again.
+
+`engine.txt` checks the rest of TODO 2: the number of checkpoints each
+request makes (`checkpoints N`: one per changing request, none for one
+that changes nothing), that an edit survives a crash in the next
+request's checkpoint without any restart, that a write during a request
+aborts (`writeinrequest`), and that crum memory is trimmed to the budget
+between requests (`crummemory`).
+
+(Before TODO 2, `crash N` cut off the write-out of a restart, after
+several edits; the scenarios were the same otherwise.)
 
 Before increment 3, every crash point that cut a checkpoint in the middle
 failed at step 5: the crash had appended a loaf to a committed, partly

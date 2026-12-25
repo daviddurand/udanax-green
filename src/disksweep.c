@@ -20,12 +20,9 @@
  * The trees on disk are complete only right after writeenfilades(): call it
  * then (writecheckpoint() does, under CHECK_DISK).
  *
- * The owner sweep (sweepdirtyowners(), at each checkpoint) releases orphans:
- * loaves no tree reaches any more because editing freed an upper crum -- a
- * subtree deletend() removed, a brother recombine() emptied
- * (sweeporphaning() marks the crum's owner dirty).  It walks only each
- * dirty owner's tree, not descending into other owners' POOMs, and kills
- * the live loaves of that owner's blocks that the walk did not reach.
+ * releaseorphans() releases the loaves an edit orphans -- a subtree
+ * deletend() removed, a brother recombine() emptied -- when it happens; the
+ * full sweep checks under CHECK_DISK that it missed none.
  */
 #include "crum.h"
 #include "coredisk.h"
@@ -171,89 +168,87 @@ INT sweepdisk(INT *unreached, INT *unreachedblocks) {
     return nreached;
 }
 
-/* ------------------------------------------------------- the owner sweep */
+/* ------------------------------------------------- releasing orphans */
 
-typedef struct {
-    typeblockowner owner;
-    typediskloafptr root; /* a document's orgl loaf, once written */
-    bool hasroot;
-} dirtyowner;
+/*
+ * Kill the loaf at p and every loaf below it on disk (the sons' loaves
+ * named in it, recursively): a subtree that an edit deleted, whose sons
+ * were not in memory.  The loaves are parsed as sweeploaf() does; no crums
+ * are built.  Only POOMs and the spanfilade are edited this way, so no
+ * orgl crum is met.
+ */
+static void killdisktree(typediskloafptr p) {
+    typeuberrawdiskloaf block;
+    char *lp, *end;
+    INT isapex, height, enftype, nsons, i, k, nstreams;
+    typediskloafptr son;
 
-static dirtyowner *dirty;
-static INT ndirty;
-
-static dirtyowner *finddirty(const typeblockowner *owner) {
-    INT i;
-
-    for (i = 0; i < ndirty; ++i)
-        if (ownerequal(&dirty[i].owner, owner))
-            return &dirty[i];
-    return NULL;
-}
-
-/* An editing operation is freeing crum (deletend(), recombine()): if it is
-   an upper crum, the loaves below it may be orphans; mark its owner for
-   the next owner sweep.  The crum must still be in its tree. */
-void sweeporphaning(typecorecrum *crum) {
-    typeblockowner owner;
-
-    if (crum->height == 0)
-        return; /* a bottom crum lives in its father's loaf, rewritten */
-    crumowner(crum, &owner);
-    if (finddirty(&owner))
+    if (p.diskblocknumber == DISKPTRNULL)
         return;
-    if (!(dirty = realloc(dirty, (size_t)(ndirty + 1) * sizeof(*dirty))))
-        gerror("sweeporphaning: out of memory\n");
-    memset(&dirty[ndirty], 0, sizeof(dirty[ndirty]));
-    dirty[ndirty++].owner = owner;
+    actuallyreadrawloaffromhash(&block, p.diskblocknumber);
+    if (!(lp = findinsideloaf((typeuberdiskloaf *)&block, p.insidediskblocknumber)))
+        gerror("releaseorphans: no such loaf\n");
+    end = (char *)&block + sizeof(block);
+    (void)sweephumber(&lp, end); /* size */
+    isapex = sweephumber(&lp, end);
+    height = sweephumber(&lp, end);
+    enftype = sweephumber(&lp, end);
+    nsons = sweephumber(&lp, end);
+    if (isapex || (enftype != POOM && enftype != SPAN))
+        gerror("releaseorphans: a loaf of the wrong kind\n");
+    nstreams = widsize(enftype);
+    for (i = 0; i < nsons; ++i) {
+        for (k = 0; k < 2 * nstreams; ++k) /* dsp and wid */
+            sweeptumbler(&lp, end, NULL);
+        if (height != 0) {
+            son.diskblocknumber = sweephumber(&lp, end);
+            son.insidediskblocknumber = sweephumber(&lp, end);
+            killdisktree(son);
+        }
+        else {
+            sweeptumbler(&lp, end, NULL); /* the homedoc */
+        }
+    }
+    spacekillloaf(p);
 }
 
-/* owner's tree now has its apex loaf at root (orglwritepart2()). */
-void sweepnoteroot(const typeblockowner *owner, typediskloafptr root) {
-    dirtyowner *d = finddirty(owner);
+/* crum and everything below it are deleted: kill their loaves. */
+static void killsubtree(typecuc *crum) {
+    typecorecrum *son;
 
-    if (d) {
-        d->root = root;
-        d->hasroot = TRUE;
+    if (crum->leftson) {
+        /* The sons in memory are the truth: a son rewritten since crum's
+           loaf was written had its old loaf killed then. */
+        for (son = crum->leftson; son; son = son->rightbro)
+            if (son->height > 0)
+                killsubtree((typecuc *)son);
+        spacekillloaf(crum->sonorigin);
+    }
+    else {
+        killdisktree(crum->sonorigin);
     }
 }
 
 /*
- * sweepdirtyowners() -- the owner sweep, at a checkpoint after
- * writeenfilades(): for each dirty owner, walk its tree and kill the
- * orphans in its blocks.  A document whose new root is not known yet
- * stays dirty for the next checkpoint.
+ * releaseorphans(crum, subtree) -- an editing operation is freeing the
+ * upper crum crum, whose loaf (and, for a deleted subtree, the loaves
+ * below it) nothing will reach any more: mark them dead now
+ * (spacekillloaf(): freed at once in a fresh block, after the next durable
+ * checkpoint otherwise).  subtree: deletend() deletes crum with everything
+ * below it; otherwise (recombine) crum's sons have moved to another father,
+ * and only crum's own loaf -- the old copy of its sons -- dies.  A bottom
+ * crum lives in its father's loaf, which is rewritten anyway.  The cost is
+ * the size of what is deleted.
+ * (This replaced the owner sweep, which at every checkpoint walked the
+ * whole tree of each owner an edit had touched and killed the loaves it
+ * did not reach: a cost per request of the size of the document.  Under
+ * CHECK_DISK every checkpoint checks that no live loaf is unreached.)
  */
-void sweepdirtyowners(void) {
-    INT i, kept = 0;
-    tumbler zero;
-    typediskloafptr root;
-
-    tumblerclear(&zero);
-    for (i = 0; i < ndirty; ++i) {
-        dirtyowner *d = &dirty[i];
-
-        switch (d->owner.kind) {
-            case OWNERGRANF:
-                root = granfroot;
-                break;
-            case OWNERSPANF:
-                root = spanfroot;
-                break;
-            default:
-                if (!d->hasroot) {
-                    dirty[kept++] = *d;
-                    continue;
-                }
-                root = d->root;
-        }
-        nreached = 0;
-        descendorgls = FALSE;
-        spacesweepstart();
-        if (root.diskblocknumber != DISKPTRNULL)
-            sweeploaf(root, &d->owner, d->owner.kind == OWNERDOCUMENT ? &d->owner.doc : &zero,
-                      TRUE);
-        (void)spacekillunreached(&d->owner);
-    }
-    ndirty = kept;
+void releaseorphans(typecorecrum *crum, bool subtree) {
+    if (crum->height == 0)
+        return;
+    if (subtree)
+        killsubtree((typecuc *)crum);
+    else
+        spacekillloaf(((typecuc *)crum)->sonorigin);
 }

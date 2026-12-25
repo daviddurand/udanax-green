@@ -15,17 +15,11 @@ aborts the process -- but make an abort cheap and safe, so that it loses at
 most the request in progress, instead of trying to unwind a half-done
 request (setjmp/longjmp with undo was considered and rejected: every state
 change would need an undo, and an undo bug is silent corruption).  The
-first step, a copy-on-write disk store with atomic checkpoints (item 1),
-is done: see docs/storage.md.  In order:
+first steps, a copy-on-write disk store with atomic checkpoints (item 1)
+and a checkpoint at the end of every editing request, with no disk writes
+in the middle of a request (item 2), are done: see docs/storage.md
+(sections 2.7 and 2.10).  In order:
 
-2. **A checkpoint after every editing request** (correctness first,
-   I/O-heavy): at the end of each request that changed something, write
-   all modified crums and switch the header.  No disk writes in the middle
-   of a request: the reaper runs only between requests, where -- every
-   crum being unmodified after the checkpoint -- it only frees memory.
-   Mid-request, `ealloc()` grows the pool (with the larger pools of item
-   14) instead of reaping; only when the OS refuses memory does the server
-   abort, which is safe after 1.  A supervisor (or the user) restarts it.
 3. **Stop and audit error statuses** once 2 is in place: every operation
    -- above all the known bugs and the overflow conditions (results
    needing more than `NPLACES` digits are silently truncated in several
@@ -106,8 +100,8 @@ is done: see docs/storage.md.  In order:
 
 14. **Raise the default sizes** chosen for 1980s machines: the crum
     budget (`memory.crum_budget`, 3 MB by default, in `xanadu.toml` or
-    with `-o`), which bounds how much of the enfilades stays cached in
-    memory before the grim reaper writes crums out and frees them; the
+    with `-o`), how much of the enfilades stays cached in memory
+    between requests (the grim reaper frees the rest after each one); the
     disk block size (`XU_BLOCKSIZE`, 1 KB, `headers/diskformat.h`), which
     also limits crum size (item 29); the daemon's client limit
     (`MAX_PLAYERS`, 25 in `socketbe.c`).  Changing the block size changes the `enf.enf`
@@ -172,8 +166,9 @@ is done: see docs/storage.md.  In order:
     setting like `PLACES`, recorded in the header and checked at open; a
     runtime value would need the arrays sized by `NUMBYTESINLOAF` to go).
     Larger blocks suit SSDs, which care more about write size than
-    locality, and raise the largest loaf.  With item 2, a checkpoint
-    writes its new blocks as one sequential batch.  Overlaps item 14.
+    locality, and raise the largest loaf.  With a checkpoint per editing
+    request (item 2, done), a checkpoint writes its new blocks as one
+    sequential batch.  Overlaps item 14.
     Derive the fan-out (`MAXUCINLOAF` etc.) from the block size too.
     Testing: small blocks stress the disk code as a small crum budget
     stresses the reaper (more block boundaries, frees and crash points;
@@ -184,8 +179,11 @@ is done: see docs/storage.md.  In order:
 
 32. **An incremental space map**: each checkpoint rewrites the whole
     space map (`spacemapsave()`), about 10 bytes per block in use, so its
-    cost grows with the file -- a problem once item 2 makes a checkpoint
-    per request.  Split the map into pages, each covering a fixed range
+    cost grows with the file -- a problem now that every editing request
+    makes a checkpoint (item 2, done; costs measured in docs/storage.md
+    section 2.10).  `spacecheckpointed()`, which walks the whole space
+    table at each checkpoint, needs the same treatment: visit only the
+    blocks that became fresh or gained dead loaves since the last one.  Split the map into pages, each covering a fixed range
     of block numbers, rewrite only the pages that changed (copy-on-write,
     like loaves) and save a small index of pages in the slot or in its
     own block.

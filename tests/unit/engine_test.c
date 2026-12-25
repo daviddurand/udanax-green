@@ -17,6 +17,7 @@
 static typetask task;
 extern tumbler *stubuseraccount; /* stubs.c */
 static bool engineup;
+static uint64_t lastcheckpoint; /* checkpointsequence at the last "checkpoints" */
 
 static bool want_str(const char *what, const char *got, size_t gotlen, const char *expect) {
     if (!expect || (strlen(expect) == gotlen && !memcmp(got, expect, gotlen)))
@@ -217,6 +218,7 @@ static bool op_init(char **in, char **out) {
     initmagicktricks();
     movetumbler(&defaultaccount, &task.account);
     stubuseraccount = &task.account;
+    lastcheckpoint = checkpointsequence;
     engineup = TRUE;
     return TRUE;
 }
@@ -307,25 +309,31 @@ static bool op_feberaw(char **in, char **out) {
 }
 
 /* Shut the engine down as backend does on QUIT (what diskexit() does
-   before its exit(): write everything, close enf.enf).  The process then
-   ends; the scenario goes on in a new process, whose init reads enf.enf
-   back. */
+   before its exit(): every change is already checkpointed, so just close
+   enf.enf).  The process then ends; the scenario goes on in a new process,
+   whose init reads enf.enf back. */
 static bool op_restart(char **in, char **out) {
     if (!engineup) {
         tl_fail("restart before init");
         return FALSE;
     }
-    writeenfilades();
+    if (enfiladesmodified()) {
+        tl_fail("restart: changes that no checkpoint has written");
+        return FALSE;
+    }
     closediskfile();
     engineup = FALSE;
     return TRUE;
 }
 
-/* Like restart, but the writes are cut off after N blocks (a crash in the
-   middle of writing everything out): the process ends either at the
-   (N+1)th write or, if there are no more than N, normally.  Either way the
-   scenario goes on in a new process. */
+/* Run the FEBE requests REQ (framed as for febe; the replies are not
+   checked) with the writes to enf.enf cut off after N blocks: a crash in
+   the middle of the checkpoint at the end of a request.  The process ends
+   either at the (N+1)th write or, if there are no more than N, after the
+   requests, as restart does.  Either way the scenario goes on in a new
+   process. */
 static bool op_crash(char **in, char **out) {
+    char *noout[1] = {NULL};
     INT n;
 
     if (!engineup) {
@@ -336,11 +344,9 @@ static bool op_crash(char **in, char **out) {
         return FALSE;
     diskcrashstatus = TL_CRASH_EXIT;
     diskwritelimit = n;
-    writeenfilades();
-    closediskfile();
+    (void)runfebe(&in[1], noout, FALSE);
     diskwritelimit = -1;
-    engineup = FALSE;
-    return TRUE;
+    return op_restart(in, out);
 }
 
 /* Run the FEBE requests REQ (framed as for febe) and expect one of the two
@@ -505,7 +511,8 @@ static bool op_checktrees(char **in, char **out) {
     return TRUE;
 }
 
-/* diskflush(): write everything and reload the granf/spanf tops from disk. */
+/* diskflush(): write everything, free all crums and reload the granf/spanf
+   tops from disk. */
 static bool op_flush(char **in, char **out) {
     diskflush();
     return TRUE;
@@ -532,6 +539,54 @@ static bool op_reservedleftson(char **in, char **out) {
         tl_fail("findleftson() returned NULL");
         return FALSE;
     }
+    return TRUE;
+}
+
+/* ---------------- request checkpoints (docs/storage.md, TODO 2) -------- */
+
+/* checkpoints N: N checkpoints have been made since init or the last
+   "checkpoints", and nothing is left modified (every change is written). */
+static bool op_checkpoints(char **in, char **out) {
+    INT n;
+    uint64_t made = checkpointsequence - lastcheckpoint;
+
+    if (!tl_parse_int(in[0], &n))
+        return FALSE;
+    lastcheckpoint = checkpointsequence;
+    if (enfiladesmodified()) {
+        tl_fail("changes that no checkpoint has written");
+        return FALSE;
+    }
+    if (made != (uint64_t)n) {
+        tl_fail("%llu checkpoints, expected %" XU_PRId, (unsigned long long)made, n);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* crummemory MAX: at most MAX bytes of crums in memory (between requests
+   the reaper trims crum memory to memory.crum_budget). */
+static bool op_crummemory(char **in, char **out) {
+    INT max;
+
+    if (!tl_parse_int(in[0], &max))
+        return FALSE;
+    if (crummemoryinuse() > (size_t)max) {
+        tl_fail("%zu bytes of crums in memory", crummemoryinuse());
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* A request that writes to enf.enf (as the reaper used to, mid-request). */
+static void wr_request(typetask *taskptr) {
+    (void)taskptr;
+    diskwritehook();
+}
+
+/* writeinrequest: a write to enf.enf while a request runs aborts. */
+static bool op_writeinrequest(char **in, char **out) {
+    (void)xu_runrequest(wr_request, &task);
     return TRUE;
 }
 
@@ -632,7 +687,7 @@ static const tl_op ops[] = {
     {"flush", 0, 0, op_flush},
     {"restart", 0, 0, op_restart, TRUE},
     {"reap", 1, 0, op_reap},
-    {"crash", 1, 0, op_crash, TRUE},
+    {"crash", 2, 0, op_crash, TRUE},
     {"febeoneof", 1, 2, op_febeoneof},
     {"checktrees", 0, 0, op_checktrees},
     {"markblocks", 0, 0, op_markblocks},
@@ -641,6 +696,9 @@ static const tl_op ops[] = {
     {"owners", 1, 0, op_owners},
     {"reservedleftson", 0, 0, op_reservedleftson},
     {"xufail", 2, 1, op_xufail},
+    {"checkpoints", 1, 0, op_checkpoints},
+    {"crummemory", 1, 0, op_crummemory},
+    {"writeinrequest", 0, 0, op_writeinrequest},
     {NULL, 0, 0, NULL},
 };
 
