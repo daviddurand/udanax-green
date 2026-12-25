@@ -526,6 +526,26 @@ static bool op_checkpoint(char **in, char **out) {
     return TRUE;
 }
 
+/* spacemapgeometry(): the space map of a new enf.enf gets leaves of L
+   blocks and index blocks of F children (before "open new"). */
+static bool op_mapgeometry(char **in, char **out) {
+    INT l, f;
+
+    if (!tl_parse_int(in[0], &l) || !tl_parse_int(in[1], &f))
+        return FALSE;
+    spacemapgeometry(l, f);
+    return TRUE;
+}
+
+/* The level of the space map's root; the map blocks the last checkpoint
+   wrote. */
+static bool op_maplevel(char **in, char **out) {
+    return want_int("space map level", spacemaplevel(), out[0]);
+}
+static bool op_mapwrites(char **in, char **out) {
+    return want_int("map blocks written", spacemapwrites(), out[0]);
+}
+
 /* spacekillloaf(): NAME's loaf is dead (as when its node is rewritten). */
 static bool op_kill(char **in, char **out) {
     loafrec *l;
@@ -710,6 +730,9 @@ static const tl_op ops[] = {
     {"blockowner", 1, 2, op_blockowner},
     {"checkpoint", 0, 0, op_checkpoint},
     {"kill", 1, 0, op_kill},
+    {"mapgeometry", 2, 0, op_mapgeometry},
+    {"maplevel", 0, 1, op_maplevel},
+    {"mapwrites", 0, 1, op_mapwrites},
     {"space", 1, 3, op_space},
     {"count", 1, 1, op_count},
     {"live", 1, 1, op_live},

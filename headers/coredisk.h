@@ -122,22 +122,46 @@ typedef union unionuberrawdiskloaf {
  * Layout of enf.enf: blocks 0 and 1 are the two checkpoint slots;
  * everything else -- loaves and the blocks of the space map -- is
  * allocated from block FIRSTDATABLOCK up.  The slot names the granfilade
- * and spanfilade roots (ordinary loaves) and the space map: the blocks in
- * use, each with its loaves, dead loaves, live bytes and owner
- * (diskspace.c), saved in new blocks at each checkpoint.  A block below
- * the high-water mark that the map does not list is free.
+ * and spanfilade roots (ordinary loaves) and the root of the space map:
+ * the blocks in use, each with its loaves, dead loaves and live bytes
+ * (diskspace.c).  A block below the high-water mark that the map does not
+ * list is free.
  */
 #define FIRSTDATABLOCK 2
 
-/* A block of the space map: the next one (or DISKPTRNULL) and how many
-   bytes of the map this one holds.  Raw fixed-width fields (host byte
-   order, like the slots). */
+/*
+ * The space map (format 6) is a radix tree of map blocks, copied on write
+ * like loaves: a checkpoint writes only the leaves that changed and their
+ * paths to the root, into new blocks (docs/storage.md, TODO 32).
+ *
+ * A leaf (level 0) covers `leafspan` consecutive block numbers from
+ * `first`, a multiple of leafspan, with a record of SPACERECORDBYTES per
+ * block: the number of loaves (0: the map does not list the block), the
+ * live bytes (2 bytes, low byte first) and the dead-loaf mask (bit i % 8
+ * of byte i / 8: loaf i is dead).  An index block at level n has up to
+ * `fanout` children, the blocks of the level n-1 nodes covering its range
+ * in order (int32_t, DISKPTRNULL: nothing in that range is listed).  The
+ * slot gives the root, its level and the geometry (leafspan, fanout), at
+ * most SPACEMAXLEAFSPAN and SPACEMAXFANOUT; a new file gets the maximum
+ * unless a test chose smaller (spacemapgeometry()).  The owner of a block
+ * is not in the map: it is in the block's header.
+ */
+#define SPACEMAPHEADERBYTES 12
+#define SPACERECORDBYTES (3 + (MAXLOAVESPERBLOCK + 7) / 8)
+#define SPACEMAXLEAFSPAN ((NUMBYTESINLOAF - SPACEMAPHEADERBYTES) / SPACERECORDBYTES)
+#define SPACEMAXFANOUT ((NUMBYTESINLOAF - SPACEMAPHEADERBYTES) / 4)
 typedef struct {
-    int32_t next;
-    uint32_t used;
-    unsigned char data[NUMBYTESINLOAF - 8];
+    uint32_t checksum; /* FNV-1a of the bytes after it */
+    uint32_t level;    /* 0: a leaf */
+    int32_t first;     /* the first block number covered */
+    unsigned char data[NUMBYTESINLOAF - SPACEMAPHEADERBYTES];
 } typespacemapblock;
 _Static_assert(sizeof(typespacemapblock) == NUMBYTESINLOAF, "a space-map block is one block");
+_Static_assert(offsetof(typespacemapblock, data) == SPACEMAPHEADERBYTES, "space-map header");
+_Static_assert(NUMBYTESINLOAF <= 0xFFFF, "live bytes are 2 bytes in a space-map record");
+_Static_assert(MAXLOAVESPERBLOCK <= 0xFF, "the loaf count is 1 byte in a space-map record");
+_Static_assert(SPACEMAXLEAFSPAN <= 0xFFFF && SPACEMAXFANOUT <= 0xFFFF,
+               "the space-map geometry is 16 bits in the slot");
 
 /*
  * A checkpoint slot (one per block, blocks 0 and 1): what a checkpoint
@@ -146,7 +170,7 @@ _Static_assert(sizeof(typespacemapblock) == NUMBYTESINLOAF, "a space-map block i
  * fields (host byte order, like the rest of the file).
  */
 #define ENFMAGIC 0x31475558u /* "XUG1" */
-#define ENFFORMAT 5          /* format version of enf.enf (5: the space map) */
+#define ENFFORMAT 6          /* format version of enf.enf (6: the paged space map) */
 typedef struct {
     uint32_t magic;     /* ENFMAGIC */
     uint32_t format;    /* ENFFORMAT */
@@ -158,9 +182,10 @@ typedef struct {
     int32_t spanfblock; /* spanfilade root loaf, or DISKPTRNULL */
     int32_t spanfinside;
     int32_t highwater;    /* blocks below this are in the file */
-    int32_t mapblock;     /* first block of the space map, or DISKPTRNULL */
-    uint32_t maplength;   /* bytes in the space map */
-    uint32_t mapchecksum; /* FNV-1a of the space map */
+    int32_t maproot;      /* root block of the space map, or DISKPTRNULL */
+    uint32_t maplevel;    /* the root's level (0: a leaf) */
+    uint16_t mapleafspan; /* blocks per leaf of the space map */
+    uint16_t mapfanout;   /* children per index block */
     uint32_t unused;      /* zero; makes the size 64 on every ABI */
     uint32_t checksum;    /* of all the bytes before it */
 } typecheckpointslot;
@@ -267,13 +292,20 @@ void emptyfreediskstructures(void);
 /* diskspace.c: which blocks are fresh, and which loaves are dead */
 bool diskmarkinuse(INT n);
 INT diskblocksinuse(void);
-size_t spacemapsave(unsigned char **bufp);
 void spacesweepstart(void);
 void spacereach(typediskloafptr p, const typeblockowner *owner);
 INT spacesweepunreached(INT *blocks);
 INT spacedistinctowners(void);
 INT sweepdisk(INT *unreached, INT *unreachedblocks);
-void spacemapload(const unsigned char *buf, size_t length);
+void spacemapnew(void);
+void spacemapread(int fd, const typecheckpointslot *slot);
+void spacemapwrite(int fd, typecheckpointslot *slot);
+void spacemapgeometry(INT leafspan, INT fanout);
+INT spacemapwrites(void);
+INT spacemaplevel(void);
+void checkspacemap(int fd);
+INT diskhighwater(void);
+uint32_t enfchecksum(const void *p, size_t n);
 bool readfully(int fd, off_t off, void *buf, size_t n);
 bool writefully(int fd, off_t off, const void *buf, size_t n);
 

@@ -16,11 +16,12 @@
  * bitmap rewritten in place at each checkpoint, which capped enf.enf at
  * about 400 MB.)
  *
- * A checkpoint writes the space map (diskspace.c: the blocks in use with
- * their loaves) into newly allocated blocks, then the slot that names it.
- * Opening reads the slot and the map: every block below the high-water mark
- * that the map does not list is free.  The previous map's blocks, like
- * dead loaves, are freed only once the new slot is durable.
+ * A checkpoint writes the leaves of the space map that changed and their
+ * paths to its root (diskspace.c: the blocks in use with their loaves)
+ * into newly allocated blocks, then the slot that names the root.  Opening
+ * reads the slot and the map: every block below the high-water mark that
+ * the map does not list is free.  The map blocks a checkpoint replaces,
+ * like dead loaves, are freed only once its slot is durable.
  */
 /* F_FULLFSYNC (syncenffile()) is a Darwin extension, hidden by the
    Makefile's _XOPEN_SOURCE unless _DARWIN_C_SOURCE is set. */
@@ -46,14 +47,8 @@ static INT inusesize; /* bytes of inuse */
 static INT highwater = FIRSTDATABLOCK;
 static INT lowestfree = FIRSTDATABLOCK; /* no free block below this */
 
-/* The blocks of the space map of the last checkpoint (freed at the next). */
-static INT *mapblocks;
-static INT nmapblocks;
-
-/* What the last valid slot says about the space map (readcheckpoint()). */
-static INT slotmapblock = DISKPTRNULL;
-static uint32_t slotmaplength, slotmapchecksum;
-static INT slothighwater = FIRSTDATABLOCK;
+/* The slot readcheckpoint() chose, for readallocinfo(). */
+static typecheckpointslot slotread;
 
 static bool isinuse(INT n) {
     return n >= FIRSTDATABLOCK && n < highwater && (inuse[n / 8] >> (n % 8)) & 1;
@@ -83,9 +78,6 @@ static void resetinuse(INT newhighwater) {
     free(inuse);
     inuse = NULL;
     inusesize = 0;
-    free(mapblocks);
-    mapblocks = NULL;
-    nmapblocks = 0;
     highwater = newhighwater;
     lowestfree = FIRSTDATABLOCK;
     if (highwater > FIRSTDATABLOCK)
@@ -99,6 +91,11 @@ bool diskmarkinuse(INT n) {
         return FALSE;
     setinuse(n, TRUE);
     return TRUE;
+}
+
+/* The high-water mark: the blocks of the file are below it. */
+INT diskhighwater(void) {
+    return highwater;
 }
 
 /* The number of blocks in use (for the tests). */
@@ -165,12 +162,12 @@ bool goodblock(typediskloafptrdigit diskptr) {
 /* A new enf.enf: no block in use. */
 void initheader(void) {
     resetinuse(FIRSTDATABLOCK);
-    slotmapblock = DISKPTRNULL;
     initincorealloctables();
+    spacemapnew();
 }
 
 /* FNV-1a, for the checkpoint slots and the space map. */
-static uint32_t checksumof(const void *p, size_t n) {
+uint32_t enfchecksum(const void *p, size_t n) {
     const unsigned char *b = p;
     uint32_t h = 2166136261u;
 
@@ -187,34 +184,10 @@ static uint32_t checksumof(const void *p, size_t n) {
  * corrupt or names impossible blocks means enf.enf is damaged: stop.
  */
 bool readallocinfo(int fd) {
-    unsigned char *buf;
-    size_t have = 0;
-    INT block;
-    typespacemapblock mb;
-
-    resetinuse(slothighwater);
+    resetinuse(slotread.highwater);
     initincorealloctables();
     enffiledes = fd;
-    if (!(buf = malloc(slotmaplength ? slotmaplength : 1)))
-        gerror("readallocinfo: out of memory\n");
-    for (block = slotmapblock; block != DISKPTRNULL; block = mb.next) {
-        if (!diskmarkinuse(block) ||
-            !readfully(fd, (off_t)block * NUMBYTESINLOAF, &mb, sizeof(mb)) ||
-            mb.used > sizeof(mb.data) || have + mb.used > slotmaplength) {
-            fprintf(stderr, "enf.enf: bad space-map block %" XU_PRId "\n", block);
-            gerror("enf.enf: the space map is damaged\n");
-        }
-        memcpy(buf + have, mb.data, mb.used);
-        have += mb.used;
-        mapblocks = realloc(mapblocks, (size_t)(nmapblocks + 1) * sizeof(*mapblocks));
-        if (!mapblocks)
-            gerror("readallocinfo: out of memory\n");
-        mapblocks[nmapblocks++] = block;
-    }
-    if (have != slotmaplength || checksumof(buf, have) != slotmapchecksum)
-        gerror("enf.enf: the space map is damaged (length or checksum)\n");
-    spacemapload(buf, have);
-    free(buf);
+    spacemapread(fd, &slotread);
     return (TRUE);
 }
 
@@ -223,7 +196,7 @@ static bool readslot(int fd, int which, typecheckpointslot *slot) {
     if (!readfully(fd, (off_t)which * NUMBYTESINLOAF, slot, sizeof(*slot)))
         return (FALSE);
     return (slot->magic == ENFMAGIC && slot->format == ENFFORMAT &&
-            slot->checksum == checksumof(slot, offsetof(typecheckpointslot, checksum)));
+            slot->checksum == enfchecksum(slot, offsetof(typecheckpointslot, checksum)));
 }
 
 /*
@@ -256,18 +229,15 @@ bool readcheckpoint(int fd) {
         gerror("enf.enf was made by another configuration\n");
     }
     if (use->highwater < FIRSTDATABLOCK ||
-        (use->mapblock != DISKPTRNULL &&
-         (use->mapblock < FIRSTDATABLOCK || use->mapblock >= use->highwater)))
+        (use->maproot != DISKPTRNULL &&
+         (use->maproot < FIRSTDATABLOCK || use->maproot >= use->highwater)))
         gerror("enf.enf: bad checkpoint slot\n");
     checkpointsequence = use->sequence;
     granfroot.diskblocknumber = use->granfblock;
     granfroot.insidediskblocknumber = use->granfinside;
     spanfroot.diskblocknumber = use->spanfblock;
     spanfroot.insidediskblocknumber = use->spanfinside;
-    slothighwater = use->highwater;
-    slotmapblock = use->mapblock;
-    slotmaplength = use->maplength;
-    slotmapchecksum = use->mapchecksum;
+    slotread = *use;
     return (TRUE);
 }
 
@@ -299,40 +269,24 @@ static void syncenffile(int fd) {
 
 /*
  * writecheckpoint(fd) -- commit what has been written (the engine's callers
- * first check it under CHECK_DISK: checktreesondisk()): the space map, into
- * newly allocated blocks; an fsync; the next checkpoint slot, which names
- * the roots granfroot and spanfroot (writeenfilades() has written them)
- * and the map; an fsync.  Then the blocks the new checkpoint no longer
- * uses -- dead loaves' blocks and the old map's -- are freed and the fresh
- * ones are committed (spacecheckpointed()).
+ * first check it under CHECK_DISK: checktreesondisk()): the space map's
+ * changed blocks, into newly allocated blocks (spacemapwrite()); an fsync;
+ * the next checkpoint slot, which names the roots granfroot and spanfroot
+ * (writeenfilades() has written them) and the map; an fsync.  Then the
+ * blocks the new checkpoint no longer uses -- dead loaves' blocks and the
+ * map blocks replaced -- are freed and the fresh ones are committed
+ * (spacecheckpointed()).
  */
+/* Fixed: the whole space map was rewritten at each checkpoint, about 10
+   bytes per block in use, so a checkpoint's cost grew with the file
+   (TODO 32): 158 KB per checkpoint by the end of a session of 8,000
+   inserts, 1.27 GB over the session. */
 void writecheckpoint(int fd) {
     typecheckpointslot slot;
-    typespacemapblock mb;
-    unsigned char *map;
-    size_t length, done;
-    INT nblocks, i, *blocks;
 
-    length = spacemapsave(&map);
-    nblocks = (INT)((length + sizeof(mb.data) - 1) / sizeof(mb.data));
-    if (!(blocks = malloc((size_t)(nblocks ? nblocks : 1) * sizeof(*blocks))))
-        gerror("writecheckpoint: out of memory\n");
-    for (i = 0; i < nblocks; ++i)
-        blocks[i] = diskalloc().diskblocknumber;
-    for (i = 0, done = 0; i < nblocks; ++i) {
-        memset(&mb, 0, sizeof(mb));
-        mb.next = i + 1 < nblocks ? (int32_t)blocks[i + 1] : DISKPTRNULL;
-        mb.used = (uint32_t)(length - done < sizeof(mb.data) ? length - done : sizeof(mb.data));
-        memcpy(mb.data, map + done, mb.used);
-        done += mb.used;
-        diskwritehook();
-        if (!writefully(fd, (off_t)blocks[i] * NUMBYTESINLOAF, &mb, sizeof(mb))) {
-            fprintf(stderr, "cannot write the space map (%s)\n", strerror(errno));
-            gerror("enf.enf: write failed\n");
-        }
-    }
-    syncenffile(fd);
     memset(&slot, 0, sizeof(slot));
+    spacemapwrite(fd, &slot);
+    syncenffile(fd);
     slot.magic = ENFMAGIC;
     slot.format = ENFFORMAT;
     slot.sequence = checkpointsequence + 1;
@@ -343,10 +297,7 @@ void writecheckpoint(int fd) {
     slot.spanfblock = (int32_t)spanfroot.diskblocknumber;
     slot.spanfinside = (int32_t)spanfroot.insidediskblocknumber;
     slot.highwater = (int32_t)highwater;
-    slot.mapblock = nblocks ? (int32_t)blocks[0] : DISKPTRNULL;
-    slot.maplength = (uint32_t)length;
-    slot.mapchecksum = checksumof(map, length);
-    slot.checksum = checksumof(&slot, offsetof(typecheckpointslot, checksum));
+    slot.checksum = enfchecksum(&slot, offsetof(typecheckpointslot, checksum));
     diskwritehook();
     if (!writefully(fd, (off_t)(slot.sequence & 1) * NUMBYTESINLOAF, &slot, sizeof(slot))) {
         fprintf(stderr, "cannot write the checkpoint slot (%s)\n", strerror(errno));
@@ -354,12 +305,8 @@ void writecheckpoint(int fd) {
     }
     syncenffile(fd);
     checkpointsequence = slot.sequence;
-    free(map);
-    /* The new checkpoint is durable: the old map's blocks are free. */
-    for (i = 0; i < nmapblocks; ++i)
-        diskfree(mapblocks[i]);
-    free(mapblocks);
-    mapblocks = blocks;
-    nmapblocks = nblocks;
     spacecheckpointed();
+#if CHECK_DISK
+    checkspacemap(fd);
+#endif
 }
