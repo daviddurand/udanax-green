@@ -86,12 +86,13 @@ structures use fixed-width fields, and everything else is stored in the
 in `tumbleari.c`).  The file is in host byte order, so it is not portable
 between big- and little-endian machines.
 
-`enf.enf` (format 3) starts with two checkpoint slots (blocks 0 and 1);
-each names the roots of the granfilade and spanfilade and carries a
-sequence number and checksum, and opening the file uses the newer valid
-one.  Every request that changes something ends with a checkpoint, before
-its reply is sent: it writes the changed enfilade nodes to new blocks
-(copy-on-write), then the other slot, with an `fsync()` before and after
+`enf.enf` (format 6) starts with two checkpoint slots (blocks 0 and 1);
+each names the roots of the granfilade and spanfilade and of the space
+map (which blocks are in use) and carries a sequence number and
+checksum, and opening the file uses the newer valid one.  Every request
+that changes something ends with a checkpoint, before its reply is sent:
+it writes the changed enfilade nodes and the changed pages of the space
+map to new blocks (copy-on-write), then the other slot, with an `fsync()` before and after
 (on macOS `F_FULLFSYNC`, which also makes the drive flush its cache).
 Nothing is written in the middle of a request, so a crash or abort at any
 point loses at most the request in progress, and the file opens to the

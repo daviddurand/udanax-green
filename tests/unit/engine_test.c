@@ -433,6 +433,44 @@ static bool op_orphans(char **in, char **out) {
 
 /* The blocks in use have N different owners (the granfilade, the
    spanfilade and each document with loaves on disk). */
+/* spacemapgeometry(): the space map of a new enf.enf gets leaves of L
+   blocks and index blocks of F children (before init; a reopened file
+   keeps its own). */
+static bool op_mapgeometry(char **in, char **out) {
+    INT l, f;
+
+    if (!tl_parse_int(in[0], &l) || !tl_parse_int(in[1], &f))
+        return FALSE;
+    spacemapgeometry(l, f);
+    return TRUE;
+}
+
+/* The level of the space map's root; the map blocks the last checkpoint
+   wrote. */
+static bool op_maplevel(char **in, char **out) {
+    INT want;
+
+    if (!tl_parse_int(in[0], &want))
+        return FALSE;
+    if (spacemaplevel() != want) {
+        tl_fail("space map root at level %" XU_PRId ", expected %" XU_PRId, spacemaplevel(), want);
+        return FALSE;
+    }
+    return TRUE;
+}
+static bool op_mapwrites(char **in, char **out) {
+    INT want;
+
+    if (!tl_parse_int(in[0], &want))
+        return FALSE;
+    if (spacemapwrites() != want) {
+        tl_fail("the last checkpoint wrote %" XU_PRId " map blocks, expected %" XU_PRId,
+                spacemapwrites(), want);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 static bool op_owners(char **in, char **out) {
     INT want;
 
@@ -694,6 +732,9 @@ static const tl_op ops[] = {
     {"blocksgrown", 1, 0, op_blocksgrown},
     {"orphans", 1, 0, op_orphans},
     {"owners", 1, 0, op_owners},
+    {"mapgeometry", 2, 0, op_mapgeometry},
+    {"maplevel", 1, 0, op_maplevel},
+    {"mapwrites", 1, 0, op_mapwrites},
     {"reservedleftson", 0, 0, op_reservedleftson},
     {"xufail", 2, 1, op_xufail},
     {"checkpoints", 1, 0, op_checkpoints},

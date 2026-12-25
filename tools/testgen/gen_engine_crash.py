@@ -25,13 +25,14 @@ def apply(m, ops):
         elif op[0]=='delete':
             m=delete(m,op[1],op[2]); lines.append('    febe 12~%s~0.1.%d~1.%d~ 12~'%(V,op[1],op[2]))
     return m, lines
-def scen(name, comment, N, edits, k, xfail='', edits2=None):
+def scen(name, comment, N, edits, k, xfail='', edits2=None, geometry=None):
     # edits[:k] are done and checkpointed; edits[k] runs with the writes
     # cut off after N blocks (a crash in its checkpoint)
     m0=model0()
     out.append('')
     if comment: out.extend('# '+l for l in comment.split('\n'))
     out.append('scenario %s'%name)
+    if geometry: out.append('    mapgeometry %d %d'%geometry)
     out.extend(setup())
     out.append('    restart')
     out.append('    init')

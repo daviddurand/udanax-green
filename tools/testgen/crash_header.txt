@@ -19,6 +19,13 @@
 # (a space map that disagrees with the blocks shows up here, when blocks
 # still in use are handed out again).
 #
+# The "-small-map" scenarios do the same with a space map of tiny pages
+# (mapgeometry 2 2: leaves of 2 blocks, index blocks of 2 children), whose
+# root is at level 4, so that crashes also cut the writing of every level
+# of the map; their checkpoints take 19, 21 and 17 writes, N runs from 0
+# to 23.
+#
 # Every crash point recovers the last checkpoint: a block the last
-# checkpoint uses is never written, and a dead one is freed only once the
-# next checkpoint is durable (src/diskspace.c).
+# checkpoint uses is never written, and a dead one -- or a map block a
+# checkpoint replaced -- is freed only once the next checkpoint is durable
+# (src/diskspace.c).

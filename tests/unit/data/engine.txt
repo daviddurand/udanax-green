@@ -60,6 +60,11 @@
 #                            whose sons are on disk, loads them
 #   checkpoints N            N checkpoints since init or the last
 #                            "checkpoints", and nothing left modified
+#   mapgeometry L F          a new enf.enf (before init) gets a space map
+#                            with leaves of L blocks and index blocks of F
+#                            children (a reopened file keeps its own)
+#   maplevel N               the space map's root is at level N (0: a leaf)
+#   mapwrites N              the last checkpoint wrote N space-map blocks
 #   crummemory MAX           at most MAX bytes of crums in memory
 #   writeinrequest           a request that writes to enf.enf (as the
 #                            reaper used to): must abort

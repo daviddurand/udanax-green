@@ -9,13 +9,14 @@
 /*
  * diskspace.c -- space accounting for enf.enf (docs/storage.md).
  *
- * A block of enf.enf is free (its bitmap bit is set), fresh (allocated
- * since the last checkpoint: nothing the last checkpoint names is in it) or
- * committed (the last checkpoint may use it).  The rule that makes a crash
- * harmless: a committed block is never written.  New loaves are packed
- * only into fresh blocks (partialdiskalloc() calls spacenewloaf(); at a
- * checkpoint, the fresh blocks become committed and the partial-allocation
- * tables are emptied), and writeloaf() refuses a committed block.
+ * A block of enf.enf is free (diskalloc.c may hand it out), fresh
+ * (allocated since the last checkpoint: nothing the last checkpoint names
+ * is in it) or committed (the last checkpoint may use it).  The rule that
+ * makes a crash harmless: a committed block is never written.  New loaves
+ * are packed only into fresh blocks (partialdiskalloc() calls
+ * spacenewloaf(); at a checkpoint, the fresh blocks become committed and
+ * the partial-allocation tables are emptied), and writeloaf() refuses a
+ * committed block.
  *
  * When a node is rewritten (uniqueoutloaf(), orglwritepart2()), its old
  * loaf is dead: no loaf is shared except a son's, by the old and the new
@@ -26,16 +27,19 @@
  * (spacecheckpointed()), since until then the last checkpoint may still
  * use it.
  *
- * So every block the bitmap lists as free is used by neither the last
- * checkpoint nor the next one, and writecheckpoint() may write the bitmap
- * in place before the slot: a torn bitmap can only leak blocks.
- *
  * The table below knows every block in use: the blocks written since the
  * last checkpoint (spacenewloaf()) and, from the space map read at opening
- * (spacemapload()), the committed ones.  Each checkpoint saves it
- * (spacemapsave(), diskalloc.c), leaving out the blocks whose loaves are
- * all dead, which are freed once the slot is durable.
+ * (spacemapread()), the committed ones.  The blocks whose entries changed
+ * since the last checkpoint -- the fresh ones and those with newly dead
+ * loaves -- are on the dirty list, and a checkpoint visits only those:
+ * spacemapwrite() rewrites the leaves of the space map that hold them (a
+ * radix tree of map blocks, copied on write: coredisk.h), leaving out the
+ * blocks whose loaves are all dead, and spacecheckpointed() frees those
+ * and commits the rest once the slot is durable, with the map blocks the
+ * new ones replaced.  So a checkpoint costs what changed, not the size of
+ * the file (TODO 32).
  */
+#include <errno.h>
 #include "crum.h"
 #include "coredisk.h"
 
@@ -58,6 +62,8 @@ typedef struct spaceentry {
     int loaves;       /* loaves in the block (its header's count) */
     uint64_t dead[2]; /* bit i set: loaf i is dead */
     INT livebytes;    /* bytes of live loaves */
+    bool dirty;       /* on the dirty list: changed since the last checkpoint */
+    bool ownerknown;  /* owner is set (else read it from the block header) */
     typeblockowner owner;
     uint64_t reached[2]; /* bit i set: the last sweep reached loaf i */
 } spaceentry;
@@ -66,6 +72,12 @@ static INT ownerpack(const typeblockowner *owner, char *p);
 
 #define SPACEBUCKETS 4096
 static spaceentry *spacetable[SPACEBUCKETS];
+
+/* The blocks whose entries changed since the last checkpoint (an entry is
+   listed once while its dirty flag is set; the number of a fresh block
+   freed since stays behind, and is skipped). */
+static INT *dirtyblocks;
+static INT ndirty, dirtysize;
 
 static spaceentry **spaceslot(INT block) {
     spaceentry **pp = &spacetable[(UINT)block % SPACEBUCKETS];
@@ -87,6 +99,10 @@ static int deadcount(const spaceentry *e) {
     return n;
 }
 
+static bool alldead(const spaceentry *e) {
+    return e->loaves > 0 && deadcount(e) == e->loaves;
+}
+
 static void dropentry(spaceentry **pp) {
     spaceentry *e = *pp;
 
@@ -106,6 +122,34 @@ static spaceentry *newentry(spaceentry **pp, INT block, int state) {
     return e;
 }
 
+static void markdirty(spaceentry *e) {
+    if (e->dirty)
+        return;
+    if (ndirty == dirtysize) {
+        dirtysize = dirtysize ? 2 * dirtysize : 256;
+        if (!(dirtyblocks = realloc(dirtyblocks, (size_t)dirtysize * sizeof(*dirtyblocks))))
+            gerror("diskspace: out of memory\n");
+    }
+    dirtyblocks[ndirty++] = e->block;
+    e->dirty = TRUE;
+}
+
+/* The owner of the block of e: a committed block's is read from its header
+   the first time it is asked for (the space map does not keep it). */
+static const typeblockowner *entryowner(spaceentry *e) {
+    typeuberrawdiskloaf loaf;
+
+    if (!e->ownerknown) {
+        actuallyreadrawloaffromhash(&loaf, e->block);
+        if (!blockowner((typeuberdiskloaf *)&loaf, &e->owner)) {
+            fprintf(stderr, "enf.enf: block %" XU_PRId " has a corrupt header\n", e->block);
+            gerror("enf.enf: a block in use has a corrupt header\n");
+        }
+        e->ownerknown = TRUE;
+    }
+    return &e->owner;
+}
+
 /* Forget everything (a new run: every block is committed or free). */
 void spacereset(void) {
     INT i;
@@ -113,6 +157,7 @@ void spacereset(void) {
     for (i = 0; i < SPACEBUCKETS; ++i)
         while (spacetable[i])
             dropentry(&spacetable[i]);
+    ndirty = 0;
 }
 
 /* partialdiskalloc() has given out a loaf of size bytes at p: in a block
@@ -125,6 +170,8 @@ void spacenewloaf(typediskloafptr p, INT size, bool newblock, const typeblockown
             gerror("spacenewloaf: a new block that is already in use\n");
         e = newentry(pp, p.diskblocknumber, SPACEFRESH);
         e->owner = *owner;
+        e->ownerknown = TRUE;
+        markdirty(e);
     }
     else if (!e || e->state != SPACEFRESH) {
         gerror("spacenewloaf: packing into a committed block\n");
@@ -177,33 +224,40 @@ void spacekillloaf(typediskloafptr p) {
         gerror("spacekillloaf: corrupt block\n");
     e->dead[i / 64] |= (uint64_t)1 << (i % 64);
     e->livebytes -= (INT)unterloafsize(lp, end);
-    if (e->state == SPACEFRESH && deadcount(e) == e->loaves) {
+    markdirty(e);
+    if (e->state == SPACEFRESH && alldead(e)) {
         dropentry(pp);
         diskfree(p.diskblocknumber);
     }
 }
 
-/* A checkpoint is durable: the committed blocks whose loaves are all dead
-   are free now, and the fresh blocks are committed (no more packing into
-   them). */
+static void freeoldmapblocks(void);
+
+/* A checkpoint is durable: the map blocks it replaced are free, so are the
+   committed blocks whose loaves are all dead, and the fresh blocks are
+   committed (no more packing into them).  Only the dirty blocks are
+   visited. */
+/* Fixed: this walked the whole space table at every checkpoint, a cost
+   that grew with the file (TODO 32). */
 void spacecheckpointed(void) {
     INT i;
     spaceentry **pp, *e;
 
-    for (i = 0; i < SPACEBUCKETS; ++i) {
-        for (pp = &spacetable[i]; (e = *pp);) {
-            if (e->loaves > 0 && deadcount(e) == e->loaves) {
-                INT block = e->block;
-
-                dropentry(pp);
-                diskfree(block);
-            }
-            else {
-                e->state = SPACECOMMITTED;
-                pp = &e->next;
-            }
+    freeoldmapblocks();
+    for (i = 0; i < ndirty; ++i) {
+        pp = spaceslot(dirtyblocks[i]);
+        if (!(e = *pp) || !e->dirty)
+            continue; /* a fresh block freed since, or listed twice */
+        e->dirty = FALSE;
+        if (alldead(e)) {
+            dropentry(pp);
+            diskfree(dirtyblocks[i]);
+        }
+        else {
+            e->state = SPACECOMMITTED;
         }
     }
+    ndirty = 0;
     emptyfreediskstructures();
 }
 
@@ -239,7 +293,7 @@ void spacereach(typediskloafptr p, const typeblockowner *owner) {
     }
     if ((e->reached[i / 64] >> (i % 64)) & 1)
         gerror("sweep: a loaf reached twice (shared)\n");
-    if (!ownerequal(&e->owner, owner))
+    if (!ownerequal(entryowner(e), owner))
         gerror("sweep: a reachable loaf in another owner's block\n");
     e->reached[i / 64] |= (uint64_t)1 << (i % 64);
 }
@@ -271,95 +325,361 @@ INT spacesweepunreached(INT *blocks) {
 /* ------------------------------------------------------- the space map */
 
 /*
- * The space map, saved at each checkpoint: for each block in use, as
- * humbers, its number, loaves, live bytes, the number of bytes of its
- * dead-loaf mask and those bytes, then its owner (as in the block
- * header).  A block whose loaves are all dead is left out: it is freed
- * once the checkpoint is durable.
+ * The space map on disk is a radix tree (coredisk.h).  In memory,
+ * mapnodes[k][i] is the block holding node i of level k -- the node that
+ * covers the block numbers from i * spanof(k) -- or DISKPTRNULL if nothing
+ * in its range is listed.  A checkpoint rewrites, bottom up, the leaves of
+ * the dirty blocks and their ancestors, each into a newly allocated block;
+ * the blocks of the copies they replace are freed once the checkpoint is
+ * durable, so the last checkpoint's tree is never written.
  */
-static unsigned char *mapput(unsigned char *p, INT n) {
-    UINT len;
+#define SPACEMAXLEVELS 32 /* enough for 2^31 blocks with leaves of 1 and a fan-out of 2 */
 
-    (void)humberput(n, (humber)p, &len);
-    return p + len;
+static INT leafspan = SPACEMAXLEAFSPAN, fanout = SPACEMAXFANOUT;       /* this file's geometry */
+static INT newleafspan = SPACEMAXLEAFSPAN, newfanout = SPACEMAXFANOUT; /* a new file's */
+static int maplevel;                                                   /* the root's level */
+static INT *mapnodes[SPACEMAXLEVELS];
+static INT nmapnodes[SPACEMAXLEVELS]; /* entries of mapnodes[k] */
+static INT *oldmapblocks;             /* replaced at the last checkpoint written */
+static INT noldmapblocks, oldmapsize;
+static INT mapwrites; /* map blocks written by the last checkpoint */
+
+/* The number of block numbers a node of level k covers (more than 2^31 is
+   all the same). */
+static int64_t spanof(int k) {
+    int64_t s = leafspan;
+
+    while (k-- > 0 && s <= INT32_MAX)
+        s *= fanout;
+    return s;
 }
 
-size_t spacemapsave(unsigned char **bufp) {
-    size_t size = 4096, used = 0;
-    unsigned char *buf = malloc(size), *p;
-    spaceentry *e;
-    INT i;
-    int k, nmask;
+static INT nodeget(int k, int64_t i) {
+    return i < nmapnodes[k] ? mapnodes[k][i] : DISKPTRNULL;
+}
 
-    if (!buf)
-        gerror("spacemapsave: out of memory\n");
-    for (i = 0; i < SPACEBUCKETS; ++i) {
-        for (e = spacetable[i]; e; e = e->next) {
-            if (e->loaves > 0 && deadcount(e) == e->loaves)
-                continue;
-            if (size - used < 64 + MAXBLOCKOWNERBYTES) {
-                size *= 2;
-                if (!(buf = realloc(buf, size)))
-                    gerror("spacemapsave: out of memory\n");
-            }
-            p = buf + used;
-            p = mapput(p, e->block);
-            p = mapput(p, e->loaves);
-            p = mapput(p, e->livebytes);
-            nmask = (e->loaves + 7) / 8;
-            p = mapput(p, nmask);
-            for (k = 0; k < nmask; ++k)
-                *p++ = (unsigned char)(e->dead[k / 8] >> (8 * (k % 8)));
-            p += ownerpack(&e->owner, (char *)p);
-            used = (size_t)(p - buf);
-        }
+static void nodeset(int k, INT i, INT block) {
+    INT n;
+
+    if (i >= nmapnodes[k]) {
+        n = nmapnodes[k] ? nmapnodes[k] : 16;
+        while (n <= i)
+            n *= 2;
+        if (!(mapnodes[k] = realloc(mapnodes[k], (size_t)n * sizeof(**mapnodes))))
+            gerror("diskspace: out of memory\n");
+        while (nmapnodes[k] < n)
+            mapnodes[k][nmapnodes[k]++] = DISKPTRNULL;
     }
-    *bufp = buf;
-    return used;
+    mapnodes[k][i] = block;
 }
 
-/* Read one humber of the map at *pp (before end); FALSE if it is cut off. */
-static bool mapget(const unsigned char **pp, const unsigned char *end, INT *n) {
-    UINT len;
-
-    if (*pp >= end || (len = lengthof((humber)*pp)) > (UINT)(end - *pp) || len > MAXPACKEDHUMBER)
-        return FALSE;
-    *n = (INT)intof((humber)*pp);
-    *pp += len;
-    return TRUE;
-}
-
-/* Load the space map read at opening: every block it lists is in use and
-   committed.  A map that does not parse means enf.enf is damaged. */
-void spacemapload(const unsigned char *buf, size_t length) {
-    const unsigned char *p = buf, *end = buf + length;
-    INT block, loaves, live, nmask;
-    spaceentry **pp, *e;
+/* Forget the space map (a new file, or before reading one). */
+static void spacemapclear(void) {
     int k;
 
-    spacereset();
-    while (p < end) {
-        if (!mapget(&p, end, &block) || !mapget(&p, end, &loaves) || !mapget(&p, end, &live) ||
-            !mapget(&p, end, &nmask) || loaves < 1 || loaves > MAXLOAVESPERBLOCK ||
-            nmask != (loaves + 7) / 8 || nmask > end - p || !diskmarkinuse(block))
-            gerror("enf.enf: the space map is damaged\n");
-        pp = spaceslot(block);
-        if (*pp)
-            gerror("enf.enf: the space map lists a block twice\n");
-        e = newentry(pp, block, SPACECOMMITTED);
+    for (k = 0; k < SPACEMAXLEVELS; ++k) {
+        free(mapnodes[k]);
+        mapnodes[k] = NULL;
+        nmapnodes[k] = 0;
+    }
+    noldmapblocks = 0;
+    maplevel = 0;
+}
+
+static void freeoldmapblocks(void) {
+    INT i;
+
+    for (i = 0; i < noldmapblocks; ++i)
+        diskfree(oldmapblocks[i]);
+    noldmapblocks = 0;
+}
+
+/* For the tests: the geometry of the space map of the files made from now
+   on (at most SPACEMAXLEAFSPAN blocks per leaf, SPACEMAXFANOUT children). */
+void spacemapgeometry(INT newspan, INT newfan) {
+    if (newspan < 1 || newspan > SPACEMAXLEAFSPAN || newfan < 2 || newfan > SPACEMAXFANOUT)
+        gerror("spacemapgeometry: out of range\n");
+    newleafspan = newspan;
+    newfanout = newfan;
+}
+
+/* For the tests: map blocks written by the last checkpoint; the level of
+   the root. */
+INT spacemapwrites(void) {
+    return mapwrites;
+}
+INT spacemaplevel(void) {
+    return maplevel;
+}
+
+/* A new file: an empty space map, of the geometry chosen for new files. */
+void spacemapnew(void) {
+    spacemapclear();
+    leafspan = newleafspan;
+    fanout = newfanout;
+}
+
+/* Fill mb as node i of level k from the table (a leaf) or from the nodes
+   below (an index block); FALSE if it would list nothing. */
+static bool packnode(typespacemapblock *mb, int k, INT i) {
+    int64_t first = i * spanof(k), b;
+    unsigned char *r;
+    spaceentry *e;
+    INT j, child;
+    int m;
+    bool any = FALSE;
+
+    memset(mb, 0, sizeof(*mb));
+    mb->level = (uint32_t)k;
+    mb->first = (int32_t)first;
+    if (k == 0) {
+        for (j = 0; j < leafspan && (b = first + j) <= INT32_MAX; ++j) {
+            if (!(e = *spaceslot((INT)b)) || alldead(e))
+                continue;
+            r = mb->data + j * SPACERECORDBYTES;
+            r[0] = (unsigned char)e->loaves;
+            r[1] = (unsigned char)(e->livebytes & 0xFF);
+            r[2] = (unsigned char)(e->livebytes >> 8);
+            for (m = 0; m < (e->loaves + 7) / 8; ++m)
+                r[3 + m] = (unsigned char)(e->dead[m / 8] >> (8 * (m % 8)));
+            any = TRUE;
+        }
+    }
+    else {
+        for (j = 0; j < fanout; ++j) {
+            int32_t c;
+
+            child = nodeget(k - 1, (int64_t)i * fanout + j);
+            c = (int32_t)child;
+            memcpy(mb->data + 4 * j, &c, sizeof(c));
+            any |= child != DISKPTRNULL;
+        }
+    }
+    return any;
+}
+
+/* Rewrite node i of level k into a new block (or none, if it would list
+   nothing); its old block is freed after the checkpoint. */
+static void writenode(int fd, int k, INT i) {
+    typespacemapblock mb;
+    INT old = nodeget(k, i), block = DISKPTRNULL;
+
+    if (packnode(&mb, k, i)) {
+        block = diskalloc().diskblocknumber;
+        mb.checksum =
+            enfchecksum((char *)&mb + sizeof(mb.checksum), sizeof(mb) - sizeof(mb.checksum));
+        diskwritehook();
+        if (!writefully(fd, (off_t)block * NUMBYTESINLOAF, &mb, sizeof(mb))) {
+            fprintf(stderr, "cannot write the space map (%s)\n", strerror(errno));
+            gerror("enf.enf: write failed\n");
+        }
+        ++mapwrites;
+    }
+    if (old != DISKPTRNULL) {
+        if (noldmapblocks == oldmapsize) {
+            oldmapsize = oldmapsize ? 2 * oldmapsize : 64;
+            if (!(oldmapblocks = realloc(oldmapblocks, (size_t)oldmapsize * sizeof(*oldmapblocks))))
+                gerror("diskspace: out of memory\n");
+        }
+        oldmapblocks[noldmapblocks++] = old;
+    }
+    nodeset(k, i, block);
+}
+
+static int cmpblock(const void *a, const void *b) {
+    INT x = *(const INT *)a, y = *(const INT *)b;
+
+    return x < y ? -1 : x > y;
+}
+
+/*
+ * spacemapwrite(fd, slot) -- the first step of a checkpoint: write the
+ * leaves of the space map that hold a dirty block and every node above
+ * them, bottom up, each into a new block, and record the root, its level
+ * and the geometry in slot.  If a block to list is past the range of the
+ * root, new levels are added above the old root.  Nothing of the last checkpoint's map is
+ * written; the blocks replaced are freed by spacecheckpointed().
+ */
+void spacemapwrite(int fd, typecheckpointslot *slot) {
+    INT *nodes, n = 0, m, i, highest = 0;
+    int k, level = maplevel;
+    spaceentry *e;
+
+    mapwrites = 0;
+    if (!(nodes = malloc((size_t)(ndirty + SPACEMAXLEVELS + 1) * sizeof(*nodes))))
+        gerror("spacemapwrite: out of memory\n");
+    for (i = 0; i < ndirty; ++i) {
+        if ((e = *spaceslot(dirtyblocks[i])) && e->dirty) {
+            nodes[n++] = e->block / leafspan;
+            if (e->block > highest)
+                highest = e->block;
+        }
+    }
+    /* the tree must cover the highest block it lists (not the high-water
+       mark, which counts the map's own blocks) */
+    while (spanof(level) <= highest)
+        ++level;
+    if (level >= SPACEMAXLEVELS)
+        gerror("spacemapwrite: the space map is too deep\n");
+    qsort(nodes, (size_t)n, sizeof(*nodes), cmpblock);
+    for (k = 0; k <= level; ++k) {
+        /* the nodes of level k to rewrite: unique, ascending; on a new
+           level, node 0 too, above the old root */
+        for (i = 0, m = 0; i < n; ++i)
+            if (m == 0 || nodes[m - 1] != nodes[i])
+                nodes[m++] = nodes[i];
+        n = m;
+        if (k > maplevel && (n == 0 || nodes[0] != 0)) {
+            memmove(nodes + 1, nodes, (size_t)n * sizeof(*nodes));
+            nodes[0] = 0;
+            ++n;
+        }
+        for (i = 0; i < n; ++i) {
+            writenode(fd, k, nodes[i]);
+            nodes[i] /= fanout; /* its father */
+        }
+    }
+    free(nodes);
+    maplevel = level;
+    slot->maproot = (int32_t)nodeget(level, 0);
+    slot->maplevel = (uint32_t)level;
+    slot->mapleafspan = (uint16_t)leafspan;
+    slot->mapfanout = (uint16_t)fanout;
+}
+
+static void mapdamaged(INT block, const char *what) {
+    fprintf(stderr, "enf.enf: space-map block %" XU_PRId ": %s\n", block, what);
+    gerror("enf.enf: the space map is damaged\n");
+}
+
+/* Read node i of level k of the space map from block, and the nodes below
+   it: every block a leaf lists is in use and committed. */
+static void readnode(int fd, int k, int64_t i, INT block) {
+    typespacemapblock mb;
+    int64_t first = i * spanof(k);
+    const unsigned char *r;
+    spaceentry **pp, *e;
+    INT j, loaves, live;
+    int32_t child;
+    int m;
+
+    if (first >= diskhighwater())
+        mapdamaged(block, "covers no block of the file");
+    if (!diskmarkinuse(block))
+        mapdamaged(block, "not a block of the file, or used twice");
+    if (!readfully(fd, (off_t)block * NUMBYTESINLOAF, &mb, sizeof(mb)) ||
+        mb.checksum !=
+            enfchecksum((char *)&mb + sizeof(mb.checksum), sizeof(mb) - sizeof(mb.checksum)))
+        mapdamaged(block, "short, or bad checksum");
+    if (mb.level != (uint32_t)k || mb.first != first)
+        mapdamaged(block, "not the node expected here");
+    nodeset(k, (INT)i, block);
+    if (k > 0) {
+        for (j = 0; j < fanout; ++j) {
+            memcpy(&child, mb.data + 4 * j, sizeof(child));
+            if (child != DISKPTRNULL)
+                readnode(fd, k - 1, i * fanout + j, child);
+        }
+        return;
+    }
+    for (j = 0; j < leafspan; ++j) {
+        r = mb.data + j * SPACERECORDBYTES;
+        if (!(loaves = r[0]))
+            continue;
+        live = r[1] | (INT)r[2] << 8;
+        if (loaves > MAXLOAVESPERBLOCK || live > NUMBYTESINLOAF)
+            mapdamaged(block, "bad record");
+        if (first + j > INT32_MAX || !diskmarkinuse((INT)(first + j)))
+            mapdamaged(block, "lists a block not in the file, or used twice");
+        pp = spaceslot((INT)(first + j));
+        e = newentry(pp, (INT)(first + j), SPACECOMMITTED);
         e->loaves = (int)loaves;
         e->livebytes = live;
-        for (k = 0; k < nmask; ++k)
-            e->dead[k / 8] |= (uint64_t)*p++ << (8 * (k % 8));
-        if (end - p < 1 || (*p != OWNERGRANF && *p != OWNERSPANF && *p != OWNERDOCUMENT))
-            gerror("enf.enf: the space map is damaged (owner)\n");
-        e->owner.kind = *p++;
-        if (e->owner.kind == OWNERDOCUMENT) {
-            if (end - p < 1 || intof((humber)p) > (UINT)(end - p) ||
-                intof((humber)p) > MAXPACKEDTUMBLER)
-                gerror("enf.enf: the space map is damaged (owner)\n");
-            p += tumblerptrtofixed((humber)p, &e->owner.doc);
-        }
+        for (m = 0; m < (loaves + 7) / 8; ++m)
+            e->dead[m / 8] |= (uint64_t)r[3 + m] << (8 * (m % 8));
+        if ((loaves < 128 && (e->dead[loaves / 64] >> (loaves % 64)) != 0) ||
+            (loaves < 64 && e->dead[1] != 0) || alldead(e))
+            mapdamaged(block, "bad dead-loaf mask");
+    }
+}
+
+/*
+ * spacemapread(fd, slot) -- at opening, after readcheckpoint(): read the
+ * space map slot names, and with it which blocks are in use (diskalloc.c
+ * must know the high-water mark).  A map that does not parse means enf.enf
+ * is damaged: stop.
+ */
+void spacemapread(int fd, const typecheckpointslot *slot) {
+    spacereset();
+    spacemapclear();
+    if (slot->mapleafspan < 1 || slot->mapleafspan > SPACEMAXLEAFSPAN || slot->mapfanout < 2 ||
+        slot->mapfanout > SPACEMAXFANOUT || slot->maplevel >= SPACEMAXLEVELS)
+        gerror("enf.enf: bad checkpoint slot (space map)\n");
+    leafspan = slot->mapleafspan;
+    fanout = slot->mapfanout;
+    maplevel = (int)slot->maplevel;
+    if (slot->maproot != DISKPTRNULL)
+        readnode(fd, maplevel, 0, slot->maproot);
+}
+
+/* CHECK_DISK, after a checkpoint: read the space map back from fd and
+   check it against the table: every block in use listed exactly as it is,
+   nothing else listed, and the tree in memory the one on disk. */
+static INT checknode(int fd, int k, int64_t i, INT block, INT *nodes) {
+    typespacemapblock mb, want;
+    spaceentry *e;
+    INT j, listed = 0;
+    int32_t child;
+
+    ++*nodes;
+    if (nodeget(k, i) != block)
+        gerror("checkspacemap: the tree in memory is not the one on disk\n");
+    if (!goodblock(block) || *spaceslot(block))
+        gerror("checkspacemap: a map block not in use, or with loaves\n");
+    if (!readfully(fd, (off_t)block * NUMBYTESINLOAF, &mb, sizeof(mb)) ||
+        mb.checksum !=
+            enfchecksum((char *)&mb + sizeof(mb.checksum), sizeof(mb) - sizeof(mb.checksum)))
+        gerror("checkspacemap: a map block is unreadable\n");
+    if (!packnode(&want, k, (INT)i) || memcmp(mb.data, want.data, sizeof(mb.data)) != 0 ||
+        mb.level != want.level || mb.first != want.first)
+        gerror("checkspacemap: a map block disagrees with the table\n");
+    if (k == 0) {
+        for (j = 0; j < leafspan; ++j)
+            if (mb.data[j * SPACERECORDBYTES] != 0) {
+                ++listed;
+                if (!(e = *spaceslot((INT)(i * spanof(0) + j))) || e->state != SPACECOMMITTED ||
+                    e->dirty)
+                    gerror("checkspacemap: a listed block is not committed\n");
+            }
+        return listed;
+    }
+    for (j = 0; j < fanout; ++j) {
+        memcpy(&child, mb.data + 4 * j, sizeof(child));
+        if (child != DISKPTRNULL)
+            listed += checknode(fd, k - 1, i * fanout + j, child, nodes);
+    }
+    return listed;
+}
+
+void checkspacemap(int fd) {
+    INT b, n = 0, listed = 0, nodes = 0, known = 0, j;
+    spaceentry *e;
+    int k;
+
+    for (b = 0; b < SPACEBUCKETS; ++b)
+        for (e = spacetable[b]; e; e = e->next)
+            ++n;
+    if (nodeget(maplevel, 0) != DISKPTRNULL)
+        listed = checknode(fd, maplevel, 0, nodeget(maplevel, 0), &nodes);
+    for (k = 0; k <= maplevel; ++k)
+        for (j = 0; j < nmapnodes[k]; ++j)
+            known += mapnodes[k][j] != DISKPTRNULL;
+    if (listed != n || known != nodes || ndirty != 0 || noldmapblocks != 0) {
+        fprintf(stderr,
+                "checkspacemap: %" XU_PRId " blocks in use, %" XU_PRId " listed; %" XU_PRId
+                " map blocks in memory, %" XU_PRId " on disk\n",
+                n, listed, known, nodes);
+        gerror("checkspacemap: the space map disagrees with the table\n");
     }
 }
 
@@ -371,12 +691,12 @@ INT spacedistinctowners(void) {
 
     for (i = 0; i < SPACEBUCKETS; ++i)
         for (e = spacetable[i]; e; e = e->next, ++count) {
-            for (j = 0; j < n && !ownerequal(&seen[j], &e->owner); ++j)
+            for (j = 0; j < n && !ownerequal(&seen[j], entryowner(e)); ++j)
                 ;
             if (j == n) {
                 if (!(seen = realloc(seen, (size_t)(n + 1) * sizeof(*seen))))
                     gerror("spacedistinctowners: out of memory\n");
-                seen[n++] = e->owner;
+                seen[n++] = *entryowner(e);
             }
         }
     free(seen);
@@ -544,5 +864,5 @@ void spaceowner(INT block, typeblockowner *owner) {
 
     if (!e)
         gerror("spaceowner: block not known\n");
-    *owner = e->owner;
+    *owner = *entryowner(e);
 }

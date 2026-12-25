@@ -9,7 +9,7 @@ engine:
 |---|---|---|---|
 | `gen_engine_edit.py [STAGE]` | `tests/unit/data/engine-edit.txt` | `edit_cases.py` (+ `edit_extra.txt`, hand-written scenarios kept verbatim) | `edit_header.txt` |
 | `gen_engine_disk.py` | `tests/unit/data/engine-disk.txt` | `disk_cases.py` (its last scenario is hand-written) | `disk_header.txt` |
-| `gen_engine_crash.py` | `tests/unit/data/engine-crash.txt` | `crash_cases.py` (`NMAX` in the environment: crash points per request, default 16) | `crash_header.txt` |
+| `gen_engine_crash.py` | `tests/unit/data/engine-crash.txt` | `crash_cases.py` (`NMAX` in the environment: crash points per request, default 16; `NMAXSMALL` for the scenarios with a tiny space map, default 24) | `crash_header.txt` |
 
 `model.py` holds what they share: the test text (the first paragraph of
 `docs/tumblers.md` section 3), escaping for the data files, and a model

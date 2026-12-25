@@ -22,9 +22,10 @@
 #
 # LAYOUT of a new enf.enf (both word sizes): blocks 0 and 1 are the two
 # checkpoint slots; diskalloc() hands out the lowest free block from 2 up,
-# or grows the file.  A checkpoint writes the space map (the blocks with
-# loaves) into the lowest free blocks before freeing the previous map's:
-# a small map takes one block.  A block below the high-water mark that the
+# or grows the file.  A checkpoint writes the blocks of the space map (the
+# blocks with loaves) that changed into the lowest free blocks, before
+# freeing the ones they replace: a small map is one leaf of 63 blocks, one
+# block; a checkpoint that changes nothing writes no map block.  A block below the high-water mark that the
 # map does not list is free after a reopen -- so a block allocated but
 # given no loaves does not survive one.  A new file gets checkpoint 1 (in
 # slot 1, no map); each close writes the next one, alternating slots.
@@ -80,6 +81,11 @@
 #                           committed, blocks whose loaves are all dead are
 #                           freed
 #   kill NAME               spacekillloaf(): NAME's loaf is dead
+#   mapgeometry L F         a new enf.enf (before "open new") gets a space
+#                           map with leaves of L blocks and index blocks of
+#                           F children (a reopened file keeps its own)
+#   maplevel N              the space map's root is at level N (0: a leaf)
+#   mapwrites N             the last checkpoint wrote N space-map blocks
 #   space B STATE LOAVES BYTES
 #                           spacestate(): block B is fresh, committed or
 #                           unknown (free, or not touched since opening),
@@ -265,20 +271,214 @@ scenario no-valid-slot
     reopen abort
 end
 
-# A space map of several blocks: 300 entries of about 8 bytes.
+# A space map of several blocks: 300 blocks in use, in five leaves of 63
+# blocks (blocks 302 to 306) under a root index block (307).
 scenario many-blocks-survive-reopen
     open new
     putmany 300 600 2
     close
+    mapwrites 6
+    maplevel 1
     reopen existing
+    maplevel 1
     good 2 true
     good 301 true
-    good 302 true                   # the space map: blocks 302 to 304
-    good 304 true
-    good 305 false
+    good 302 true                   # the space map: blocks 302 to 307
+    good 307 true
+    good 308 false
     count 2 1
     count 301 1
     space 301 committed 1 600
+end
+
+# ------------------------------------- the space map's tree (TODO 32)
+
+# The space map is a radix tree of map blocks (src/diskspace.c,
+# headers/coredisk.h): leaf i lists blocks i*L to i*L+L-1, an index block
+# at level n has F children; a checkpoint rewrites, into new blocks, only
+# the leaves that hold a changed block and the nodes above them, and frees
+# the blocks they replace once its slot is durable.  With mapgeometry 2 2
+# (leaves of 2 blocks, 2 children), blocks 2 to 9 are in leaves 1 to 4,
+# under 3 index blocks at level 1, 2 at level 2 and the root at level 3
+# (it must cover the highest block listed, 9): a first checkpoint writes the
+# leaves into blocks 10 to 13, then 14 to 16, 17 and 18, and the root, 19.
+scenario map-tree-survives-reopen
+    mapgeometry 2 2
+    open new
+    put A 600 2.0 new
+    put B 600 3.0 new
+    put C 600 4.0 new
+    put D 600 5.0 new
+    put E 600 6.0 new
+    put F 600 7.0 new
+    put G 600 8.0 new
+    put H 600 9.0 new
+    checkpoint
+    mapwrites 10
+    maplevel 3
+    good 19 true                    # the root
+    good 20 false
+    reopen existing
+    maplevel 3
+    good 2 true
+    good 9 true
+    good 10 true                    # the map
+    good 19 true
+    good 20 false
+    space 9 committed 1 600
+    get A
+    get H
+end
+
+# A checkpoint that changes nothing writes no map block, and the map stays.
+scenario map-unchanged-is-not-rewritten
+    mapgeometry 2 2
+    open new
+    put A 600 2.0 new
+    put B 600 3.0 new
+    put C 600 4.0 new
+    put D 600 5.0 new
+    put E 600 6.0 new
+    put F 600 7.0 new
+    put G 600 8.0 new
+    put H 600 9.0 new
+    checkpoint
+    mapwrites 10
+    checkpoint
+    mapwrites 0
+    good 19 true
+    good 20 false
+    reopen existing
+    maplevel 3
+    get H
+end
+
+# One changed block: its leaf and the path above it are rewritten (4
+# blocks, into 20 to 23, the lowest free), and the blocks they replace
+# (leaf 10, index blocks 14 and 17, root 19) are freed with A's block 2,
+# whose only loaf is dead.
+scenario map-rewrites-one-path
+    mapgeometry 2 2
+    open new
+    put A 600 2.0 new
+    put B 600 3.0 new
+    put C 600 4.0 new
+    put D 600 5.0 new
+    put E 600 6.0 new
+    put F 600 7.0 new
+    put G 600 8.0 new
+    put H 600 9.0 new
+    checkpoint
+    kill A
+    checkpoint
+    mapwrites 4
+    maplevel 3
+    good 2 false
+    good 10 false
+    good 14 false
+    good 17 false
+    good 19 false
+    good 11 true                    # the other leaves stay
+    good 20 true
+    good 23 true
+    good 24 false
+    reopen existing
+    good 2 false
+    good 3 true
+    get B
+    get H
+end
+
+# A file that outgrows the tree gets a new root above the old one: block 20
+# is past the range of the level-3 root (blocks 0 to 15), so the
+# checkpoint writes its leaf, index blocks at levels 1 to 3 and a root at
+# level 4, whose first child is the old root (21 to 25); nothing is freed.
+# A reopened file keeps its own geometry, whatever new files would get.
+scenario map-grows-a-level
+    mapgeometry 2 2
+    open new
+    put A 600 2.0 new
+    put B 600 3.0 new
+    put C 600 4.0 new
+    put D 600 5.0 new
+    put E 600 6.0 new
+    put F 600 7.0 new
+    put G 600 8.0 new
+    put H 600 9.0 new
+    close
+    mapgeometry 63 253
+    reopen existing
+    put I 600 20.0 new
+    checkpoint
+    mapwrites 5
+    maplevel 4
+    good 19 true                    # the old root, now under the new one
+    good 25 true
+    good 26 false
+    reopen existing
+    maplevel 4
+    get A
+    get I
+end
+
+# A leaf whose blocks are all freed is dropped (its parent lists nothing
+# there), and a map that lists nothing has no root at all.
+scenario map-empties
+    mapgeometry 2 2
+    open new
+    put A 600 2.0 new
+    put B 600 3.0 new
+    put C 600 4.0 new
+    checkpoint                      # leaves 1 and 2, index blocks, root
+    mapwrites 5
+    kill A
+    kill B
+    checkpoint                      # leaf 1 and its parent dropped: the root only
+    mapwrites 1
+    good 2 false
+    good 3 false
+    reopen existing
+    good 4 true
+    get C
+    kill C
+    checkpoint
+    mapwrites 0
+    good 4 false
+    reopen existing
+    good 4 false
+    alloc 2
+end
+
+# A damaged map block -- the root, or a leaf under it -- stops the backend.
+scenario map-damaged-root
+    mapgeometry 2 2
+    open new
+    put A 600 2.0 new
+    put B 600 3.0 new
+    put C 600 4.0 new
+    put D 600 5.0 new
+    put E 600 6.0 new
+    put F 600 7.0 new
+    put G 600 8.0 new
+    put H 600 9.0 new
+    checkpoint
+    rawwrite 19 5a
+    reopen abort
+end
+scenario map-damaged-leaf
+    mapgeometry 2 2
+    open new
+    put A 600 2.0 new
+    put B 600 3.0 new
+    put C 600 4.0 new
+    put D 600 5.0 new
+    put E 600 6.0 new
+    put F 600 7.0 new
+    put G 600 8.0 new
+    put H 600 9.0 new
+    checkpoint
+    rawwrite 12 5a
+    reopen abort
 end
 
 # ------------------------------------------------- raw blocks and cache
@@ -798,14 +998,17 @@ end
 
 # A short read used to be accepted, leaving the rest of the block (or of
 # the space map) as it was; now it stops the backend (enf.enf is damaged).
-# Three checkpoints put the map back into block 3, before B's block 4.
+# Three checkpoints put the map back into block 3, before B's block 4 (the
+# third must change something: a checkpoint that changes nothing writes no
+# map block).
 scenario truncated-loaf-block
     open new
     put A 100 2.0 new
     checkpoint                      # map in 3
     put B 800 4.0 new
     checkpoint                      # map in 5, 3 freed
-    checkpoint                      # map in 3, 5 freed
+    kill A
+    checkpoint                      # map in 3; 5 and A's block 2 freed
     truncate 4596                   # part of block 4
     reopen existing
     dropcache
@@ -820,7 +1023,7 @@ scenario truncated-space-map
     reopen abort
 end
 
-# A damaged space map (its checksum is in the slot) stops the backend.
+# A damaged space map (each map block has a checksum) stops the backend.
 scenario damaged-space-map
     open new
     put A 100 2.0 new
