@@ -22,6 +22,11 @@
  * that the map does not list is free.  The previous map's blocks, like
  * dead loaves, are freed only once the new slot is durable.
  */
+/* F_FULLFSYNC (syncenffile()) is a Darwin extension, hidden by the
+   Makefile's _XOPEN_SOURCE unless _DARWIN_C_SOURCE is set. */
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE 1
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -276,6 +281,23 @@ bool readcheckpoint(int fd) {
    next checkpoint (diskspace.c), and the space map is written to new
    blocks.  Shown by tests/unit/data/engine-crash.txt. */
 /*
+ * Make what has been written to fd durable.  On macOS fsync() only hands
+ * the data to the drive, whose cache may still lose it in a power failure;
+ * F_FULLFSYNC asks the drive to flush too.  Some file systems refuse it,
+ * and then fsync() is the best there is.
+ */
+static void syncenffile(int fd) {
+#if defined(F_FULLFSYNC)
+    if (fcntl(fd, F_FULLFSYNC) == 0)
+        return;
+#endif
+    if (fsync(fd) != 0) {
+        perror("fsync");
+        gerror("fsync failed\n");
+    }
+}
+
+/*
  * writecheckpoint(fd) -- commit what has been written (under CHECK_DISK,
  * first check it with sweepdisk()): the space map, into
  * newly allocated blocks; an fsync; the next checkpoint slot, which names
@@ -319,10 +341,7 @@ void writecheckpoint(int fd) {
             gerror("enf.enf: write failed\n");
         }
     }
-    if (fsync(fd) != 0) {
-        perror("fsync");
-        gerror("fsync failed\n");
-    }
+    syncenffile(fd);
     memset(&slot, 0, sizeof(slot));
     slot.magic = ENFMAGIC;
     slot.format = ENFFORMAT;
@@ -343,10 +362,7 @@ void writecheckpoint(int fd) {
         fprintf(stderr, "cannot write the checkpoint slot (%s)\n", strerror(errno));
         gerror("enf.enf: write failed\n");
     }
-    if (fsync(fd) != 0) {
-        perror("fsync");
-        gerror("fsync failed\n");
-    }
+    syncenffile(fd);
     checkpointsequence = slot.sequence;
     free(map);
     /* The new checkpoint is durable: the old map's blocks are free. */
