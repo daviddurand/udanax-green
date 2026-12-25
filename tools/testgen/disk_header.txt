@@ -1,0 +1,21 @@
+# Engine tests of writing enfilades to enf.enf and reading them back, run by
+# build/.../engine_test (format and operations as in engine.txt).
+#
+# Every scenario starts like engine-edit.txt: the first paragraph of
+# docs/tumblers.md section 3 in document 1.1.0.1.0.1 and a version of it,
+# 1.1.0.1.0.1.1, which alone is edited.  The steps that touch the disk:
+#
+#   restart   enf.enf is closed (as on QUIT; every request that changed
+#             something ended with a checkpoint); the scenario goes on in a
+#             new process, which reads enf.enf (init) and opens both
+#             documents again -- so nothing can come from memory
+#   flush     diskflush(): everything is written, all crums freed and the
+#             tops reloaded
+#   reap N    the grim reaper frees crums (all written already), which
+#             later requests read back
+#
+# After every step the version's state is checked as in engine-edit.txt:
+# its V-span set, its text in 25-character windows, and
+# SHOWRELATIONOF2VERSIONS against the original (where each piece of the
+# original now is).  Inserted text has no counterpart in the original.
+# Edits: INSERT (0~), DELETEVSPAN (12~) and REARRANGE (3~).

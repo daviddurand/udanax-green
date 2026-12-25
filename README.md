@@ -177,6 +177,8 @@ change the format of `enf.enf` are compile-time (`PLACES`, `WORD_BITS`).
                        `make check`; see tests/unit/README.md)
     .clang-format      formatting rules (`make format`)
     tools/             known_bugs.py (`make known-bugs`), comments-only.sh
+                       (proof of comment-only commits), testgen/ (generators
+                       of three engine-test data files)
     docs/              tumblers.md (tumbler model), algorithms.md (enfilades
                        and operations), storage.md (disk store, crum memory,
                        migration plan), KNOWN_BUGS.md (generated),

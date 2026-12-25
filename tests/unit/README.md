@@ -4,6 +4,10 @@ Data-driven tests of the lowest layers of the engine.  Each group has a small
 driver program and a plain-text data file; new cases are added by editing
 the data file only.
 
+`engine-edit.txt`, `engine-disk.txt` and `engine-crash.txt` are generated
+by `tools/testgen/` (see its README): add their cases there and
+regenerate.
+
 | Group   | Driver           | Data file          | Covers |
 |---------|------------------|--------------------|--------|
 | tumbler | `tumbler_test.c` | `data/tumbler.txt` | `tumble.c` (compare, add, subtract, increment, justify, ...), `tumbleari.c` (humber and vartumbler encoding) |

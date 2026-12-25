@@ -1,0 +1,24 @@
+# Crash tests: a crash in the checkpoint at the end of an editing request,
+# run by build/.../engine_test (format and operations as in engine.txt).
+#
+# Every request that changes something ends with a checkpoint
+# (docs/storage.md, TODO 2).  Each scenario writes the document of
+# engine-disk.txt and its version to enf.enf, reopens it, and edits the
+# version (a rearrangement, an insert, a delete, each a request with its
+# own checkpoint); one of the three edits runs with the writes to enf.enf
+# cut off after N blocks ("crash N REQUEST": the process ends at the next
+# write).  The checkpoints take 7, 12 and 8 writes; N runs from 0 to 15.
+# A new process then reads enf.enf: the version must be exactly as before
+# the crashed request or, if all its writes were done, as after it --
+# checked in one step (febeoneof) through its V-span set, its text in
+# 25-character windows, SHOWRELATIONOF2VERSIONS against the original and
+# FINDDOCSCONTAINING for the text inserted (which tells the old state,
+# where both documents have that text, from the new one, and catches a
+# granfilade and spanfilade from different checkpoints).  Then editing
+# goes on from what was read back, the file is reopened and checked again
+# (a space map that disagrees with the blocks shows up here, when blocks
+# still in use are handed out again).
+#
+# Every crash point recovers the last checkpoint: a block the last
+# checkpoint uses is never written, and a dead one is freed only once the
+# next checkpoint is durable (src/diskspace.c).
