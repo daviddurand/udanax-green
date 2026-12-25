@@ -94,7 +94,11 @@ int main(int argc, char *argv[]) {
     for (;;) {
         ntaskorcommand++;
         xanadu(&task);
+        /* A walk over every crum in memory: a consistency check, so under
+           CHECK_ALLOC (it ran after every request unconditionally). */
+#if CHECK_ALLOC
         testforreservedness("main");
+#endif
         logfile = nulllog;
     }
     /*lookatalloc();*/
