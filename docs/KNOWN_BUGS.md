@@ -24,20 +24,21 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 8 |
+| Logic errors | 9 |
 | Server robustness / security | 12 |
 | Error handling / crash consistency | 5 |
 | Use-after-free / leaks / stale data | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **27** |
+| **Total** | **28** |
 
-## Logic errors (8)
+## Logic errors (9)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
+- `src/settings.c:284` -- table is set to the whole key ("memory.crum_budget"), so strlen(table) never equals the table name's length and every key gets its own "[memory]" header: a table defined twice, which TOML forbids (other TOML readers r...
 - `src/spanf1.c:234` -- only the FIRST spec's docisa is used as homedoc for every result below, so a multi-document specset reports wrong docs; and if the first item is an ISPANID typespan, "docisa" is read from the span's stream field via t...
 - `src/spanf2.c:33` -- the loop stops before testing the LAST element (it only compares nodes that have a successor), so a link equal to the tail -- including the only element of a one-item list -- is appended again as a duplicate.
 - `src/sporgl.c:20` -- the caller's ISPANID item is spliced into the result list in place, so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL) overwrites that item's ->next and corrupts/truncates the caller's spe...
@@ -65,7 +66,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
-- `src/corediskout.c:132` -- refusing is only the safe minimum: a crum whose sons do not fit in one block (possible only with very long tumblers, or text crums near GRANTEXTLENGTH with long addresses) cannot be written at all; that would need spl...
+- `src/corediskout.c:135` -- refusing is only the safe minimum: a crum whose sons do not fit in one block (possible only with very long tumblers, or text crums near GRANTEXTLENGTH with long addresses) cannot be written at all; that would need spl...
 - `src/do1.c:250` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get1fe.c:209` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.

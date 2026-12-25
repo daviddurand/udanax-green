@@ -281,6 +281,10 @@ void settingsprint(FILE *f) {
 
         dot = strchr(s->key, '.');
         tl = (size_t)(dot - s->key);
+        /* REVIEW(c17): table is set to the whole key ("memory.crum_budget"),
+           so strlen(table) never equals the table name's length and every
+           key gets its own "[memory]" header: a table defined twice, which
+           TOML forbids (other TOML readers refuse `-o help`'s output). */
         if (strlen(table) != tl || strncmp(table, s->key, tl)) {
             fprintf(f, "%s[%.*s]\n", i ? "\n" : "", (int)tl, s->key);
             table = s->key;
