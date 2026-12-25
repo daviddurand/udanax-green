@@ -91,7 +91,8 @@ each names the roots of the granfilade and spanfilade and carries a
 sequence number and checksum, and opening the file uses the newer valid
 one.  Every request that changes something ends with a checkpoint, before
 its reply is sent: it writes the changed enfilade nodes to new blocks
-(copy-on-write), then the other slot, with an `fsync()` before and after.
+(copy-on-write), then the other slot, with an `fsync()` before and after
+(on macOS `F_FULLFSYNC`, which also makes the drive flush its cache).
 Nothing is written in the middle of a request, so a crash or abort at any
 point loses at most the request in progress, and the file opens to the
 last completed one.  A file without a valid slot -- damaged, of the old
@@ -145,6 +146,7 @@ TOML.  The file uses a subset of TOML:
     # crum memory (enfilade nodes in core)
     [memory]
     crum_budget = 3_000_000     # crum bytes kept cached between requests
+    crum_low_water = 50         # once over the budget, reap down to this percent of it
     crum_max = 0                # never more than this; 0: no limit
 
     [daemon]
@@ -155,8 +157,8 @@ line stops the program with a message (exit status 2).  Each crum is its own
 `malloc()` block (freed crums are kept on per-size queues for reuse).  During
 a request crum memory grows as needed (up to `crum_max`; a request that
 needs more fails, or aborts once it has changed something); after each
-request the grim reaper frees crums -- all of them written by then -- down
-to the budget.  Small budgets are for tests that must force crums to be
+request, if crum memory exceeds the budget, the grim reaper frees crums --
+all of them written by then -- down to `crum_low_water` percent of it.  Small budgets are for tests that must force crums to be
 freed and read back (`memory.crum_budget = 16384`; `make check` runs some
 engine tests a second time that way); production can use gigabytes (sizes are `size_t`: up to
 1 TB with 64-bit addresses, 2 GB with 32-bit ones).  The size of
