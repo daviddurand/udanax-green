@@ -47,6 +47,9 @@ static void indiskexit(void) {
 void diskflush(void) {
 
     writeenfilades();
+#if CHECK_DISK
+    checktreesondisk();
+#endif
     writecheckpoint(enffiledes);
     initkluge((typecuc **)&granf, (typecuc **)&spanf);
 }
@@ -345,7 +348,6 @@ static void writeapex(typecuc *apex, typediskloafptr *diskptr) {
        subtree.  The old loaf is now dead (spacekillloaf(): freed once no
        checkpoint can use it). */
     *diskptr = temploaf;
-    sweepnoteroot(&owner, temploaf); /* for the owner sweep */
 }
 
 /*
@@ -418,6 +420,23 @@ void checknothingmodified(void) {
     while (ptr != grimreaper);
 }
 
+/* The trees on disk, complete after everything is written: every loaf
+   they reach must be live, in use, of the right owner and reached once
+   (sweepdisk()), and every live loaf must be reached -- the loaves an edit
+   orphans are released when it happens (releaseorphans(), disksweep.c). */
+void checktreesondisk(void) {
+    INT orphans, orphanblocks;
+
+    (void)sweepdisk(&orphans, &orphanblocks);
+    if (orphans != 0) {
+        fprintf(stderr,
+                "checktreesondisk: %" XU_PRId " live loaves in %" XU_PRId
+                " blocks are reached by no tree\n",
+                orphans, orphanblocks);
+        gerror("checktreesondisk: orphaned loaves\n");
+    }
+}
+
 /* A checkpoint that keeps the crums in memory: write what has changed,
    then commit it (writecheckpoint()). */
 void checkpointenfilades(void) {
@@ -425,6 +444,7 @@ void checkpointenfilades(void) {
     keepwriteroot((typecuc *)spanf, &spanfroot);
 #if CHECK_DISK
     checknothingmodified();
+    checktreesondisk();
 #endif
     writecheckpoint(enffiledes);
 }

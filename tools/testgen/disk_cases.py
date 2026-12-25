@@ -107,8 +107,8 @@ left that no tree reaches.''',
 scen('delete-everything-of-a-large-document','''
 All the text of a document whose enfilade has several levels.  Deleting it
 orphans the loaves of the POOM's subtrees (9 here): no tree reaches them.
-The owner sweep at the next checkpoint finds and releases them
-(disksweep.c).''',
+deletend() releases them as it frees the subtrees (releaseorphans(),
+disksweep.c).''',
  big+[('restart',),('delete',1,2025),('restart',),('orphans',0),('insert',1,'fresh start'),('restart',),('orphans',0)])
 out.append('')
 out.extend('''# With a small crum budget (16 KB) the grim reaper runs during edits.  It
@@ -147,6 +147,29 @@ for k in range(30):
     m=insert(m,at,t); out.append('    febe 0~%s~0.1.%d~1~t%d~%s 0~'%(V,at,len(t),esc(t)))
 out+=['    restart','    init','    febe 35~%s~1~1~|35~%s~1~1~ 35~%s~35~%s~'%(A,V,A,V)]
 st=stat(m)   # checktrees, vspanset, windows, relation
+out.append(st[0]); out.append(st[1])
+X='    '
+out.append(X+st[2].strip()); out.append(X+st[3].strip())
+out.append('end')
+
+out.append('')
+out.extend('''# Large deletes, each its own request, with a small crum budget (the reaper
+# frees crums between requests): each removes whole subtrees of the POOM,
+# whose loaves deletend() releases as it frees them (releaseorphans(),
+# disksweep.c).  Every checkpoint checks (CHECK_DISK) that no live loaf is
+# left that no tree reaches.
+scenario large-deletes-of-subtrees-on-disk'''.split('\n'))
+out.append('    set memory.crum_budget=16384')
+out.extend(setup())
+m={p:(c,p) for p,c in enumerate(P,1)}
+for k in range(30):
+    at=226+60*k if k%3 else 1+60*(k//3); t=chunk(k)
+    m=insert(m,at,t); out.append('    febe 0~%s~0.1.%d~1~t%d~%s 0~'%(V,at,len(t),esc(t)))
+for at,w in [(100,500),(1,300),(400,600),(50,200)]:
+    m=delete(m,at,w); out.append('    febe 12~%s~0.1.%d~1.%d~ 12~'%(V,at,w))
+    st=stat(m); out.append(st[0]); out.append(st[1]); out.append(st[2])
+out+=['    restart','    init','    febe 35~%s~1~1~|35~%s~1~1~ 35~%s~35~%s~'%(A,V,A,V),'    orphans 0']
+st=stat(m)
 out.append(st[0]); out.append(st[1])
 X='    '
 out.append(X+st[2].strip()); out.append(X+st[3].strip())

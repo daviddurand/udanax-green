@@ -44,8 +44,8 @@
    loaf keeps all its dead ones (compaction: docs/TODO.md item 28).  It
    settles: in engine-disk.txt, repeated rewrites of a small document hold
    2 blocks of dead space and no more (disk-space-is-reused, xfail
-   NEW-diskspace.c:space-leaks).  (Loaves orphaned by deletion are found by
-   the owner sweep, disksweep.c.) */
+   NEW-diskspace.c:space-leaks).  (Loaves orphaned by deletion are released
+   when it happens: releaseorphans(), disksweep.c.) */
 
 _Static_assert(MAXLOAVESPERBLOCK < 128, "the dead-loaf mask has 128 bits");
 
@@ -242,34 +242,6 @@ void spacereach(typediskloafptr p, const typeblockowner *owner) {
     if (!ownerequal(&e->owner, owner))
         gerror("sweep: a reachable loaf in another owner's block\n");
     e->reached[i / 64] |= (uint64_t)1 << (i % 64);
-}
-
-/* After a sweep of owner's tree: mark every live loaf of owner's blocks
-   that it did not reach dead (orphans: a deleted subtree, a recombined
-   node).  They are freed like any dead loaf -- at once in a fresh block,
-   after the next checkpoint otherwise.  Only right after a complete sweep
-   of a complete tree (after writeenfilades()): a loaf the walk missed
-   would be freed while in use.  Returns the number killed. */
-INT spacekillunreached(const typeblockowner *owner) {
-    INT i, n = 0, count = 0;
-    spaceentry *e;
-    typediskloafptr *list = NULL;
-    int k;
-
-    for (i = 0; i < SPACEBUCKETS; ++i)
-        for (e = spacetable[i]; e; e = e->next)
-            for (k = 0; k < e->loaves && ownerequal(&e->owner, owner); ++k)
-                if (!isdead(e, k) && !((e->reached[k / 64] >> (k % 64)) & 1)) {
-                    if (!(list = realloc(list, (size_t)(n + 1) * sizeof(*list))))
-                        gerror("spacekillunreached: out of memory\n");
-                    list[n].diskblocknumber = e->block;
-                    list[n].insidediskblocknumber = k;
-                    ++n;
-                }
-    for (i = 0; i < n; ++i, ++count)
-        spacekillloaf(list[i]); /* may free the block: entries change */
-    free(list);
-    return count;
 }
 
 /* After a sweep: the number of live loaves it did not reach (orphans), and

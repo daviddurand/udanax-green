@@ -298,8 +298,8 @@ static void syncenffile(int fd) {
 }
 
 /*
- * writecheckpoint(fd) -- commit what has been written (under CHECK_DISK,
- * first check it with sweepdisk()): the space map, into
+ * writecheckpoint(fd) -- commit what has been written (the engine's callers
+ * first check it under CHECK_DISK: checktreesondisk()): the space map, into
  * newly allocated blocks; an fsync; the next checkpoint slot, which names
  * the roots granfroot and spanfroot (writeenfilades() has written them)
  * and the map; an fsync.  Then the blocks the new checkpoint no longer
@@ -313,16 +313,6 @@ void writecheckpoint(int fd) {
     size_t length, done;
     INT nblocks, i, *blocks;
 
-    sweepdirtyowners(); /* release the orphans of trees edited since */
-#if CHECK_DISK
-    {
-        /* Every loaf the trees on disk reach must be live, in use, of
-           the right owner and reached once (disksweep.c). */
-        INT orphans, orphanblocks;
-
-        (void)sweepdisk(&orphans, &orphanblocks);
-    }
-#endif
     length = spacemapsave(&map);
     nblocks = (INT)((length + sizeof(mb.data) - 1) / sizeof(mb.data));
     if (!(blocks = malloc((size_t)(nblocks ? nblocks : 1) * sizeof(*blocks))))

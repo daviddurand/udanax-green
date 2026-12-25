@@ -90,6 +90,7 @@ bool enfiladesmodified(void);
 void checkpointenfilades(void);
 void requestcheckpoint(void);
 void checknothingmodified(void);
+void checktreesondisk(void);
 void hputinfo(typecbc *ptr, char **loafptrptr);
 void orglwrite(typecbc *orglcbcptr);
 void subtreewrite(typecuc *father);
@@ -139,7 +140,7 @@ void initqueues(void);
 void dumptable(void);
 
 /* disksweep.c (the rest is in coredisk.h) */
-void sweeporphaning(typecorecrum *crum);
+void releaseorphans(typecorecrum *crum, bool subtree);
 
 /* disk.c */
 bool initenffile(void);
