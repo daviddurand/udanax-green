@@ -107,6 +107,9 @@ scenario settings-checked
     set memory.crum_budget=16384
     badset memory.crum_max=8192     # smaller than the budget
     set memory.crum_max=1_000_000   # TOML-style _ separators
+    badset memory.crum_low_water=0  # a percentage of the budget: 1-100
+    badset memory.crum_low_water=101
+    set memory.crum_low_water=100
 end
 # Crum sizes are size_t: with 64-bit addresses the budget can exceed 4 GB
 # (up to a sanity bound of 1 TB); with 32-bit addresses 2 GB is the limit.
@@ -227,8 +230,9 @@ scenario no-disk-write-in-a-request
     writeinrequest abort
 end
 
-# Between requests the reaper frees crum memory down to memory.crum_budget
-# (it only frees: everything is checkpointed); during a request memory
+# Between requests, once crum memory exceeds memory.crum_budget, the reaper
+# frees it down to memory.crum_low_water percent of the budget (default 50;
+# it only frees: everything is checkpointed); during a request memory
 # grows instead.
 scenario crum-memory-trimmed-between-requests
     set memory.crum_budget=16384
@@ -239,7 +243,7 @@ scenario crum-memory-trimmed-between-requests
     febe 0~0.1.1.0.1.0.1~0.1.41~1~t40~0123456789012345678901234567890123456789~ 0~
     febe 36~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~ 36~13~0.1.1.0.1.0.1.1~13~0.1.1.0.1.0.1.2~13~0.1.1.0.1.0.1.3~13~0.1.1.0.1.0.1.4~
     checkpoints 8                   # create, 3 inserts, 4 versions
-    crummemory 16384
+    crummemory 8192
     febe 35~0.1.1.0.1.0.1.3~1~1~|5~1~v~0.1.1.0.1.0.1.3~1~0.1.1~1.10~ 35~0.1.1.0.1.0.1.3~5~1~t10~0123456789
     crummemory 16384
 end

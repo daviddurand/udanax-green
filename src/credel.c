@@ -176,16 +176,21 @@ bool grimlyreap(void) {
 }
 
 /*
- * Between requests: free crums until crum memory is within
- * memory.crum_budget or nothing more can be reaped.  It runs after the
+ * Between requests: once crum memory exceeds memory.crum_budget, free crums
+ * until it is within memory.crum_low_water percent of the budget or nothing
+ * more can be reaped -- fewer, larger reaps, since the reaper's clock scan
+ * costs time in proportion to the crums in memory.  It runs after the
  * request's checkpoint, so every crum is unmodified and reaping only frees
  * memory; a write to enf.enf here aborts (diskwritesforbidden).
  */
 void reaptobudget(void) {
     bool forbidden = diskwritesforbidden;
+    size_t lowwater = crumbudget / 100 * (size_t)crumlowwater;
 
+    if (!crumbudget || crumbytesinuse <= crumbudget)
+        return;
     diskwritesforbidden = TRUE;
-    while (crumbudget && crumbytesinuse > crumbudget && grimreaper && grimlyreap())
+    while (crumbytesinuse > lowwater && grimreaper && grimlyreap())
         ;
     diskwritesforbidden = forbidden;
 }

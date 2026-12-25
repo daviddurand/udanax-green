@@ -21,6 +21,7 @@
 
 size_t crumbudget = 3000000;
 long long crummaxbytes = 0;
+int crumlowwater = 50;
 int portname = PORT;
 
 typedef enum { S_INT, S_BOOL, S_STRING } settingtype;
@@ -47,6 +48,8 @@ typedef struct {
 static const setting settings[] = {
     {"memory.crum_budget", S_INT, &crumbudget, sizeof(crumbudget), 1024, CRUMBUDGETMAX,
      "bytes of crums (enfilade nodes in core) kept cached between requests; the grim reaper frees the rest after each request"},
+    {"memory.crum_low_water", S_INT, &crumlowwater, sizeof(crumlowwater), 1, 100,
+     "percent of crum_budget the grim reaper frees down to once the budget is exceeded (fewer, larger reaps)"},
     {"memory.crum_max", S_INT, &crummaxbytes, sizeof(crummaxbytes), 0, LLONG_MAX,
      "most bytes of crums (0: no limit); a request that needs more fails (it aborts once it has changed something)"},
     {"daemon.port", S_INT, &portname, sizeof(portname), 1, 65535,
