@@ -42,9 +42,12 @@ carries the ground rules below (they apply to the sub-agent too).
   failures; use it to check that nothing *unexpected* broke.
 - Before committing code: `make check KNOWN_BUGS_OK=1` and
   `make WORD_BITS=64 check KNOWN_BUGS_OK=1`; for memory-related changes also
-  `make sanitize KNOWN_BUGS_OK=1`; for portability or protocol changes also
-  `make check32 KNOWN_BUGS_OK=1` (gcc on i386 in Docker; run it in the
-  background).
+  `make sanitize KNOWN_BUGS_OK=1`; for portability, protocol or disk-format
+  changes also `make check-linux KNOWN_BUGS_OK=1` (gcc on Linux in Docker,
+  native architecture, about as fast as a local check).
+- Once per branch, before handing it over for merging:
+  `make check32 KNOWN_BUGS_OK=1` (32-bit addresses: gcc on i386 in Docker,
+  emulated, so slow; run it in the background).
 - The build must stay warning-free (strict flags in the Makefile) with clang
   and gcc and with both word sizes.
 - Unit tests are data-driven: add cases to `tests/unit/data/*.txt` (format
