@@ -116,6 +116,7 @@
   "this handler calls stdio, close() and exit(), which (apart from close(": "Server robustness / security",
   "table is set to the whole key (\"memory.crum_budget\"), so strlen(table)": "Logic errors",
   "an end with no pieces (e.g. a link made without a three-end) is report": "Logic errors",
-  "every front end (be.c, bed.c, and engine_test) calls init(1), which al": "Logic errors"
+  "every front end (be.c, bed.c, and engine_test) calls init(1), which al": "Logic errors",
+  "the count is tested only after the first link is taken, so asking for ": "Logic errors"
  }
 }

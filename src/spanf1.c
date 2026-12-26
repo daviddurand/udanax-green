@@ -150,6 +150,8 @@ bool findnextnlinksfromtothreesp(typetask *taskptr, typespecset fromvspecset,
         *nptr = 0;
         return (TRUE);
     }
+    /* REVIEW(c17): the count is tested only after the first link is
+     * taken, so asking for N <= 0 links returns one. */
     for (linkset = *nextlinksetptr; linkset; linkset = linkset->next) {
         if (++n >= *nptr) {
             linkset->next = NULL;
