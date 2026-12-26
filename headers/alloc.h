@@ -12,22 +12,26 @@
 #include "xanadu.h"
 
 /*
- * ALIGN forces the alignment of HEADER (and therefore of every crum block
+ * ALIGN forces the alignment of HEADER (and therefore of every crum
  * ealloc() hands out): the strictest fundamental alignment.  A HEADER
- * precedes each crum and records its size class (credel.c).
+ * precedes each crum and names the slab it is in (credel.c).
  */
 typedef max_align_t ALIGN;
 union header {
     struct {
-        union header *ptr;
-        size_t size; /* of the block, in HEADER units (the header included) */
+        union slab *slab;
     } s;
     ALIGN x;
 };
 
 typedef union header HEADER;
 
-/* credel.c: crum memory in use (bytes, the blocks not on a free queue) */
+/* credel.c: crum memory in use (bytes: the slabs, and texts outside them) */
 size_t crummemoryinuse(void);
+/* credel.c: the next crums (up to crums of crumbytes each, and extra bytes
+   of text) are read together, into one slab, until slabclose(). */
+void slabopen(INT crums, size_t crumbytes, size_t extra);
+void slabclose(void);
+size_t crumsize(INT height, INT enftype);
 
 #endif /* XU_ALLOC_H */

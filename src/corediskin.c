@@ -13,6 +13,7 @@
  */
 #include "crum.h"
 #include "coredisk.h"
+#include "alloc.h"
 static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typecuc *father);
 static void hgetwiddsp(typecuc *ptr, char **loafptrptr);
 
@@ -97,6 +98,10 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
     if (numberofsonstoread > MAXSONSINLOAF)
         gerror("varunpackloaf: more sons than a loaf can hold\n");
     father->numberofsons = 0;
+    /* The sons in one slab (credel.c), with room for their text, which is
+       shorter than the loaf. */
+    slabopen(numberofsonstoread, crumsize(height, enftype),
+             height == 0 && enftype == GRAN ? (size_t)size : 0);
     while (numberofsonstoread--) {
         ptr = (typecuc *)createcrum(height, enftype);
         adopt((typecorecrum *)ptr, RIGHTMOSTSON, (typecorecrum *)father);
@@ -127,6 +132,7 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
         }
         ptr->modified = FALSE;
     }
+    slabclose();
 }
 
 void inloaf(typecuc *father) {

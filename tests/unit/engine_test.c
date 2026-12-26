@@ -49,16 +49,11 @@ static size_t unescape(const char *s, char *buf, size_t size) {
 /* COUNT ealloc()s of SIZE bytes, each written to, before any crum exists
    (so there is nothing for the grim reaper to reap). */
 static bool op_ealloc(char **in, char **out) {
-    static bool queuesup;
     INT count, size, i;
     char *p;
 
     if (!tl_parse_int(in[0], &count) || !tl_parse_int(in[1], &size))
         return FALSE;
-    if (!queuesup) {
-        initqueues();
-        queuesup = TRUE;
-    }
     for (i = 0; i < count; ++i) {
         p = (char *)ealloc((unsigned)size);
         memset(p, 0x5a, (size_t)size);

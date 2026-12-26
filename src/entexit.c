@@ -39,7 +39,6 @@ void initmagicktricks(void) {
     varcrums = TRUE;
     initgrimreaper();
     inithash();
-    initqueues();
     clear(&ZEROTUMBLERvar, sizeof(tumbler));
     /* An existing enf.enf whose first checkpoint has no roots yet (the
        process that made it ended before writing any) is like a new one. */

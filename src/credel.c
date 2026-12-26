@@ -40,23 +40,25 @@ INT *eallocwithtag(unsigned nbytes, tagtype tag) {
 }
 
 /*
- * Crum memory: each crum is its own malloc() block, preceded by a HEADER
- * that records its size class (in HEADER units, header included); a freed
- * crum goes onto the queue of its size class and is reused for the next
- * crum of that size (small, common sizes; larger blocks are free()d).
- * crumbytesinuse counts the blocks in use (not the queued ones).  During a
- * request it only grows (up to memory.crum_max, beyond which the request
- * fails); after each request reaptobudget() frees crums down to
- * memory.crum_budget.
+ * Crum memory comes in slabs (docs/storage.md 2.8, TODO 36b).  A slab is
+ * one malloc() block holding one or more crums, each preceded by a HEADER
+ * that names its slab, and the slab counts the crums in it not yet freed;
+ * the last one freed frees the slab.  inloaf() (varunpackloaf()) reads a
+ * node's sons into one slab sized for them and their text (slabopen(),
+ * slabclose()), so freeing a node that is as it was read -- what the reaper
+ * does -- is one free().  Crums that move to another node keep their slab
+ * alive; crums made otherwise get a slab of their own.  crumbytesinuse
+ * counts the slabs (whole, while any crum in them lives) and the texts
+ * allocated outside them (crumtextset()).  During a request it only grows
+ * (up to memory.crum_max, beyond which the request fails); after each
+ * request reaptobudget() frees nodes down to memory.crum_budget.
  * Fixed: crums came from arenas of our own (alloc.c), whose size was what
  * made the reaper run; the arenas hid crum memory from AddressSanitizer (a
  * crum used after it was freed went unnoticed) and limited pools to 32 bits.
- * Fixed: the queues hid it too -- a freed crum went onto a queue, not back
- * to malloc, so ASan could not see it used after it was freed.  Built with
- * AddressSanitizer (make sanitize), every crum is now malloc()ed and
- * free()d.
+ * Fixed: per-size free queues hid it too (a freed crum went onto a queue,
+ * not back to malloc); they are gone.  Built with AddressSanitizer (make
+ * sanitize), every crum has a slab of its own, so ASan sees each one freed.
  */
-#include "queues.h"
 #if defined(__SANITIZE_ADDRESS__)
 #define XU_ASAN 1
 #elif defined(__has_feature)
@@ -67,10 +69,18 @@ INT *eallocwithtag(unsigned nbytes, tagtype tag) {
 #ifndef XU_ASAN
 #define XU_ASAN 0
 #endif
-#define MAXALLOCQUEUEARRAY (XU_ASAN ? 0 : 500)
-static struct queue allocqueuearray[500];
+typedef union slab {
+    struct {
+        size_t bytes; /* of the malloc() block, this header included */
+        size_t used;  /* bytes handed out, this header included */
+        INT live;     /* crums in it not yet freed */
+    } s;
+    ALIGN x;
+} typeslab;
+
 static size_t crumbytesinuse;
 static size_t crumbytespeak; /* the most since crummemoryresetpeak() */
+static typeslab *openslab;   /* slabopen(): where crums come from now */
 
 size_t crummemoryinuse(void) {
     return crumbytesinuse;
@@ -84,49 +94,114 @@ void crummemoryresetpeak(void) {
     crumbytespeak = crumbytesinuse;
 }
 
+static size_t alignup(size_t n) {
+    return (n + sizeof(ALIGN) - 1) / sizeof(ALIGN) * sizeof(ALIGN);
+}
+
+/* The bytes a crum of nbytes takes in a slab (its HEADER and tag slot
+   included). */
+static size_t slabunit(size_t nbytes) {
+    return sizeof(HEADER) + alignup(TAGSLOTSIZE + nbytes);
+}
+
+/* Count n more bytes of crum memory (fail beyond memory.crum_max). */
+static void crumaccount(size_t n) {
+    if (crummaxbytes > 0 && crumbytesinuse + n > (size_t)crummaxbytes)
+        xu_fail(XU_ELIMIT, "crum memory limit (memory.crum_max = %lld bytes) reached",
+                crummaxbytes);
+    crumbytesinuse += n;
+    if (crumbytesinuse > crumbytespeak)
+        crumbytespeak = crumbytesinuse;
+}
+
+static typeslab *slabnew(size_t bytes) {
+    typeslab *slab;
+
+    bytes += sizeof(typeslab);
+    crumaccount(bytes);
+    if (!(slab = malloc(bytes)))
+        gerror("crum memory: out of memory\n");
+    slab->s.bytes = bytes;
+    slab->s.used = sizeof(typeslab);
+    slab->s.live = 0;
+    return slab;
+}
+
+static void slabfree(typeslab *slab) {
+    crumbytesinuse -= slab->s.bytes;
+    free(slab);
+}
+
+/* Take n bytes (a multiple of sizeof(ALIGN)) from the open slab; NULL if
+   there is none or it is full. */
+static char *slabtake(size_t n) {
+    char *p;
+
+    if (!openslab || openslab->s.bytes - openslab->s.used < n)
+        return NULL;
+    p = (char *)openslab + openslab->s.used;
+    openslab->s.used += n;
+    return p;
+}
+
+/*
+ * slabopen(crums, crumbytes, extra) -- the next crums (up to crums of
+ * crumbytes each, and extra bytes of text) are a node's sons, read
+ * together: allocate them from one slab until slabclose().  A crum that does
+ * not fit gets a slab of its own.  (No-op under AddressSanitizer.)
+ */
+void slabopen(INT crums, size_t crumbytes, size_t extra) {
+    if (openslab)
+        gerror("slabopen: a slab is open already\n");
+    if (XU_ASAN || crums <= 0)
+        return;
+    openslab = slabnew((size_t)crums * slabunit(crumbytes) + alignup(extra));
+}
+
+void slabclose(void) {
+    if (openslab && openslab->s.live == 0)
+        slabfree(openslab); /* nothing came from it */
+    openslab = NULL;
+}
+
+/* The slab holding the crum at ptr (a pointer ealloc() returned). */
+static typeslab *crumslab(void *ptr) {
+    return ((HEADER *)((char *)ptr - TAGSLOTSIZE) - 1)->s.slab;
+}
+
 INT *ealloc(/* with tag*/
             unsigned nbytes) {
-    size_t units = 1 + (nbytes + TAGSLOTSIZE + sizeof(HEADER) - 1) / sizeof(HEADER);
-    size_t need = units * sizeof(HEADER);
+    size_t unit = slabunit(nbytes);
+    typeslab *slab;
     HEADER *h;
-    char *ret;
 
     /* No reaping here: a request may have modified crums, and writing them
        out mid-request is what TODO 2 removed (docs/storage.md).  Memory
        grows during a request; reaptobudget() trims it after the request's
        checkpoint, when reaping only frees.  (This reaped -- writing crums
        out -- whenever memory.crum_budget was exceeded.) */
-    if (crummaxbytes > 0 && crumbytesinuse + need > (size_t)crummaxbytes)
-        xu_fail(XU_ELIMIT, "crum memory limit (memory.crum_max = %lld bytes) reached",
-                crummaxbytes);
-    if (units - 1 < MAXALLOCQUEUEARRAY && (ret = (char *)qremove(&allocqueuearray[units - 1]))) {
-        h = (HEADER *)ret - 1;
+    if ((h = (HEADER *)slabtake(unit))) {
+        slab = openslab;
     }
     else {
-        if (!(h = malloc(need)))
-            gerror("ealloc: out of memory\n");
-        h->s.ptr = NULL;
-        h->s.size = units;
-        ret = (char *)(h + 1);
+        slab = slabnew(unit);
+        slab->s.used += unit;
+        h = (HEADER *)(slab + 1);
     }
-    crumbytesinuse += need;
-    if (crumbytesinuse > crumbytespeak)
-        crumbytespeak = crumbytesinuse;
-    *(tagtype *)ret = 0;
-    return (INT *)(ret + TAGSLOTSIZE);
+    h->s.slab = slab;
+    ++slab->s.live;
+    *(tagtype *)(h + 1) = 0;
+    return (INT *)((char *)(h + 1) + TAGSLOTSIZE);
 }
 
 void efree(/* with tag */
            char *ptr) {
-    HEADER *h;
+    typeslab *slab;
 
     if (*(ptr - TAGSLOTSIZE) == CBCTAG || *(ptr - TAGSLOTSIZE) == CUCTAG) {
-        h = (HEADER *)(ptr - TAGSLOTSIZE) - 1;
-        crumbytesinuse -= h->s.size * sizeof(HEADER);
-        if (h->s.size - 1 < MAXALLOCQUEUEARRAY)
-            qpush(&allocqueuearray[h->s.size - 1], (struct queue *)(ptr - TAGSLOTSIZE));
-        else
-            free(h);
+        slab = crumslab(ptr);
+        if (--slab->s.live == 0 && slab != openslab)
+            slabfree(slab);
     }
     else {
         free(ptr - TAGSLOTSIZE);
@@ -134,52 +209,69 @@ void efree(/* with tag */
 }
 /*
  * The text of a text crum (typegrantext, enf.h) is its own allocation of
- * exactly its length, counted as crum memory like the crum itself, and
- * freed with it (freecrum()).
+ * exactly its length, counted as crum memory like the crum itself and freed
+ * with it (freecrum()) -- or, for a crum read from disk, part of the slab
+ * its node was read into (slabopen()), which goes with the slab.
  */
-static void crumtextaccount(size_t oldlength, size_t newlength) {
-    if (newlength > oldlength && crummaxbytes > 0 &&
-        crumbytesinuse + (newlength - oldlength) > (size_t)crummaxbytes)
-        xu_fail(XU_ELIMIT, "crum memory limit (memory.crum_max = %lld bytes) reached",
-                crummaxbytes);
-    crumbytesinuse = crumbytesinuse - oldlength + newlength;
-    if (crumbytesinuse > crumbytespeak)
-        crumbytespeak = crumbytesinuse;
+static bool textinslab(typecbc *ptr) {
+    typeslab *slab = crumslab(ptr);
+    char *p = ptr->cinfo.granstuff.textstuff.textstring;
+
+    return p && p >= (char *)slab && p < (char *)slab + slab->s.bytes;
 }
 
-/* ptr's text becomes the length bytes at text (copied). */
+/* Release ptr's text (not if it is in ptr's slab). */
+static void crumtextrelease(typecbc *ptr) {
+    typegrantext *t = &ptr->cinfo.granstuff.textstuff;
+
+    if (t->textstring && !textinslab(ptr)) {
+        crumbytesinuse -= t->textlength;
+        free(t->textstring);
+    }
+    t->textstring = NULL;
+    t->textlength = 0;
+}
+
+/* ptr's text becomes the length bytes at text (copied): into the open slab
+   if there is room (a node being read), else its own allocation. */
 void crumtextset(typecbc *ptr, const char *text, unsigned length) {
     typegrantext *t = &ptr->cinfo.granstuff.textstuff;
     char *p = NULL;
 
     if (length > GRANTEXTLENGTH)
         gerror("crumtextset: text crum too long\n");
-    crumtextaccount(t->textlength, length);
-    if (length > 0) {
+    crumtextrelease(ptr);
+    if (length == 0)
+        return;
+    if (!(p = slabtake(alignup(length)))) {
+        crumaccount(length);
         if (!(p = malloc(length)))
             gerror("crumtextset: out of memory\n");
-        movmem(text, p, length);
     }
-    free(t->textstring);
+    movmem(text, p, length);
     t->textstring = p;
     t->textlength = length;
 }
 
-/* Append the length bytes at text to ptr's text. */
+/* Append the length bytes at text to ptr's text (which then has its own
+   allocation). */
 void crumtextappend(typecbc *ptr, const char *text, unsigned length) {
     typegrantext *t = &ptr->cinfo.granstuff.textstuff;
+    unsigned old = t->textlength;
     char *p;
 
     if (length == 0)
         return;
-    if (t->textlength + length > GRANTEXTLENGTH)
+    if (old + length > GRANTEXTLENGTH)
         gerror("crumtextappend: text crum too long\n");
-    crumtextaccount(t->textlength, t->textlength + length);
-    if (!(p = realloc(t->textstring, t->textlength + length)))
+    crumaccount(old + length);
+    if (!(p = malloc(old + length)))
         gerror("crumtextappend: out of memory\n");
-    movmem(text, p + t->textlength, length);
+    movmem(t->textstring, p, old);
+    movmem(text, p + old, length);
+    crumtextrelease(ptr);
     t->textstring = p;
-    t->textlength += length;
+    t->textlength = old + length;
 }
 
 void initgrimreaper(void) {
@@ -543,7 +635,7 @@ void freecrum(typecorecrum *ptr) {
     ptr->prevcrum->nextcrum = ptr->nextcrum;
     if (ptr->height == 0 && ptr->cenftype == GRAN &&
         ((typecbc *)ptr)->cinfo.infotype == GRANTEXT) /* its text goes with it */
-        crumtextset((typecbc *)ptr, NULL, 0);
+        crumtextrelease((typecbc *)ptr);
     --crumnumber;
     efree((char *)ptr);
 }
@@ -626,32 +718,31 @@ void initcrum(INT crumheight, INT enftype, typecorecrum *ptr) {
     createcruminternal(crumheight, enftype, ptr);
 }
 
+/* The size of a crum of crumheight in an enfilade of enftype. */
+size_t crumsize(INT crumheight, INT enftype) {
+    if (crumheight > 0)
+        return sizeof(typecuc);
+    switch (enftype) {
+        case GRAN:
+            return sizeof(typecbc);
+        case SPAN:
+        case POOM:
+            return sizeof(type2dcbc);
+        default:
+#if DEBUG_ALLOC
+            fprintf(stderr, " enftype = %" XU_PRId "\n", enftype);
+#endif
+            gerror("createcrum illegal enftype");
+            return 0;
+    }
+}
+
 typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allocated) {
     typecorecrum *ptr;
-    unsigned crumsize;
+    unsigned nbytes = (unsigned)crumsize(crumheight, enftype);
 
-    if (crumheight == 0) {
-        switch (enftype) {
-            case GRAN:
-                crumsize = sizeof(typecbc);
-                break;
-            case SPAN:
-            case POOM:
-                crumsize = sizeof(/*typecbc*/ type2dcbc);
-                break;
-            default:
-#if DEBUG_ALLOC
-                fprintf(stderr, " enftype = %" XU_PRId "\n", enftype);
-#endif
-                gerror("createcrum illegal enftype");
-                break;
-        }
-    }
-    else {
-        crumsize = sizeof(typecuc);
-    }
     if (!allocated) {
-        ptr = (typecorecrum *)eallocwithtag(crumsize, (tagtype)(crumheight > 0 ? CUCTAG : CBCTAG));
+        ptr = (typecorecrum *)eallocwithtag(nbytes, (tagtype)(crumheight > 0 ? CUCTAG : CBCTAG));
     }
     else {
         ptr = allocated;
@@ -685,21 +776,4 @@ typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allo
     }
     ++crumnumber;
     return (ptr);
-}
-void initqueues(void) {
-    INT i;
-
-    for (i = 0; i < MAXALLOCQUEUEARRAY; i++) {
-        qinit(&allocqueuearray[i]);
-    }
-}
-void dumptable(void) {
-    INT i;
-    INT tmp;
-    fprintf(stderr, "dumptable\n");
-    for (i = 0; i < MAXALLOCQUEUEARRAY; i++) {
-        if (tmp = qlength(&allocqueuearray[i])) {
-            fprintf(stderr, "len of %" XU_PRId " = %" XU_PRId "\n", i, tmp);
-        }
-    }
 }
