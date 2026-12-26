@@ -247,12 +247,13 @@ $(BUILD_DIR)/%_test: $(UNIT_OBJ_DIR)/%_test.o $(UNIT_LIB_OBJS) $(FEBE_OBJS) $(EN
 $(UNIT_OBJ_DIR)/%.o: $(UNIT_DIR)/%.c | $(UNIT_OBJ_DIR)
 	$(CC) $(CPPFLAGS) -I$(UNIT_DIR) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
 
-# The engine tests run again with a tiny crum budget, so that the grim reaper
-# writes crums out and reads them back all the time.  engine-crash.txt is left
+# The engine tests run again with a tiny crum budget, reaped down to half of
+# it (memory.crum_low_water=50; the default, 98, would free little), so that
+# the grim reaper frees crums and they are read back all the time.  engine-crash.txt is left
 # out (a small budget moves its crash points), and so for now is
 # engine-disk.txt: its large-document scenarios lose text under a small
 # budget (the REVIEW note at subtreewriterecurs(); its own scenario shows it).
-SMALLPOOL       := memory.crum_budget=16384
+SMALLPOOL       := memory.crum_budget=16384,memory.crum_low_water=50
 SMALLPOOL_FILES := engine.txt engine-edit.txt
 
 # Shell fragment: run every unit-test driver on its data files (GROUP.txt

@@ -78,6 +78,7 @@ end
 # well, which is why the scenarios above set the default one.
 scenario small-budget-second-link
     set memory.crum_budget=16384
+    set memory.crum_low_water=50
     init
     febe 11~ 11~0.1.1.0.1.0.1~
     febe 11~ 11~0.1.1.0.1.0.2~

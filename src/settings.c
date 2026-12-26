@@ -19,9 +19,9 @@
 #include "settings.h"
 #include "port.h"
 
-size_t crumbudget = 3000000;
+size_t crumbudget = 64000000;
 long long crummaxbytes = 0;
-int crumlowwater = 50;
+int crumlowwater = 98;
 int portname = PORT;
 bool unsafenosync = FALSE;
 char statsfilename[STATSFILENAMEMAX];
