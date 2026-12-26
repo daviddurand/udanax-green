@@ -122,6 +122,14 @@ bool findnumoflinksfromtothreesp(typetask *taskptr, typespanf spanfptr, typespec
     return (TRUE);
 }
 
+/* The first *nptr links of FINDLINKSFROMTOTHREE's (sorted) result whose
+   address is greater than *lastlinkisaptr (all if it is zero); *nptr is
+   set to how many.
+   Fixed: the count was tested only after the first link was taken, so
+   asking for N <= 0 links returned one; and a last link that was not in
+   the result gave nothing.  Now N <= 0 gives none, and paging goes by
+   address, so it continues past a last link that is no longer in the
+   result (behaviour changes). */
 bool findnextnlinksfromtothreesp(typetask *taskptr, typespecset fromvspecset,
                                  typespecset tovspecset, typespecset threevspecset,
                                  typeispan *orglrangeptr, typeisa *lastlinkisaptr,
@@ -129,33 +137,22 @@ bool findnextnlinksfromtothreesp(typetask *taskptr, typespecset fromvspecset,
     INT n;
     typelinkset linkset;
 
-    n = 0;
     *nextlinksetptr = NULL;
     if (!findlinksfromtothreesp(taskptr, spanf, fromvspecset, tovspecset, threevspecset,
                                 orglrangeptr, &linkset))
         return (FALSE);
-    if (iszerotumbler(lastlinkisaptr)) {
-        *nextlinksetptr = linkset;
+    if (!iszerotumbler(lastlinkisaptr)) {
+        while (linkset && tumblercmp(&linkset->address, lastlinkisaptr) != GREATER)
+            linkset = linkset->next;
     }
-    else {
+    n = 0;
+    if (*nptr > 0) {
+        *nextlinksetptr = linkset;
         for (; linkset; linkset = linkset->next) {
-            if (tumblereq(&linkset->address, lastlinkisaptr)) {
-                *nextlinksetptr = linkset->next;
+            if (++n >= *nptr) {
+                linkset->next = NULL;
                 break;
             }
-        }
-    }
-    if (!linkset) {
-        *nextlinksetptr = NULL;
-        *nptr = 0;
-        return (TRUE);
-    }
-    /* REVIEW(c17): the count is tested only after the first link is
-     * taken, so asking for N <= 0 links returns one. */
-    for (linkset = *nextlinksetptr; linkset; linkset = linkset->next) {
-        if (++n >= *nptr) {
-            linkset->next = NULL;
-            break;
         }
     }
     *nptr = n;
