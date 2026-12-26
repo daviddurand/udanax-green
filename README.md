@@ -22,6 +22,7 @@ Requires GNU Make and a C17 compiler (clang or gcc).
     make sanitize        # 'make check' built with -fsanitize=address,undefined
     make WORD_BITS=64    # 64-bit INT
     make PLACES=11       # tumblers of 11 digits (default 16)
+    make BLOCKSIZE=4096  # 4 KB disk blocks (default 1024)
     make check-linux     # gcc + all tests in a native Linux container (Docker)
     make check32         # the same with 32-bit addresses (i386, emulated: slow)
     make ADDRESS_BITS=32 # add -m32 (needs a platform that can link 32-bit)
@@ -34,7 +35,7 @@ Requires GNU Make and a C17 compiler (clang or gcc).
 
 Each configuration builds into its own directory,
 `build/w<WORD_BITS>-a<ADDRESS_BITS|native>/` (with `-p<PLACES>` unless
-`PLACES` is 16, a `-san` suffix for `SANITIZE=1`, which `make sanitize` sets, and `-d<DEBUG>-c<CHECK>` unless
+`PLACES` is 16, `-b<BLOCKSIZE>` unless `BLOCKSIZE` is 1024, a `-san` suffix for `SANITIZE=1`, which `make sanitize` sets, and `-d<DEBUG>-c<CHECK>` unless
 both are `all`), so they can coexist.
 
 ### Debugging output and consistency checks
@@ -75,6 +76,13 @@ unexpected results, add `KNOWN_BUGS_OK=1`:
   version already exceeds.  `enf.enf` files are not portable between
   values.  Unit-test cases for a particular value carry a `pN` prefix
   (`tests/unit/README.md`).
+* **Block size** (`XU_BLOCKSIZE`, `headers/diskformat.h`, set by
+  `BLOCKSIZE=512|1024|...`, a power of two, default 1024): the size of a
+  disk block of `enf.enf`, which also sets the longest text crum
+  (`GRANTEXTLENGTH`, so every text crum in memory grows with it).  Files
+  are not portable between values.  `disk.txt`'s expected values assume
+  1024 (TODO 29), and 4 KB blocks hit a known bug (`src/multiloaf.c`,
+  docs/KNOWN_BUGS.md).
 * **Address size** (`XU_ADDRESS_BITS`): detected from the compiler target;
   `ADDRESS_BITS=32|64` adds `-m32`/`-m64`.  Current macOS SDKs cannot link
   32-bit programs, so 32-bit-address builds must be done elsewhere (e.g. an
@@ -147,9 +155,15 @@ TOML.  The file uses a subset of TOML:
 
     # crum memory (enfilade nodes in core)
     [memory]
-    crum_budget = 3_000_000     # crum bytes kept cached between requests
-    crum_low_water = 50         # once over the budget, reap down to this percent of it
+    crum_budget = 64_000_000    # crum bytes kept cached between requests
+    crum_low_water = 98         # once over the budget, reap down to this percent of it
     crum_max = 0                # never more than this; 0: no limit
+
+    [disk]
+    unsafe_nosync = false       # benchmarks only: skip the syncs of enf.enf
+
+    [stats]
+    file = ""                   # per-request counters for benchmarks; "": none
 
     [daemon]
     port = 55146
@@ -162,10 +176,17 @@ needs more fails, or aborts once it has changed something); after each
 request, if crum memory exceeds the budget, the grim reaper frees crums --
 all of them written by then -- down to `crum_low_water` percent of it.  Small budgets are for tests that must force crums to be
 freed and read back (`memory.crum_budget = 16384`; `make check` runs some
-engine tests a second time that way); production can use gigabytes (sizes are `size_t`: up to
+engine tests a second time that way, with `crum_low_water = 50`); the
+defaults were chosen from the production-size benchmarks
+(`tools/bench.py`, docs/storage.md section 2.11), and production can use gigabytes (sizes are `size_t`: up to
 1 TB with 64-bit addresses, 2 GB with 32-bit ones).  The size of
 `enf.enf` is limited only by the device (and 2^31 blocks).  Settings that
-change the format of `enf.enf` are compile-time (`PLACES`, `WORD_BITS`).
+change the format of `enf.enf` are compile-time (`PLACES`, `BLOCKSIZE`, `WORD_BITS`).
+`disk.unsafe_nosync` and `stats.file` are for benchmarks: the first skips
+the two syncs of each checkpoint (a crash of the machine may then lose or
+corrupt `enf.enf`), the second writes a line of counters per request
+(time, block reads and writes, reaping, crum memory) and a summary at
+exit (`src/stats.c`).
 (This replaces `.backendrc`, which is no longer read.)
 
 ## Layout

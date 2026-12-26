@@ -19,10 +19,12 @@
 #include "settings.h"
 #include "port.h"
 
-size_t crumbudget = 3000000;
+size_t crumbudget = 64000000;
 long long crummaxbytes = 0;
-int crumlowwater = 50;
+int crumlowwater = 98;
 int portname = PORT;
+bool unsafenosync = FALSE;
+char statsfilename[STATSFILENAMEMAX];
 
 typedef enum { S_INT, S_BOOL, S_STRING } settingtype;
 
@@ -52,6 +54,10 @@ static const setting settings[] = {
      "percent of crum_budget the grim reaper frees down to once the budget is exceeded (fewer, larger reaps)"},
     {"memory.crum_max", S_INT, &crummaxbytes, sizeof(crummaxbytes), 0, LLONG_MAX,
      "most bytes of crums (0: no limit); a request that needs more fails (it aborts once it has changed something)"},
+    {"disk.unsafe_nosync", S_BOOL, &unsafenosync, sizeof(unsafenosync), 0, 0,
+     "for benchmarks only: skip the syncs of enf.enf at each checkpoint (a crash of the machine may then lose or corrupt it)"},
+    {"stats.file", S_STRING, statsfilename, sizeof(statsfilename), 0, 0,
+     "write per-request counters and a summary at exit to this file, for benchmarks (tools/bench.py); empty: none"},
     {"daemon.port", S_INT, &portname, sizeof(portname), 1, 65535,
      "TCP port backenddaemon listens on"},
 };

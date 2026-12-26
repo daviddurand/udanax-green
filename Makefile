@@ -10,6 +10,13 @@
 #   PLACES=11..32        digits in a tumbler, NPLACES (default 16; build dir
 #                        gets -p<N> otherwise).  enf.enf files are not
 #                        portable between values.
+#   BLOCKSIZE=512|1024|...  bytes in a disk block, XU_BLOCKSIZE (a power of
+#                        two, at least 512; default 1024, build dir gets
+#                        -b<N> otherwise).  Also sets the longest text crum
+#                        (GRANTEXTLENGTH), so every text crum in memory
+#                        grows with it.  enf.enf files are not portable
+#                        between values.  disk.txt's expected values
+#                        assume 1024 (docs/TODO.md item 29).
 #   ADDRESS_BITS=32|64   add -m32 / -m64; empty (default) = compiler's native
 #                        target.  Note: current macOS SDKs cannot link 32-bit
 #                        programs; ADDRESS_BITS=32 needs a platform that can.
@@ -55,7 +62,7 @@
 #   format         reformat sources with clang-format (via uvx if clang-format
 #                  is not installed)
 #   clean-config   remove the build directory of this configuration only
-#                  (honours WORD_BITS, ADDRESS_BITS, PLACES, SANITIZE, DEBUG,
+#                  (honours WORD_BITS, ADDRESS_BITS, PLACES, BLOCKSIZE, SANITIZE, DEBUG,
 #                  CHECK: e.g. 'make WORD_BITS=64 clean-config')
 #   clean          remove every configuration's build directory (build/);
 #                  keeps compile_commands.json, so clangd keeps working
@@ -83,6 +90,17 @@ ifeq ($(PLACES),16)
 PLACES_TAG :=
 else
 PLACES_TAG := -p$(PLACES)
+endif
+
+BLOCKSIZE    ?= 1024
+ifneq ($(shell [ "$(BLOCKSIZE)" -ge 512 ] 2>/dev/null && \
+               [ $$(( $(BLOCKSIZE) & ($(BLOCKSIZE) - 1) )) -eq 0 ] && echo ok),ok)
+$(error BLOCKSIZE must be a power of two, at least 512)
+endif
+ifeq ($(BLOCKSIZE),1024)
+BLOCK_TAG :=
+else
+BLOCK_TAG := -b$(BLOCKSIZE)
 endif
 
 ifneq ($(filter-out 32 64,$(WORD_BITS)),)
@@ -136,7 +154,7 @@ DBG_TAG := -d$(subst $(space),+,$(call areas_of,$(DEBUG)))-c$(subst $(space),+,$
 endif
 DBG_FLAGS := $(call switch_flags,DEBUG,$(DEBUG)) $(call switch_flags,CHECK,$(CHECK))
 
-BUILD_DIR := build/w$(WORD_BITS)-a$(ADDR_TAG)$(PLACES_TAG)$(SAN_TAG)$(DBG_TAG)
+BUILD_DIR := build/w$(WORD_BITS)-a$(ADDR_TAG)$(PLACES_TAG)$(BLOCK_TAG)$(SAN_TAG)$(DBG_TAG)
 OBJ_DIR   := $(BUILD_DIR)/obj
 
 SRC_DIR := src
@@ -159,6 +177,7 @@ endif
 # -std=c17 is strict ISO C, so POSIX functions (fdopen, select, ...) must be
 # requested explicitly or glibc leaves them undeclared.
 CPPFLAGS += -I$(INC_DIR) -DXU_WORD_BITS=$(WORD_BITS) -DXU_TUMBLER_PLACES=$(PLACES) \
+            -DXU_BLOCKSIZE=$(BLOCKSIZE) \
             -D_XOPEN_SOURCE=700 \
             $(DBG_FLAGS)
 CFLAGS   += $(CSTD) -fno-common $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS) $(SAN_FLAGS)
@@ -228,12 +247,13 @@ $(BUILD_DIR)/%_test: $(UNIT_OBJ_DIR)/%_test.o $(UNIT_LIB_OBJS) $(FEBE_OBJS) $(EN
 $(UNIT_OBJ_DIR)/%.o: $(UNIT_DIR)/%.c | $(UNIT_OBJ_DIR)
 	$(CC) $(CPPFLAGS) -I$(UNIT_DIR) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
 
-# The engine tests run again with a tiny crum budget, so that the grim reaper
-# writes crums out and reads them back all the time.  engine-crash.txt is left
+# The engine tests run again with a tiny crum budget, reaped down to half of
+# it (memory.crum_low_water=50; the default, 98, would free little), so that
+# the grim reaper frees crums and they are read back all the time.  engine-crash.txt is left
 # out (a small budget moves its crash points), and so for now is
 # engine-disk.txt: its large-document scenarios lose text under a small
 # budget (the REVIEW note at subtreewriterecurs(); its own scenario shows it).
-SMALLPOOL       := memory.crum_budget=16384
+SMALLPOOL       := memory.crum_budget=16384,memory.crum_low_water=50
 SMALLPOOL_FILES := engine.txt engine-edit.txt
 
 # Shell fragment: run every unit-test driver on its data files (GROUP.txt

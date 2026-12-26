@@ -1,0 +1,45 @@
+/* Copyright (c) 1979-1999 Udanax.com. All rights reserved.
+
+* This code is licensed under the terms of The Udanax Open-Source License,
+* which contains precisely the terms of the X11 License.  The full text of
+* The Udanax Open-Source License can be found in the distribution in the file
+* license.html.  If this file is absent, a copy can be found at
+* http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
+*/
+/*
+ * stats.h -- per-request counters for benchmarks (src/stats.c; TODO 33,
+ * docs/storage.md section 2.11).
+ *
+ * The counters are always compiled and always counted (a few increments).
+ * With the setting stats.file, dorequest() writes one line per request --
+ * the time it ran, the time of its checkpoint and of the reap after it, the
+ * block reads, writes and syncs, the reaper's work and crum memory -- and a
+ * summary when the program exits.  Without it the only cost is a test per
+ * request.
+ */
+#ifndef XU_STATS_H
+#define XU_STATS_H
+
+#include <stdint.h>
+#include "xanadu.h"
+
+typedef struct {
+    uint64_t syncs;      /* syncenffile() calls (diskalloc.c), made or skipped */
+    uint64_t reapvisits; /* crums the reaper's clock looked at (credel.c) */
+    uint64_t reaps;      /* families (or orgls) it freed: reap() calls */
+} xustatcounters;
+
+extern xustatcounters xustats;
+
+/* Called by dorequest() (xuerror.c): at the start of a request, after it
+   ran, after its checkpoint, and at the end (after the reap). */
+void statsrequeststart(void);
+void statsranrequest(void);
+void statscheckpointed(void);
+void statsrequestend(INT request);
+
+/* credel.c: the most bytes of crums in memory since the last reset. */
+size_t crummemorypeak(void);
+void crummemoryresetpeak(void);
+
+#endif /* XU_STATS_H */

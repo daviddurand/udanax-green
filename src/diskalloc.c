@@ -33,6 +33,8 @@
 #include <unistd.h>
 #include "crum.h"
 #include "coredisk.h"
+#include "settings.h"
+#include "stats.h"
 
 typediskloafptr granfroot = {DISKPTRNULL, 0};
 typediskloafptr spanfroot = {DISKPTRNULL, 0};
@@ -258,6 +260,9 @@ bool readcheckpoint(int fd) {
  * and then fsync() is the best there is.
  */
 static void syncenffile(int fd) {
+    ++xustats.syncs;
+    if (unsafenosync) /* benchmarks only (settings.c) */
+        return;
 #if defined(F_FULLFSYNC)
     if (fcntl(fd, F_FULLFSYNC) == 0)
         return;

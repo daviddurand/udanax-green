@@ -87,7 +87,7 @@
 # with nothing to reap, it allocates anyway (up to memory.crum_max).
 scenario ealloc-beyond-the-budget
     ealloc 10 100
-    ealloc 50000 100                # 5 MB: more than the 3 MB default budget
+    ealloc 50000 100                # 5 MB
     ealloc 1000 4000                # larger than any free queue's size class
 end
 
@@ -260,11 +260,12 @@ scenario no-disk-write-in-a-request
 end
 
 # Between requests, once crum memory exceeds memory.crum_budget, the reaper
-# frees it down to memory.crum_low_water percent of the budget (default 50;
-# it only frees: everything is checkpointed); during a request memory
-# grows instead.
+# frees it down to memory.crum_low_water percent of the budget (default 98;
+# 50 here; it only frees: everything is checkpointed); during a request
+# memory grows instead.
 scenario crum-memory-trimmed-between-requests
     set memory.crum_budget=16384
+    set memory.crum_low_water=50
     init
     febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
     febe 0~0.1.1.0.1.0.1~0.1.1~1~t40~0123456789012345678901234567890123456789~ 0~

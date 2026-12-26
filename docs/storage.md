@@ -44,12 +44,16 @@ Run-time settings live in `src/settings.c` (the table) and
 the file given with `-c FILE`) changes some, and `-o KEY=VALUE` options
 (repeatable) change them again; `-o help` prints them all as TOML.  An
 unknown key, a value of the wrong type or out of range stops the program.
-The storage-related settings are `memory.crum_budget` (default 3,000,000
-bytes) and `memory.crum_max` (default 0, no limit); see section 2.8.
+The storage-related settings are `memory.crum_budget` (default 64,000,000
+bytes; 3,000,000 until TODO 33), `memory.crum_low_water` (default 98;
+50 until TODO 33) and `memory.crum_max` (default 0, no limit); see
+section 2.8.  Two settings are for benchmarks (section 2.11):
+`disk.unsafe_nosync` skips the syncs of each checkpoint, and `stats.file`
+writes per-request counters.
 
 Settings that change the format of `enf.enf` are compile-time, so that a
 file can never be opened by a build that would misread it:
-`XU_BLOCKSIZE` (`headers/diskformat.h`), `PLACES` / `XU_TUMBLER_PLACES`
+`XU_BLOCKSIZE` (`headers/diskformat.h`; `make BLOCKSIZE=N`), `PLACES` / `XU_TUMBLER_PLACES`
 (digits per tumbler), `WORD_BITS` and `ADDRESS_BITS` (`headers/config.h`,
 the Makefile).  The block size and the number of tumbler places are
 recorded in every checkpoint slot and checked when the file is opened.
@@ -401,9 +405,11 @@ and beyond `memory.crum_max` (if set) the request fails with
 which the per-request checkpoint makes safe.  After each request, and
 after its checkpoint, if crum memory exceeds `memory.crum_budget`,
 `reaptobudget()` calls `grimlyreap()` until it is within
-`memory.crum_low_water` percent of the budget (default 50) or nothing
-more can be reaped: the reaper's clock scan costs time in proportion to
-the crums in memory, so it runs once per many requests, not after each.
+`memory.crum_low_water` percent of the budget (default 98) or nothing
+more can be reaped.  The total time spent reaping hardly depends on the
+low-water mark, but the length of one reap does (it frees the budget
+times (100 - low water) percent): 98 keeps each pause short (section
+2.11).
 Every crum is unmodified then, so reaping only frees memory; a write to
 `enf.enf` while the reaper runs (or while a request runs) aborts
 (`diskwritesforbidden`, checked in `diskwritehook()`).  The budget is
@@ -541,7 +547,7 @@ Most of the wall time is now the two full syncs per changing request
 (about 12 ms here).
 
 **The incremental space map** (TODO 32, 2026-12-25; same sessions and
-machine, `tools/bench-inserts.py`):
+machine, `tools/bench-inserts.py`, now `tools/bench.py`'s long session):
 
 | N | before: time (CPU) | map blocks written | after: time (CPU) | map blocks written |
 |---|---|---|---|---|
@@ -567,7 +573,8 @@ What remains:
   syncs dominate the wall time (TODO 4).
 
 **Each fresh block written once** (TODO 34, 2026-12-25; same sessions and
-machine, `tools/bench-inserts.py`, block writes counted by ad-hoc
+machine, `tools/bench-inserts.py` (now `tools/bench.py`'s long session),
+block writes counted by ad-hoc
 instrumentation; section 2.5):
 
 | N | before: time (CPU) | block writes (per checkpoint) | after: time (CPU) | block writes (per checkpoint) |
@@ -580,6 +587,121 @@ The writes of a checkpoint are now the blocks it changed (loaves and
 space map) and the slot: 24 times fewer at 8,000 inserts, and a quarter
 of the CPU time.  The wall time does not change: it is the two full syncs
 per request (TODO 4); and `enf.enf` is the same size (TODO 28, 36).
+
+### 2.11 Production-size benchmarks (TODO 33)
+
+Measured 2026-12-25 on the same machine as section 2.10 (macOS, APFS),
+32-bit words, `DEBUG=none CHECK=none`, with `tools/bench.py`.
+
+**How to run them.**  `tools/bench.py run` builds the timing backend for
+each block size (`make DEBUG=none CHECK=none BLOCKSIZE=N`), runs the
+suite for each crum budget and appends the results to
+`bench-results.json`; `tools/bench.py report FILE` prints them as Markdown.
+Options choose the sizes, budgets and block sizes (`--sizes`,
+`--budgets` in MB, `--blocks`), the long session's length (`--long-n`),
+other settings (`--set memory.crum_low_water=90`), and whether to keep the
+syncs (`--sync`); the whole default sweep (3 sizes, 4 budgets, 2 block
+sizes) takes about five minutes.  The docstring of the script describes the
+workloads in full.
+
+**Instrumentation.**  Two run-time settings, both off by default:
+`stats.file = "PATH"` makes `dorequest()` write one line per request --
+the microseconds it ran, of its checkpoint and of the reap after it; the
+block reads (misses of the block cache) and writes, and the syncs; the
+crums the reaper's clock looked at and the families it freed; peak and
+final crum memory -- and a summary at exit with the totals, the longest
+reap and request, peak crum memory, the peak RSS and the CPU time
+(`src/stats.c`; the counters are always compiled, and with no file cost a
+test per request).  `disk.unsafe_nosync = true` skips the syncs: they take
+7 to 11 ms per changing request here, which would make production-size
+runs take hours and hide the engine's own costs.  Unless stated
+otherwise the numbers below are without the syncs.
+
+**Workloads.**  `small` is 200 documents of 4 KB, `medium` 2,000 documents
+of 8 KB (16.4 MB of text), each with versions (one per ten documents,
+each edited a little) and as many links as documents (from 20 characters
+of one document to 20 of another).  A `load` session creates them (text
+in inserts of 800 characters); then each workload runs in its own backend
+on a copy of the loaded `enf.enf`, so it starts with a cold cache: `edit`
+(5 requests per document on documents chosen with a Zipf distribution,
+s = 1.1: half inserts of 40 characters, deletes, rearranges, copies and
+retrievals), `read-hot` (10 retrievals of 200 characters per document,
+Zipf), `read-cold` (the same, uniform), `links` (follow each link and
+retrieve its target, find the documents containing random spans, compare
+each version with its original).  `long` is the session of sections 2.10
+and 2.5: 8,000 inserts of 40 characters at random places in one document,
+each retrieved.  Every reply is checked.
+
+**The crum budget** (1 KB blocks; low-water mark 50, the default before
+these benchmarks; CPU seconds, the longest reap, peak RSS):
+
+| budget | medium load | medium edit | medium read-cold: block reads | long: CPU (of which reaping) | long: reaps, longest | long: RSS |
+|---|---|---|---|---|---|---|
+| 3 MB | 2.0 s | 3.0 s, 0.6 ms, 19 MB | 101,352 | 8.3 s (4.0 s) | 410, 22 ms | 13 MB |
+| 16 MB | 2.1 s | 3.3 s, 4.1 ms, 34 MB | 57,618 | 8.9 s (4.5 s) | 63, 131 ms | 28 MB |
+| 64 MB | 2.2 s | 2.9 s, 19.6 ms, 82 MB | 22,415 | 7.3 s (3.2 s) | 10, 597 ms | 80 MB |
+| 256 MB | 2.1 s | 2.9 s, 0, 108 MB | 22,415 | 4.1 s (0.2 s) | 1, 220 ms | 278 MB |
+
+* The medium database's crums take 63 MB when all are in memory after
+  the load (four times the text: every text crum carries a
+  `GRANTEXTLENGTH` array), 88 MB after the edits.  From 64 MB on, reads
+  only fill the cache: uniform reads miss 4.5 times less than at 3 MB.
+  The misses cost little time here because the operating system's cache
+  serves them; on a cold disk they would not.
+* Many small documents make shallow trees, and reaping them is cheap: at
+  most 20 ms per reap, under 3% of the editing time (in the short read
+  sessions at 3 MB, up to a fifth of their 0.4 s).  One long document is the
+  bad case: its POOM is read back and reaped at every request (churn),
+  1.4 million families at 3 MB, about 3 microseconds and 36 crums looked
+  at each, half of the CPU time.  Only a budget that holds the whole
+  document (256 MB) removes it -- what TODO 35 changes.
+* **The low-water mark** sets the length of a reap, not the total
+  (long session, total reap time and longest reap):
+
+  | budget | 50% | 90% | 98% |
+  |---|---|---|---|
+  | 16 MB | 4.5 s, 131 ms | 4.5 s, 35 ms | 4.4 s, 11 ms |
+  | 64 MB | 3.2 s, 597 ms | 3.2 s, 198 ms | 2.9 s, 47 ms |
+  | 256 MB | 0.2 s, 220 ms | 0.1 s, 122 ms | 0.1 s, 82 ms |
+
+* A reap runs before the reply is sent (`dorequest()`), so its pause
+  delays the reply of the request that crossed the budget (TODO 38).
+
+**The block size** (medium, 64 MB; 4 KB against 1 KB): the load reads
+37,452 blocks instead of 55,811 and writes 3.4 blocks per checkpoint
+instead of 4.7, for slightly more CPU (2.5 s against 2.2 s), but
+`enf.enf` is 1.7 times larger (56 MB against 33 MB: with loaves, a 4 KB
+block keeps more dead loaves alive), and the medium edit and long
+sessions abort: a fresh block is chosen for a loaf by its free space
+alone, so small loaves in a 4 KB block pass `MAXLOAVESPERBLOCK` (the
+REVIEW note in `partialdiskalloc()`, `src/multiloaf.c`).  The block size
+is to be chosen again once TODO 36b has changed what a block holds.
+
+**The syncs** (small and long, 3 MB and 64 MB, `--sync`): the long session
+takes 107 to 110 s of wall time instead of 7 to 8 s, and 30 s of CPU
+instead of 7 to 8 s (the syncs' system time; the reaper's measured time
+also grows, from 4.0 to 10.0 s at 3 MB, presumably the processor slowing
+down around each sync); the small load takes 17 s instead of 0.2 s.
+Fewer checkpoints (TODO 4) are what reduces this.
+
+**The defaults** chosen from these with the user: `memory.crum_budget` 64
+MB and `memory.crum_low_water` 98; `XU_BLOCKSIZE` stays 1 KB.  The
+baselines for TODO 35 and 36 (1 KB blocks, 64 MB, low-water 98):
+
+| workload | requests | CPU s | reap s | reaps | longest reap | p99 request | block reads | writes per checkpoint | peak crums | RSS | `enf.enf` |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| medium load | 35,200 | 2.1 | 0 | 0 | -- | 0.41 ms | 55,811 | 4.7 | 62.6 MB | 75 MB | 33.2 MB |
+| medium edit | 11,293 | 2.9 | 0.02 | 21 | 11.6 ms | 0.84 ms | 76,192 | 9.7 | 64.0 MB | 83 MB | 68.7 MB |
+| medium read-hot | 21,625 | 0.2 | 0 | 0 | -- | 0.02 ms | 12,481 | -- | 21.9 MB | 32 MB | 33.2 MB |
+| medium read-cold | 22,000 | 0.3 | 0 | 0 | -- | 0.02 ms | 22,415 | -- | 35.8 MB | 47 MB | 33.2 MB |
+| medium links | 6,120 | 0.2 | 0 | 0 | -- | 0.41 ms | 14,389 | -- | 26.2 MB | 36 MB | 33.2 MB |
+| long (8,000 inserts) | 16,002 | 6.9 | 2.86 | 215 | 38.7 ms | 4.25 ms | 84,449 | 9.1 | 64.2 MB | 80 MB | 24.8 MB |
+
+What TODO 35 and 36 should show against them: the long session's reap
+time (the churn) and the longest reap; `enf.enf` (33 MB for 16.4 MB of
+text after the load, 69 MB after 11,000 small edits: the file grows
+faster than the text, `NEW-diskspace.c:space-leaks`); peak crums (the
+fixed text arrays); block reads and writes (the fan-out).
 
 ## 3. The design we are moving to
 
@@ -732,7 +854,10 @@ fan-out) and scans all the crum's brothers, and it does so once for each
 member of a family, so a pass costs the square of the fan-out per family;
 a family whose sons have sons in memory cannot go, so trees are freed one
 level per lap.  With fan-out 4 to 6 and the default 3 MB budget this was
-9 to 12% of the CPU of a long session; with fan-out 35 to 140 and a
+9 to 12% of the CPU of a long session with the syncs, and about half of
+it without them (section 2.11: 4.0 s of 8.3 s; 1.4 million families freed
+and read back, at 36 crums looked at each); at 64 MB with a low-water mark
+of 50, one reap paused for 0.6 s.  With fan-out 35 to 140 and a
 production budget of millions of crums, one reap to the low-water mark
 would pause for seconds.  The replacement:
 
@@ -753,11 +878,12 @@ would pause for seconds.  The replacement:
   modified node is then written to a fresh block before it is freed.
 
 **Sizes.**  Tests keep small sizes, which exercise splitting and reaping
-(a 16 KB crum budget, 1 KB blocks); production-size benchmarks (TODO 33)
-give the baselines, and the production defaults of the crum budget and
-the block size are chosen from them (TODO 14, 29) -- and re-checked after
-each change to allocation or layout (TODO 35, 36a, 36b, 37), since each
-moves the best sizes.
+(a 16 KB crum budget, 1 KB blocks); the production-size benchmarks
+(section 2.11) are the baselines.  From them the crum budget became 64 MB
+and the low-water mark 98%; the block size stays 1 KB until this layout
+(TODO 36b) changes what a block holds.  They are re-run after each change
+to allocation or layout (TODO 35, 36a, 36b, 37), since each moves the
+best sizes.
 
 **SSDs.**  An SSD never overwrites in place: it programs NAND pages (4 to
 16 KB) and erases much larger erase blocks, remapping every write in its
@@ -767,7 +893,8 @@ different times must have its live pages copied out before it is erased.
 For a copy-on-write tree that means: a block size matching the device's
 write unit (likely 4 KB, perhaps 8 to 16 KB on QLC drives -- smaller
 blocks save no wear, larger ones write more per update, while depth falls
-only logarithmically; to be measured, TODO 33); each checkpoint's blocks
+only logarithmically; measured once (section 2.11), to be measured again
+after TODO 36b); each checkpoint's blocks
 written contiguously, so that they fill pages together and die together
 (TODO 37); and fewer syncs, since each one flushes the drive's cache --
 group commit (TODO 4) is the main lever for both wall time and wear.
@@ -785,7 +912,7 @@ numbers to places (as in the Bw-tree) would stop the address change at
 one entry, but not the width changes, so it is not planned.
 
 **Stages** (TODO 33 to 36, in the order of `docs/PLAN.md`): each fresh block
-written once per checkpoint (done); production-size benchmarks; the reaper by
+written once per checkpoint (done); production-size benchmarks (done); the reaper by
 node, before the fan-out grows; fan-out by bytes with loaves kept; then,
 in one step and one format change (format 7), the apex in its father's
 record and one node per block, with the slab per node and

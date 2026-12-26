@@ -4,6 +4,7 @@
 #include <setjmp.h>
 #include <stdarg.h>
 #include "xanadu.h"
+#include "stats.h"
 
 /* The request being run by xu_runrequest(), if any.  The backend is single
    threaded and runs one request at a time. */
@@ -93,13 +94,17 @@ xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr) {
 void dorequest(typetask *taskptr, typerequest request) {
     xu_status code;
 
+    statsrequeststart();
     code = xu_runrequest(requestfns[request], taskptr);
     if (code != XU_OK) {
         fprintf(stderr, "Error: request %" XU_PRId " failed (%s): %s\n", (INT)request,
                 xu_statusname(code), xu_failmessage());
         abort();
     }
+    statsranrequest();
     requestcheckpoint();
+    statscheckpointed();
     unpinorgls(taskptr);
     reaptobudget();
+    statsrequestend((INT)request);
 }
