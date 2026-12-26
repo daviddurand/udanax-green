@@ -93,6 +93,9 @@ bool link2sporglset(typetask *taskptr, typeisa *linkisa, typesporglset *sporglse
         return (TRUE);
     }
     else {
+        /* REVIEW(c17): an end with no pieces (e.g. a link made without a
+         * three-end) is reported as a failure, the same as a link that does
+         * not exist: FOLLOWLINK of it replies "?" instead of an empty set. */
         return (FALSE);
     }
 }
