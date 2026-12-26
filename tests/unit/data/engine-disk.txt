@@ -655,7 +655,7 @@ scenario disk-space-is-reused
 end
 
 # Text inserted and deleted again, each written out: the file grows by the
-# text (the granfilade keeps all content, deleted or not), but no loaf is
+# text (the granfilade keeps all content, deleted or not), but no node is
 # left that no tree reaches.
 scenario deleted-text-leaves-no-orphans
     init
@@ -700,7 +700,7 @@ scenario deleted-text-leaves-no-orphans
 end
 
 # All the text of a document whose enfilade has several levels.  Deleting it
-# orphans the loaves of the POOM's subtrees (9 here): no tree reaches them.
+# orphans the nodes of the POOM's subtrees: no tree reaches them.
 # deletend() releases them as it frees the subtrees (releaseorphans(),
 # disksweep.c).
 scenario delete-everything-of-a-large-document
@@ -871,9 +871,9 @@ end
 
 # Large deletes, each its own request, with a small crum budget (the reaper
 # frees crums between requests): each removes whole subtrees of the POOM,
-# whose loaves deletend() releases as it frees them (releaseorphans(),
-# disksweep.c).  Every checkpoint checks (CHECK_DISK) that no live loaf is
-# left that no tree reaches.
+# whose blocks deletend() releases as it frees them (releaseorphans(),
+# disksweep.c).  Every checkpoint checks (CHECK_DISK) that no node block
+# is left that no tree reaches.
 scenario large-deletes-of-subtrees-on-disk
     set memory.crum_budget=16384
     set memory.crum_low_water=50

@@ -18,7 +18,8 @@ remove it here.
    `fanout-fragmented-poom` scenario in `tests/unit/data/engine.txt` sets a
    large budget because of this.)
 
-2. **What is left of the CPU at 4 KB blocks.**  The long session at 4 KB
+2. **What is left of the CPU at 4 KB blocks.**  (Measured again after TODO
+   36b: open question 2, below.)  The long session at 4 KB
    (1.9 s) is now mostly the checkpoint -- packing the modified nodes
    (`uniqueoutloaf()`) and `fitsubtree()`'s `toomanysons()` ->
    `sonsbytes()` for every modified crum -- and `recombinepm()`'s
@@ -71,23 +72,55 @@ remove it here.
    Not measured: the benchmarks' link documents are not edited after the
    links are made.
 
+## From TODO 36b (one node per block), 2026-12-26
+
+7. **The checkpoint's time is its writes.**  Without the syncs, writing
+   the blocks of the checkpoints (`writecheckpoint()`: the nodes, the map
+   pages, the slot, one `pwrite()` each) takes 0.35 to 0.85 s per
+   benchmark session, 31 to 71% of the request time; packing takes 0.08 to
+   0.25 s and `fitsubtree()` 0.05 to 0.14 s.  One node per block writes
+   about half as many blocks again per checkpoint as loaves did (small
+   nodes no longer share a block).  TODO 37 (a contiguous run per
+   checkpoint) would allow one `pwritev()` per checkpoint.
+
+8. **RSS with small budgets.**  With slabs (TODO 36b) the peak RSS of the
+   long session with a 3 MB budget is 13 MB instead of 8 (crum memory
+   itself is the same): slabs of many sizes, freed and allocated as the
+   reaper churns, fragment the heap where the per-size free queues reused
+   blocks of one size.  Rounding slab sizes to powers of two gave 12.5 MB
+   and more block reads, so it was not kept.  At the default 64 MB the
+   RSS is lower than before.  Only small budgets are affected.
+
+9. **Reads with a small budget.**  The long session with a 3 MB budget
+   reads 25% more blocks after TODO 36b (38,412 instead of 30,764): the
+   reaper frees nodes whose sons are read back a block each, where
+   several small loaves used to share a block.  At 64 MB it reads none.
+
+10. **Size-dependent test bounds.**  `engine.txt`'s tree heights and
+    blocks per checkpoint (`a-checkpoint-writes-each-block-once`,
+    `fanout-fragmented-poom`) assume 1 KB blocks and 16 tumbler places: at
+    512-byte blocks they fail before and after TODO 36b, and with 32
+    places one more block per checkpoint is written than allowed.  Either
+    per-configuration expected values (a `bN` prefix like `pN`) or bounds
+    derived from the block size would let `make check` run those builds
+    (TODO 29).
+
 ## Open questions
 
-Decisions still to be made, raised by the notes above (numbers refer to
-the TODO 39 section).
+Decisions still to be made, raised by the notes above (numbers 1 to 6
+refer to the TODO 39 section).
 
 1. **Should recombine read reaped sons in to merge fragments?**  Under a
    small crum budget the fragments next to reaped brothers are never
    merged (note 1).  Reading them in costs block reads at the time and
    saves nodes, reads and writes later.  Always, never, or only when the
    fragment is small (say under a quarter of a loaf)?
-2. **Fold the size check into packing?**  `fitsubtree()` computes the
-   size of every modified node with `sonsbytes()` before the checkpoint
-   packs the same node (note 2).  Checking the size while packing, and
-   splitting only when the packed loaf does not fit, would remove one pass
-   per modified node -- most of what is left of the CPU at 4 KB blocks.
-   Worth doing now, or with TODO 36b, which changes what a node is on
-   disk?
+2. **Fold the size check into packing?**  Settled with TODO 36b: no, not
+   now.  Measured after it (`docs/storage.md` section 2.11),
+   `fitsubtree()` takes 0.05 to 0.14 s of a session (3 to 7% of the CPU),
+   while the checkpoint's time is nearly all the writing of its blocks
+   (note 7).  Worth revisiting if the fan-out grows a lot (larger blocks)
+   and the writes get cheaper (TODO 37).
 3. **Replace the one-son-at-a-time relief of over-full crums during a
    cut?**  `peeloffcorrectson()` (note 3) is rarely reached now; leave it,
    or replace it with one split by V (`splitcrumnd()`) followed by

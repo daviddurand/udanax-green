@@ -106,9 +106,10 @@ in the middle of a request (item 2), are done: see docs/storage.md
     budget is done (64 MB and a low-water mark of 98%, from the
     production-size benchmarks, `docs/storage.md` section 2.11).  Left:
     the disk block size (`XU_BLOCKSIZE`, 1 KB; `make BLOCKSIZE=N`), which
-    also limits crum size (item 29), to be chosen again with
-    `tools/bench.py` after item 36b; the daemon's client limit
-    (`MAX_PLAYERS`, 25 in `socketbe.c`).  Changing the block size changes
+    also limits crum size (item 29): measured again after item 36b and
+    kept at 1 KB (smallest file, least CPU loading); to be chosen again
+    after items 37 and 41, which change what larger blocks cost; the
+    daemon's client limit (`MAX_PLAYERS`, 25 in `socketbe.c`).  Changing the block size changes
     the `enf.enf` format (allowed: there are no other clients).
 
 ## Daemon
@@ -124,8 +125,8 @@ in the middle of a request (item 2), are done: see docs/storage.md
 
 ## Disk store (`enf.enf`)
 
-16. **Explicit byte order** for the raw structures (file header, block
-    header, free-space table), which are now in host byte order.
+16. **Explicit byte order** for the raw structures (the checkpoint slots
+    and the space-map blocks), which are now in host byte order.
 ## Tests
 
 18. **Engine-level tests** for the code that is still untested: links and
@@ -152,8 +153,8 @@ in the middle of a request (item 2), are done: see docs/storage.md
 ## Storage management
 
 28. **Storage management, stage 2** (after items 2-4): incremental
-    compaction.  *Superseded by item 36* (one node per block): dead space
-    then goes away with its node's block, and underfilled nodes are
+    compaction.  *Superseded by item 36* (one node per block, done): dead
+    space goes away with its node's block, and underfilled nodes are
     recombine's job; what may remain is clustering a document's blocks.
     Kept as the record of the loaf design.  Propagate storage use up the trees like widths -- for
     each node, its subtree's live bytes and the bytes of the blocks they
@@ -170,41 +171,24 @@ in the middle of a request (item 2), are done: see docs/storage.md
     setting like `PLACES`, recorded in the header and checked at open; a
     runtime value would need the arrays sized by `NUMBYTESINLOAF` to go).
     Larger blocks suit SSDs, which care more about write size than
-    locality, and raise the largest loaf.  With a checkpoint per editing
+    locality, and raise the largest node.  With a checkpoint per editing
     request (item 2, done), a checkpoint writes its new blocks as one
     sequential batch.  Overlaps item 14.
-    (The fan-out follows the block size since item 36a: it is by bytes.)
+    (The fan-out follows the block size since item 36a: it is by bytes;
+    since item 36b a block holds one node.)
     Testing: small blocks stress the disk code as a small crum budget
     stresses the reaper (more block boundaries, frees and crash points;
-    deeper trees and more splits), so `make
-    check` should also run a 512-byte-block build, and a large-block one
-    for the per-block limits (`MAXLOAVESPERBLOCK`, the 3-byte loaf
-    length).  `make BLOCKSIZE=N` builds them (own build directory); the
-    engine and smoke tests pass at 512 and 4096, but `disk.txt`'s expected
-    values (file sizes, block numbers, 600-byte loaves) assume 1 KB.  4 KB
-    blocks hit `NEW-multiloaf.c:loaves-per-block` in the benchmarks until
-    item 36a (fewer, larger loaves since).  With `PLACES=32`, the
+    deeper trees and more splits), so `make check` should also run a
+    512-byte-block build, and a large-block one.  `make BLOCKSIZE=N`
+    builds them (own build directory); the smoke tests pass at 512 and
+    4096, but `disk.txt`'s expected values (file sizes, block numbers,
+    node sizes) assume 1 KB, and so do some bounds of `engine.txt` (tree
+    heights and blocks written per checkpoint in
+    `a-checkpoint-writes-each-block-once` and `fanout-fragmented-poom`:
+    at 512 they fail, as they did before item 36b).  With `PLACES=32`, the
     `crummemory` bounds of `engine-disk.txt` (the two apexes, 1024 bytes)
-    are too small: larger crums.
-36. **One node per block** (docs/storage.md section 3.2): the sons of an
-    upper crum fill exactly one block, so a block dies exactly when its
-    node is rewritten and dead space needs no compaction (replaces item
-    28).  Step a, the fan-out by bytes with loaves kept, is done
-    (docs/storage.md sections 2.4 and 2.11).  What is left:
-    b. *The apex in its father's record and one node per block, together,
-       as one step* (format 7): a POOM's apex in its orgl crum, the global
-       apexes in the slot; disk pointers become block numbers; inside
-       numbers, `multiloaf.c`, loaf masks and live bytes go; the space map
-       shrinks to state and owner per block; one slab per node (the
-       reaper's unit since item 35, so that freeing a node is one `free()`)
-       and variable-length text in memory (each text crum now carries an
-       863-byte array).  Show that `enf.enf` stays proportional to the live
-       data.
-    After it, and after item 37, re-run the production-size
-    benchmarks (`tools/bench.py`, docs/storage.md section 2.11, including
-    the block-size sweep) and
-    revisit the default crum budget and block size: each of these changes
-    what the best sizes are.
+    are too small: larger crums; and `fanout-fragmented-poom` writes 9
+    blocks per checkpoint where it allows 8.
 37. **Allocate each checkpoint's fresh blocks contiguously.**
     `diskalloc()` takes the lowest free blocks, so a checkpoint's blocks
     are scattered over the file and each lands in its own OS page and its
@@ -213,8 +197,8 @@ in the middle of a request (item 2), are done: see docs/storage.md
     sequential write whose pages die together -- the cheapest case for an
     SSD's flash translation layer.  Later: separate hot nodes (the upper
     levels, rewritten by nearly every checkpoint) from cold ones (leaves).
-    After item 36b, where every node is a block from `diskalloc()`;
-    re-run the size benchmarks after it.
+    Every node is a block from `diskalloc()` since item 36b; re-run the
+    size benchmarks after it.
 38. **Reap after the reply.**  `dorequest()` (`src/xuerror.c`) runs the
     reaper (`reaptobudget()`) before the front end sends the reply, so the
     request that takes crum memory over the budget waits for the whole
@@ -226,6 +210,18 @@ in the middle of a request (item 2), are done: see docs/storage.md
     no input is waiting; the daemon would still make the next client wait.
     Item 35 (done) shortened the reaps themselves: at most 0.7 ms at 64 MB
     in the benchmarks, so this matters less now.
+41. **Small POOMs inline in their orgl crums.**  With one node per block
+    (item 36b, done) a document's POOM of a single leaf takes a whole
+    block: in the medium benchmark set 4,201 such blocks (2,200 documents
+    and 2,000 links) are 6% full with 1 KB blocks (4.3 MB of a 25.7 MB
+    file) and 1% with 4 KB blocks (17 MB of 42.5), so the file is 1.57
+    times the text at 1 KB but 2.6 at 4 KB (`docs/storage.md` section
+    2.11).  Keep a POOM whose only node is small in its orgl crum's record,
+    next to the apex record, as part of the granfilade leaf (which then
+    holds fewer orgl crums), and give it a block of its own when it grows;
+    or another way of not paying a block per small document.  This is what
+    stands between larger blocks (item 14, item 29) and a file
+    proportional to the text.
 
 ## Links and version comparison
 

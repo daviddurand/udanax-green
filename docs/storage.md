@@ -20,17 +20,23 @@ so.
   the granfilade, a mapping entry in a POOM or the spanfilade.
 * **Apex** (*fullcrum*) -- the root crum of an enfilade.
 * **Orgl** -- the POOM of one document, link, account or node, hanging
-  from a bottom crum of the granfilade (`typegranorgl`).  The granfilade
-  and spanfilade themselves are written to disk as if they were orgls.
-* **Loaf** -- the packed sons of one upper crum, as stored on disk.  An
-  upper crum's `sonorigin` names its loaf; a crum whose sons are not in
-  memory has `leftson == NULL` and a valid `sonorigin`.
+  from a bottom crum of the granfilade (`typegranorgl`), which holds its
+  apex record.  The granfilade and spanfilade themselves are written to
+  disk as if they were orgls; their apex records are in the checkpoint
+  slot.
+* **Node** -- the sons of one upper crum, as stored on disk: one node per
+  block (TODO 36b).  An upper crum's `sonorigin` names its node's block; a
+  crum whose sons are not in memory has `leftson == NULL` and a valid
+  `sonorigin`.  (Until TODO 36b the packed sons were a **loaf**, and
+  several loaves could share a block; the word survives in function and
+  type names: `uniqueoutloaf()`, `inloaf()`, `typediskloafptr`.)
+* **Apex record** -- an apex as its father records it (`typeapexrecord`):
+  its height, wid, dsp and the block of its sons.  An apex has no block of
+  its own.
 * **Block** -- the unit of I/O and allocation in `enf.enf`,
-  `XU_BLOCKSIZE` bytes (1024; `headers/diskformat.h`).  Several loaves can
-  share a block.
-* **Disk pointer** (`typediskloafptr`) -- a block number and the index of
-  a loaf inside that block (`insidediskblocknumber`).
-* **Humber** -- the variable-length integer encoding used inside loaves
+  `XU_BLOCKSIZE` bytes (1024; `headers/diskformat.h`).
+* **Disk pointer** (`typediskloafptr`) -- a block number.
+* **Humber** -- the variable-length integer encoding used inside nodes
   (`src/tumbleari.c`).  It holds at most 32 bits.
 * **Checkpoint** -- a consistent state of the whole store, named by one of
   the two checkpoint slots at the start of the file.
@@ -68,30 +74,39 @@ fields, everything else is humbers), but with `WORD_BITS=64` a value of
 | Blocks | Contents |
 |---|---|
 | 0, 1 | checkpoint slots (`typecheckpointslot`, `headers/coredisk.h`) |
-| 2 .. (`FIRSTDATABLOCK`) | loaves, and the blocks of the space map |
+| 2 .. (`FIRSTDATABLOCK`) | one node per block, and the blocks of the space map |
 
-Format 6 has no fixed area besides the slots.  The slot names the root
-of the space map (section 2.7), a tree of map blocks
-(`typespacemapblock`) with a record for each block in use.  Every block
-below the slot's high-water mark that the map does not list is free.
-(Format 5 kept the map as a chain of blocks rewritten whole at each
-checkpoint; format 4 and earlier had a free-block bitmap in blocks 2..51,
-which capped the file at 409,536 blocks, about 400 MB, and was rewritten
-in place at each checkpoint.)
+Format 7 (TODO 36b) has no fixed area besides the slots.  The slot names
+the root of the space map (section 2.7), a tree of map blocks
+(`typespacemapblock`) with a bit for each block that holds a node.  Every
+block below the slot's high-water mark that the map does not list, and
+that is not a map block, is free.  Free blocks at the end of the file are
+cut off after each checkpoint (`trimfile()`, section 2.7).  (Format 6
+packed several loaves into a block and kept a 16-byte record per block in
+the map; format 5 kept the map as a chain of blocks rewritten whole at
+each checkpoint; format 4 and earlier had a free-block bitmap in blocks
+2..51, which capped the file at about 400 MB, rewritten in place at each
+checkpoint.)
 
-The roots of the granfilade and spanfilade are ordinary loaves, found
-through the checkpoint slot.  (They used to live at fixed blocks and be
-rewritten in place, one after the other, so a crash between the two left a
-new granfilade with an old spanfilade.)
+The apexes of the granfilade and the spanfilade are recorded in the slot
+itself, a POOM's apex in its orgl crum in the granfilade (section 2.4).
+(The roots used to be loaves at fixed blocks, rewritten in place one after
+the other, so a crash between the two left a new granfilade with an old
+spanfilade; then apex loaves named by the slot, until TODO 36b.)
 
 ### 2.3 Checkpoint slots
 
-Each slot holds a magic number (`ENFMAGIC`, "XUG1"), the format
-(`ENFFORMAT` = 6), a 64-bit sequence number, the block size, the number of
-tumbler places, the disk pointers of the granfilade and spanfilade roots,
-the high-water mark, the space map's root block, its level and the map's
-geometry (section 2.7), and an FNV-1a checksum of all the bytes before it
-(`enfchecksum()` in `src/diskalloc.c`).
+A slot is a whole block: a magic number (`ENFMAGIC`, "XUG1"), the format
+(`ENFFORMAT` = 7), a 64-bit sequence number, the block size, the number of
+tumbler places, the high-water mark, the space map's root block, its level
+and the map's geometry (section 2.7), the number of bytes of root records
+and an FNV-1a checksum of the fixed fields and the records
+(`slotchecksum()` in `src/diskalloc.c`); then the apex records of the
+granfilade and the spanfilade (`packroot()`: a byte, 0 if there is none
+yet, else 1 and the record as `hputapex()` packs it).  With very long
+tumblers and small blocks the two records might not fit; that is checked
+before a checkpoint writes anything and refused as a limit
+(`xu_fail(XU_ELIMIT)`).
 
 `readcheckpoint()` reads both slots (`readslot()`).  A slot is valid if
 its magic, format and checksum are right; the valid one with the higher
@@ -105,64 +120,59 @@ everything in it.
 checkpoints alternate between the slots and the previous checkpoint stays
 intact while the next one is written.
 
-Why two slots and a checksum: a slot is far smaller than a block, but a
-crash can still tear the write, or the disk can reorder it.  With two
-slots, a torn new slot fails its checksum and the old one is used.
+Why two slots and a checksum: a crash can tear the write of a slot, or
+the disk can reorder it.  With two slots, a torn new slot fails its
+checksum and the old one is used.
 
-### 2.4 Blocks and loaves
+### 2.4 Blocks and nodes
 
-Every block starts with a header: a 32-bit version (always written as 1,
-never checked), a 16-bit count of the loaves packed into the block
-(together `SIZEOFUBERDISKHEADER`, 6 bytes), and the block's **owner** (format
-4): a kind byte -- granfilade, spanfilade or document -- and for a
-document its address as a packed tumbler (`blockstart()`,
-`blockowner()` in `src/diskspace.c`).  So a granfilade block's loaves
-start at byte 7, and a block of document 1.1.0.1.0.1 at byte 15
-(`blockloavesoffset()`).  The owner is computed when a loaf is written
-(`crumowner()`: climb to the apex; a POOM's owner is the document whose
-orgl crum is the apex's father, its address the sum of that crum's and
-its ancestors' granfilade displacements), packing never mixes owners,
-and under `CHECK_DISK` every loaf read is checked against its crum's
-owner (`checkloafowner()`).  The loaves follow one after another.  A
-disk pointer's inside number is the loaf's position in
-that sequence, so loaves are found by walking the block
-(`findinsideloaf()`, `findendofunterloafs()` in `src/multiloaf.c`).  A
-dead loaf can be left as a one-byte tombstone (the humber 1;
-`unterloafsize()`), but nothing creates tombstones today: the only code
-that did (`deallocateinloaf()`) is reachable only from code that is
-compiled out.
+**One node per block** (TODO 36b): every block of a tree holds the sons
+of one upper crum, packed by `packnode()` (`src/corediskout.c`):
 
-A loaf (`varpackloafinto()` in `src/corediskout.c`) is:
-
-    length            3-byte humber (LOAFLENGTHBYTES), patched in last
-    isapex            humber
+    owner             kind byte: granfilade, spanfilade or document;
+                      for a document, its address as a packed tumbler
     height            humber: the height of the sons
     enftype           humber: GRAN, POOM or SPAN
     numberofsons      humber
     for each son:
         cdsp          one packed tumbler per dimension (1 for GRAN, 2 otherwise)
         cwid          likewise
-        upper son:    sonorigin block, inside number (humbers)
+        upper son:    the block of its sons (a humber)
         bottom son:   GRAN: infotype, then text length and bytes,
-                            or the orgl's disk pointer
+                            or the orgl's apex record
                       POOM/SPAN: the homedoc tumbler
 
-An **apex loaf** (`isapex` true) is different: it holds the apex crum
-itself -- its height, enftype, son count, wid and dsp, and its
-`sonorigin` -- not its sons.  An orgl's disk pointer
-(`diskorglptr`) and the roots in the checkpoint slot point at apex loaves;
-`inorglinternal()` (`src/corediskin.c`) reads one.
+The rest of the block is zero.  A disk pointer is the block number; a
+rewritten node always goes to a new block, so a block dies exactly when
+its node is rewritten or deleted, and dead space goes with its block.
 
-Limits: a loaf must fit in any block, whatever the length of the block's
-owner (at most `MAXUNTERLOAFSPACE` = 927 bytes with 1 KB blocks and 16
-tumbler places: the block less the fixed header and the longest owner,
-`MAXBLOCKOWNERBYTES` = 91).  A text crum of `GRANTEXTLENGTH` bytes (863,
-derived from the largest loaf, so it grows with the block size; it was a
-fixed 950 before the block owner) must fit alone.
+The **owner** (format 4) is computed when a node is written
+(`crumowner()`: climb to the apex; a POOM's owner is the document whose
+orgl crum is the apex's father, its address the sum of that crum's and its
+ancestors' granfilade displacements); under `CHECK_DISK` every node read
+is checked against its crum's owner (`checkblockowner()`), and the sweep
+checks the owner of every block it reaches.
+
+**An apex has no block of its own**: its father records it
+(`typeapexrecord`, `headers/enf.h`) -- a POOM's apex in its orgl crum in
+the granfilade, packed where the orgl's disk pointer used to be, as its
+height, dsp and wid tumblers and the block of its sons (`hputapex()`,
+`hgetapex()`); the granfilade's and the spanfilade's in the checkpoint slot
+(`granfroot`, `spanfroot`, section 2.3).  So a document does not pay a
+block for a single crum, and opening one reads nothing until its sons are
+needed.  (Until TODO 36b an apex had a loaf of its own, `isapex` set,
+which the orgl crum and the slot pointed at.)
+
+Limits: a node must fit any block, whatever the length of its owner:
+`MAXNODEBYTES` = 933 bytes with 1 KB blocks and 16 tumbler places (the
+block less the longest owner, `MAXBLOCKOWNERBYTES` = 91).  A text crum of
+`GRANTEXTLENGTH` bytes (869, derived from the largest node, so it grows
+with the block size; 863 with the loaf header, before TODO 36b) must fit
+alone.
 
 **The fan-out is by bytes** (TODO 36a; `headers/diskformat.h`,
 `docs/algorithms.md` section 3.1): a crum has too many sons when their
-packed size exceeds `SONSPAYLOAD`, the largest loaf less its header (916
+packed size exceeds `SONSPAYLOAD`, the largest node less its header (926
 bytes), counting each disk pointer at its longest since it is assigned
 only when its crum is written.  Typical sons take 20 to 40 bytes, so a
 1 KB block holds 25 to 45 of them, and a granfilade leaf holds as many
@@ -170,11 +180,11 @@ text and orgl crums as fit.  The size is computed when needed
 (`sonsbytes()`), not kept in the crum, and before a checkpoint writes the
 trees `fitsubtree()` splits every modified crum that has grown too big
 without gaining a son (a width with one more digit, text appended), so
-every loaf fits by construction; `CHECK_DISK` compares the computed size
+every node fits by construction; `CHECK_DISK` compares the computed size
 with what was packed.  A split moves half of the sons' bytes to a new
 brother; two brothers are merged only within a fill target of 75%
 (`MERGEFILLPERCENT`), so that splits and merges do not alternate.  A
-single son too big for a loaf (very long tumblers) is refused as a limit,
+single son too big for a node (very long tumblers) is refused as a limit,
 `xu_fail(XU_ELIMIT)`, which aborts the request since it has changed
 something; the per-request checkpoint keeps the file as it was.  Until
 TODO 36a the limits were counts -- 6 sons for an upper crum
@@ -186,14 +196,25 @@ that; `make check` runs the engine tests a second time with 4, so that
 their small documents build trees of several levels.  The effect on the
 benchmarks is in section 2.11.
 
+**Until TODO 36b** a block held several **loaves**: a 6-byte header
+(version, loaf count), the owner, then loaves one after another, each with
+a 3-byte length, found by walking the block (`findinsideloaf()`); a disk
+pointer was a block and an inside number, `partialdiskalloc()`
+(`src/multiloaf.c`) packed each loaf into a fresh block of its owner with
+room, and the space map kept each block's loaf count, dead-loaf mask and
+live bytes.  A block was freed only when all its loaves were dead, so one
+live loaf kept a block of dead ones (`NEW-diskspace.c:space-leaks`), and a
+large block filled with small loaves hit `MAXLOAVESPERBLOCK`
+(`NEW-multiloaf.c:loaves-per-block`).
+
 ### 2.5 Writing crums out
 
 The flag `modified` on a crum means "the copy on disk is stale": for an
-upper crum, its sons' loaf no longer matches its sons in memory; for a
+upper crum, its sons' node no longer matches its sons in memory; for a
 bottom crum, its data changed (bottom crums are stored in their father's
-loaf).  `ivemodified()` (`src/genf.c`) sets the flag on a crum and on
-every ancestor, because a crum that gets a new loaf changes its father's
-loaf, and so on up to the apex.  A POOM apex's `leftbroorfather` is its
+node).  `ivemodified()` (`src/genf.c`) sets the flag on a crum and on
+every ancestor, because a crum that gets a new block changes its father's
+node, and so on up to the apex.  A POOM apex's `leftbroorfather` is its
 granfilade bottom crum, so a change to a document also marks the path
 through the granfilade.
 
@@ -203,41 +224,38 @@ Writing out (`subtreewriterecurs()`):
   (`loaffree()`); its `sonorigin` is still right;
 * a modified one: first its sons are written (recursively, and each
   orgl's POOM through `orglwritepart2()`), then its sons are packed into a
-  **new** loaf (`uniqueoutloaf()`), `sonorigin` is pointed at it, and the
-  sons are freed.
+  **new** block (`uniqueoutloaf()` -> `packnode()`, `writenewnode()` in
+  `src/disk.c`), `sonorigin` is pointed at it, the old block is killed
+  (`spacekillblock()`) and the sons are freed.
 
 `orglwritepart2()` does the same for a whole orgl: writes the POOM's
-subtree, packs the apex into a new apex loaf and stores the new pointer
-in the granfilade crum (whose `modified` flag stays set, so the
-granfilade is rewritten too).  `writeenfilades()` writes the granfilade
-and the spanfilade this way, through a temporary orgl crum, and records
-their new apex loaves in `granfroot` and `spanfroot` for the next
-checkpoint.
+subtree, then records the apex in the orgl crum's apex record
+(`writeapex()`; the crum's `modified` flag stays set, so the granfilade
+leaf holding it is rewritten too).  `writeenfilades()` writes the
+granfilade and the spanfilade this way, through a temporary orgl crum
+whose apex record is `granfroot` or `spanfroot`, which the next
+checkpoint's slot records.
 
-So the write path is copy-on-write: a rewritten crum always gets a new
-loaf, unmodified sons keep theirs, and the old loaf of a rewritten crum
-is referenced by nothing new.  No loaf is shared otherwise -- versions
-and copies build new trees, they do not share subtrees -- so the old loaf
-is garbage exactly.  `uniqueoutloaf()` and `orglwritepart2()` report it
-with `spacekillloaf()` (section 2.7).  (The loaf refcounts that the
-original kept were removed in format 3; they tracked the sharing of sons
-between the old and new copy of a father, and both their bookkeeping and
-their freeing were buggy.)
+So the write path is copy-on-write: a rewritten node always gets a new
+block, unmodified sons keep theirs, and the old block of a rewritten node
+is referenced by nothing new.  No node is shared otherwise -- versions and
+copies build new trees, they do not share subtrees -- so the old block is
+garbage exactly.  (The loaf refcounts that the original kept were removed
+in format 3; they tracked the sharing of sons between the old and new copy
+of a father, and both their bookkeeping and their freeing were buggy.)
 
-A loaf is not written to the file when it is packed: `writeloaf()`
-(`src/disk.c`) only updates the block's copy in memory, in a table of
-**unwritten blocks** beside the block cache (`writedirtyblock()` in
-`src/cashedisk.c`).  The next checkpoint writes each of them once, in the
-order of the block numbers, before anything else (`flushdirtyblocks()`,
-section 2.7).  Reads look in that table before the cache, so a loaf just
-written can be read back (the next loaf packed into the block, the
+A node is not written to the file when it is packed: `writenewnode()`
+keeps the block in memory, in a table of **unwritten blocks** beside the
+block cache (`writedirtyblock()` in `src/cashedisk.c`).  The next
+checkpoint writes each of them once, in the order of the block numbers,
+before anything else (`flushdirtyblocks()`, section 2.7).  Reads look in
+that table before the cache, so a node just written can be read back (the
 `CHECK_DISK` sweep).  Only fresh blocks are there, and only a checkpoint
-writes loaves, so the table holds what one checkpoint writes; if the
+writes nodes, so the table holds what one checkpoint writes; if the
 process dies first, they are lost with no harm, being free in the last
-checkpoint's map.  A fresh block freed before the flush (all its loaves
-dead, section 2.7) is dropped unwritten (`diskfree()` ->
-`forgetdirtyblock()`).  (Until TODO 34 `writeloaf()` wrote the whole
-block again for every loaf packed into it.)
+checkpoint's map.  A fresh block killed before the flush is dropped
+unwritten (`diskfree()` -> `forgetdirtyblock()`).  (Until TODO 34
+`writeloaf()` wrote the whole block again for every loaf packed into it.)
 
 `writeenfilades()` frees every crum it writes (`loaffree()`,
 `orglfree()`); it is used where everything is to be read back from disk
@@ -251,89 +269,76 @@ TODO 2 it only frees crums that are already written.
 
 ### 2.6 Allocating space
 
-Two allocators work together:
+`diskalloc()` (`src/diskalloc.c`) takes the lowest free block, or grows
+the file by one.  Which blocks are in use is a bit per block below the
+high-water mark, in memory only (built from the space map at opening), so
+there is no size limit but the device's (and 2^31 blocks).  Each new node
+takes a block of its own from it (`writenewnode()`).  (Until TODO 36b
+`partialdiskalloc()` packed small loaves into fresh blocks of their owner,
+from in-memory tables of partly filled blocks, bucketed by free space.)
+TODO 37 will take each checkpoint's blocks as one contiguous run instead
+of the lowest free ones.
 
-* `diskalloc()` (`src/diskalloc.c`) takes the lowest free block, or
-  grows the file by one.  Which blocks are in use is a bit per block
-  below the high-water mark, in memory only (built from the space map at
-  opening), so there is no size limit but the device's (and 2^31
-  blocks).
-* `partialdiskalloc()` (`src/multiloaf.c`) places a loaf of a given size.
-  It keeps an in-memory table of partly filled blocks, hashed by block
-  and bucketed by free space (50-byte buckets; roughly best fit), and packs the
-  loaf after the last loaf of a block with enough room; if none has room,
-  it takes a new block from `diskalloc()`.  Packing matters because most
-  loaves are small (a few tumblers), and one block per loaf would waste
-  most of the file.
+### 2.7 Space accounting and the space map
 
-Since increment 3 (section 4), the partial table only ever lists
-**fresh** blocks -- blocks allocated since the last checkpoint -- and it
-is emptied at each checkpoint (`emptyfreediskstructures()`); it is no
-longer saved in the file or read back.
-
-### 2.7 Space accounting and the space map (increments 3 and 4)
-
-`src/diskspace.c` keeps a table of every block in use.  A block is in one
-of three states:
-
-* **free** -- not in use (below the high-water mark, not in the table, not
-  a block of the current space map);
-* **fresh** -- allocated since the last checkpoint, so nothing the last
-  checkpoint names is in it;
-* **committed** -- the last checkpoint may use it.
-
-For each block in the table it records the state, the number of loaves
-(the block header's count), a 128-bit mask of dead loaves, the live
-bytes and the owner.
+`src/diskspace.c` keeps, for each block below the high-water mark, a bit
+for whether it holds a node of the next checkpoint (*listed*) and a bit
+for whether it is **fresh** -- written since the last checkpoint, so
+nothing the last checkpoint names is in it; a listed block that is not
+fresh is **committed**: the last checkpoint may use it.  The owner of a
+block is in the block itself (`blockowner()`), read only by the
+`CHECK_DISK` sweep and the tests.
 
 The rule that makes a crash harmless is: **a committed block is never
-written.**  `partialdiskalloc()` registers each new loaf with
-`spacenewloaf()`, which refuses to pack into a block that is not fresh,
-and `writeloaf()` (`src/disk.c`) aborts on a block that is not fresh
-(the block itself is written at the next checkpoint, section 2.5).
+written.**  A node always goes into a new block, which `spacenewblock()`
+marks fresh; the block itself is written at the next checkpoint (section
+2.5).
 
-When a crum is rewritten, `spacekillloaf()` marks its old loaf dead.  A
-block whose loaves are all dead is freed:
+When a node is rewritten or deleted, `spacekillblock()` marks its old
+block dead:
 
-* a fresh one at once -- the last checkpoint does not know it, so nothing
-  can need it again;
+* a fresh one is freed at once -- the last checkpoint does not know it, so
+  nothing can need it again;
 * a committed one only once the next checkpoint is durable, because until
   then the last checkpoint may still be the one that is opened after a
-  crash.  `spacecheckpointed()`, at the end of `writecheckpoint()`, frees
-  those blocks and turns the remaining fresh blocks into committed ones.
+  crash: it goes on a list of dead blocks, which `spacecheckpointed()`, at
+  the end of `writecheckpoint()`, frees; then the fresh blocks become
+  committed.
 
-**The space map** (format 6, since TODO 32) is the table, saved at each
-checkpoint: a radix tree of map blocks (`typespacemapblock`,
-`headers/coredisk.h`; `spacemapwrite()`, `spacemapread()` in
-`src/diskspace.c`).  A **leaf** covers a fixed range of block numbers --
-63 with 1 KB blocks -- with a 16-byte record per block: its loaves (0: not
-listed), its live bytes and its dead-loaf mask.  An **index block** has
-up to 253 children, the blocks of the nodes below covering its range in
-order (or none: nothing listed there).  The slot names the root, its
-level and the geometry (blocks per leaf, children per index block); the
-root's level is the lowest that covers the highest block listed, so 63
-blocks take one leaf, 16,000 a root over 253 leaves, 4 million three
-levels.  Each map block carries an FNV-1a checksum, its level and the
-first block it covers.  Blocks whose loaves are all dead are left out --
-the new checkpoint does not use them, and they are freed once it is
-durable.  The owner is not in the map: a block's header has it, and it is
-read from there when asked for (only the `CHECK_DISK` sweep and test
-operations ask for a committed block's owner).  Opening reads the map,
-so the dead loaves of earlier runs are known, and nothing else of the
-file is scanned.
+Killing a block that holds no node, or killing one twice, aborts.  (Until
+TODO 36b the unit of death was a loaf: a dead-loaf mask per block, and a
+block freed only when all its loaves were dead.)
 
-The map is **copied on write**, like loaves, and a checkpoint costs what
-changed, not the size of the file.  The table keeps a **dirty list**: the
-blocks that are fresh or gained dead loaves since the last checkpoint.  A
-checkpoint rewrites, bottom up, only the leaves that hold a dirty block
-and the index blocks above them, each into a newly allocated block (a
-node that would list nothing is dropped, and its father lists nothing
+**The space map** (format 6, since TODO 32; a bit per block since format
+7) is the listed bits, saved at each checkpoint: a radix tree of map
+blocks (`typespacemapblock`, `headers/coredisk.h`; `spacemapwrite()`,
+`spacemapread()` in `src/diskspace.c`).  A **leaf** covers a fixed range
+of block numbers -- 8096 with 1 KB blocks -- with a bit per block: it holds
+a node of the checkpoint.  An **index block** has up to 253 children, the
+blocks of the nodes below covering its range in order (or none: nothing
+listed there).  The slot names the root, its level and the geometry
+(blocks per leaf, children per index block); the root's level is the
+lowest that covers the highest block listed, so 8096 blocks (8 MB) take one
+leaf, 2 million (2 GB) a root over 253 leaves.  Each map block carries an
+FNV-1a checksum, its level and the first block it covers.  Dead blocks are
+left out -- the new checkpoint does not use them, and they are freed once
+it is durable.  Opening reads the map, and nothing else of the file is
+scanned.  (Format 6 had a 16-byte record per block -- its loaves, live
+bytes and dead-loaf mask -- so a leaf covered 63 blocks.)
+
+The map is **copied on write**, like nodes, and a checkpoint costs what
+changed, not the size of the file.  A **dirty list** holds the blocks
+whose listed bit changed since the last checkpoint (new nodes, dead
+committed blocks; a fresh block that died since is skipped, being in no
+map).  A checkpoint rewrites, bottom up, only the leaves that hold a dirty
+block and the index blocks above them, each into a newly allocated block
+(a node that would list nothing is dropped, and its father lists nothing
 there); if a dirty block is past the range of the root, new levels go on
 top, with the old root as the first child.  The blocks of the copies
 replaced are freed once the slot is durable, and `spacecheckpointed()`
-visits only the dirty blocks.  So the last checkpoint's map is never
-written, as no other block it uses is.  Under `CHECK_DISK` each
-checkpoint reads the whole map back and compares it with the table
+visits only the dirty and dead blocks.  So the last checkpoint's map is
+never written, as no other block it uses is.  Under `CHECK_DISK` each
+checkpoint reads the whole map back and compares it with the bits
 (`checkspacemap()`).
 
 The geometry is the largest that fits a block unless a test chose
@@ -345,18 +350,25 @@ reopened file keeps the geometry its slot records.
 A checkpoint is now:
 
 1. `checkpointenfilades()` (or `writeenfilades()`): pack every modified
-   crum into fresh blocks, in memory; the new roots are in `granfroot` and
-   `spanfroot`;
-2. `writecheckpoint()`: write each of those blocks once, in the order of
-   their numbers (`flushdirtyblocks()`, section 2.5);
+   node into a new block, in memory; record the apexes (in their orgl
+   crums, and in `granfroot` and `spanfroot`);
+2. `writecheckpoint()`: pack the two root records into the slot (refusing
+   the request if they do not fit, before anything is written); write each
+   new node's block once, in the order of their numbers
+   (`flushdirtyblocks()`, section 2.5);
 3. write the changed map blocks into newly allocated blocks (the lowest
    free ones; `spacemapwrite()`);
 4. `fsync()`;
-5. write the other checkpoint slot: the roots, the high-water mark, and
-   the map's root, level and geometry;
+5. write the other checkpoint slot: the root records, the high-water mark,
+   and the map's root, level and geometry;
 6. `fsync()` (`F_FULLFSYNC` on macOS: `syncenffile()`);
-7. `spacecheckpointed()`: free the map blocks replaced and the dirty
-   blocks whose loaves are all dead, and commit the fresh ones.
+7. `spacecheckpointed()`: free the map blocks replaced and the dead
+   committed blocks, and commit the fresh ones;
+8. `trimfile()`: cut the free blocks at the end of the file and lower the
+   high-water mark (TODO 36b).  Safe: nothing the durable checkpoint uses
+   is there; after a crash before the next slot, the slot's high-water mark
+   is above the end of the file and the blocks between are free (the file
+   grows again when they are allocated).
 
 Nothing the last checkpoint uses is written, and nothing it uses is freed
 before the next slot is durable, so a crash at any point opens the last
@@ -371,57 +383,66 @@ file -- a clean exit (`diskexit()`, after QUIT), the daemon's SIGINT
 handler and its quit-after-request -- writes nothing; the daemon no longer
 checkpoints when no client is connected.
 
-**Orphans** -- loaves that no tree reaches any more other than by a
+**Orphans** -- nodes that no tree reaches any more other than by a
 rewrite -- come from two editing paths: a subtree freed by `deletend()`
 and a brother freed by `recombine()` once its sons have moved to another
 father.  Both call `releaseorphans()` (`src/disksweep.c`) on the upper
-crum they free (bottom crums live in their father's loaf, which is
-rewritten anyway): for a deleted subtree it kills the crum's loaf and
-every loaf below it -- through the sons in memory, and where a crum's sons
-are on disk by parsing their loaves without building crums -- and for an
-emptied brother only its own loaf, the old copy of its sons.  The cost is
-the size of what is deleted.  Deleting all the text of a large document
-orphans 9 loaves, all released by the delete
-(`delete-everything-of-a-large-document`).  (Inserting and deleting text
-does grow the file, but not by leaking: the granfilade keeps all
-content, deleted or not.)  Until 2026-12-25 an **owner sweep** did this:
-those paths only marked the owner dirty, and at each checkpoint
-`sweepdirtyowners()` walked each dirty owner's whole tree on disk and
-killed the loaves it did not reach -- a cost per checkpoint of the size
-of the documents edited, which made a session of edits quadratic once
-every request checkpointed (section 2.10).
+crum they free (bottom crums live in their father's node, which is
+rewritten anyway): for a deleted subtree it kills the crum's block and
+every block below it -- through the sons in memory, and where a crum's
+sons are on disk by parsing their nodes without building crums -- and for
+an emptied brother only its own block, the old copy of its sons.  The cost
+is the size of what is deleted.  (Inserting and deleting text does grow
+the file, but not by leaking: the granfilade keeps all content, deleted or
+not.)  Until 2026-12-25 an **owner sweep** did this: those paths only
+marked the owner dirty, and at each checkpoint `sweepdirtyowners()` walked
+each dirty owner's whole tree on disk and killed the loaves it did not
+reach -- a cost per checkpoint of the size of the documents edited, which
+made a session of edits quadratic once every request checkpointed
+(section 2.10).
 
 Under `CHECK_DISK` every checkpoint of the engine (`checkpointenfilades()`,
 `diskflush()`) also walks *all* the trees on disk (`checktreesondisk()` ->
-`sweepdisk()`): each loaf reached must be live, in a block in use, of the
-right owner, and reached only once, and every live loaf must be reached --
-so every test checks that `releaseorphans()` missed nothing.  The test
-ops `orphans N` and `owners N` count the live loaves no tree reaches and
-the owners of the blocks in use.
+`sweepdisk()`), starting from the root records: each block reached must
+hold a node of the checkpoint, of the right owner, and be reached only
+once -- and every listed block must be reached -- so every test checks that
+`releaseorphans()` missed nothing.  The test ops `orphans N` and `owners
+N` count the node blocks no tree reaches and the owners of the node
+blocks.
 
-What still leaks (REVIEW note `NEW-diskspace.c:space-leaks`): a block is
-freed only when *all* its loaves are dead, and loaves are never moved, so
-one live loaf keeps a block of dead ones (compaction, TODO 28).  This
-settles: repeated rewrites of a small document hold 2 extra blocks and no
-more (`engine-disk.txt`, `disk-space-is-reused`).
+Nothing leaks: a block dies with its node, so repeated rewrites of a small
+document use no more blocks (`engine-disk.txt`, `disk-space-is-reused`),
+and after the production-size benchmarks every block of `enf.enf` holds a
+live node or a page of the space map (section 2.11).  (With loaves, one
+live loaf kept a block of dead ones: `NEW-diskspace.c:space-leaks`, fixed
+by TODO 36b.)
 
 ### 2.8 Crum memory and the grim reaper
 
-Every crum is its own `malloc()` block, preceded by a `HEADER` that
-records its size class (`ealloc()` / `efree()` in `src/credel.c`).  A
-freed crum goes onto a per-size free queue (`allocqueuearray`) and is
-reused for the next crum of that size; blocks of more than 500 header
-units are `free()`d.  The queues are kept for speed: crums of a few sizes are
-allocated and freed constantly.  The cost is that memory on the queues is
-never returned to the system and may fragment the heap; whether the
-queues are worth it is to be benchmarked later.  (Crums used to come from
-arenas of our own; those hid use-after-free bugs from AddressSanitizer
-and limited pools to 32 bits, so they were removed.)  Request-scoped
-memory (`talloc()` in `src/task.c`) is plain `malloc()` and is not
-counted.
+Crum memory comes in **slabs** (TODO 36b; `ealloc()` / `efree()` in
+`src/credel.c`): a slab is one `malloc()` block holding one or more
+crums, each preceded by a `HEADER` that names its slab, and the slab
+counts the crums in it not yet freed; the last one freed frees the slab.
+`inloaf()` (`varunpackloaf()`) reads a node's sons into one slab sized for
+them (`slabopen()`, `slabclose()`): the crums at its front, their text and
+apex records after them, so freeing a node that is as it was read -- what
+the reaper does -- is one `free()`.  Crums that move to another node (a
+split, a merge) keep their slab alive; crums made otherwise get a slab of
+their own, and so does what a crum owns when the crum did not fit its
+node's slab.  A text crum's text (`typegrantext`) is a pointer to exactly
+its length -- in its node's slab, or its own allocation
+(`crumtextset()`, `crumtextappend()`) -- where every text crum used to
+carry a `GRANTEXTLENGTH` array (863 bytes); an orgl crum's apex record
+(`crumapexrecord()`) likewise.  Built with AddressSanitizer every crum
+has a slab of its own, so ASan sees each one freed.  (Until TODO 36b
+every crum was its own block, and freed crums went onto per-size free
+queues for reuse; crums came from arenas of our own before that, which
+hid use-after-free bugs from AddressSanitizer and limited pools to 32
+bits.)  Request-scoped memory (`talloc()` in `src/task.c`) is plain
+`malloc()` and is not counted.
 
-`crumbytesinuse` counts the bytes of crums in use (not those on the
-queues).  During a request it only grows: `ealloc()` never reaps (TODO 2),
+`crumbytesinuse` counts the slabs (whole, while any crum in them lives)
+and the texts and apex records outside them.  During a request it only grows: `ealloc()` never reaps (TODO 2),
 and beyond `memory.crum_max` (if set) the request fails with
 `xu_fail(XU_ELIMIT)` -- an abort once the request has changed something,
 which the per-request checkpoint makes safe.  After each request, and
@@ -502,11 +523,14 @@ read, above.)
 ### 2.9 Reading crums in
 
 `findleftson()` (`src/genf.c`) reads a crum's sons on demand: if
-`leftson` is NULL and `sonorigin` is valid, `inloaf()` reads the loaf
-(`readloaf()`) and `varunpackloaf()` creates the son crums, unmodified,
-with their own `sonorigin`s.  `fetchorglgr()` reads an orgl's apex with
-`inorgl()` when its POOM is not in memory.  At start-up, `initkluge()`
-reads the two roots named by the checkpoint slot.
+`leftson` is NULL and `sonorigin` is valid, `inloaf()` reads the node's
+block (`readnodeblock()`, which skips the owner) and `varunpackloaf()`
+creates the son crums in one slab, unmodified, with their own
+`sonorigin`s.  `fetchorglgr()` makes an orgl's apex with `inorgl()` when
+its POOM is not in memory -- from the apex record in its orgl crum,
+without reading anything (TODO 36b; it used to read the apex loaf).  At
+start-up, `initkluge()` makes the two apexes from the records in the
+checkpoint slot.
 
 Blocks are read through a small write-through cache (`src/cashedisk.c`):
 301 slots, direct-mapped by block number.  `diskfree()` drops a freed
@@ -915,6 +939,71 @@ in turn on the long session (1 KB, 64 MB):
   the long session tenfold at 64 MB, and its `enf.enf` from 8 MB to 1:
   fewer, fuller nodes.
 
+**After TODO 36b (one node per block, the apex in its father's record,
+slabs, variable-length text)**, measured the same way on 2026-12-26
+(low-water 98; before / after; CPU seconds, p99 request time, block reads,
+blocks written per checkpoint, peak crum memory MB, peak RSS MB,
+`enf.enf` MB):
+
+| workload | block | budget | CPU s | p99 ms | block reads | writes/ckpt | crums | RSS | `enf.enf` |
+|---|---|---|---|---|---|---|---|---|---|
+| medium load | 1 KB | 64 MB | 2.8 / 2.8 | 0.20 / 0.22 | 14,371 / 0 | 6.8 / 9.4 | 50.5 / 48.7 | 61.4 / 55.3 | 26.4 / 25.7 |
+| medium edit | 1 KB | 3 MB | 1.4 / 1.5 | 0.30 / 0.35 | 42,781 / 34,273 | 6.1 / 9.5 | 3.4 / 3.4 | 13.1 / 11.2 | 26.7 / 26.7 |
+| medium edit | 1 KB | 64 MB | 1.4 / 1.5 | 0.30 / 0.32 | 31,833 / 4,346 | 6.2 / 9.5 | 28.7 / 27.3 | 38.3 / 34.1 | 27.3 / 26.4 |
+| medium read-cold | 1 KB | 3 MB | 0.4 / 0.4 | 0.03 / 0.03 | 77,725 / 77,770 | -- | 3.1 / 3.1 | 10.8 / 7.6 | 25.6 / 25.7 |
+| long | 1 KB | 3 MB | 1.2 / 1.3 | 0.21 / 0.23 | 30,764 / 38,412 | 5.6 / 10.1 | 3.4 / 3.4 | 7.9 / 13.0 | 1.4 / 1.8 |
+| long | 1 KB | 64 MB | 1.1 / 1.2 | 0.17 / 0.20 | 4,046 / 0 | 5.7 / 9.6 | 8.5 / 8.7 | 12.6 / 12.6 | 1.0 / 1.1 |
+| medium load | 4 KB | 64 MB | 3.9 / 4.6 | 0.29 / 0.26 | 8,104 / 0 | 3.9 / 6.6 | 58.0 / 35.6 | 74.4 / 42.4 | 42.8 / 42.5 |
+| medium edit | 4 KB | 64 MB | 2.0 / 1.8 | 0.47 / 0.44 | 15,381 / 3,533 | 3.8 / 7.0 | 39.2 / 26.3 | 52.1 / 34.0 | 44.1 / 42.9 |
+| medium edit | 8 KB | 64 MB | 3.2 / 2.7 | 0.91 / 0.71 | 12,729 / 3,383 | 3.3 / 6.2 | 60.9 / 33.7 | 83.5 / 43.5 | 70.4 / 68.2 |
+| long | 4 KB | 64 MB | 1.8 / 2.0 | 0.28 / 0.31 | 0 / 0 | 3.7 / 6.1 | 8.0 / 8.2 | 13.2 / 13.3 | 0.9 / 0.9 |
+
+With 2 KB blocks (new): medium load 3.4 s, 29.8 MB; medium edit at 64 MB
+1.5 s, 3,735 reads, 7.3 writes per checkpoint, 30.3 MB.
+
+* **`enf.enf` is the live data**: after the medium load and edit sessions
+  every block of the file holds a live node or a page of the space map
+  (1 KB: 25,780 node blocks and 5 map blocks in 26.4 MB; 4 KB: 10,464 and
+  1 in 42.9 MB); after the long session, 99% (4 KB: 96%, the free blocks
+  below the last one in use).  Nothing is dead and nothing needs
+  compaction.  The size did not shrink much from TODO 36a, whose medium
+  sessions left few dead loaves, but it no longer depends on the order of
+  rewrites and the cache contents (with loaves the medium edit file grew
+  or shrank with the crum budget, section 2.11 after TODO 35).
+* **Small documents cost a block each**: a document's POOM of a single
+  leaf takes a whole block.  The medium set's 4,201 POOM blocks (2,200
+  documents and 2,000 links) are 6% full at 1 KB (4.3 MB of 25.7) and 1%
+  at 4 KB (17 MB of 42.5); the granfilade's text leaves are 82% and 68%
+  full.  So the file is 1.57 times the text at 1 KB, 1.8 at 2 KB, 2.6 at
+  4 KB and 4.1 at 8 KB.  TODO 41 would keep such POOMs in their orgl crums.
+* **Block reads** fell where documents are opened: an apex is made from
+  its record without a read, so the medium edit session reads 4,346 blocks
+  at 64 MB instead of 31,833, and the load and the long session read none.
+  With a 3 MB budget, the long session reads 25% more (the reaper frees
+  nodes whose sons are then read back one block each, where several small
+  loaves shared a block).
+* **Writes per checkpoint** rose by about half (medium edit 6.2 -> 9.5 at
+  1 KB, long session 5.7 -> 9.6): small nodes no longer share a block, so a
+  checkpoint writes a block per node on each modified path (granfilade,
+  spanfilade, POOM) plus the map and the slot.  The bytes are about the
+  same; TODO 37 makes them one sequential write.
+* **CPU** is unchanged at 1 KB and lower at 4 and 8 KB for the edits.  The
+  checkpoint takes 31% (long, 4 KB) to 71% (medium edit, 1 KB) of the
+  request time, nearly all of it writing the blocks (0.35 to 0.85 s per
+  session without the syncs); `fitsubtree()` takes 0.05 to 0.14 s, 3 to 7%
+  of the CPU, so folding the size check into packing (`docs/NOTES.md`,
+  TODO 39 question 2) is not worth it now.
+* **Memory**: peak crum memory is 4 to 5% lower at 1 KB and a third to
+  a half lower at 4 and 8 KB: text crums no longer carry a
+  `GRANTEXTLENGTH` array, which grew with the block size (at 1 KB most
+  text crums of the benchmarks are nearly full anyway).  Peak RSS is lower at
+  64 MB, but higher with a 3 MB budget (long session 13 MB, was 8): slabs
+  of many sizes fragment the heap more than the per-size queues did.
+* The crum budget (64 MB, low-water 98%) and the block size (1 KB) stay
+  the defaults, decided with the user: 1 KB gives the smallest file and the
+  least CPU on loading, and the case for larger blocks comes back after
+  TODO 37 and TODO 41.
+
 ## 3. The design we are moving to
 
 Decided with the user (2026-12-23; TODO item 1, done and removed).  The goal: an abort at any
@@ -923,10 +1012,10 @@ work since the last checkpoint, and the file always opens to exactly that
 checkpoint.  This is what makes "fail fast" affordable (with TODO 2-4): rather
 than unwinding a half-done request, the server aborts and restarts from a
 consistent state.  The list below is the loaf design as decided then and
-mostly built; section 3.2 (2026-12-25) replaces loaves with one node per
-block, which keeps its principles -- copy-on-write, two slots, one owner
-per block, a committed block never written -- and drops the parts about
-loaves, packing and compaction.
+built; section 3.2 (2026-12-25, built with TODO 36b on 2026-12-26)
+replaced loaves with one node per block, which keeps its principles --
+copy-on-write, two slots, one owner per block, a committed block never
+written -- and drops the parts about loaves, packing and compaction.
 
 * **Two header slots**, as today, each naming the roots, the space map
   and the free list, with a checksum.  Opening reads the newer valid
@@ -1065,8 +1154,11 @@ node is rewritten, so dead space goes away with no compaction.
 * **Space overhead**: the tail of each block (less than one son) and the
   fill factor -- B-trees under random inserts settle near 70% full -- so
   roughly 1.3 to 1.5 times the live bytes, bounded, where the loaf design's
-  growth is not.  (With loaves kept, TODO 36a: 26 MB for 16.4 MB of text after the
-  medium load, 27 MB after its edits; section 2.11.)
+  growth is not.  (With loaves kept, TODO 36a: 26 MB for 16.4 MB of
+  text after the medium load, 27 MB after its edits.  Measured after TODO
+  36b: no dead space at all, but a small document's POOM takes a whole
+  block, so the medium set is 1.57 times its text at 1 KB and 2.6 at
+  4 KB; section 2.11, TODO 41.)
 
 **The reaper by node** (TODO 35, done 2026-12-25; section 2.8).  Until
 then `grimlyreap()` (`src/credel.c`) was a clock over every crum, bottom
@@ -1097,11 +1189,11 @@ seconds.  Decided with the user and built:
   father's count, which becomes a candidate at 0.  A reap costs the nodes
   it frees, whatever the fan-out and the memory size: the long session's
   reaping fell from 3 to 5 s to under 0.1 s (section 2.11).
-* **Left for TODO 36b -- memory**: a node's crums allocated as one slab,
+* **Memory, done with TODO 36b**: a node's crums allocated as one slab,
   so freeing a node is one `free()` (replacing the per-crum `malloc()`
   and the size queues), and text in memory variable-length (every text
-  crum now carries an 863-byte array); `crumbytesinuse` would count slabs.
-  These need one node per block to be the unit on disk too.
+  crum carried an 863-byte array); `crumbytesinuse` counts slabs (section
+  2.8).
 * With TODO 4 the reaper may run in the middle of a request again; a
   modified node is then written to a fresh block before it is freed, and
   the tests for pins and reservations start to matter.
@@ -1145,7 +1237,8 @@ written once per checkpoint (done); production-size benchmarks (done); the reape
 node, before the fan-out grows (done); fan-out by bytes with loaves kept (done); then,
 in one step and one format change (format 7), the apex in its father's
 record and one node per block, with the slab per node and
-variable-length text; then each checkpoint's blocks allocated
+variable-length text (done, TODO 36b: section 2 describes it, the
+measurements are in section 2.11); then each checkpoint's blocks allocated
 contiguously (TODO 37).  Fan-out by
 bytes comes before the layout change so that the balancing change -- in
 the code where most of the crashes fixed so far were -- lands while the
@@ -1191,6 +1284,17 @@ files are refused, not converted (there are no other users of this code).
    test run (done: `checktreesondisk()`, which also requires that no
    live loaf is unreached).
 
+7. **One node per block and the apex in its father's record** (done,
+   format 7, TODO 36b), in four increments that each kept `make check`
+   passing: (A) variable-length text crums in memory; (B) a slab per node
+   read from disk, replacing the per-size free queues; (C) one node per
+   block, disk pointers as block numbers, the space map a bit per block,
+   `src/multiloaf.c` gone (the apexes still in blocks of their own); (D)
+   the apex in its father's record, the slot a whole block carrying the
+   root records.  Then the free tail of the file cut after each durable
+   checkpoint.  `engine-crash.txt` was regenerated at C and at D, so that
+   every write of each crashed checkpoint has a crash point.
+
 Then TODO 2, a checkpoint per request (done, section 2.10), and TODO 3
 (auditing error statuses), TODO 4 (the request log) and TODO 28
 (compaction), in the order of `docs/PLAN.md`.
@@ -1211,10 +1315,13 @@ of that request -- and then ends the process (as `restart` does, if the
 crash did not come).  The scenario then goes on in a new process that
 opens the file again.  `tests/unit/data/engine-crash.txt` (since TODO 2)
 runs one scenario for each of three editing requests and every N from 0
-to 7 (their checkpoints take 4, 5 and 4 writes), and again, with a
-space map of tiny pages (`mapgeometry 2 2`: its root at level 4, about
-10 map blocks per checkpoint), for every N from 0 to 17 (16, 14 and 13
+to 5 (their checkpoints take 4, 5 and 4 writes), and again, with a
+space map of tiny pages (`mapgeometry 2 2`: its root at level 4, a few
+map blocks per checkpoint), for every N from 0 to 12 (8, 12 and 8
 writes), so that crashes cut the writing of every level of the map.
+(With loaves, until TODO 36b: 4, 5 and 4, and 16, 14 and 13 with the tiny
+map; with the apexes in blocks of their own, for one increment, 6, 8 and
+6, and 16, 22 and 16.)
 (Until TODO 34 a block was written again for each loaf packed into it,
 and the checkpoints took 7, 12 and 8 writes, 19, 21 and 17 with the tiny
 map.)  The steps:
@@ -1254,5 +1361,6 @@ Each later increment adds scenarios here, and `tests/unit/data/
 disk.txt` / `engine-disk.txt` cover the space accounting directly: the
 `markblocks` / `blocksgrown` operations bound how much the file grows
 under repeated rewrites (`disk-space-is-reused`), and `disk_test` has
-operations to make a checkpoint, kill a loaf and check a block's state,
-live loaves and live bytes (`checkpoint`, `kill`, `space`).
+operations to write a node into a new block, read it back, make a
+checkpoint, kill a node and check a block's state (`put`, `get`,
+`checkpoint`, `kill`, `space`).

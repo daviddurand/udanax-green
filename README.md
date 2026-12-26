@@ -78,11 +78,11 @@ unexpected results, add `KNOWN_BUGS_OK=1`:
   (`tests/unit/README.md`).
 * **Block size** (`XU_BLOCKSIZE`, `headers/diskformat.h`, set by
   `BLOCKSIZE=512|1024|...`, a power of two, default 1024): the size of a
-  disk block of `enf.enf`, which also sets the longest text crum
-  (`GRANTEXTLENGTH`, so every text crum in memory grows with it).  Files
+  disk block of `enf.enf`, which holds one node of an enfilade, and so
+  also sets the fan-out and the longest text crum (`GRANTEXTLENGTH`, 869
+  bytes with 1 KB blocks; text in memory takes only its length).  Files
   are not portable between values.  `disk.txt`'s expected values assume
-  1024 (TODO 29), and 4 KB blocks hit a known bug (`src/multiloaf.c`,
-  docs/KNOWN_BUGS.md).
+  1024 (TODO 29).
 * **Address size** (`XU_ADDRESS_BITS`): detected from the compiler target;
   `ADDRESS_BITS=32|64` adds `-m32`/`-m64`.  Current macOS SDKs cannot link
   32-bit programs, so 32-bit-address builds must be done elsewhere (e.g. an
@@ -95,14 +95,18 @@ structures use fixed-width fields, and everything else is stored in the
 in `tumbleari.c`).  The file is in host byte order, so it is not portable
 between big- and little-endian machines.
 
-`enf.enf` (format 6) starts with two checkpoint slots (blocks 0 and 1);
-each names the roots of the granfilade and spanfilade and of the space
-map (which blocks are in use) and carries a sequence number and
-checksum, and opening the file uses the newer valid one.  Every request
-that changes something ends with a checkpoint, before its reply is sent:
-it writes the changed enfilade nodes and the changed pages of the space
-map to new blocks (copy-on-write), then the other slot, with an `fsync()` before and after
-(on macOS `F_FULLFSYNC`, which also makes the drive flush its cache).
+`enf.enf` (format 7) starts with two checkpoint slots (blocks 0 and 1);
+each records the apexes of the granfilade and spanfilade and the root of
+the space map (which blocks are in use) and carries a sequence number
+and checksum, and opening the file uses the newer valid one.  Every other
+block holds one node of an enfilade (the sons of one crum) or a page of
+the space map.  Every request that changes something ends with a
+checkpoint, before its reply is sent: it writes the changed nodes and the
+changed pages of the space map to new blocks (copy-on-write), then the
+other slot, with an `fsync()` before and after (on macOS `F_FULLFSYNC`,
+which also makes the drive flush its cache); the blocks the old copies
+used are freed once the new slot is durable, and free blocks at the end
+of the file are cut off.
 Nothing is written in the middle of a request, so a crash or abort at any
 point loses at most the request in progress, and the file opens to the
 last completed one.  A file without a valid slot -- damaged, of the old

@@ -11,7 +11,7 @@ regenerate.
 | Group   | Driver           | Data file          | Covers |
 |---------|------------------|--------------------|--------|
 | tumbler | `tumbler_test.c` | `data/tumbler.txt` | `tumble.c` (compare, add, subtract, increment, justify, ...), `tumbleari.c` (humber and vartumbler encoding) |
-| disk    | `disk_test.c`    | `data/disk.txt`    | `diskalloc.c` (bitmap, header), `multiloaf.c` (several loaves per block, partial-free tables), `disk.c` (readloaf/writeloaf, refcounts), `cashedisk.c` (block cache) |
+| disk    | `disk_test.c`    | `data/disk.txt`    | `diskalloc.c` (blocks in use, checkpoint slots), `diskspace.c` (fresh and committed blocks, dead nodes, the space map), `disk.c` (one node per block: readnodeblock/writenewnode), `cashedisk.c` (block cache) |
 | engine  | `engine_test.c`  | `data/engine.txt`  | `credel.c` (core allocator), `context.c` (retrieval contexts), `test.c` (dumps), `genf.c` (sons on disk), and FEBE requests run against a whole, initialized engine |
 |         |                  | `data/engine-edit.txt` | editing a document end to end through FEBE requests: rearrangement (`edit.c`), each step checked against the text and the V-addresses it should leave |
 |         |                  | `data/engine-disk.txt` | writing enfilades to `enf.enf` and reading them back (`corediskout.c`, `corediskin.c`): edits followed by restarts (a new process reads the file), flushes and forced reaping, a larger document, and whether disk space is reused |
