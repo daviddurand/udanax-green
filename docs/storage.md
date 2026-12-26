@@ -427,14 +427,14 @@ counts the crums in it not yet freed; the last one freed frees the slab.
 them (`slabopen()`, `slabclose()`): the crums at its front, their text and
 apex records after them, so freeing a node that is as it was read -- what
 the reaper does -- is one `free()`.  Crums that move to another node (a
-split, a merge) keep their slab alive; crums made otherwise get a slab of
-their own, and so does what a crum owns when the crum did not fit its
-node's slab.  A text crum's text (`typegrantext`) is a pointer to exactly
+split, a merge) keep their slab alive; crums made otherwise are on their
+own (a `malloc()` block whose `HEADER` names no slab but its size), and so
+is what a crum owns when the crum did not fit its node's slab.  A text crum's text (`typegrantext`) is a pointer to exactly
 its length -- in its node's slab, or its own allocation
 (`crumtextset()`, `crumtextappend()`) -- where every text crum used to
 carry a `GRANTEXTLENGTH` array (863 bytes); an orgl crum's apex record
 (`crumapexrecord()`) likewise.  Built with AddressSanitizer every crum
-has a slab of its own, so ASan sees each one freed.  (Until TODO 36b
+is on its own, so ASan sees each one freed.  (Until TODO 36b
 every crum was its own block, and freed crums went onto per-size free
 queues for reuse; crums came from arenas of our own before that, which
 hid use-after-free bugs from AddressSanitizer and limited pools to 32
