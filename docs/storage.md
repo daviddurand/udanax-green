@@ -716,7 +716,10 @@ node is rewritten, so dead space goes away with no compaction.
   a fifth of the payload -- far above today's limits, and it replaces the
   refusal in `varpackloaf()` (TODO 17).  A text crum must still fit alone
   (`GRANTEXTLENGTH`), but granfilade leaves hold many text crums
-  (`MAXBCINLOAF` = 1 goes), and text can be split to fill a block.
+  (`MAXBCINLOAF` = 1 goes, with fan-out by bytes), and text can be split
+  to fill a block.  Text is already variable-length on disk; in memory each
+  text crum carries a fixed `GRANTEXTLENGTH` array until the slab per node
+  (with one node per block) makes it variable-length too.
 * **Space overhead**: the tail of each block (less than one son) and the
   fill factor -- B-trees under random inserts settle near 70% full -- so
   roughly 1.3 to 1.5 times the live bytes, bounded, where the loaf design's
@@ -752,14 +755,42 @@ would pause for seconds.  The replacement:
 **Sizes.**  Tests keep small sizes, which exercise splitting and reaping
 (a 16 KB crum budget, 1 KB blocks); production-size benchmarks (TODO 33)
 give the baselines, and the production defaults of the crum budget and
-the block size are chosen from them (TODO 14, 29).
+the block size are chosen from them (TODO 14, 29) -- and re-checked after
+each change to allocation or layout (TODO 35, 36a, 36b, 37), since each
+moves the best sizes.
+
+**SSDs.**  An SSD never overwrites in place: it programs NAND pages (4 to
+16 KB) and erases much larger erase blocks, remapping every write in its
+flash translation layer.  So a write smaller than the drive's write unit
+costs a whole unit, and an erase block holding data that dies at
+different times must have its live pages copied out before it is erased.
+For a copy-on-write tree that means: a block size matching the device's
+write unit (likely 4 KB, perhaps 8 to 16 KB on QLC drives -- smaller
+blocks save no wear, larger ones write more per update, while depth falls
+only logarithmically; to be measured, TODO 33); each checkpoint's blocks
+written contiguously, so that they fill pages together and die together
+(TODO 37); and fewer syncs, since each one flushes the drive's cache --
+group commit (TODO 4) is the main lever for both wall time and wear.
+Torn writes need nothing new: blocks go to fresh places, and the slot has
+a checksum and is written after a sync.
+
+**Every update reaches the root**, and not only because of copy-on-write
+(a node rewritten elsewhere must be pointed to by a rewritten father):
+an upper crum holds the sum of its sons' widths, so an insert or delete
+changes every ancestor anyway.  The path is rewritten once per checkpoint,
+shared by all the changes in it, and with a fan-out of about 35 each tree
+is 2 or 3 levels deep, so a checkpoint writes only a few blocks per tree;
+the sync, not the path, is the cost (TODO 4).  A mapping table from node
+numbers to places (as in the Bw-tree) would stop the address change at
+one entry, but not the width changes, so it is not planned.
 
 **Stages** (TODO 33 to 36, in the order of `docs/PLAN.md`): each fresh block
 written once per checkpoint (done); production-size benchmarks; the reaper by
 node, before the fan-out grows; fan-out by bytes with loaves kept; then,
 in one step and one format change (format 7), the apex in its father's
 record and one node per block, with the slab per node and
-variable-length text.  Fan-out by
+variable-length text; then each checkpoint's blocks allocated
+contiguously (TODO 37).  Fan-out by
 bytes comes before the layout change so that the balancing change -- in
 the code where most of the crashes fixed so far were -- lands while the
 disk layout is unchanged.

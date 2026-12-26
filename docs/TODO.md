@@ -47,8 +47,11 @@ in the middle of a request (item 2), are done: see docs/storage.md
    that crash are never logged, so replay cannot crash on them again.
    Then checkpoint only every N requests / log size / when idle, and, with
    copy-on-write, let the reaper write modified crums to new blocks at any
-   time again.  Group commit (one fsync for several requests) if the fsync
-   is the bottleneck.  Needs deterministic replay (no dependence on
+   time again.  Group commit (one fsync for several requests): since TODO 34
+   the two full syncs per changing request dominate wall time, and each
+   forces the drive to flush its cache, so grouping requests into one sync
+   is the main lever for both speed and SSD wear (docs/storage.md section
+   3.2, "SSDs").  Needs deterministic replay (no dependence on
    pointer values, uninitialized memory or reaper timing -- keep the checks
    on), and a checkpoint before changing the code version.  Start from the
    daemon's existing edit log (`ln<date>`, `logstuff` / `interfaceinput`
@@ -211,14 +214,30 @@ in the middle of a request (item 2), are done: see docs/storage.md
        `roomformoresons()` and recombine compare the sons' packed size with
        the payload (merging within a fill target), with each crum's sons'
        size kept up to date as tumblers change; the `MAX*INLOAF` counts
-       become bounds.  No format change; tests with `PLACES` and
-       `XU_BLOCKSIZE` variants.
-    b. *The apex in its father's record and one node per block, together*
-       (format 7): a POOM's apex in its orgl crum, the global apexes in the
-       slot; disk pointers become block numbers; inside numbers,
-       `multiloaf.c`, loaf masks and live bytes go; the space map shrinks to
-       state and owner per block.  Show that `enf.enf` stays proportional
-       to the live data.
+       become bounds, and a granfilade leaf holds as many text crums as
+       fit (`MAXBCINLOAF` = 1 goes).  No format change; tests with `PLACES`
+       and `XU_BLOCKSIZE` variants.
+    b. *The apex in its father's record and one node per block, together,
+       as one step* (format 7): a POOM's apex in its orgl crum, the global
+       apexes in the slot; disk pointers become block numbers; inside
+       numbers, `multiloaf.c`, loaf masks and live bytes go; the space map
+       shrinks to state and owner per block; one slab per node and
+       variable-length text in memory (item 35).  Show that `enf.enf` stays
+       proportional to the live data.
+    After each step, and after item 37, re-run the production-size
+    benchmarks (item 33's suite, including the block-size sweep) and
+    revisit the default crum budget and block size: each of these changes
+    what the best sizes are.
+37. **Allocate each checkpoint's fresh blocks contiguously.**
+    `diskalloc()` takes the lowest free blocks, so a checkpoint's blocks
+    are scattered over the file and each lands in its own OS page and its
+    own NAND page.  Take a contiguous run of free blocks per checkpoint (a
+    bump allocator over free extents), so that a checkpoint is one
+    sequential write whose pages die together -- the cheapest case for an
+    SSD's flash translation layer.  Later: separate hot nodes (the upper
+    levels, rewritten by nearly every checkpoint) from cold ones (leaves).
+    After item 36b, where every node is a block from `diskalloc()`;
+    re-run the size benchmarks after it.
 
 ## Editing semantics
 
