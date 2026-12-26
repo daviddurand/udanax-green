@@ -59,11 +59,15 @@ void expandcrumleftward(typecorecrum *crumptr, tumbler *newdsp, tumbler *base, I
     ptr = findleftson((typecuc *)crumptr);
     for (; ptr; ptr = (typecorecrum *)findrightbro(ptr)) {
         tumbleradd(base, &ptr->cdsp.dsas[index], &ptr->cdsp.dsas[index]);
-        ivemodified(ptr);
+        /* Fixed (TODO 39): each son was marked modified (ivemodified()),
+           which makes the checkpoint rewrite the son's own sons, although
+           only its displacement changed, and that is recorded in
+           crumptr's loaf, marked below. */
 #if DEBUG_ENF
         footumbler("in expandcrumleftward cdsp = ", &crumptr->cdsp.dsas[index]);
 #endif
     }
+    ivemodified(crumptr);
 #if DEBUG_ENF
     foo("leaveing expandcrum leftward \n");
 #endif

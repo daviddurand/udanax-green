@@ -292,7 +292,9 @@ void fixdspsofbroschildren(typecuc *me, typecuc *bro) {
     for (nephew = getleftson(bro); nephew; nephew = (typecorecrum *)getrightbro(nephew)) {
         dspadd(&bro->cdsp, &nephew->cdsp, &nephew->cdsp, me->cenftype);
         dspsub(&nephew->cdsp, &me->cdsp, &nephew->cdsp, me->cenftype);
-        ivemodified(nephew);
+        /* Fixed (TODO 39): each nephew was marked modified, which rewrote
+           its own sons at the next checkpoint; its displacement is
+           recorded in me's loaf, and me is marked modified. */
     }
 }
 

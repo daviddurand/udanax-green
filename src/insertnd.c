@@ -92,7 +92,13 @@ void makegappm(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid
                 break;
             case 1: /*9-17-87 fix */
                 tumbleradd(&ptr->cdsp.dsas[V], &width->dsas[V], &ptr->cdsp.dsas[V]);
-                ivemodified(ptr);
+                /* Fixed (TODO 39): this was ivemodified(ptr), which makes the
+                   checkpoint rewrite ptr's own sons (reading them in first if
+                   they are not in memory) for every son after the insertion
+                   point -- 33 leaves per insert in the long benchmark at 4 KB
+                   -- although only ptr's displacement changed, and that is
+                   recorded in father's loaf. */
+                ivemodified((typecorecrum *)father);
                 break;
             default:
                 gerror("unexpected cutsection\n");
