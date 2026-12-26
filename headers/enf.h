@@ -99,15 +99,32 @@ typedef struct structgrantext {
     unsigned textlength;
 } typegrantext;
 
-struct structorgl {
-    struct structcuc *orglptr;
-    typediskloafptr diskorglptr;
-};
+/*
+ * typeapexrecord: an apex as its father records it (docs/storage.md 2.4,
+ * TODO 36b) -- a POOM's apex in its orgl crum in the granfilade, the
+ * granfilade's and the spanfilade's in the checkpoint slot (granfroot,
+ * spanfroot): its height, enftype, wid and dsp and the block of its sons
+ * (DISKPTRNULL: never written).  An apex has no block of its own.  On disk
+ * it is packed as the height, the dsp and wid tumblers and the son block
+ * (hputapex(), corediskout.c); the enftype is the father's to know.
+ */
+typedef struct structapexrecord {
+    INT height;
+    INT enftype;
+    typewid cwid;
+    typedsp cdsp;
+    typediskloafptr sonorigin;
+} typeapexrecord;
 
-/* typegranorgl */
+/* typegranorgl: an orgl crum of the granfilade.  apex is its POOM's apex
+   record as of the last checkpoint that wrote it (NULL until one has: a
+   new document), the crum's own allocation (crumapexrecord(), credel.c);
+   orglptr is the POOM's apex crum when it is in memory (orglincore).
+   (Until TODO 36b the apex had a loaf of its own, and the orgl crum kept
+   its disk pointer, diskorglptr.) */
 typedef struct structgranorgl {
     struct structcuc *orglptr;
-    typediskloafptr diskorglptr;
+    typeapexrecord *apex;
     bool orglincore;
 } typegranorgl;
 

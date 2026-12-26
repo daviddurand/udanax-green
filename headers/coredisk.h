@@ -81,37 +81,42 @@ _Static_assert(SPACEMAXLEAFSPAN <= 0xFFFF && SPACEMAXFANOUT <= 0xFFFF,
 /*
  * A checkpoint slot (one per block, blocks 0 and 1): what a checkpoint
  * commits.  Opening enf.enf uses the valid slot with the higher sequence
- * number; a checkpoint writes the other one, last.  Raw fixed-width
- * fields (host byte order, like the rest of the file).
+ * number; a checkpoint writes the other one, last.  Raw fixed-width fields
+ * (host byte order, like the rest of the file), then the apex records of
+ * the granfilade and the spanfilade (rootbytes bytes; each a byte, 0 for
+ * none yet, 1 followed by the record as hputapex() packs it).  The
+ * checksum covers the fixed fields before it and the records.
  */
 #define ENFMAGIC 0x31475558u /* "XUG1" */
 #define ENFFORMAT 7          /* format version of enf.enf (7: one node per block) */
+#define SLOTHEADERBYTES 48
 typedef struct {
     uint32_t magic;       /* ENFMAGIC */
     uint32_t format;      /* ENFFORMAT */
     uint64_t sequence;    /* of the checkpoint; the higher valid slot wins */
     uint32_t blocksize;   /* NUMBYTESINLOAF */
     uint32_t places;      /* NPLACES */
-    int32_t granfblock;   /* granfilade root, or DISKPTRNULL: none yet */
-    int32_t spanfblock;   /* spanfilade root, or DISKPTRNULL */
     int32_t highwater;    /* blocks below this are in the file */
     int32_t maproot;      /* root block of the space map, or DISKPTRNULL */
     uint32_t maplevel;    /* the root's level (0: a leaf) */
     uint16_t mapleafspan; /* blocks per leaf of the space map */
     uint16_t mapfanout;   /* children per index block */
-    uint32_t unused[3];   /* zero; makes the size 64 on every ABI */
-    uint32_t checksum;    /* of all the bytes before it */
+    uint16_t rootbytes;   /* of roots[] used */
+    uint16_t unused;      /* zero */
+    uint32_t checksum;    /* of the bytes before it and roots[0 .. rootbytes) */
+    unsigned char roots[NUMBYTESINLOAF - SLOTHEADERBYTES];
 } typecheckpointslot;
 /* Fixed: with the uint64_t sequence, the slot had 4 bytes of trailing
    padding on 64-bit ABIs and none on i386, so the file differed between
    them (found by make check32: a new file was 1084 bytes there). */
-_Static_assert(sizeof(typecheckpointslot) == 64,
-               "the checkpoint slot has the same layout on every ABI");
-_Static_assert(sizeof(typecheckpointslot) <= NUMBYTESINLOAF, "a checkpoint slot must fit a block");
+_Static_assert(offsetof(typecheckpointslot, roots) == SLOTHEADERBYTES &&
+                   sizeof(typecheckpointslot) == NUMBYTESINLOAF,
+               "the checkpoint slot is one block, with the same layout on every ABI");
 
-/* The roots of the committed (or being committed) enfilades, and the
-   sequence number of the last checkpoint (diskalloc.c). */
-extern typediskloafptr granfroot, spanfroot;
+/* The apexes of the committed (or being committed) granfilade and
+   spanfilade, and the sequence number of the last checkpoint
+   (diskalloc.c). */
+extern typeapexrecord granfroot, spanfroot;
 extern uint64_t checkpointsequence;
 
 extern int varcrums; /* defined in entexit.c (was a tentative definition here) */
@@ -149,8 +154,11 @@ void forgetdirtyblock(INT blocknumber);
 INT dirtyblockcount(void);
 void flushdirtyblocks(void);
 
-/* corediskin.c */
+/* corediskin.c, corediskout.c: apex records (typeapexrecord, enf.h) */
 void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr);
+void hgetapex(char **pp, typeapexrecord *apex);
+void hputapex(const typeapexrecord *apex, char **pp);
+INT apexpackedsize(const typeapexrecord *apex, bool exact);
 
 /* disk.c */
 char *readnodeblock(typeuberrawdiskloaf *block, typediskloafptr diskptr);

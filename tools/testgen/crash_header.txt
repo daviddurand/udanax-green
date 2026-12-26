@@ -9,8 +9,9 @@
 # cut off after N blocks ("crash N REQUEST": the process ends at the next
 # write).  A checkpoint writes each block once (TODO 34): first the fresh
 # blocks of nodes (one node per block), in the order of their numbers,
-# then the space map's blocks, then the slot.  The checkpoints take 6, 8
-# and 6 writes; N runs from 0 to 8.
+# then the space map's blocks, then the slot (which records the apexes of
+# the granfilade and the spanfilade; a POOM's apex is in its orgl crum).
+# The checkpoints take 4, 5 and 4 writes; N runs from 0 to 5.
 # A new process then reads enf.enf: the version must be exactly as before
 # the crashed request or, if all its writes were done, as after it --
 # checked in one step (febeoneof) through its V-span set, its text in
@@ -25,8 +26,8 @@
 # The "-small-map" scenarios do the same with a space map of tiny pages
 # (mapgeometry 2 2: leaves of 2 blocks, index blocks of 2 children), whose
 # root is at level 4, so that crashes also cut the writing of every level
-# of the map; their checkpoints take 16, 22 and 16 writes, N runs from 0
-# to 22.
+# of the map; their checkpoints take 8, 12 and 8 writes, N runs from 0
+# to 12.
 #
 # Every crash point recovers the last checkpoint: a block the last
 # checkpoint uses is never written, and a dead one -- or a map block a

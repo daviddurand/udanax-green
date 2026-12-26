@@ -421,8 +421,10 @@ void dumpinfo(typegranbottomcruminfo *infoptr, INT enftype) {
                 break;
             case GRANORGL:
                 /* Fixed: passed the whole typediskloafptr struct to %x. */
-                fprintf(stderr, " diskorgl %" XU_PRId ", ",
-                        infoptr->granstuff.orglstuff.diskorglptr.diskblocknumber);
+                fprintf(stderr, " apex sons in block %" XU_PRId ", ",
+                        infoptr->granstuff.orglstuff.apex
+                            ? infoptr->granstuff.orglstuff.apex->sonorigin.diskblocknumber
+                            : (INT)DISKPTRNULL);
                 fprintf(stderr, "orgl %p\n ", infoptr->granstuff.orglstuff.orglptr);
                 break;
             case GRANNULL:
@@ -650,8 +652,11 @@ void showgranwids(/* down is distance from top */
             fprintf(stderr, " orgl %p ", ((typecbc *)crum)->cinfo.granstuff.orglstuff.orglptr);
         else
             /* Fixed: passed the whole typediskloafptr struct to %x. */
-            fprintf(stderr, " diskorgl %" XU_PRId,
-                    ((typecbc *)crum)->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber);
+            fprintf(
+                stderr, " apex sons in block %" XU_PRId,
+                ((typecbc *)crum)->cinfo.granstuff.orglstuff.apex
+                    ? ((typecbc *)crum)->cinfo.granstuff.orglstuff.apex->sonorigin.diskblocknumber
+                    : (INT)DISKPTRNULL);
         movetumbler(&crum->cwid.dsas[WIDTH], retptr);
     }
     else

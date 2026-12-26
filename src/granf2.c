@@ -44,9 +44,8 @@ typeorgl fetchorglgr(typetask *taskptr, typegranf fullcrumptr, typeisa *address)
        orgl crums only, cover the same cases. */
     if (context->corecrum->cinfo.infotype == GRANORGL) {
         if (!context->corecrum->cinfo.granstuff.orglstuff.orglincore) {
-            if (context->corecrum->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber ==
-                DISKPTRNULL) {
-                gerror("fetchorglgr null diskorglptr\n");
+            if (!context->corecrum->cinfo.granstuff.orglstuff.apex) {
+                gerror("fetchorglgr: an orgl neither in memory nor written\n");
             }
             inorgl(context->corecrum);
         }
@@ -112,7 +111,7 @@ bool createorglgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     locinfo.granstuff.orglstuff.orglptr = createenf(POOM);
     reserve((typecorecrum *)locinfo.granstuff.orglstuff.orglptr);
     locinfo.granstuff.orglstuff.orglincore = TRUE;
-    locinfo.granstuff.orglstuff.diskorglptr.diskblocknumber = DISKPTRNULL;
+    locinfo.granstuff.orglstuff.apex = NULL; /* not written yet */
     insertseq((typecuc *)fullcrumptr, isaptr, &locinfo);
     unreserve((typecorecrum *)locinfo.granstuff.orglstuff.orglptr);
     return (TRUE);

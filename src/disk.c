@@ -229,7 +229,7 @@ bool initenffile(void) {
     enffileopen = TRUE;
     enffileread = TRUE;
     initheader();
-    granfroot.diskblocknumber = spanfroot.diskblocknumber = DISKPTRNULL;
+    granfroot.sonorigin.diskblocknumber = spanfroot.sonorigin.diskblocknumber = DISKPTRNULL;
     checkpointsequence = 0;
     writecheckpoint(fd);
     return (FALSE);

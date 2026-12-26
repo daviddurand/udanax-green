@@ -35,7 +35,9 @@
 # mark that the map does not list is free after a reopen -- so a block
 # allocated but given no node does not survive one.  A new file gets
 # checkpoint 1 (in slot 1, no map); each close writes the next one,
-# alternating slots.  Block numbers below are literal.
+# alternating slots.  A slot is a whole block: its fixed fields, then the
+# apex records of the granfilade and the spanfilade.  Block numbers below
+# are literal.
 #
 # OPERATIONS
 #   open new|existing       initenffile(); says whether enf.enf existed
@@ -94,7 +96,7 @@
 scenario new-file
     open new
     sequence 1
-    filesize 1088                   # slot 1 (block 1) is the last thing written
+    filesize 2048                   # slot 1 (block 1, a whole block) is the last thing written
     good 0 false                    # the slots are never "good"
     good 1 false
     good 2 false

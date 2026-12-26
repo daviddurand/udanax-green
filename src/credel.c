@@ -213,11 +213,15 @@ void efree(/* with tag */
  * with it (freecrum()) -- or, for a crum read from disk, part of the slab
  * its node was read into (slabopen()), which goes with the slab.
  */
-static bool textinslab(typecbc *ptr) {
+/* p is in the slab of the crum ptr. */
+static bool inslab(void *ptr, const void *p) {
     typeslab *slab = crumslab(ptr);
-    char *p = ptr->cinfo.granstuff.textstuff.textstring;
 
-    return p && p >= (char *)slab && p < (char *)slab + slab->s.bytes;
+    return p && (const char *)p >= (char *)slab && (const char *)p < (char *)slab + slab->s.bytes;
+}
+
+static bool textinslab(typecbc *ptr) {
+    return inslab(ptr, ptr->cinfo.granstuff.textstuff.textstring);
 }
 
 /* Release ptr's text (not if it is in ptr's slab). */
@@ -272,6 +276,38 @@ void crumtextappend(typecbc *ptr, const char *text, unsigned length) {
     crumtextrelease(ptr);
     t->textstring = p;
     t->textlength = old + length;
+}
+
+/*
+ * The apex record of an orgl crum (typegranorgl, enf.h) is the crum's own
+ * allocation, counted as crum memory -- or, for a crum read from disk, part
+ * of its node's slab -- and freed with the crum.  crumapexrecord() returns
+ * it, allocating a zeroed one the first time.
+ */
+typeapexrecord *crumapexrecord(typecbc *ptr) {
+    typegranorgl *o = &ptr->cinfo.granstuff.orglstuff;
+    size_t n = alignup(sizeof(typeapexrecord));
+
+    if (!o->apex) {
+        if (!(o->apex = (typeapexrecord *)slabtake(n))) {
+            crumaccount(n);
+            if (!(o->apex = malloc(n)))
+                gerror("crumapexrecord: out of memory\n");
+        }
+        memset(o->apex, 0, sizeof(*o->apex));
+        o->apex->sonorigin.diskblocknumber = DISKPTRNULL;
+    }
+    return o->apex;
+}
+
+static void crumapexrelease(typecbc *ptr) {
+    typegranorgl *o = &ptr->cinfo.granstuff.orglstuff;
+
+    if (o->apex && !inslab(ptr, o->apex)) {
+        crumbytesinuse -= alignup(sizeof(typeapexrecord));
+        free(o->apex);
+    }
+    o->apex = NULL;
 }
 
 void initgrimreaper(void) {
@@ -636,6 +672,9 @@ void freecrum(typecorecrum *ptr) {
     if (ptr->height == 0 && ptr->cenftype == GRAN &&
         ((typecbc *)ptr)->cinfo.infotype == GRANTEXT) /* its text goes with it */
         crumtextrelease((typecbc *)ptr);
+    else if (ptr->height == 0 && ptr->cenftype == GRAN &&
+             ((typecbc *)ptr)->cinfo.infotype == GRANORGL) /* and its apex record */
+        crumapexrelease((typecbc *)ptr);
     --crumnumber;
     efree((char *)ptr);
 }
@@ -669,8 +708,7 @@ void orglfree(typecuc *ptr) {
         qerror("orglfree called with no orglptr.\n");
     if (!ptr->isapex)
         gerror("Orglfree called with non-fullcrum.\n");
-    if (((typecbc *)ptr->leftbroorfather)->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber ==
-        DISKPTRNULL)
+    if (!((typecbc *)ptr->leftbroorfather)->cinfo.granstuff.orglstuff.apex)
         qerror("orglfree called with unwritten-out orgl.\n");
     orglcrum = ptr->leftbroorfather;
     ((typecbc *)orglcrum)->cinfo.granstuff.orglstuff.orglincore = FALSE;

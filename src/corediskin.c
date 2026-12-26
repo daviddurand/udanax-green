@@ -17,27 +17,38 @@
 static void varunpackloaf(char *node, typecuc *father);
 static void hgetwiddsp(typecuc *ptr, char **loafptrptr);
 
-/* Initialize thing from old enf.enf */
+/* Initialize thing from old enf.enf: the granfilade and spanfilade apexes
+   from their records in the checkpoint slot (granfroot, spanfroot). */
 void initkluge(typecuc **granfptr, typecuc **spanfptr) {
     typecbc *tempcbc;
 
     /*kluge up a bottum crum, use it to read in granf, similarly for spanf*/
     tempcbc = (typecbc *)createcrum(0, GRAN);
     tempcbc->cinfo.infotype = GRANORGL;
-    tempcbc->cinfo.granstuff.orglstuff.diskorglptr = granfroot;
+    tempcbc->cinfo.granstuff.orglstuff.apex = &granfroot;
     inorgl(tempcbc);
     tempcbc->cinfo.granstuff.orglstuff.orglptr->leftbroorfather = NULL;
     *granfptr = tempcbc->cinfo.granstuff.orglstuff.orglptr;
     (*granfptr)->numberofsons = 0; /* hack to make number of sons in granf be correct*/
 
     /* this is a hack to read in the spanf like an orgl! */
-    tempcbc->cinfo.granstuff.orglstuff.diskorglptr = spanfroot;
+    tempcbc->cinfo.granstuff.orglstuff.apex = &spanfroot;
     inorgl(tempcbc);
     tempcbc->cinfo.granstuff.orglstuff.orglptr->leftbroorfather = NULL;
     *spanfptr = tempcbc->cinfo.granstuff.orglstuff.orglptr;
     (*spanfptr)->numberofsons = 0;
 
+    tempcbc->cinfo.granstuff.orglstuff.apex = NULL; /* the records are not its own */
+    tempcbc->cinfo.infotype = GRANNULL;
     freecrum((typecorecrum *)tempcbc);
+}
+
+/* The room a granfilade leaf of nsons sons may need besides the crums:
+   their text, which is shorter than the block, or their apex records. */
+static size_t slabextra(INT nsons) {
+    size_t records = (size_t)nsons * (sizeof(typeapexrecord) + sizeof(max_align_t));
+
+    return records > NUMBYTESINLOAF ? records : NUMBYTESINLOAF;
 }
 
 /* Read father's sons from node, the node in its block (readnodeblock()). */
@@ -46,18 +57,9 @@ static void varunpackloaf(char *node, typecuc *father) {
     char *loafp = node;
     INT numberofsonstoread;
     INT height, enftype;
-    INT isapex;
 
     if (!node || !father || father->height <= 0) {
         gerror("bad varunpackloaf call\n");
-    }
-    hgetfromloaf(&isapex, loafp);
-    /*fprintf(stderr,"isapex = %d\n",isapex);*/
-    if (isapex /*ISAPEX*/) {
-#if DEBUG_DISK
-        dumphexstuff(node);
-#endif
-        gerror("attempt to read apex in varumpackloaf\n");
     }
     hgetfromloaf(&height, loafp);
 
@@ -87,13 +89,13 @@ static void varunpackloaf(char *node, typecuc *father) {
     /* The sons in one slab (credel.c), with room for their text, which is
        shorter than the block. */
     slabopen(numberofsonstoread, crumsize(height, enftype),
-             height == 0 && enftype == GRAN ? (size_t)NUMBYTESINLOAF : 0);
+             height == 0 && enftype == GRAN ? slabextra(numberofsonstoread) : 0);
     while (numberofsonstoread--) {
         ptr = (typecuc *)createcrum(height, enftype);
         adopt((typecorecrum *)ptr, RIGHTMOSTSON, (typecorecrum *)father);
         hgetwiddsp(ptr, &loafp);
         if (height != 0) {
-            ptr->isapex = (bool)isapex;
+            ptr->isapex = FALSE;
             hgetfromloaf(&ptr->sonorigin.diskblocknumber, loafp);
 
             if (ptr->sonorigin.diskblocknumber == 0) {
@@ -137,17 +139,17 @@ void inloaf(typecuc *father) {
 void inorgl(typecbc *granorglptr) {
     inorglinternal(granorglptr, (typeuberrawdiskloaf *)NULL);
 }
+/* Make the apex of the orgl of granorglptr from its apex record (no block
+   is read: an apex has none, TODO 36b); its sons are read on demand
+   (findleftson()). */
 void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
-    typeuberrawdiskloaf block;
+    typeapexrecord *apex = granorglptr->cinfo.granstuff.orglstuff.apex;
     typecuc *ptr, *father;
-    UINT temp, temp2;
-    char *loafp;
 
-    loafp = readnodeblock(&block, granorglptr->cinfo.granstuff.orglstuff.diskorglptr);
-    hgetfromloaf(&temp, loafp);
-    /*isapex*/
-    hgetfromloaf(&temp, loafp);
-    hgetfromloaf(&temp2, loafp);
+    if (!apex)
+        gerror("inorgl: an orgl crum without an apex record\n");
+    if (apex->sonorigin.diskblocknumber == 0 || apex->sonorigin.diskblocknumber == DISKPTRNULL)
+        gerror("inorgl: an apex record without its son block\n");
     if (/*FALSE&&*/ crumptr) {
         /* crumptr is caller-supplied, zero-initialized storage, not a crum
            from createcrum().  (Its only caller, the refcount code, is gone;
@@ -155,29 +157,15 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
         ptr = (typecuc *)crumptr; /* ECH I DON'T LIKE THIS!!! */
     }
     else {
-        ptr = (typecuc *)createcrum((INT)temp, (INT)temp2);
+        ptr = (typecuc *)createcrum(apex->height, apex->enftype);
     }
-    ptr->cenftype = temp2;
+    ptr->cenftype = apex->enftype;
     ptr->isapex = TRUE;
     ptr->isleftmost = TRUE;
-    hgetfromloaf(&temp, loafp);
-    ptr->numberofsons = temp;
-
-    hgetwiddsp(ptr, &loafp);
-    hgetfromloaf(&temp, loafp);
-    ptr->sonorigin.diskblocknumber = temp;
-    if (ptr->sonorigin.diskblocknumber == 0) {
-#if DEBUG_DISK
-        dump((typecorecrum *)ptr);
-#endif
-        gerror("trying to write 0 block\n");
-    }
-    if (ptr->sonorigin.diskblocknumber == DISKPTRNULL) {
-#if DEBUG_DISK
-        dump((typecorecrum *)ptr);
-#endif
-        gerror("trying to write DSKPTRNULL block\n");
-    }
+    ptr->numberofsons = 1; /* as the apex loaf recorded it (sons not in memory) */
+    movewisp(&apex->cwid, &ptr->cwid);
+    movewisp(&apex->cdsp, &ptr->cdsp);
+    ptr->sonorigin = apex->sonorigin;
     ptr->modified = FALSE;
     ptr->leftbroorfather = (typecorecrum *)granorglptr;
     granorglptr->cinfo.granstuff.orglstuff.orglptr = (typecuc *)ptr;
@@ -187,13 +175,29 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     if ((father = weakfindfather(granorglptr))) /* initkluge()'s crum has none */
         nodebusysons(father, 1);
     nodeupdate(ptr);
-#if CHECK_DISK
-    checkblockowner(granorglptr->cinfo.granstuff.orglstuff.diskorglptr, (typecorecrum *)ptr);
-#endif
     unreserve((typecorecrum *)ptr);
+}
 
-    /*checknumofsons(ptr);*/
-    /*dump(ptr);*/
+/* Read an apex record packed at *pp (hputapex(), corediskout.c), advancing
+   *pp; apex->enftype must be set (it says how many tumblers there are). */
+void hgetapex(char **pp, typeapexrecord *apex) {
+    INT i, nstreams = widsize(apex->enftype);
+    UINT n;
+
+    hgetfromloaf(&apex->height, *pp);
+    clear(&apex->cdsp, sizeof(apex->cdsp));
+    clear(&apex->cwid, sizeof(apex->cwid));
+    for (i = 0; i < nstreams; ++i) {
+        n = tumblerptrtofixed((humber)*pp, &apex->cdsp.dsas[i]);
+        *pp += n;
+    }
+    for (i = 0; i < nstreams; ++i) {
+        n = tumblerptrtofixed((humber)*pp, &apex->cwid.dsas[i]);
+        *pp += n;
+    }
+    hgetfromloaf(&apex->sonorigin.diskblocknumber, *pp);
+    if (apex->height < 1 || apex->sonorigin.diskblocknumber < FIRSTDATABLOCK)
+        gerror("enf.enf: a corrupt apex record\n");
 }
 
 static void hgetwiddsp(typecuc *ptr, char **loafptrptr) {
@@ -237,8 +241,10 @@ void hgetinfo(/*this assumes ptr crum is ok except for info*/
                pointer was never advanced past diskblocknumber,
                insidediskblocknumber was never read, and 2-D bottom crums lost
                their homedoc.  This now mirrors hputinfo() in corediskout.c. */
-            ptr->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber = intof((humber)*loafptrptr);
-            (*loafptrptr) += lengthof((humber)*loafptrptr);
+            typeapexrecord *apex = crumapexrecord(ptr); /* in the node's slab */
+
+            apex->enftype = POOM;
+            hgetapex(loafptrptr, apex);
             return;
         }
         else {

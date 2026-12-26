@@ -36,8 +36,8 @@
 #include "settings.h"
 #include "stats.h"
 
-typediskloafptr granfroot = {DISKPTRNULL};
-typediskloafptr spanfroot = {DISKPTRNULL};
+typeapexrecord granfroot = {.enftype = GRAN, .sonorigin = {DISKPTRNULL}};
+typeapexrecord spanfroot = {.enftype = SPAN, .sonorigin = {DISKPTRNULL}};
 uint64_t checkpointsequence = 0;
 
 bool maximumsetupsizehasbeenhit = FALSE;
@@ -193,12 +193,59 @@ bool readallocinfo(int fd) {
     return (TRUE);
 }
 
+/* The checksum of slot: its fixed fields and the apex records. */
+static uint32_t slotchecksum(const typecheckpointslot *slot) {
+    uint32_t h = enfchecksum(slot, offsetof(typecheckpointslot, checksum));
+    const unsigned char *b = slot->roots;
+    size_t n = slot->rootbytes;
+
+    while (n--) { /* FNV-1a, continued over the records */
+        h ^= *b++;
+        h *= 16777619u;
+    }
+    return h;
+}
+
 /* Read checkpoint slot 0 or 1; TRUE if it is valid for this build. */
 static bool readslot(int fd, int which, typecheckpointslot *slot) {
     if (!readfully(fd, (off_t)which * NUMBYTESINLOAF, slot, sizeof(*slot)))
         return (FALSE);
     return (slot->magic == ENFMAGIC && slot->format == ENFFORMAT &&
-            slot->checksum == enfchecksum(slot, offsetof(typecheckpointslot, checksum)));
+            slot->rootbytes <= sizeof(slot->roots) && slot->checksum == slotchecksum(slot));
+}
+
+/* Pack root, the apex record of the granfilade or the spanfilade, at *pp
+   (before end): a byte, 0 if it has none yet, else 1 and the record.  FALSE
+   if it does not fit. */
+static bool packroot(const typeapexrecord *root, char **pp, const char *end) {
+    char buf[2 * sizeof(typeapexrecord) + 16], *p = buf;
+
+    if (root->sonorigin.diskblocknumber == DISKPTRNULL) {
+        *p++ = 0;
+    }
+    else {
+        *p++ = 1;
+        hputapex(root, &p);
+    }
+    if (p - buf > end - *pp)
+        return FALSE;
+    memcpy(*pp, buf, (size_t)(p - buf));
+    *pp += p - buf;
+    return TRUE;
+}
+
+/* Read a root packed by packroot() at *pp (its enftype is set). */
+static void unpackroot(typeapexrecord *root, char **pp, const char *end) {
+    if (*pp >= end || (**pp != 0 && **pp != 1))
+        gerror("enf.enf: bad checkpoint slot (roots)\n");
+    clear(&root->cwid, sizeof(root->cwid));
+    clear(&root->cdsp, sizeof(root->cdsp));
+    root->height = 0;
+    root->sonorigin.diskblocknumber = DISKPTRNULL;
+    if (*(*pp)++ == 1)
+        hgetapex(pp, root); /* the slot's checksum was right: trusted */
+    if (*pp > end)
+        gerror("enf.enf: bad checkpoint slot (roots)\n");
 }
 
 /*
@@ -235,8 +282,14 @@ bool readcheckpoint(int fd) {
          (use->maproot < FIRSTDATABLOCK || use->maproot >= use->highwater)))
         gerror("enf.enf: bad checkpoint slot\n");
     checkpointsequence = use->sequence;
-    granfroot.diskblocknumber = use->granfblock;
-    spanfroot.diskblocknumber = use->spanfblock;
+    {
+        char *p = (char *)use->roots, *end = p + use->rootbytes;
+
+        granfroot.enftype = GRAN;
+        spanfroot.enftype = SPAN;
+        unpackroot(&granfroot, &p, end);
+        unpackroot(&spanfroot, &p, end);
+    }
     slotread = *use;
     return (TRUE);
 }
@@ -276,7 +329,7 @@ static void syncenffile(int fd) {
  * the new nodes went into, each once (flushdirtyblocks(): until now they were
  * only in memory); the space map's changed blocks, into newly allocated
  * blocks (spacemapwrite()); an fsync;
- * the next checkpoint slot, which names the roots granfroot and spanfroot
+ * the next checkpoint slot, which records the apexes granfroot and spanfroot
  * (writeenfilades() has written them) and the map; an fsync.  Then the
  * blocks the new checkpoint no longer uses -- dead nodes' blocks and the
  * map blocks replaced -- are freed and the fresh ones are committed
@@ -290,6 +343,19 @@ void writecheckpoint(int fd) {
     typecheckpointslot slot;
 
     memset(&slot, 0, sizeof(slot));
+    {
+        char *p = (char *)slot.roots, *end = p + sizeof(slot.roots);
+
+        /* A limit: with very long tumblers (or small blocks and many tumbler
+           places) the two apex records might not fit the slot.  Checked
+           before anything is written, so the request is refused (an abort,
+           since it has changed something) and the last checkpoint stays the
+           one that opens. */
+        if (!packroot(&granfroot, &p, end) || !packroot(&spanfroot, &p, end))
+            xu_fail(XU_ELIMIT, "the apexes of the granfilade and the spanfilade do not fit a "
+                               "checkpoint slot");
+        slot.rootbytes = (uint16_t)(p - (char *)slot.roots);
+    }
     flushdirtyblocks(); /* the nodes written since the last checkpoint */
     spacemapwrite(fd, &slot);
     syncenffile(fd);
@@ -298,10 +364,8 @@ void writecheckpoint(int fd) {
     slot.sequence = checkpointsequence + 1;
     slot.blocksize = NUMBYTESINLOAF;
     slot.places = NPLACES;
-    slot.granfblock = (int32_t)granfroot.diskblocknumber;
-    slot.spanfblock = (int32_t)spanfroot.diskblocknumber;
     slot.highwater = (int32_t)highwater;
-    slot.checksum = enfchecksum(&slot, offsetof(typecheckpointslot, checksum));
+    slot.checksum = slotchecksum(&slot);
     diskwritehook((INT)(slot.sequence & 1));
     if (!writefully(fd, (off_t)(slot.sequence & 1) * NUMBYTESINLOAF, &slot, sizeof(slot))) {
         fprintf(stderr, "cannot write the checkpoint slot (%s)\n", strerror(errno));

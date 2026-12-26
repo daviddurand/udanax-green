@@ -37,13 +37,14 @@
  * One node per block (docs/storage.md 2.4, TODO 36b): every block of a tree
  * holds the sons of one upper crum.  It starts with the block's owner (a
  * kind byte, and for a document its address as a packed tumbler:
- * diskspace.c), then the node header -- isapex, height, enftype and the
- * number of sons, each a humber: one byte for isapex and enftype, at most
- * three for the height and the son count (both below 65536) -- then the
- * sons (varpackloafinto(), corediskout.c).  The rest of the block is zero.
+ * diskspace.c), then the node header -- height, enftype and the number of
+ * sons, each a humber: one byte for the enftype, at most three for the
+ * height and the son count (both below 65536) -- then the sons (packnode(),
+ * corediskout.c).  The rest of the block is zero.  An apex has no block:
+ * its father records it (typeapexrecord, enf.h).
  */
 #define MAXBLOCKOWNERBYTES (1 + MAXPACKEDTUMBLER)
-#define NODEHEADERBYTES (1 + 3 + 1 + 3)
+#define NODEHEADERBYTES (3 + 1 + 3)
 /* The largest node: what any block holds after the longest owner.  (A
    block with a short owner address has room for a little more.) */
 #define MAXNODEBYTES (NUMBYTESINLOAF - MAXBLOCKOWNERBYTES)
@@ -59,9 +60,9 @@
  * Fan-out of the enfilades, by bytes (docs/storage.md 2.4, TODO 36a): a
  * crum has too many sons when their packed size (sonsbytes(), genf.c)
  * exceeds SONSPAYLOAD, the largest node less its header.  A son whose disk
- * pointer is not known until it is written (an upper crum's sonorigin, an
- * orgl crum's diskorglptr) is counted at SONPTRBYTES, the most a block
- * number can take.
+ * pointer is not known until it is written (an upper crum's sonorigin, the
+ * son block in an orgl crum's apex record) is counted at SONPTRBYTES, the
+ * most a block number can take.
  */
 #define SONSPAYLOAD (MAXNODEBYTES - NODEHEADERBYTES)
 #define SONPTRBYTES MAXPACKEDHUMBER

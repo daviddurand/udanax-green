@@ -12,11 +12,11 @@
 #include "crum.h"
 #include "coredisk.h"
 static void uniqueoutloaf(typecuc *father);
-static INT packnode(typecuc *father, bool apex, typeuberrawdiskloaf *block);
+static INT packnode(typecuc *father, typeuberrawdiskloaf *block);
 static void subtreewriterecurs(typetask *taskptr, typecuc *father);
 static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr);
 static void indiskexit(void);
-static void writeapex(typecuc *apex, typediskloafptr *diskptr);
+static void writeapex(typecuc *apex, typeapexrecord *record);
 static void keepwriteorgl(typecbc *orglcbcptr);
 
 typegranf granf;
@@ -68,28 +68,28 @@ void writeenfilades(void) {
        leftbroorfather at this stack crum.  Both are NULL afterwards until
        initkluge() reads the tops again (diskflush()); every other caller
        exits. */
-    /* The roots are written like any orgl, to new loaves; granfroot and
-       spanfroot name them for the next checkpoint (writecheckpoint()).
+    /* The roots are written like any orgl: their sons to new blocks, their
+       apexes into granfroot and spanfroot, which the next checkpoint's slot
+       records (writecheckpoint()).
        Fixed: they used to be rewritten in place at fixed blocks
        (GRANFDISKLOCATION, SPANFDISKLOCATION), one after the other, so a
        crash between the two left a new granf with an old spanf; the
        checkpoint slot now commits both at once. */
     temporgl.leftbroorfather = NULL;
     temporgl.modified = TRUE;
+    temporgl.cinfo.infotype = GRANORGL;
     temporgl.cinfo.granstuff.orglstuff.orglincore = TRUE;
-    temporgl.cinfo.granstuff.orglstuff.diskorglptr = granfroot;
+    temporgl.cinfo.granstuff.orglstuff.apex = &granfroot;
     temporgl.cinfo.granstuff.orglstuff.orglptr = (typecuc *)granf;
     ((typecuc *)granf)->leftbroorfather = (typecorecrum *)&temporgl;
     orglwrite(&temporgl);
-    granfroot = temporgl.cinfo.granstuff.orglstuff.diskorglptr;
 
     temporgl.modified = TRUE;
     temporgl.cinfo.granstuff.orglstuff.orglincore = TRUE;
-    temporgl.cinfo.granstuff.orglstuff.diskorglptr = spanfroot;
+    temporgl.cinfo.granstuff.orglstuff.apex = &spanfroot;
     temporgl.cinfo.granstuff.orglstuff.orglptr = (typecuc *)spanf;
     ((typecuc *)spanf)->leftbroorfather = (typecorecrum *)&temporgl;
     orglwrite(&temporgl);
-    spanfroot = temporgl.cinfo.granstuff.orglstuff.diskorglptr;
     granf = NULL;
     spanf = NULL;
 }
@@ -114,6 +114,55 @@ static void hputwiddsp(typecuc *ptr, char **loafptrptr) {
         temp = tumblerfixedtoptr(&wptr->dsas[i], (humber)*loafptrptr);
         *loafptrptr += temp;
     }
+}
+
+/* The apex record of apex as it is in memory now. */
+static void apexrecordof(typecuc *apex, typeapexrecord *record) {
+    record->height = apex->height;
+    record->enftype = apex->cenftype;
+    movewisp(&apex->cwid, &record->cwid);
+    movewisp(&apex->cdsp, &record->cdsp);
+    record->sonorigin = apex->sonorigin;
+}
+
+/* Pack an apex record at *pp (advancing it): the height, the dsp and wid
+   tumblers (one each for the granfilade, two otherwise) and the block of
+   the apex's sons. */
+void hputapex(const typeapexrecord *apex, char **pp) {
+    INT i, nstreams = widsize(apex->enftype);
+    UINT temp;
+    tumbler t;
+
+    hputinloaf(apex->height, *pp, &temp);
+    for (i = 0; i < nstreams; ++i) {
+        t = apex->cdsp.dsas[i];
+        *pp += tumblerfixedtoptr(&t, (humber)*pp);
+    }
+    for (i = 0; i < nstreams; ++i) {
+        t = apex->cwid.dsas[i];
+        *pp += tumblerfixedtoptr(&t, (humber)*pp);
+    }
+    if (apex->sonorigin.diskblocknumber <= 0)
+        gerror("hputapex: an apex whose sons were never written\n");
+    hputinloaf(apex->sonorigin.diskblocknumber, *pp, &temp);
+}
+
+/* The bytes hputapex() packs apex into; the son block counted at its
+   longest (SONPTRBYTES) unless exact. */
+INT apexpackedsize(const typeapexrecord *apex, bool exact) {
+    INT i, size, nstreams = widsize(apex->enftype);
+    tumbler t;
+
+    size = (INT)intlengthoflength((UINT)apex->height);
+    for (i = 0; i < nstreams; ++i) {
+        t = apex->cdsp.dsas[i];
+        size += (INT)tumblerpackedsize(&t);
+        t = apex->cwid.dsas[i];
+        size += (INT)tumblerpackedsize(&t);
+    }
+    if (!exact || apex->sonorigin.diskblocknumber < 0)
+        return (size + SONPTRBYTES);
+    return (size + (INT)intlengthoflength((UINT)apex->sonorigin.diskblocknumber));
 }
 
 /*
@@ -158,8 +207,20 @@ INT packedsonsize(typecorecrum *son, bool exact) {
         case GRANTEXT:
             return (size + 1 + (INT)intlengthoflength(b->cinfo.granstuff.textstuff.textlength) +
                     (INT)b->cinfo.granstuff.textstuff.textlength);
-        case GRANORGL:
-            return (size + 1 + packedptrsize(b->cinfo.granstuff.orglstuff.diskorglptr, exact));
+        case GRANORGL: {
+            /* its POOM's apex record: as it is in memory if the POOM is
+               (it may have changed since it was written) */
+            typeapexrecord now;
+            typegranorgl *o = &b->cinfo.granstuff.orglstuff;
+
+            if (o->orglincore && o->orglptr)
+                apexrecordof(o->orglptr, &now);
+            else if (o->apex)
+                now = *o->apex;
+            else
+                gerror("packedsonsize: an orgl crum without its POOM\n");
+            return (size + 1 + apexpackedsize(&now, exact));
+        }
         case GRANNULL:
             return (size + 1);
         default: /* hputinfo() refuses it */
@@ -191,10 +252,10 @@ static void checksonsbytes(typecuc *father, INT packed) {
 #endif
 
 /*
- * packnode(father, apex, block) -- pack into *block (docs/storage.md 2.4)
- * the owner of father's tree, then father's node: its sons (or, for an
- * apex block, father itself: apex); the rest of the block is zero.  Returns
- * the bytes used.
+ * packnode(father, block) -- pack into *block (docs/storage.md 2.4) the
+ * owner of father's tree, then father's node: its height, enftype and son
+ * count, then its sons; the rest of the block is zero.  Returns the bytes
+ * used.
  * Fixed: nothing ensured that the packed loaf fit in the caller's buffer or
  * in one disk block; a bigger loaf packed "successfully" and was then
  * truncated on disk.  Packing stops as soon as the block is exceeded, and
@@ -207,7 +268,7 @@ static void checksonsbytes(typecuc *father, INT packed) {
  * is an internal error; a single son too big for a node is refused as a
  * limit when it is split (splitcrumtofit(), split.c).
  */
-static INT packnode(typecuc *father, bool apex, typeuberrawdiskloaf *block) {
+static INT packnode(typecuc *father, typeuberrawdiskloaf *block) {
     _Alignas(max_align_t) char scratch[NUMBYTESINLOAF + MAXPACKEDSON];
     typeblockowner owner;
     typecorecrum *ptr;
@@ -222,58 +283,43 @@ static INT packnode(typecuc *father, bool apex, typeuberrawdiskloaf *block) {
         gerror("bad packnode call\n");
     crumowner((typecorecrum *)father, &owner); /* the document (or granf/spanf) */
     loafptr += ownerpack(&owner, loafptr);
-    if (apex) {
-        hputinloaf(TRUE, loafptr, &temp);
-        hputinloaf(father->height, loafptr, &temp);
-        hputinloaf(father->cenftype, loafptr, &temp);
-        hputinloaf(1, loafptr, &temp);
-        hputwiddsp(father, &loafptr);
-        if (father->sonorigin.diskblocknumber == 0)
-            gerror("trying to write 0 block\n");
-        if (father->sonorigin.diskblocknumber == DISKPTRNULL)
-            gerror("trying to write DSKPTRNULL block\n");
-        hputinloaf(father->sonorigin.diskblocknumber, loafptr, &temp);
+#if CHECK_DISK
+    if (father->leftson && toomanysons(father)) {
+#if DEBUG_DISK
+        fprintf(stderr, "PANIC:  %s(%d), %" XU_PRId " sons of %" XU_PRId " bytes\n",
+                enftypestring(father->cenftype), father->height, father->numberofsons,
+                sonsbytes(father));
+#endif
+        gerror("packnode: a crum too big for its block was not split (fitsubtree())\n");
     }
-    else {
-#if CHECK_DISK
-        if (father->leftson && toomanysons(father)) {
-#if DEBUG_DISK
-            fprintf(stderr, "PANIC:  %s(%d), %" XU_PRId " sons of %" XU_PRId " bytes\n",
-                    enftypestring(father->cenftype), father->height, father->numberofsons,
-                    sonsbytes(father));
 #endif
-            gerror("packnode: a crum too big for its block was not split (fitsubtree())\n");
+    hputinloaf(father->height - 1, loafptr, &temp);
+    hputinloaf(father->cenftype, loafptr, &temp);
+    hputinloaf(father->numberofsons, loafptr, &temp);
+#if CHECK_DISK
+    sonsstart = loafptr;
+#endif
+    for (ptr = (typecorecrum *)findleftson(father); ptr; ptr = ptr->rightbro) {
+        if (loafptr - scratch > NUMBYTESINLOAF)
+            break; /* too big already */
+        hputwiddsp((typecuc *)ptr, (char **)&loafptr);
+        if (ptr->height != 0) {
+            if (((typecuc *)ptr)->sonorigin.diskblocknumber == 0) {
+#if DEBUG_DISK
+                dump(ptr);
+#endif
+                gerror("trying to write 0 block\n");
+            }
+            if (((typecuc *)ptr)->sonorigin.diskblocknumber == DISKPTRNULL) {
+#if DEBUG_DISK
+                dump(ptr);
+#endif
+                gerror("trying to write DISKPTRNULL block\n");
+            }
+            hputinloaf(((typecuc *)ptr)->sonorigin.diskblocknumber, loafptr, &temp);
         }
-#endif
-        hputinloaf(FALSE, loafptr, &temp);
-        hputinloaf(father->height - 1, loafptr, &temp);
-        hputinloaf(father->cenftype, loafptr, &temp);
-        hputinloaf(father->numberofsons, loafptr, &temp);
-#if CHECK_DISK
-        sonsstart = loafptr;
-#endif
-        for (ptr = (typecorecrum *)findleftson(father); ptr; ptr = ptr->rightbro) {
-            if (loafptr - scratch > NUMBYTESINLOAF)
-                break; /* too big already */
-            hputwiddsp((typecuc *)ptr, (char **)&loafptr);
-            if (ptr->height != 0) {
-                if (((typecuc *)ptr)->sonorigin.diskblocknumber == 0) {
-#if DEBUG_DISK
-                    dump(ptr);
-#endif
-                    gerror("trying to write 0 block\n");
-                }
-                if (((typecuc *)ptr)->sonorigin.diskblocknumber == DISKPTRNULL) {
-#if DEBUG_DISK
-                    dump(ptr);
-#endif
-                    gerror("trying to write DISKPTRNULL block\n");
-                }
-                hputinloaf(((typecuc *)ptr)->sonorigin.diskblocknumber, loafptr, &temp);
-            }
-            else {
-                hputinfo((typecbc *)ptr, &loafptr);
-            }
+        else {
+            hputinfo((typecbc *)ptr, &loafptr);
         }
     }
     size = (INT)(loafptr - scratch);
@@ -285,8 +331,7 @@ static INT packnode(typecuc *father, bool apex, typeuberrawdiskloaf *block) {
         gerror("packnode: node does not fit in a disk block\n");
     }
 #if CHECK_DISK
-    if (!apex)
-        checksonsbytes(father, (INT)(loafptr - sonsstart));
+    checksonsbytes(father, (INT)(loafptr - sonsstart));
 #endif
     memset(block, 0, sizeof(*block));
     movmem(scratch, block->rawdiskloaf, size);
@@ -313,9 +358,10 @@ void hputinfo(typecbc *ptr, char **loafptrptr) {
             return;
         }
         else if (ptr->cinfo.infotype == GRANORGL) {
-            (void)humberput(ptr->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber,
-                            (humber)*loafptrptr, &temp);
-            *loafptrptr += temp;
+            /* its POOM's apex (written already: keepwriteorgl()) */
+            if (!ptr->cinfo.granstuff.orglstuff.apex)
+                gerror("hputinfo: an orgl crum whose POOM was never written\n");
+            hputapex(ptr->cinfo.granstuff.orglstuff.apex, loafptrptr);
             return;
         }
         else if (ptr->cinfo.infotype == GRANNULL) {
@@ -367,7 +413,7 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
         reserve((typecorecrum *)orglcbcptr);
         fitsubtree(orglptr); /* every node fits */
         subtreewriterecurs(taskptr, orglptr);
-        writeapex(orglptr, &infoptr->granstuff.orglstuff.diskorglptr);
+        writeapex(orglptr, crumapexrecord(orglcbcptr));
         /* NULL EFFECT HERE */
         unreserve((typecorecrum *)orglcbcptr);
         orglfree(orglptr);
@@ -377,21 +423,19 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
     }
 }
 
-/* Write apex itself (its sons are written) to a new block; *diskptr, its
-   old block, is dead and names the new one afterwards. */
-static void writeapex(typecuc *apex, typediskloafptr *diskptr) {
-    typeuberrawdiskloaf block;
-    typediskloafptr old = *diskptr;
-
-    (void)packnode(apex, TRUE, &block);
-    *diskptr = writenewnode(&block);
-    /* Fixed: refcounts are gone (docs/storage.md).  The new orgl's refcount
-       was set to 2 here (a leak that kept old orgls -- and so the committed
-       state -- on disk), and the old orgl was released through
-       deletefullcrumandgarbageddescendents(), which never visited its
-       subtree.  The old block is now dead (spacekillblock(): freed once no
-       checkpoint can use it). */
-    spacekillblock(old);
+/* Record apex (its sons are written) in its father's record: an orgl
+   crum's apex record (whose node the checkpoint rewrites next), or granfroot
+   or spanfroot (for the slot).  An apex has no block of its own (TODO 36b);
+   its old son block was killed when the new one was written.
+   Fixed: refcounts are gone (docs/storage.md).  The new orgl's refcount was
+   set to 2 here (a leak that kept old orgls -- and so the committed state --
+   on disk), and the old orgl was released through
+   deletefullcrumandgarbageddescendents(), which never visited its
+   subtree. */
+static void writeapex(typecuc *apex, typeapexrecord *record) {
+    if (apex->sonorigin.diskblocknumber == DISKPTRNULL)
+        gerror("writeapex: an apex whose sons were never written\n");
+    apexrecordof(apex, record);
 }
 
 /*
@@ -419,20 +463,20 @@ static void keepwritesubtree(typecuc *father) {
 }
 
 /* A modified orgl crum of the granfilade: write its POOM if it is in memory
-   (otherwise its diskorglptr is already the one to record). */
+   (otherwise its apex record is already the one to pack). */
 static void keepwriteorgl(typecbc *orglcbcptr) {
     typecuc *apex = orglcbcptr->cinfo.granstuff.orglstuff.orglptr;
 
     if (!orglcbcptr->modified || !orglcbcptr->cinfo.granstuff.orglstuff.orglincore)
         return;
     keepwritesubtree(apex);
-    writeapex(apex, &orglcbcptr->cinfo.granstuff.orglstuff.diskorglptr);
+    writeapex(apex, crumapexrecord(orglcbcptr));
 }
 
-/* The granfilade or spanfilade apex, whose block the checkpoint slot names
+/* The granfilade or spanfilade apex, which the checkpoint slot records
    (root). */
-static void keepwriteroot(typecuc *apex, typediskloafptr *root) {
-    if (!apex->modified && root->diskblocknumber != DISKPTRNULL)
+static void keepwriteroot(typecuc *apex, typeapexrecord *root) {
+    if (!apex->modified && root->sonorigin.diskblocknumber != DISKPTRNULL)
         return;
     fitsubtree(apex); /* every node fits (the POOMs too, through their orgl crums) */
     keepwritesubtree(apex);
@@ -582,7 +626,7 @@ static void uniqueoutloaf(typecuc *father) {
         gerror("uniqueoutloaf called with not modified\n");
     if (!father->leftson && father->sonorigin.diskblocknumber != DISKPTRNULL)
         (void)findleftson(father); /* the sons are packed from memory */
-    (void)packnode(father, FALSE, &block);
+    (void)packnode(father, &block);
     old = father->sonorigin;
     father->sonorigin = writenewnode(&block);
     spacekillblock(old); /* the old copy of the sons is dead */

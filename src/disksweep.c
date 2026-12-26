@@ -66,17 +66,29 @@ static char *sweepblock(typeuberrawdiskloaf *block, typediskloafptr p, char **en
     return block->rawdiskloaf + offset;
 }
 
+/* Skip an apex record packed at *lp (hputapex(), corediskout.c) of an
+   enfilade of nstreams dimensions; its son block. */
+static typediskloafptr sweepapex(char **lp, const char *end, INT nstreams) {
+    typediskloafptr son;
+    INT k;
+
+    (void)sweephumber(lp, end);        /* height */
+    for (k = 0; k < 2 * nstreams; ++k) /* dsp and wid */
+        sweeptumbler(lp, end, NULL);
+    son.diskblocknumber = sweephumber(lp, end);
+    return son;
+}
+
 /*
- * Walk the node at p (wantapex: an apex block) of owner's tree; offset is
- * where the crum whose node it is starts in the granfilade (for the owners
- * of the POOMs below).  The granfilade is sequential: a son starts where
- * its left brothers end (their dsps are not kept).
+ * Walk the node at p of owner's tree; offset is where the crum whose node
+ * it is starts in the granfilade (for the owners of the POOMs below).  The
+ * granfilade is sequential: a son starts where its left brothers end
+ * (their dsps are not kept).
  */
-static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumbler *offset,
-                      bool wantapex) {
+static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumbler *offset) {
     typeuberrawdiskloaf block;
     char *lp, *end;
-    INT isapex, height, enftype, nsons, i, k, nstreams, info;
+    INT height, enftype, nsons, i, k, nstreams, info;
     tumbler dsp, wid, here, pos;
     typediskloafptr son;
     typeblockowner docowner;
@@ -84,25 +96,12 @@ static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumb
     spacereach(p, owner);
     ++nreached;
     lp = sweepblock(&block, p, &end);
-    isapex = sweephumber(&lp, end);
     height = sweephumber(&lp, end);
     enftype = sweephumber(&lp, end);
     nsons = sweephumber(&lp, end);
-    if ((bool)isapex != wantapex || (enftype != GRAN && enftype != POOM && enftype != SPAN))
+    if (enftype != GRAN && enftype != POOM && enftype != SPAN)
         gerror("sweep: a node of the wrong kind\n");
     nstreams = widsize(enftype);
-
-    if (isapex) {
-        sweeptumbler(&lp, end, &dsp); /* the apex's dsp ... */
-        for (k = 1; k < nstreams; ++k)
-            sweeptumbler(&lp, end, NULL);
-        for (k = 0; k < nstreams; ++k) /* ... and wid */
-            sweeptumbler(&lp, end, NULL);
-        son.diskblocknumber = sweephumber(&lp, end);
-        if (son.diskblocknumber != DISKPTRNULL)
-            sweeploaf(son, owner, offset, FALSE);
-        return;
-    }
     pos = *offset; /* a sequential enfilade: sons follow one another */
     for (i = 0; i < nsons; ++i) {
         sweeptumbler(&lp, end, &dsp);
@@ -115,7 +114,7 @@ static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumb
         tumbleradd(&pos, &wid, &pos);
         if (height != 0) {
             son.diskblocknumber = sweephumber(&lp, end);
-            sweeploaf(son, owner, &here, FALSE);
+            sweeploaf(son, owner, &here);
         }
         else if (enftype == GRAN) {
             info = sweephumber(&lp, end);
@@ -127,12 +126,12 @@ static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumb
                 lp += len;
             }
             else if (info == GRANORGL) {
-                son.diskblocknumber = sweephumber(&lp, end);
+                son = sweepapex(&lp, end, widsize(POOM)); /* its POOM's apex */
                 memset(&docowner, 0, sizeof(docowner));
                 docowner.kind = OWNERDOCUMENT;
                 docowner.doc = here;
-                if (son.diskblocknumber != DISKPTRNULL && descendorgls)
-                    sweeploaf(son, &docowner, &here, TRUE);
+                if (descendorgls)
+                    sweeploaf(son, &docowner, &here);
             }
             else if (info != GRANNULL) {
                 gerror("sweep: a granfilade crum of a bad type\n");
@@ -159,13 +158,13 @@ INT sweepdisk(INT *unreached) {
     spacesweepstart();
     tumblerclear(&zero);
     memset(&owner, 0, sizeof(owner));
-    if (granfroot.diskblocknumber != DISKPTRNULL) {
+    if (granfroot.sonorigin.diskblocknumber != DISKPTRNULL) {
         owner.kind = OWNERGRANF;
-        sweeploaf(granfroot, &owner, &zero, TRUE);
+        sweeploaf(granfroot.sonorigin, &owner, &zero);
     }
-    if (spanfroot.diskblocknumber != DISKPTRNULL) {
+    if (spanfroot.sonorigin.diskblocknumber != DISKPTRNULL) {
         owner.kind = OWNERSPANF;
-        sweeploaf(spanfroot, &owner, &zero, TRUE);
+        sweeploaf(spanfroot.sonorigin, &owner, &zero);
     }
     *unreached = spacesweepunreached();
     return nreached;
@@ -182,17 +181,16 @@ INT sweepdisk(INT *unreached) {
 static void killdisktree(typediskloafptr p) {
     typeuberrawdiskloaf block;
     char *lp, *end;
-    INT isapex, height, enftype, nsons, i, k, nstreams;
+    INT height, enftype, nsons, i, k, nstreams;
     typediskloafptr son;
 
     if (p.diskblocknumber == DISKPTRNULL)
         return;
     lp = sweepblock(&block, p, &end);
-    isapex = sweephumber(&lp, end);
     height = sweephumber(&lp, end);
     enftype = sweephumber(&lp, end);
     nsons = sweephumber(&lp, end);
-    if (isapex || (enftype != POOM && enftype != SPAN))
+    if (enftype != POOM && enftype != SPAN)
         gerror("releaseorphans: a node of the wrong kind\n");
     nstreams = widsize(enftype);
     for (i = 0; i < nsons; ++i) {
