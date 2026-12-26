@@ -149,6 +149,7 @@ void diskfree(typediskloafptrdigit n) {
        partialdiskalloc() handed out space in it, and writing there aborted
        or gave the block two owners once it was reallocated). */
     removefromhash(n);
+    forgetdirtyblock(n); /* a fresh block that died before the checkpoint */
     removefromfreediskstructures(n);
 }
 
@@ -269,8 +270,10 @@ static void syncenffile(int fd) {
 
 /*
  * writecheckpoint(fd) -- commit what has been written (the engine's callers
- * first check it under CHECK_DISK: checktreesondisk()): the space map's
- * changed blocks, into newly allocated blocks (spacemapwrite()); an fsync;
+ * first check it under CHECK_DISK: checktreesondisk()): the fresh blocks
+ * the loaves went into, each once (flushdirtyblocks(): until now they were
+ * only in memory); the space map's changed blocks, into newly allocated
+ * blocks (spacemapwrite()); an fsync;
  * the next checkpoint slot, which names the roots granfroot and spanfroot
  * (writeenfilades() has written them) and the map; an fsync.  Then the
  * blocks the new checkpoint no longer uses -- dead loaves' blocks and the
@@ -285,6 +288,7 @@ void writecheckpoint(int fd) {
     typecheckpointslot slot;
 
     memset(&slot, 0, sizeof(slot));
+    flushdirtyblocks(); /* the loaves written since the last checkpoint */
     spacemapwrite(fd, &slot);
     syncenffile(fd);
     slot.magic = ENFMAGIC;
@@ -298,7 +302,7 @@ void writecheckpoint(int fd) {
     slot.spanfinside = (int32_t)spanfroot.insidediskblocknumber;
     slot.highwater = (int32_t)highwater;
     slot.checksum = enfchecksum(&slot, offsetof(typecheckpointslot, checksum));
-    diskwritehook();
+    diskwritehook((INT)(slot.sequence & 1));
     if (!writefully(fd, (off_t)(slot.sequence & 1) * NUMBYTESINLOAF, &slot, sizeof(slot))) {
         fprintf(stderr, "cannot write the checkpoint slot (%s)\n", strerror(errno));
         gerror("enf.enf: write failed\n");

@@ -349,6 +349,54 @@ static bool op_crash(char **in, char **out) {
     return op_restart(in, out);
 }
 
+/* blockwrites: the blocks written to enf.enf in the current checkpoint
+   (cleared when a checkpoint slot, block 0 or 1, is written: its end), the
+   most any checkpoint wrote, and the first block written twice in one. */
+static INT bw_blocks[4096];
+static INT bw_n, bw_most, bw_twice;
+
+static void bw_observe(INT block) {
+    INT i;
+
+    if (block < FIRSTDATABLOCK) {
+        if (bw_n + 1 > bw_most)
+            bw_most = bw_n + 1;
+        bw_n = 0;
+        return;
+    }
+    for (i = 0; i < bw_n; ++i)
+        if (bw_blocks[i] == block && bw_twice < 0)
+            bw_twice = block;
+    if (bw_n < (INT)(sizeof(bw_blocks) / sizeof(bw_blocks[0])))
+        bw_blocks[bw_n++] = block;
+}
+
+/* Run the FEBE requests REQ (framed as for febe; the replies are not
+   checked): no checkpoint of theirs writes a block twice, and none writes
+   more than MAX blocks (its loaves, space map and slot). */
+static bool op_blockwrites(char **in, char **out) {
+    char *noout[1] = {NULL};
+    INT max;
+
+    if (!tl_parse_int(in[1], &max))
+        return FALSE;
+    bw_n = bw_most = 0;
+    bw_twice = -1;
+    diskwriteobserver = bw_observe;
+    (void)runfebe(in, noout, FALSE);
+    diskwriteobserver = NULL;
+    tl_clearmessage();
+    if (bw_twice >= 0) {
+        tl_fail("a checkpoint wrote block %" XU_PRId " more than once", bw_twice);
+        return FALSE;
+    }
+    if (bw_most > max) {
+        tl_fail("a checkpoint wrote %" XU_PRId " blocks, expected at most %" XU_PRId, bw_most, max);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 /* Run the FEBE requests REQ (framed as for febe) and expect one of the two
    outputs OUT1 and OUT2 (e.g. the state before or after a checkpoint that
    a crash may have cut off). */
@@ -619,7 +667,7 @@ static bool op_crummemory(char **in, char **out) {
 /* A request that writes to enf.enf (as the reaper used to, mid-request). */
 static void wr_request(typetask *taskptr) {
     (void)taskptr;
-    diskwritehook();
+    diskwritehook(FIRSTDATABLOCK);
 }
 
 /* writeinrequest: a write to enf.enf while a request runs aborts. */
@@ -727,6 +775,7 @@ static const tl_op ops[] = {
     {"reap", 1, 0, op_reap},
     {"crash", 2, 0, op_crash, TRUE},
     {"febeoneof", 1, 2, op_febeoneof},
+    {"blockwrites", 2, 0, op_blockwrites},
     {"checktrees", 0, 0, op_checktrees},
     {"markblocks", 0, 0, op_markblocks},
     {"blocksgrown", 1, 0, op_blocksgrown},

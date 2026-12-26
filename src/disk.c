@@ -23,10 +23,14 @@ INT nolread = 0 /* number of blocks read from disk in session */;
 INT diskwritelimit = -1;
 int diskcrashstatus = 1;
 
-/* Called before every write to enf.enf (crash injection, coredisk.h). */
+/* Called before every write to enf.enf, of block number block (crash
+   injection, coredisk.h). */
 bool diskwritesforbidden = FALSE;
+void (*diskwriteobserver)(INT block) = NULL;
 
-void diskwritehook(void) {
+void diskwritehook(INT block) {
+    if (diskwriteobserver)
+        diskwriteobserver(block);
     if (diskwritesforbidden)
         gerror("enf.enf written in the middle of a request or by the reaper\n");
     if (diskwritelimit < 0)
@@ -219,13 +223,18 @@ void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
         loaf.xuberdiskloaf.numberofunterloafs = diskhtons(1);
     }
     /*dumphexstuff(&loaf);*/
-    actuallywriteloaf(/*size,*/ &loaf, diskptr.diskblocknumber);
+    /* Written at the next checkpoint, once however many loaves go into the
+       block (cashedisk.c).  Fixed: the whole block was written again for
+       every loaf packed into it -- about 50 block writes per insert, 229
+       per checkpoint late in a session of 8,000 (TODO 34). */
+    writedirtyblock(&loaf, diskptr.diskblocknumber);
     /*fprintf(stderr,"leaving wrietloaf\n");*/
 }
 
 void actuallywriteloaf(typeuberrawdiskloaf *loafptr, INT diskblocknumber) {
     /*fprintf(stderr,"entering actuallywriteloaf diskblocknumber = %d\n",diskblocknumber);*/
     /*dumphexstuff(loafptr);*/
+    forgetdirtyblock(diskblocknumber); /* written now: no older copy waits */
     writethruhash(loafptr, diskblocknumber);
     if (!loafptr || diskblocknumber == DISKPTRNULL) {
         gerror("bad call\n");
@@ -238,7 +247,7 @@ void actuallywriteloaf(typeuberrawdiskloaf *loafptr, INT diskblocknumber) {
        success, so the cache (updated above) and the file could silently
        diverge.  Now the whole block is written or the backend stops.
        (writecheckpoint() fsyncs before the slot.) */
-    diskwritehook();
+    diskwritehook(diskblocknumber);
     if (!writefully(enffiledes, (off_t)diskblocknumber * NUMBYTESINLOAF, loafptr,
                     sizeof(*loafptr))) {
         fprintf(stderr, "cannot write block %" XU_PRId " of enf.enf (%s)\n", (INT)diskblocknumber,
@@ -336,6 +345,8 @@ bool initenffile(void) {
 void closediskfile(void) {
     if (!enffileopen)
         return;
+    if (dirtyblockcount() != 0)
+        gerror("closediskfile: blocks that no checkpoint has written\n");
     enffileopen = FALSE;
     if (close(enffiledes) != 0) {
         perror("close in closediskfile");

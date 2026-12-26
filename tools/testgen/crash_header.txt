@@ -7,7 +7,10 @@
 # version (a rearrangement, an insert, a delete, each a request with its
 # own checkpoint); one of the three edits runs with the writes to enf.enf
 # cut off after N blocks ("crash N REQUEST": the process ends at the next
-# write).  The checkpoints take 7, 12 and 8 writes; N runs from 0 to 15.
+# write).  A checkpoint writes each block once (TODO 34): first the fresh
+# blocks of loaves, in the order of their numbers, then the space map's
+# blocks, then the slot.  The checkpoints take 4, 5 and 4 writes; N runs
+# from 0 to 7.
 # A new process then reads enf.enf: the version must be exactly as before
 # the crashed request or, if all its writes were done, as after it --
 # checked in one step (febeoneof) through its V-span set, its text in
@@ -22,8 +25,8 @@
 # The "-small-map" scenarios do the same with a space map of tiny pages
 # (mapgeometry 2 2: leaves of 2 blocks, index blocks of 2 children), whose
 # root is at level 4, so that crashes also cut the writing of every level
-# of the map; their checkpoints take 19, 21 and 17 writes, N runs from 0
-# to 23.
+# of the map; their checkpoints take 16, 14 and 13 writes, N runs from 0
+# to 17.
 #
 # Every crash point recovers the last checkpoint: a block the last
 # checkpoint uses is never written, and a dead one -- or a map block a

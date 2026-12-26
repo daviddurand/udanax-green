@@ -468,7 +468,7 @@ static void writenode(int fd, int k, INT i) {
         block = diskalloc().diskblocknumber;
         mb.checksum =
             enfchecksum((char *)&mb + sizeof(mb.checksum), sizeof(mb) - sizeof(mb.checksum));
-        diskwritehook();
+        diskwritehook(block);
         if (!writefully(fd, (off_t)block * NUMBYTESINLOAF, &mb, sizeof(mb))) {
             fprintf(stderr, "cannot write the space map (%s)\n", strerror(errno));
             gerror("enf.enf: write failed\n");
