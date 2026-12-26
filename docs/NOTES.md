@@ -70,3 +70,37 @@ remove it here.
    crum that is its neighbour in V, which the next insert splits again.
    Not measured: the benchmarks' link documents are not edited after the
    links are made.
+
+## Open questions
+
+Decisions still to be made, raised by the notes above (numbers refer to
+the TODO 39 section).
+
+1. **Should recombine read reaped sons in to merge fragments?**  Under a
+   small crum budget the fragments next to reaped brothers are never
+   merged (note 1).  Reading them in costs block reads at the time and
+   saves nodes, reads and writes later.  Always, never, or only when the
+   fragment is small (say under a quarter of a loaf)?
+2. **Fold the size check into packing?**  `fitsubtree()` computes the
+   size of every modified node with `sonsbytes()` before the checkpoint
+   packs the same node (note 2).  Checking the size while packing, and
+   splitting only when the packed loaf does not fit, would remove one pass
+   per modified node -- most of what is left of the CPU at 4 KB blocks.
+   Worth doing now, or with TODO 36b, which changes what a node is on
+   disk?
+3. **Replace the one-son-at-a-time relief of over-full crums during a
+   cut?**  `peeloffcorrectson()` (note 3) is rarely reached now; leave it,
+   or replace it with one split by V (`splitcrumnd()`) followed by
+   another pass of the cuts?
+4. **Edit by descent instead of cutting?**  Shifting or freeing whole
+   subtrees on the way down, with no upper crum split (note 4), would
+   write only the path of an edit and need no recombine after inserts.
+   Pursue it, or only if the cuts show up in profiles again?
+5. **Is the V-only grouping of POOMs acceptable for I-lookups?**  Measure
+   a workload of heavily edited, transcluded documents followed by link
+   following and version comparison (note 5) before deciding whether
+   POOMs need a different merge order.
+6. **Does the second cut of an insert need to split anything?**  Measure
+   editing documents that have links (note 6); if crums holding both text
+   and links keep being split and merged again, keep `recombinepm()` from
+   merging across the subspace boundary.
