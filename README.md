@@ -174,7 +174,9 @@ line stops the program with a message (exit status 2).  Each crum is its own
 a request crum memory grows as needed (up to `crum_max`; a request that
 needs more fails, or aborts once it has changed something); after each
 request, if crum memory exceeds the budget, the grim reaper frees crums --
-all of them written by then -- down to `crum_low_water` percent of it.  Small budgets are for tests that must force crums to be
+all of them written by then -- down to `crum_low_water` percent of it, a
+node (a crum's sons, or a document's whole POOM) at a time, the least
+recently used first (docs/storage.md section 2.8).  Small budgets are for tests that must force crums to be
 freed and read back (`memory.crum_budget = 16384`; `make check` runs some
 engine tests a second time that way, with `crum_low_water = 50`); the
 defaults were chosen from the production-size benchmarks

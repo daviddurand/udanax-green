@@ -415,28 +415,54 @@ Every crum is unmodified then, so reaping only frees memory; a write to
 (`diskwritesforbidden`, checked in `diskwritehook()`).  The budget is
 thus the size of the cache kept between requests, not a limit.
 
-The **grim reaper** (`grimlyreap()`) walks the circular list of all crums
-(`grimreaper`, linked through `nextcrum` / `prevcrum`) like a clock: it
-skips reserved crums, ages the others (`age`, from `NEW` = 0 up to
-`AGEMAX`), and reaps the first one `isreapable()` accepts.  The unit of
-reaping is a whole family: a crum is reapable when it and all its
-siblings are old and unreserved, none of them has sons in memory (or an
-orgl in memory), and -- for upper crums -- none is modified; nothing in a
-reserved orgl, and no son of a reserved father, is reapable.  (The last
-rule protects the sons `inloaf()` has read while it creates the rest:
-`findleftson()` reserves the father, and each new son can run the
-reaper.  Without it the reaper freed them and the father lost sons.)
-Reaping frees the father's sons (`reap()` -> `subtreewrite()`, which
-would write them first if they were modified), or, for an old POOM apex,
-the whole orgl (`orglwrite()`).  The granfilade and spanfilade apexes are never
-reaped.  Any access through the tree-walking functions (`findleftson()`,
-`findrightbro()`, `findfather()`, ...) makes a crum young again.
+The **grim reaper** works by node (TODO 35, `src/credel.c`).  A *node* is
+the sons of an upper crum -- `loaffree()` frees them, `findleftson()`
+reads them back -- or, for a POOM apex, the whole orgl, which
+`orglfree()` frees and `fetchorglgr()` reads back.  Its data lives in the
+father (`typecuc`): `busysons` counts the sons that have something in
+memory below them (sons of their own, or for an orgl crum of the
+granfilade its orgl: `crumhasnode()`), and a node may be freed only when
+that count is 0, since freeing a son would free what is below it.  Those
+nodes are the *candidates*, on a circular list (`nodenext` / `nodeprev`);
+freeing one lowers its father's count, which may make the father a
+candidate in turn, so a tree is freed from the bottom up.  The
+granfilade and spanfilade apexes are never freed, only their sons.
 
-**Reserved** is a flag separate from `age` (`reserve()`,
+* **The counts** are kept where sons come and go: `adopt()`,
+  `disownnomodify()` and `transferloaf()` (`src/genf.c`), the merges of
+  two brothers in `src/recombine.c` (`nodemerge()`), `inorgl()` and
+  `orglfree()`; `freecrum()` takes a freed node off the list.  Under
+  `CHECK_ALLOC`, `checkreapernodes()` recounts them all and checks the
+  list before and after each `reaptobudget()`.
+* **The order is a clock**: descending into a node (`findleftson()`,
+  `getleftson()`) sets its reference bit; the reaper's hand goes round
+  the candidates, clears a set bit and passes on (a second chance), and
+  frees the first node whose bit is clear.  A node that becomes a
+  candidate joins just behind the hand.  Two laps without a node to free
+  end the reap.  (Strict LRU would move a node on every descent.)
+* **The test is O(1)** between requests: a node is freed if its owner is
+  neither modified nor reserved.  Only while something is reserved
+  (`reservnumber`, never between requests today) does the reaper also
+  climb to the apex for a pinned orgl, look at the orgl crum of a POOM
+  apex and scan the sons for a reserved one.  So a reap costs the nodes
+  it frees, whatever the fan-out and the memory size.
+* **The reserved-father rule** is the owner test: nothing under a
+  reserved father is freed.  (It protected the sons `inloaf()` had read
+  while it created the rest: `findleftson()` reserves the father, and
+  each new son could run the reaper, which freed them, and the father
+  lost sons.)
+
+Until TODO 35 the reaper was a clock over every crum (`grimreaper`, the
+list through `nextcrum` / `prevcrum`, now `allcrums` and kept for the
+consistency checks) that aged crums (`age`, gone) and climbed to the
+apex and scanned all brothers at each one; the cost and the gain are in
+section 2.11.
+
+**Reserved** is a flag (`reserve()`, `unreserve()`, formerly
 `rejuvinate()`).  A request reserves what it must not lose while it
 allocates: `findorgl()` (`src/granf1.c`) pins every orgl it returns with
-`pinorgl()` (`src/task.c`), which reserves the apex, and `isreapable()`
-leaves every crum of a reserved orgl alone; `tfree()` at the end of the
+`pinorgl()` (`src/task.c`), which reserves the apex, and the reaper
+leaves every node of a reserved orgl alone; `tfree()` at the end of the
 request calls `unpinorgls()`.  Insertion code reserves the crums it is
 working next to.  (The reserved state used to be the age value 0xff, and
 the reaper's aging made crums permanently reserved after 254 passes.)
@@ -568,7 +594,8 @@ What remains:
   229 per checkpoint -- a fresh block is written again each time a loaf
   is packed into it, so a block of a dozen small loaves is written a
   dozen times in one checkpoint.  Done by TODO 34 (below).
-* **The reaper's scans** (`isreapable()`, about 9% of the samples).
+* **The reaper's scans** (`isreapable()`, about 9% of the samples; gone
+  with TODO 35, section 3.2).
 * **The file** still grows faster than the text (TODO 28), and the
   syncs dominate the wall time (TODO 4).
 
@@ -608,7 +635,8 @@ workloads in full.
 `stats.file = "PATH"` makes `dorequest()` write one line per request --
 the microseconds it ran, of its checkpoint and of the reap after it; the
 block reads (misses of the block cache) and writes, and the syncs; the
-crums the reaper's clock looked at and the families it freed; peak and
+nodes the reaper's clock looked at and those it freed (before TODO 35:
+crums looked at and families freed); peak and
 final crum memory -- and a summary at exit with the totals, the longest
 reap and request, peak crum memory, the peak RSS and the CPU time
 (`src/stats.c`; the counters are always compiled, and with no file cost a
@@ -654,7 +682,7 @@ these benchmarks; CPU seconds, the longest reap, peak RSS):
   bad case: its POOM is read back and reaped at every request (churn),
   1.4 million families at 3 MB, about 3 microseconds and 36 crums looked
   at each, half of the CPU time.  Only a budget that holds the whole
-  document (256 MB) removes it -- what TODO 35 changes.
+  document (256 MB) removed it, until TODO 35 (below).
 * **The low-water mark** sets the length of a reap, not the total
   (long session, total reap time and longest reap):
 
@@ -702,6 +730,41 @@ time (the churn) and the longest reap; `enf.enf` (33 MB for 16.4 MB of
 text after the load, 69 MB after 11,000 small edits: the file grows
 faster than the text, `NEW-diskspace.c:space-leaks`); peak crums (the
 fixed text arrays); block reads and writes (the fan-out).
+
+**After TODO 35 (reaping by node)**, measured the same way on 2026-12-25
+(3, 16 and 64 MB, low-water 98; before and after):
+
+| workload | budget | CPU s | reap s | longest reap | p99 request | block reads |
+|---|---|---|---|---|---|---|
+| long | 3 MB | 9.9 / 3.9 | 5.32 / 0.03 | 9.6 / 0.1 ms | 5.42 / 1.50 ms | 95,421 / 90,814 |
+| long | 16 MB | 8.8 / 4.2 | 4.35 / 0.07 | 11.0 / 0.2 ms | 7.43 / 1.74 ms | 88,171 / 87,879 |
+| long | 64 MB | 6.9 / 4.1 | 2.90 / 0.09 | 38.6 / 0.7 ms | 4.35 / 1.63 ms | 84,449 / 84,112 |
+| medium edit | 3 MB | 3.3 / 3.2 | 0.09 / 0.03 | 0.2 / 0.1 ms | 0.86 / 0.91 ms | 83,450 / 98,117 |
+| medium edit | 16 MB | 3.1 / 2.9 | 0.06 / 0.03 | 1.8 / 0.2 ms | 0.89 / 0.79 ms | 75,412 / 79,702 |
+| medium edit | 64 MB | 2.9 / 2.9 | 0.02 / 0.01 | 11.8 / 1.1 ms | 0.82 / 0.81 ms | 76,192 / 76,904 |
+| medium read-cold | 3 MB | 0.4 / 0.3 | 0.08 / 0.01 | 0.2 / 0.0 ms | 0.05 / 0.02 ms | 96,396 / 95,760 |
+| medium links | 3 MB | 0.2 / 0.2 | 0.02 / 0.00 | 0.7 / 0.1 ms | 0.39 / 0.44 ms | 22,459 / 25,309 |
+
+* The churn is gone: the long session reaps in 0.03 to 0.09 s instead of
+  3 to 5 s, at most 0.7 ms per reap instead of 39 ms, and its CPU time no
+  longer depends on the budget (about 4 s at every size).  The reap of
+  one request now costs the nodes it frees.
+* The other workloads reaped little before and still do; the load, the
+  reads and the memory figures are unchanged, and at the default 64 MB
+  so are the block reads.  With small budgets the editing and link
+  sessions read up to 18% more blocks (medium edit at 3 MB): the clock
+  over nodes keeps a slightly different set than the old clock over
+  crums -- recency is now set only by descending into a node, and a
+  father whose sons are freed waits a lap.  A smaller cost than the
+  reaping it replaces; to be looked at again with TODO 36's fan-out.
+* `enf.enf` after the medium edit session at 3 MB grew from 76.9 to
+  80.4 MB, at 16 MB it shrank from 74.9 to 69.4 MB, and at 64 MB it is
+  unchanged: the loaf layout's leaks (`NEW-diskspace.c:space-leaks`)
+  depend on which loaves are rewritten while their blocks are still
+  fresh, which the cache contents change.  TODO 36b removes them.
+* The per-node data adds 24 to 32 bytes to each upper crum (64-bit
+  addresses: 400 to 424 bytes with 32-bit words, 664 to 696 with 64-bit
+  ones); peak crum memory is within 1% of before.
 
 ## 3. The design we are moving to
 
@@ -847,35 +910,43 @@ node is rewritten, so dead space goes away with no compaction.
   roughly 1.3 to 1.5 times the live bytes, bounded, where the loaf design's
   growth is not.
 
-**The reaper by node.**  Today `grimlyreap()` (`src/credel.c`) is a clock
-over every crum, bottom crums included.  At each one `isreapable()`
-climbs to the apex (`weakfindfather()` walks the left brothers: depth ×
-fan-out) and scans all the crum's brothers, and it does so once for each
-member of a family, so a pass costs the square of the fan-out per family;
-a family whose sons have sons in memory cannot go, so trees are freed one
-level per lap.  With fan-out 4 to 6 and the default 3 MB budget this was
-9 to 12% of the CPU of a long session with the syncs, and about half of
-it without them (section 2.11: 4.0 s of 8.3 s; 1.4 million families freed
-and read back, at 36 crums looked at each); at 64 MB with a low-water mark
-of 50, one reap paused for 0.6 s.  With fan-out 35 to 140 and a
-production budget of millions of crums, one reap to the low-water mark
-would pause for seconds.  The replacement:
+**The reaper by node** (TODO 35, done 2026-12-25; section 2.8).  Until
+then `grimlyreap()` (`src/credel.c`) was a clock over every crum, bottom
+crums included.  At each one `isreapable()` climbed to the apex
+(`weakfindfather()` walks the left brothers: depth × fan-out) and scanned
+all the crum's brothers, and it did so once for each member of a family,
+so a pass cost the square of the fan-out per family; a family whose sons
+had sons in memory could not go, so trees were freed one level per lap.
+With fan-out 4 to 6 and a 3 MB budget this was 9 to 12% of the CPU of a
+long session with the syncs, and about half of it without them (section
+2.11: 4.0 s of 8.3 s; 1.4 million families freed and read back, at 36
+crums looked at each); at 64 MB with a low-water mark of 50, one reap
+paused for 0.6 s.  With fan-out 35 to 140 and a production budget of
+millions of crums, one reap to the low-water mark would have paused for
+seconds.  Decided with the user and built:
 
 * **The unit is a node** -- a father's set of sons, one loaf today and
-  one block later -- with a reference bit or LRU links (set where the
-  tree-walking functions now rejuvenate crums), a count of its sons that
-  have sons in memory, and a cheap test for a pinned tree.
-* **A node is reapable** when the count is 0, it is unmodified (always,
-  between requests) and its tree is not pinned: an O(1) test.  Such nodes
-  are the candidates, in LRU or clock order; freeing one decrements its
+  one block later; for a POOM apex, the whole orgl -- with a reference
+  bit (set when `findleftson()` or `getleftson()` descends into it), a
+  count of its sons that have something in memory below them, and links
+  on the candidate list, all kept in the father.  The per-crum `age` is
+  gone, and `rejuvinate()` became `unreserve()`.
+* **A node is reapable** when the count is 0 and it is unmodified and not
+  reserved: an O(1) test; the pinned-tree and reserved-son tests run only
+  while something is reserved, which between requests nothing is.  The
+  candidates are in clock order (second chance), not strict LRU, which
+  would cost a relink on every descent; freeing one decrements its
   father's count, which becomes a candidate at 0.  A reap costs the nodes
-  it frees, whatever the fan-out and the memory size.
-* **Memory**: a node's crums are allocated as one slab, so freeing a node
-  is one `free()` (replacing the per-crum `malloc()` and the size
-  queues); text in memory becomes variable-length (every text crum now
-  carries an 863-byte array).  `crumbytesinuse` counts slabs.
+  it frees, whatever the fan-out and the memory size: the long session's
+  reaping fell from 3 to 5 s to under 0.1 s (section 2.11).
+* **Left for TODO 36b -- memory**: a node's crums allocated as one slab,
+  so freeing a node is one `free()` (replacing the per-crum `malloc()`
+  and the size queues), and text in memory variable-length (every text
+  crum now carries an 863-byte array); `crumbytesinuse` would count slabs.
+  These need one node per block to be the unit on disk too.
 * With TODO 4 the reaper may run in the middle of a request again; a
-  modified node is then written to a fresh block before it is freed.
+  modified node is then written to a fresh block before it is freed, and
+  the tests for pins and reservations start to matter.
 
 **Sizes.**  Tests keep small sizes, which exercise splitting and reaping
 (a 16 KB crum budget, 1 KB blocks); the production-size benchmarks
@@ -913,7 +984,7 @@ one entry, but not the width changes, so it is not planned.
 
 **Stages** (TODO 33 to 36, in the order of `docs/PLAN.md`): each fresh block
 written once per checkpoint (done); production-size benchmarks (done); the reaper by
-node, before the fan-out grows; fan-out by bytes with loaves kept; then,
+node, before the fan-out grows (done); fan-out by bytes with loaves kept; then,
 in one step and one format change (format 7), the apex in its father's
 record and one node per block, with the slab per node and
 variable-length text; then each checkpoint's blocks allocated
