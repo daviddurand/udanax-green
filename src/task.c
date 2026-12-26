@@ -85,7 +85,7 @@ void unpinorgls(typetask *taskptr) {
     while (taskptr->npinned > 0) {
         typecorecrum *orgl = taskptr->pinned[--taskptr->npinned];
         if (orgl->reserved)
-            rejuvinate(orgl);
+            unreserve(orgl);
     }
 }
 

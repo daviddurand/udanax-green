@@ -65,8 +65,8 @@ void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *i
     setwispupwards(findfather((typecorecrum *)ptr), 0);
     setwispupwards(findfather((typecorecrum *)new), 1);
     splitsomething |= splitcrumupwards(findfather((typecorecrum *)ptr));
-    rejuvinate((typecorecrum *)ptr);
-    rejuvinate(new);
+    unreserve((typecorecrum *)ptr);
+    unreserve(new);
     if (splitsomething) {
         recombine(fullcrumptr);
     }

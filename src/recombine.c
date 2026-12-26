@@ -7,7 +7,6 @@
  * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
  */
 #include "crum.h"
-#include "reap.h"
 
 long noishouldbother = 0;
 long notakenephewnd = 0;
@@ -38,10 +37,10 @@ void recombineseq(typecuc *father) {
     /* Fixed: the first loop recursed on 'ptr', which was uninitialized there
        (it meant sptr), and the second loop's condition tested ptr->rightbro
        before ptr was assigned. */
-    for (sptr = getleftson(father); sptr; sptr = macrogetrightbro(sptr)) {
+    for (sptr = getleftson(father); sptr; sptr = sptr->rightbro) {
         recombineseq((typecuc *)sptr);
     }
-    for (sptr = getleftson(father); sptr && sptr->rightbro; sptr = macrogetrightbro(sptr)) {
+    for (sptr = getleftson(father); sptr && sptr->rightbro; sptr = sptr->rightbro) {
         ptr = (typecuc *)sptr;
 
         if (ptr->reserved)
@@ -89,6 +88,7 @@ void eatbrossubtreeseq(typecuc *me) {
     bro->leftson->isleftmost = FALSE;
 
     me->numberofsons += bro->numberofsons;
+    nodemerge(me, bro);
     releaseorphans((typecorecrum *)bro, FALSE); /* bro's loaf is an orphan */
     disown((typecorecrum *)bro);
     freecrum((typecorecrum *)bro);
@@ -208,11 +208,12 @@ void eatbrossubtreend(typecuc *me, typecuc *bro) {
     bro->leftson->isleftmost = FALSE;
 
     me->numberofsons += bro->numberofsons;
+    nodemerge(me, bro);
     for (son = findleftson(me); son; son = findrightbro(son)) {
         setwisp(son);
     }
     oldfather = (typecuc *)findfather((typecorecrum *)bro);
-    rejuvinate(bro);
+    unreserve(bro);
     releaseorphans((typecorecrum *)bro, FALSE); /* bro's loaf is an orphan */
     disown((typecorecrum *)bro);
     freecrum((typecorecrum *)bro);

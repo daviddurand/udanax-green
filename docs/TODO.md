@@ -188,17 +188,6 @@ in the middle of a request (item 2), are done: see docs/storage.md
     engine and smoke tests pass at 512 and 4096, but `disk.txt`'s expected
     values (file sizes, block numbers, 600-byte loaves) assume 1 KB, and
     4 KB blocks hit `NEW-multiloaf.c:loaves-per-block` in the benchmarks.
-35. **Reap by node** (docs/storage.md section 3.2).  `grimlyreap()` is a
-    clock over every crum and `isreapable()` climbs to the apex and scans
-    all brothers at each one: a cost per family of the square of the
-    fan-out, 9-12% of a long session with the syncs, about half of it
-    without (`docs/storage.md` section 2.11, the baselines), and much worse
-    with item 36's fan-out and production budgets.  Make the node (a father's sons) the
-    unit: a reference bit or LRU links, a count of sons with sons in
-    memory, a cheap pinned-tree test; candidates are the nodes whose count
-    is 0, so a reap costs the nodes it frees.  Before item 36's fan-out
-    change.  With item 36's layout: one slab per node and variable-length
-    text in memory (each text crum now carries an 863-byte array).
 36. **One node per block** (docs/storage.md section 3.2): the sons of an
     upper crum fill exactly one block, so a block dies exactly when its
     node is rewritten and dead space needs no compaction (replaces item
@@ -214,8 +203,10 @@ in the middle of a request (item 2), are done: see docs/storage.md
        as one step* (format 7): a POOM's apex in its orgl crum, the global
        apexes in the slot; disk pointers become block numbers; inside
        numbers, `multiloaf.c`, loaf masks and live bytes go; the space map
-       shrinks to state and owner per block; one slab per node and
-       variable-length text in memory (item 35).  Show that `enf.enf` stays
+       shrinks to state and owner per block; one slab per node (the
+       reaper's unit since item 35, so that freeing a node is one
+       `free()`) and variable-length text in memory (each text crum now
+       carries an 863-byte array).  Show that `enf.enf` stays
        proportional to the live data.
     After each step, and after item 37, re-run the production-size
     benchmarks (`tools/bench.py`, docs/storage.md section 2.11, including
@@ -235,13 +226,14 @@ in the middle of a request (item 2), are done: see docs/storage.md
 38. **Reap after the reply.**  `dorequest()` (`src/xuerror.c`) runs the
     reaper (`reaptobudget()`) before the front end sends the reply, so the
     request that takes crum memory over the budget waits for the whole
-    reap: up to 0.6 s at 64 MB with a low-water mark of 50, 40-50 ms at the
-    default 98 (docs/storage.md section 2.11).  Nothing in the reply
+    reap: before item 35, up to 0.6 s at 64 MB with a low-water mark of 50,
+    40-50 ms at the default 98 (docs/storage.md section 2.11).  Nothing in the reply
     depends on it: everything is checkpointed and the reaper only frees.
     Send the reply first and reap afterwards (all front ends: `be.c`,
     `bed.c`, `xumain.c`, `engine_test`), or between reading requests when
     no input is waiting; the daemon would still make the next client wait.
-    Item 35 shortens the reaps themselves.
+    Item 35 (done) shortened the reaps themselves: at most 0.7 ms at 64 MB
+    in the benchmarks, so this matters less now.
 
 ## Editing semantics
 

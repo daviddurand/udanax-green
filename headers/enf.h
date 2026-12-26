@@ -141,8 +141,7 @@ struct structcorecrumhedr {
     struct structcorecrumhedr *nextcrum, *prevcrum;
     /* doubly linked circular list of */
     /*   all corecrums for grim reaping */
-    /*SINT*/ unsigned char age; /* for deciding to grimly reap: NEW .. AGEMAX */
-    bool reserved;              /* protected from the grim reaper (reserve()) */
+    bool reserved; /* protected from the grim reaper (reserve()) */
     struct structcorecrumhedr *leftbroorfather;
     /* if it is NULL then this is fullcrum */
     /* father if leftmost, else leftbro */
@@ -165,8 +164,7 @@ struct structcuc {
     typecorecrum *nextcrum, *prevcrum;
     /* doubly linked circular list of */
     /*   all corecrums for grim reaping */
-    /*SINT*/ unsigned char age; /* for deciding to grimly reap: NEW .. AGEMAX */
-    bool reserved;              /* protected from the grim reaper (reserve()) */
+    bool reserved; /* protected from the grim reaper (reserve()) */
     typecorecrum *leftbroorfather;
     /* if it is NULL then this is fullcrum */
     /* father if leftmost, else leftbro */
@@ -182,6 +180,15 @@ struct structcuc {
     typecorecrum *leftson;
     /* if no sons in core this == NULL */
     INT numberofsons;
+
+    /* The grim reaper's unit is a node: the sons of an upper crum (for a
+       POOM apex, its whole orgl), kept here in the father (credel.c,
+       docs/storage.md 2.8). */
+    struct structcuc *nodenext, *nodeprev; /* on the reaper's candidate list
+                                              (circular); NULL if not on it */
+    INT busysons;                          /* sons with something in memory below them (sons, or
+                        an orgl): a node is a candidate only at 0 */
+    bool referenced;                       /* descended into since the reaper's clock last passed */
 };
 typedef struct structcuc typecuc;
 
@@ -196,8 +203,7 @@ struct structcbc {
     typecorecrum *nextcrum, *prevcrum;
     /* doubly linked circular list of */
     /*   all corecrums for grim reaping */
-    /*SINT*/ unsigned char age; /* for deciding to grimly reap: NEW .. AGEMAX */
-    bool reserved;              /* protected from the grim reaper (reserve()) */
+    bool reserved; /* protected from the grim reaper (reserve()) */
     typecorecrum *leftbroorfather;
     /* if it is NULL then this is fullcrum */
     /* father if leftmost, else leftbro */
@@ -220,8 +226,7 @@ struct struct2dcbc {
     typecorecrum *nextcrum, *prevcrum;
     /* doubly linked circular list of */
     /*   all corecrums for grim reaping */
-    /*SINT*/ unsigned char age; /* for deciding to grimly reap: NEW .. AGEMAX */
-    bool reserved;              /* protected from the grim reaper (reserve()) */
+    bool reserved; /* protected from the grim reaper (reserve()) */
     typecorecrum *leftbroorfather;
     /* if it is NULL then this is fullcrum */
     /* father if leftmost, else leftbro */

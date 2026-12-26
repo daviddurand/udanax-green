@@ -378,7 +378,7 @@ void dumphedr(typecorecrumhedr *ptr) {
     fprintf(stderr, "%s %scrum core location = %p\n", temp, full, ptr);
     fprintf(stderr, "height = %x nextcrum = %p  modified = %x\n", ptr->height, ptr->nextcrum,
             ptr->modified);
-    fprintf(stderr, " age = %x%s ", ptr->age, ptr->reserved ? " reserved" : "");
+    fprintf(stderr, "%s ", ptr->reserved ? " reserved" : "");
     fprintf(stderr, "isleftmost = %x leftbro = %p rightbro = %p\n", ptr->isleftmost,
             ptr->leftbroorfather, ptr->rightbro);
     dumpdsp(&ptr->cdsp, ptr->cenftype);
@@ -743,8 +743,8 @@ void dumpisagr(tumbler *offsetptr) {
 }
 
 typecorecrum *checkenftypes(typecuc *father, char *message) {
-    if (grimreaper == NULL)
-        fprintf(stderr, "grimreaper tests null");
+    if (allcrums == NULL)
+        fprintf(stderr, "allcrums tests null");
     return ((typecorecrum *)father);
     /*        if (!father) {
      fputs(stderr,message);
@@ -775,8 +775,8 @@ typecorecrum *checkenftypes(typecuc *father, char *message) {
 }
 
 typecorecrum *checkthebleedingcrum(typecorecrum *crumptr) {
-    if (grimreaper == NULL)
-        fprintf(stderr, "grimreaper tests null");
+    if (allcrums == NULL)
+        fprintf(stderr, "allcrums tests null");
     return (crumptr);
     /*        if(!crumptr){
      qerror("checkbleeding NULL crum");

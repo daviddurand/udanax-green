@@ -250,11 +250,11 @@ $(UNIT_OBJ_DIR)/%.o: $(UNIT_DIR)/%.c | $(UNIT_OBJ_DIR)
 # The engine tests run again with a tiny crum budget, reaped down to half of
 # it (memory.crum_low_water=50; the default, 98, would free little), so that
 # the grim reaper frees crums and they are read back all the time.  engine-crash.txt is left
-# out (a small budget moves its crash points), and so for now is
-# engine-disk.txt: its large-document scenarios lose text under a small
-# budget (the REVIEW note at subtreewriterecurs(); its own scenario shows it).
+# out (a small budget moves its crash points).  (engine-disk.txt used to be
+# left out too: its large-document scenarios lost text under a small budget,
+# fixed since -- the note at subtreewriterecurs().)
 SMALLPOOL       := memory.crum_budget=16384,memory.crum_low_water=50
-SMALLPOOL_FILES := engine.txt engine-edit.txt
+SMALLPOOL_FILES := engine.txt engine-edit.txt engine-disk.txt
 
 # Shell fragment: run every unit-test driver on its data files (GROUP.txt
 # and GROUP-*.txt) and set $status to the worst driver exit status: 0 =
