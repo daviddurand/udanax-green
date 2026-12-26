@@ -738,6 +738,35 @@ scenario dead-committed-block-freed-after-checkpoint
     put D 100 2
 end
 
+# Once a checkpoint is durable, free blocks at the end of the file are cut
+# off (trimfile(), TODO 36b), so that enf.enf shrinks when the nodes at its
+# end die.  A crash before the next slot would leave its high-water mark
+# above the end of the file: the blocks between are free, and the file
+# grows again when they are allocated.
+scenario free-tail-is-cut
+    open new
+    put A 100 2
+    put B 100 3
+    put C 100 4
+    checkpoint                      # nodes in 2-4, the map in 5
+    filesize 6144
+    kill C
+    kill B
+    checkpoint                      # the new map in 6 (3 and 4 are still in use), then 3, 4 and 5 freed
+    filesize 7168                   # 6, the map, is the last block in use: nothing to cut
+    put D 100 3
+    checkpoint                      # the map in 4, then 6 freed: blocks 5 and 6 cut
+    filesize 5120
+    good 5 false
+    alloc 5                         # the file grows again
+    close
+    reopen existing
+    get A
+    get D
+    good 4 true                     # the map
+    alloc 5
+end
+
 # After a restart the space map says which nodes are alive.
 scenario dead-block-after-restart
     open new

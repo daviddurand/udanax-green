@@ -304,6 +304,29 @@ bool readcheckpoint(int fd) {
    next checkpoint (diskspace.c), and the space map is written to new
    blocks.  Shown by tests/unit/data/engine-crash.txt. */
 /*
+ * After a durable checkpoint: cut the free blocks at the end of the file
+ * (TODO 36b), so that enf.enf stays proportional to what is in use.  Safe:
+ * nothing the durable checkpoint uses is there, and if a crash comes before
+ * the next slot records the lower high-water mark, the blocks between are
+ * simply free (diskalloc() grows the file again when it reaches them).
+ */
+static void trimfile(int fd) {
+    INT n = highwater;
+
+    while (n > FIRSTDATABLOCK && !isinuse(n - 1))
+        --n;
+    if (n == highwater)
+        return;
+    if (ftruncate(fd, (off_t)n * NUMBYTESINLOAF) != 0) {
+        perror("ftruncate enf.enf");
+        gerror("enf.enf: cannot cut its free tail\n");
+    }
+    highwater = n;
+    if (lowestfree > n)
+        lowestfree = n;
+}
+
+/*
  * Make what has been written to fd durable.  On macOS fsync() only hands
  * the data to the drive, whose cache may still lose it in a power failure;
  * F_FULLFSYNC asks the drive to flush too.  Some file systems refuse it,
@@ -333,7 +356,8 @@ static void syncenffile(int fd) {
  * (writeenfilades() has written them) and the map; an fsync.  Then the
  * blocks the new checkpoint no longer uses -- dead nodes' blocks and the
  * map blocks replaced -- are freed and the fresh ones are committed
- * (spacecheckpointed()).
+ * (spacecheckpointed()), and free blocks at the end of the file are cut
+ * off (trimfile()).
  */
 /* Fixed: the whole space map was rewritten at each checkpoint, about 10
    bytes per block in use, so a checkpoint's cost grew with the file
@@ -374,6 +398,7 @@ void writecheckpoint(int fd) {
     syncenffile(fd);
     checkpointsequence = slot.sequence;
     spacecheckpointed();
+    trimfile(fd);
 #if CHECK_DISK
     checkspacemap(fd);
 #endif
