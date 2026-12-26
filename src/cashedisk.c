@@ -12,6 +12,7 @@
 
 */
 
+#include <assert.h>
 #include "crum.h"
 #include "coredisk.h"
 /* crude random replacement hash cashe */
@@ -22,16 +23,126 @@ typedef struct hashfoo {
     typeuberrawdiskloaf urdloaf;
 } hashtable;
 static hashtable xhashtable[HASHSIZE];
+
+/*
+ * Unwritten blocks (docs/storage.md, TODO 34): the fresh blocks written
+ * since the last checkpoint, kept here and written to enf.enf once each,
+ * when the next checkpoint begins (flushdirtyblocks(), called by
+ * writecheckpoint() before its first fsync).  writeloaf() used to write the
+ * whole block again for every loaf packed into it.  Reads look here before
+ * the cache.  Nothing but a checkpoint writes loaves, so this holds what one
+ * checkpoint writes; if the process dies first, the blocks are lost, which
+ * is harmless: they are fresh, so the last checkpoint's map has them free.
+ * A block freed before the flush (all its loaves dead) is dropped unwritten
+ * (forgetdirtyblock(), from diskfree()).
+ */
+typedef struct dirtyblock {
+    struct dirtyblock *next;
+    INT blocknumber;
+    typeuberrawdiskloaf urdloaf;
+} dirtyblock;
+
+#define DIRTYBUCKETS 1024
+static dirtyblock *dirtytable[DIRTYBUCKETS];
+static INT ndirtyblocks;
+
+static dirtyblock **dirtyslot(INT blocknumber) {
+    dirtyblock **pp = &dirtytable[(UINT)blocknumber % DIRTYBUCKETS];
+
+    while (*pp && (*pp)->blocknumber != blocknumber)
+        pp = &(*pp)->next;
+    return pp;
+}
+
+/* Keep *loafptr as the new contents of fresh block blocknumber, to be
+   written at the next checkpoint. */
+void writedirtyblock(typeuberrawdiskloaf *loafptr, INT blocknumber) {
+    dirtyblock **pp = dirtyslot(blocknumber);
+
+    if (!*pp) {
+        if (!(*pp = malloc(sizeof(**pp))))
+            gerror("writedirtyblock: out of memory\n");
+        (*pp)->next = NULL;
+        (*pp)->blocknumber = blocknumber;
+        ++ndirtyblocks;
+        removefromhash(blocknumber); /* the cached copy is stale */
+    }
+    (*pp)->urdloaf = *loafptr;
+}
+
+/* Drop the unwritten copy of blocknumber, if any (it has been freed). */
+void forgetdirtyblock(INT blocknumber) {
+    dirtyblock **pp = dirtyslot(blocknumber), *d = *pp;
+
+    if (!d)
+        return;
+    *pp = d->next;
+    free(d);
+    --ndirtyblocks;
+}
+
+/* The number of unwritten blocks. */
+INT dirtyblockcount(void) {
+    return ndirtyblocks;
+}
+
+static int cmpdirty(const void *a, const void *b) {
+    INT x = (*(dirtyblock *const *)a)->blocknumber, y = (*(dirtyblock *const *)b)->blocknumber;
+
+    return (x > y) - (x < y);
+}
+
+/* Write every unwritten block, once, in the order of the block numbers;
+   they stay in the cache. */
+void flushdirtyblocks(void) {
+    dirtyblock **all, *d;
+    INT i, n = 0;
+
+    if (ndirtyblocks == 0)
+        return;
+    if (!(all = malloc((size_t)ndirtyblocks * sizeof(*all))))
+        gerror("flushdirtyblocks: out of memory\n");
+    for (i = 0; i < DIRTYBUCKETS; ++i) {
+        for (d = dirtytable[i]; d; d = d->next)
+            all[n++] = d;
+        dirtytable[i] = NULL;
+    }
+    assert(n == ndirtyblocks);
+    ndirtyblocks = 0;
+    qsort(all, (size_t)n, sizeof(*all), cmpdirty);
+    for (i = 0; i < n; ++i) {
+        actuallywriteloaf(&all[i]->urdloaf, all[i]->blocknumber);
+        free(all[i]);
+    }
+    free(all);
+}
+
+/* Forget every cached and every unwritten block (at startup, and when a
+   test reopens the file as after a crash). */
 void inithash(void) {
     INT i;
+    dirtyblock *d;
+
     for (i = 0; i < HASHSIZE; i++) {
         xhashtable[i].blocknumber = -1;
     }
+    for (i = 0; i < DIRTYBUCKETS; ++i) {
+        while ((d = dirtytable[i])) {
+            dirtytable[i] = d->next;
+            free(d);
+        }
+    }
+    ndirtyblocks = 0;
 }
 
 void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
     INT temp;
+    dirtyblock *d;
     /*fprintf(stderr,"actuallyreadrawloaffromhash %d \n",blocknumber);*/
+    if ((d = *dirtyslot(blocknumber))) {
+        *loafptr = d->urdloaf;
+        return;
+    }
     if ((temp = blockisinhash(blocknumber)) >= 0) {
         /* Fixed: a cache hit bypasses the goodblock() check done in
            actuallyreadrawloaf(), and diskfree() never invalidated the cache, so
