@@ -67,7 +67,7 @@ static bool op_ealloc(char **in, char **out) {
    GRANTEXTLENGTH, not NUL-terminated) with textlength LEN prints OUT. */
 static bool op_dumpinfo(char **in, char **out) {
     typegranbottomcruminfo *info;
-    char buf[2 * GRANTEXTLENGTH], expect[GRANTEXTLENGTH + 32], text[GRANTEXTLENGTH];
+    char buf[2 * GRANTEXTLENGTH], expect[GRANTEXTLENGTH + 32], crumtext[GRANTEXTLENGTH];
     FILE *f;
     int saved;
     size_t n, len;
@@ -80,9 +80,9 @@ static bool op_dumpinfo(char **in, char **out) {
     memset(info, 0, sizeof(*info));
     info->infotype = GRANTEXT;
     len = unescape(in[0], buf, sizeof(buf));
-    memset(text, 'X', sizeof(text));
-    memcpy(text, buf, len < GRANTEXTLENGTH ? len : GRANTEXTLENGTH);
-    info->granstuff.textstuff.textstring = text;
+    memset(crumtext, 'X', sizeof(crumtext));
+    memcpy(crumtext, buf, len < GRANTEXTLENGTH ? len : GRANTEXTLENGTH);
+    info->granstuff.textstuff.textstring = crumtext;
     info->granstuff.textstuff.textlength = (unsigned)textlen;
     fflush(stderr);
     f = tmpfile();
