@@ -226,24 +226,6 @@ in the middle of a request (item 2), are done: see docs/storage.md
     no input is waiting; the daemon would still make the next client wait.
     Item 35 (done) shortened the reaps themselves: at most 0.7 ms at 64 MB
     in the benchmarks, so this matters less now.
-39. **Cut in bulk, then recombine what the cuts split.**  Every insert,
-    delete and rearrange in a POOM cuts the tree (`makecutsnd()`,
-    `src/ndcuts.c`), and a cut splits the crum it passes through at every
-    level; `insertnd()` recombines only when something split, so the
-    fragments stay: after 8,000 inserts at random places the long
-    benchmark's POOM is 23 levels high, with about 2 bottom crums per leaf
-    and 1.1 sons per upper crum (docs/storage.md section 2.11; 190 levels
-    before item 36a).  Recombining after every insert gives 3 levels, 42
-    sons per leaf and a seventh of the file, but took 22 s of CPU instead
-    of 1.3: the cutting code moves the sons beyond a cut one at a time
-    (`peelsoncorrectly()`, `newpeelcrumoffnd()`), each followed by
-    `setwispupwards()`, which with the fan-out by bytes is quadratic in it
-    per level, and the next cut splits again what recombine merged.  The
-    same cost makes the 4 KB-block long session take 9 s of CPU and medium
-    edits 3.8 s at 1 KB (2.9 before item 36a).  Move the sons beyond a cut
-    as one batch into one new brother (fitting both once), then recombine
-    the crums the cut touched.  In the code where most of the crashes fixed
-    so far were: crash and narrow-fan-out tests (`test.max_sons`) first.
 
 ## Editing semantics
 
