@@ -107,8 +107,10 @@ in the middle of a request (item 2), are done: see docs/storage.md
     production-size benchmarks, `docs/storage.md` section 2.11).  Left:
     the disk block size (`XU_BLOCKSIZE`, 1 KB; `make BLOCKSIZE=N`), which
     also limits crum size (item 29): measured again after item 36b and
-    kept at 1 KB (smallest file, least CPU loading); to be chosen again
-    after items 37 and 41, which change what larger blocks cost; the
+    kept at 1 KB (smallest file, least CPU loading), and again after item
+    41 (small POOMs inline: 2 KB now makes as small a file, with fewer
+    writes but more CPU); to be chosen again after item 37, which changes
+    what a checkpoint's writes cost; the
     daemon's client limit (`MAX_PLAYERS`, 25 in `socketbe.c`).  Changing the block size changes
     the `enf.enf` format (allowed: there are no other clients).
 
@@ -210,18 +212,6 @@ in the middle of a request (item 2), are done: see docs/storage.md
     no input is waiting; the daemon would still make the next client wait.
     Item 35 (done) shortened the reaps themselves: at most 0.7 ms at 64 MB
     in the benchmarks, so this matters less now.
-41. **Small POOMs inline in their orgl crums.**  With one node per block
-    (item 36b, done) a document's POOM of a single leaf takes a whole
-    block: in the medium benchmark set 4,201 such blocks (2,200 documents
-    and 2,000 links) are 6% full with 1 KB blocks (4.3 MB of a 25.7 MB
-    file) and 1% with 4 KB blocks (17 MB of 42.5), so the file is 1.57
-    times the text at 1 KB but 2.6 at 4 KB (`docs/storage.md` section
-    2.11).  Keep a POOM whose only node is small in its orgl crum's record,
-    next to the apex record, as part of the granfilade leaf (which then
-    holds fewer orgl crums), and give it a block of its own when it grows;
-    or another way of not paying a block per small document.  This is what
-    stands between larger blocks (item 14, item 29) and a file
-    proportional to the text.
 
 ## Links and version comparison
 

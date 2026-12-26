@@ -31,7 +31,8 @@ so.
   several loaves could share a block; the word survives in function and
   type names: `uniqueoutloaf()`, `inloaf()`, `typediskloafptr`.)
 * **Apex record** -- an apex as its father records it (`typeapexrecord`):
-  its height, wid, dsp and the block of its sons.  An apex has no block of
+  its height, wid, dsp and the block of its sons -- or, for a small POOM,
+  its sons' node itself, **inline** (TODO 41).  An apex has no block of
   its own.
 * **Block** -- the unit of I/O and allocation in `enf.enf`,
   `XU_BLOCKSIZE` bytes (1024; `headers/diskformat.h`).
@@ -55,8 +56,9 @@ bytes; 3,000,000 until TODO 33), `memory.crum_low_water` (default 98;
 50 until TODO 33) and `memory.crum_max` (default 0, no limit); see
 section 2.8.  Two settings are for benchmarks (section 2.11):
 `disk.unsafe_nosync` skips the syncs of each checkpoint, and `stats.file`
-writes per-request counters.  One is for tests: `test.max_sons` also splits
-a crum with more sons than that (section 2.4).
+writes per-request counters.  Two are for tests: `test.max_sons` also splits
+a crum with more sons than that, and `test.inline_bytes` lowers the size up
+to which a POOM's apex node is inline (section 2.4).
 
 Settings that change the format of `enf.enf` are compile-time, so that a
 file can never be opened by a build that would misread it:
@@ -89,7 +91,8 @@ each checkpoint; format 4 and earlier had a free-block bitmap in blocks
 checkpoint.)
 
 The apexes of the granfilade and the spanfilade are recorded in the slot
-itself, a POOM's apex in its orgl crum in the granfilade (section 2.4).
+itself, a POOM's apex in its orgl crum in the granfilade, and a small
+POOM's apex node there too (section 2.4).
 (The roots used to be loaves at fixed blocks, rewritten in place one after
 the other, so a crash between the two left a new granfilade with an old
 spanfilade; then apex loaves named by the slot, until TODO 36b.)
@@ -97,7 +100,7 @@ spanfilade; then apex loaves named by the slot, until TODO 36b.)
 ### 2.3 Checkpoint slots
 
 A slot is a whole block: a magic number (`ENFMAGIC`, "XUG1"), the format
-(`ENFFORMAT` = 7), a 64-bit sequence number, the block size, the number of
+(`ENFFORMAT` = 8), a 64-bit sequence number, the block size, the number of
 tumbler places, the high-water mark, the space map's root block, its level
 and the map's geometry (section 2.7), the number of bytes of root records
 and an FNV-1a checksum of the fixed fields and the records
@@ -163,6 +166,30 @@ block for a single crum, and opening one reads nothing until its sons are
 needed.  (Until TODO 36b an apex had a loaf of its own, `isapex` set,
 which the orgl crum and the slot pointed at.)
 
+**Small POOMs are inline** (TODO 41, format 8): a POOM apex's own node --
+its sons, packed as `packnode()` packs a node but without the owner -- is
+kept in the apex record in its orgl crum, in place of the son block, when
+the record with the node takes at most `INLINEAPEXBYTES`
+(`headers/diskformat.h`): a quarter of `SONSPAYLOAD`, 231 bytes with 1 KB
+blocks, 1,000 with 4 KB.  On disk the record then ends with a 0 (no block
+is 0), the node's length and the node (`hputapex()`, `hgetapex()`).  So a
+document or link whose POOM is one small leaf -- most of them -- costs no
+block, and a taller POOM whose apex node is small (a few sons) keeps that
+node inline, a block less per document and a block less written by each
+checkpoint that edits it.  The limit bounds what an orgl crum takes in its
+granfilade leaf, which still holds at least four of them; an orgl crum
+with its POOM inline fits a node whatever its address (a static
+assertion).  The decision is made each time the apex node is written
+(`uniqueoutloaf()`, `inlinenodesize()`): it is rewritten anyway, copy on
+write, so a POOM moves into a block of its own when it grows and back
+inline when it shrinks at no extra cost, and needs no hysteresis.  It is
+counted as the fan-out counts (`sonsbytes()`: disk pointers at their
+longest), so `packedsonsize()` knows the granfilade leaf's size before
+anything is written.  The granfilade's and spanfilade's root records in
+the slot are never inline.  The setting `test.inline_bytes` lowers the
+limit for tests (1: never inline).  Measured with a limit of an eighth
+too (section 2.11): nearly the same.
+
 Limits: a node must fit any block, whatever the length of its owner:
 `MAXNODEBYTES` = 933 bytes with 1 KB blocks and 16 tumbler places (the
 block less the longest owner, `MAXBLOCKOWNERBYTES` = 91).  A text crum of
@@ -226,7 +253,11 @@ Writing out (`subtreewriterecurs()`):
   orgl's POOM through `orglwritepart2()`), then its sons are packed into a
   **new** block (`uniqueoutloaf()` -> `packnode()`, `writenewnode()` in
   `src/disk.c`), `sonorigin` is pointed at it, the old block is killed
-  (`spacekillblock()`) and the sons are freed.
+  (`spacekillblock()`) and the sons are freed.  A small POOM's apex node
+  goes into its orgl crum's apex record instead (`crumapexsetinline()`;
+  `sonorigin` is `DISKPTRINLINE`), and the granfilade leaf holding the
+  orgl crum, modified too, is rewritten by the same checkpoint
+  (section 2.4).
 
 `orglwritepart2()` does the same for a whole orgl: writes the POOM's
 subtree, then records the apex in the orgl crum's apex record
@@ -401,14 +432,19 @@ reach -- a cost per checkpoint of the size of the documents edited, which
 made a session of edits quadratic once every request checkpointed
 (section 2.10).
 
+An inline apex node (section 2.4) owns no block: nothing is killed when a
+POOM moves in or out of its orgl crum, and `levelpush()` gives the apex's
+new son `DISKPTRNULL` rather than the apex's `DISKPTRINLINE`.
+
 Under `CHECK_DISK` every checkpoint of the engine (`checkpointenfilades()`,
 `diskflush()`) also walks *all* the trees on disk (`checktreesondisk()` ->
-`sweepdisk()`), starting from the root records: each block reached must
+`sweepdisk()`, through inline apex nodes too), starting from the root records: each block reached must
 hold a node of the checkpoint, of the right owner, and be reached only
 once -- and every listed block must be reached -- so every test checks that
 `releaseorphans()` missed nothing.  The test ops `orphans N` and `owners
 N` count the node blocks no tree reaches and the owners of the node
-blocks.
+blocks, and `pooms INLINE BLOCK` the POOMs whose apex node is inline and
+those whose apex node is in a block.
 
 Nothing leaks: a block dies with its node, so repeated rewrites of a small
 document use no more blocks (`engine-disk.txt`, `disk-space-is-reused`),
@@ -433,7 +469,9 @@ is what a crum owns when the crum did not fit its node's slab.  A text crum's te
 its length -- in its node's slab, or its own allocation
 (`crumtextset()`, `crumtextappend()`) -- where every text crum used to
 carry a `GRANTEXTLENGTH` array (863 bytes); an orgl crum's apex record
-(`crumapexrecord()`) likewise.  Built with AddressSanitizer every crum
+(`crumapexrecord()`) likewise, and an inline apex node in it
+(`crumapexsetinline()`; when the leaf's slab has no room left, its own
+allocation).  Built with AddressSanitizer every crum
 is on its own, so ASan sees each one freed.  (Until TODO 36b
 every crum was its own block, and freed crums went onto per-size free
 queues for reuse; crums came from arenas of our own before that, which
@@ -526,7 +564,10 @@ read, above.)
 `leftson` is NULL and `sonorigin` is valid, `inloaf()` reads the node's
 block (`readnodeblock()`, which skips the owner) and `varunpackloaf()`
 creates the son crums in one slab, unmodified, with their own
-`sonorigin`s.  `fetchorglgr()` makes an orgl's apex with `inorgl()` when
+`sonorigin`s.  An inline apex node (`DISKPTRINLINE`) is unpacked from the
+apex record in the orgl crum, without a read; that record lives as long as
+the POOM is in memory, since the granfilade leaf holding it cannot be
+reaped before (section 2.8).  `fetchorglgr()` makes an orgl's apex with `inorgl()` when
 its POOM is not in memory -- from the apex record in its orgl crum,
 without reading anything (TODO 36b; it used to read the apex loaf).  At
 start-up, `initkluge()` makes the two apexes from the records in the
@@ -975,7 +1016,8 @@ With 2 KB blocks (new): medium load 3.4 s, 29.8 MB; medium edit at 64 MB
   documents and 2,000 links) are 6% full at 1 KB (4.3 MB of 25.7) and 1%
   at 4 KB (17 MB of 42.5); the granfilade's text leaves are 82% and 68%
   full.  So the file is 1.57 times the text at 1 KB, 1.8 at 2 KB, 2.6 at
-  4 KB and 4.1 at 8 KB.  TODO 41 would keep such POOMs in their orgl crums.
+  4 KB and 4.1 at 8 KB.  TODO 41 keeps such POOMs in their orgl crums
+  (done, below).
 * **Block reads** fell where documents are opened: an apex is made from
   its record without a read, so the medium edit session reads 4,346 blocks
   at 64 MB instead of 31,833, and the load and the long session read none.
@@ -1003,6 +1045,59 @@ With 2 KB blocks (new): medium load 3.4 s, 29.8 MB; medium edit at 64 MB
   the defaults, decided with the user: 1 KB gives the smallest file and the
   least CPU on loading, and the case for larger blocks comes back after
   TODO 37 and TODO 41.
+
+**After TODO 41 (small POOMs inline)**, measured the same way on
+2026-12-26 (low-water 98; before / after; CPU seconds, p99 request time,
+block reads, blocks written per checkpoint, peak crum memory MB, peak RSS
+MB, `enf.enf` MB):
+
+| workload | block | budget | CPU s | p99 ms | block reads | writes/ckpt | crums | RSS | `enf.enf` |
+|---|---|---|---|---|---|---|---|---|---|
+| medium load | 1 KB | 64 MB | 2.8 / 2.8 | 0.22 / 0.22 | 0 / 0 | 9.4 / 8.3 | 47.6 / 47.9 | 53.9 / 54.3 | 25.7 / 21.5 |
+| medium edit | 1 KB | 3 MB | 1.5 / 1.5 | 0.32 / 0.33 | 34,875 / 30,653 | 9.5 / 8.9 | 3.3 / 3.4 | 11.2 / 11.1 | 26.7 / 22.8 |
+| medium edit | 1 KB | 64 MB | 1.5 / 1.5 | 0.32 / 0.31 | 4,346 / 3,019 | 9.5 / 9.0 | 27.3 / 27.4 | 34.0 / 34.0 | 26.4 / 22.5 |
+| medium read-cold | 1 KB | 3 MB | 0.4 / 0.4 | 0.03 / 0.03 | 77,860 / 57,840 | -- | 3.1 / 3.1 | 7.4 / 7.4 | 25.7 / 21.5 |
+| medium links | 1 KB | 3 MB | 0.1 / 0.1 | 0.04 / 0.04 | 15,699 / 10,635 | -- | 3.1 / 3.1 | 9.2 / 9.2 | 25.7 / 21.5 |
+| long | 1 KB | 3 MB | 1.3 / 1.3 | 0.23 / 0.24 | 40,762 / 40,450 | 10.1 / 9.6 | 3.4 / 3.4 | 13.8 / 13.8 | 1.8 / 1.8 |
+| long | 1 KB | 64 MB | 1.2 / 1.2 | 0.19 / 0.20 | 0 / 0 | 9.6 / 9.4 | 8.4 / 8.4 | 12.4 / 12.5 | 1.1 / 1.1 |
+| medium load | 2 KB | 64 MB | 3.5 / 3.3 | 0.23 / 0.23 | 0 / 0 | 7.3 / 6.2 | 38.6 / 38.9 | 45.4 / 45.6 | 29.8 / 21.2 |
+| medium edit | 2 KB | 64 MB | 1.5 / 1.5 | 0.33 / 0.33 | 3,735 / 2,442 | 7.3 / 6.6 | 24.2 / 24.4 | 31.9 / 32.2 | 30.3 / 21.9 |
+| medium load | 4 KB | 64 MB | 4.4 / 4.2 | 0.24 / 0.23 | 0 / 0 | 6.6 / 5.5 | 35.0 / 35.3 | 41.8 / 42.1 | 42.5 / 25.3 |
+| medium edit | 4 KB | 64 MB | 1.8 / 1.7 | 0.44 / 0.43 | 3,533 / 2,240 | 7.0 / 6.2 | 26.2 / 26.4 | 34.2 / 34.4 | 42.9 / 25.8 |
+| long | 4 KB | 64 MB | 1.9 / 2.0 | 0.30 / 0.32 | 0 / 0 | 6.1 / 5.8 | 7.9 / 7.9 | 13.0 / 13.2 | 0.9 / 0.9 |
+| medium load | 8 KB | 64 MB | 6.4 / 6.0 | 0.41 / 0.38 | 0 / 0 | 6.0 / 5.0 | 33.2 / 33.5 | 42.4 / 42.7 | 67.9 / 33.4 |
+| medium edit | 8 KB | 64 MB | 2.7 / 2.7 | 0.72 / 0.71 | 3,383 / 2,090 | 6.2 / 5.4 | 33.6 / 33.8 | 43.6 / 44.0 | 68.2 / 33.9 |
+| long | 8 KB | 64 MB | 3.0 / 3.0 | 0.45 / 0.45 | 0 / 0 | 6.0 / 5.1 | 7.9 / 7.9 | 14.2 / 14.6 | 1.0 / 0.9 |
+
+* **`enf.enf`** after the medium load is 1.31 times the text at 1 KB,
+  1.29 at 2 KB, 1.54 at 4 KB and 2.04 at 8 KB (1.57, 1.82, 2.59 and 4.14
+  before): it shrank by about 4,200 blocks at every block size (4.2 MB
+  at 1 KB, 34.5 MB at 8 KB), the 4,201 POOM blocks of the medium set
+  (section 2.11 after TODO 36b), whose POOMs are now inline.  The file no longer
+  grows faster with the block size until 2 KB; what remains at 4 and 8 KB
+  is not yet broken down (`docs/NOTES.md` note 12).
+* **Writes per checkpoint** fell by 0.5 to 1.1 blocks (the medium load
+  9.4 -> 8.3 at 1 KB, 6.0 -> 5.0 at 8 KB): an edit of a small document no
+  longer writes its POOM's block, and an edit of a large one no longer
+  writes its apex node's block.  The long session's document is one
+  large POOM, so it gains least (9.6 -> 9.4).
+* **Block reads** fell by 15 to 45% where documents are opened (medium
+  links at 3 MB 15,699 -> 10,635, read-cold 77,860 -> 57,840, medium edit
+  at 64 MB 4,346 -> 3,019): a small POOM comes with its granfilade leaf.
+* **CPU, request times and crum memory** are unchanged (within noise;
+  crum memory 0.1 to 0.4 MB higher, the inline nodes).  Peak RSS with a
+  3 MB budget varies by a few MB between runs, as after TODO 36b (note 8).
+* **The limit**: with an eighth of `SONSPAYLOAD` instead of a quarter
+  (115 bytes at 1 KB) the results are nearly the same -- `enf.enf` 21.6 MB
+  after the load at 1 KB, 23.0 after the edits (21.5, 22.5), and 0.1 to
+  0.4 more writes per checkpoint -- since the medium set's POOMs are mostly
+  under 100 bytes; a quarter was kept.
+* **The defaults**, decided with the user: the limit stays a quarter and
+  the block size 1 KB.  The file no longer argues against 2 KB (the same
+  size, 27% fewer blocks written per checkpoint, fewer reads), but 1 KB
+  has the least CPU (long session 1.2 s against 1.9) and the fewest bytes
+  written per checkpoint (9 KB against 13); the block size is chosen again
+  after TODO 37, which makes a checkpoint one sequential write.
 
 ## 3. The design we are moving to
 
@@ -1158,7 +1253,8 @@ node is rewritten, so dead space goes away with no compaction.
   text after the medium load, 27 MB after its edits.  Measured after TODO
   36b: no dead space at all, but a small document's POOM takes a whole
   block, so the medium set is 1.57 times its text at 1 KB and 2.6 at
-  4 KB; section 2.11, TODO 41.)
+  4 KB; after TODO 41, which keeps small POOMs in their orgl crums, 1.31
+  and 1.54; section 2.11.)
 
 **The reaper by node** (TODO 35, done 2026-12-25; section 2.8).  Until
 then `grimlyreap()` (`src/credel.c`) was a clock over every crum, bottom
@@ -1294,6 +1390,9 @@ files are refused, not converted (there are no other users of this code).
    root records.  Then the free tail of the file cut after each durable
    checkpoint.  `engine-crash.txt` was regenerated at C and at D, so that
    every write of each crashed checkpoint has a crash point.
+8. **Small POOMs inline in their orgl crums** (done, format 8, TODO 41):
+   section 2.4.  `engine-crash.txt` regenerated, with scenarios for the
+   checkpoints that move a POOM into a block and back.
 
 Then TODO 2, a checkpoint per request (done, section 2.10), and TODO 3
 (auditing error statuses), TODO 4 (the request log) and TODO 28
@@ -1315,10 +1414,15 @@ of that request -- and then ends the process (as `restart` does, if the
 crash did not come).  The scenario then goes on in a new process that
 opens the file again.  `tests/unit/data/engine-crash.txt` (since TODO 2)
 runs one scenario for each of three editing requests and every N from 0
-to 5 (their checkpoints take 4, 5 and 4 writes), and again, with a
+to 4 (their checkpoints take 3, 4 and 3 writes), and again, with a
 space map of tiny pages (`mapgeometry 2 2`: its root at level 4, a few
-map blocks per checkpoint), for every N from 0 to 12 (8, 12 and 8
+map blocks per checkpoint), for every N from 0 to 8 (5, 8 and 5
 writes), so that crashes cut the writing of every level of the map.
+The `crash-moving-poom` scenarios (TODO 41) cut the checkpoints that move
+the version's POOM out of its orgl crum into a block and back
+(`test.inline_bytes=60`; 4 and 3 writes, 8 and 6 with the tiny map).
+(With the POOM in a block of its own, until TODO 41: 4, 5 and 4, and 8,
+12 and 8 with the tiny map.)
 (With loaves, until TODO 36b: 4, 5 and 4, and 16, 14 and 13 with the tiny
 map; with the apexes in blocks of their own, for one increment, 6, 8 and
 6, and 16, 22 and 16.)

@@ -103,6 +103,34 @@ remove it here.
     derived from the block size would let `make check` run those builds
     (TODO 29).
 
+## From TODO 41 (small POOMs inline), 2026-12-26
+
+11. **The root nodes in the slot.**  The mechanism that keeps a small
+    POOM's apex node in its orgl crum could keep the granfilade's and the
+    spanfilade's root nodes in the checkpoint slot when they are small,
+    saving up to two block writes per checkpoint.  The granfilade's root
+    is usually nearly full (about 45 sons at 1 KB), so the gain would be
+    mostly for small files; not done.
+
+12. **What is left of the file's overhead.**  After the medium load the
+    file is 1.31 times the text at 1 KB blocks, 1.29 at 2 KB, 1.54 at 4 KB
+    and 2.04 at 8 KB (1.57, 1.82, 2.59 and 4.14 before; `docs/storage.md`
+    section 2.11).  What fills the rest at large blocks was not measured;
+    candidates are the granfilade's text leaves (68% full at 4 KB after
+    TODO 36b), the spanfilade's leaves and the POOMs still in blocks.  A
+    fill report by kind of node (the sweep could count bytes per kind)
+    would tell.
+
+13. **Inline nodes outside the slab.**  `varunpackloaf()` sizes a
+    granfilade leaf's slab for its text or its apex records
+    (`slabextra()`, `src/corediskin.c`), not both, so in a leaf of orgl
+    crums the records take the room and each inline node gets its own
+    allocation (`crumapexsetinline()`).  Correct and counted, but more
+    allocations; the peak RSS with a 3 MB budget varied by up to a few MB
+    between runs (heap fragmentation, note 8).  Sizing the slab after
+    parsing the node, or counting the orgl crums first, would put them in
+    the slab.
+
 ## Open questions
 
 Decisions still to be made, raised by the notes above (numbers 1 to 6
