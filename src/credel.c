@@ -70,10 +70,12 @@ INT *eallocwithtag(unsigned nbytes, tagtype tag) {
 #define XU_ASAN 0
 #endif
 typedef union slab {
-    struct {
-        size_t bytes; /* of the malloc() block, this header included */
-        size_t used;  /* bytes handed out, this header included */
-        INT live;     /* crums in it not yet freed */
+    struct {            /* offsets and sizes in bytes; a slab is one node's sons, far below 4 GB */
+        uint32_t bytes; /* of the malloc() block, this header included */
+        uint32_t used;  /* bytes of crums handed out, this header included */
+        uint32_t crumsend; /* the crums' room ends here (slabopen()) */
+        uint32_t extra;    /* text and apex records are handed out from here */
+        INT live;          /* crums in it not yet freed */
     } s;
     ALIGN x;
 } typeslab;
@@ -118,11 +120,14 @@ static typeslab *slabnew(size_t bytes) {
     typeslab *slab;
 
     bytes += sizeof(typeslab);
+    if (bytes > UINT32_MAX)
+        gerror("crum memory: a slab of 4 GB or more\n");
     crumaccount(bytes);
     if (!(slab = malloc(bytes)))
         gerror("crum memory: out of memory\n");
-    slab->s.bytes = bytes;
+    slab->s.bytes = (uint32_t)bytes;
     slab->s.used = sizeof(typeslab);
+    slab->s.crumsend = slab->s.extra = (uint32_t)bytes; /* slabopen() sets the room for crums */
     slab->s.live = 0;
     return slab;
 }
@@ -132,23 +137,49 @@ static void slabfree(typeslab *slab) {
     free(slab);
 }
 
-/* Take n bytes (a multiple of sizeof(ALIGN)) from the open slab; NULL if
-   there is none or it is full. */
+/* Take n bytes (a multiple of sizeof(ALIGN)) for a crum from the open
+   slab; NULL if there is none or its room for crums is full. */
 static char *slabtake(size_t n) {
     char *p;
 
-    if (!openslab || openslab->s.bytes - openslab->s.used < n)
+    if (!openslab || openslab->s.crumsend - openslab->s.used < n)
         return NULL;
     p = (char *)openslab + openslab->s.used;
-    openslab->s.used += n;
+    openslab->s.used += (uint32_t)n;
+    return p;
+}
+
+static typeslab *crumslab(void *ptr);
+
+/* Take n bytes for the text or the apex record of the crum ptr from the
+   open slab, after the room for crums; NULL if there is no open slab, if
+   ptr is not in it (it did not fit: what it owns must go with it, not keep
+   another slab alive or be freed as if it were its own), or if it is full. */
+static char *slabtakeextra(void *ptr, size_t n) {
+    char *p;
+
+    n = (n + sizeof(ALIGN) - 1) / sizeof(ALIGN) * sizeof(ALIGN);
+    if (!openslab || crumslab(ptr) != openslab || openslab->s.bytes - openslab->s.extra < n)
+        return NULL;
+    p = (char *)openslab + openslab->s.extra;
+    openslab->s.extra += (uint32_t)n;
     return p;
 }
 
 /*
  * slabopen(crums, crumbytes, extra) -- the next crums (up to crums of
- * crumbytes each, and extra bytes of text) are a node's sons, read
- * together: allocate them from one slab until slabclose().  A crum that does
- * not fit gets a slab of its own.  (No-op under AddressSanitizer.)
+ * crumbytes each, and extra bytes of their text and apex records) are a
+ * node's sons, read together: allocate them from one slab until
+ * slabclose(), the crums from the front, what they own after them.  A crum
+ * that does not fit gets a slab of its own, and so does what it owns; text
+ * or a record that does not fit gets its own allocation.  (No-op under
+ * AddressSanitizer.)
+ * Fixed: the crums and what they own came from the same room, so in a
+ * granfilade leaf of text and orgl crums whose text and records took more
+ * than the extra, a later crum got a slab of its own while its text or
+ * record still fitted into the open slab; freeing it then free()d a
+ * pointer into another slab (an abort; the medium edit benchmark with a
+ * 3 MB budget), and the other slab could be freed under it.
  */
 void slabopen(INT crums, size_t crumbytes, size_t extra) {
     if (openslab)
@@ -156,6 +187,8 @@ void slabopen(INT crums, size_t crumbytes, size_t extra) {
     if (XU_ASAN || crums <= 0)
         return;
     openslab = slabnew((size_t)crums * slabunit(crumbytes) + alignup(extra));
+    openslab->s.crumsend = openslab->s.extra =
+        (uint32_t)(sizeof(typeslab) + (size_t)crums * slabunit(crumbytes));
 }
 
 void slabclose(void) {
@@ -185,7 +218,8 @@ INT *ealloc(/* with tag*/
     }
     else {
         slab = slabnew(unit);
-        slab->s.used += unit;
+        slab->s.used += (uint32_t)unit;
+        slab->s.crumsend = slab->s.extra = slab->s.used;
         h = (HEADER *)(slab + 1);
     }
     h->s.slab = slab;
@@ -247,7 +281,7 @@ void crumtextset(typecbc *ptr, const char *text, unsigned length) {
     crumtextrelease(ptr);
     if (length == 0)
         return;
-    if (!(p = slabtake(alignup(length)))) {
+    if (!(p = slabtakeextra(ptr, length))) {
         crumaccount(length);
         if (!(p = malloc(length)))
             gerror("crumtextset: out of memory\n");
@@ -289,7 +323,7 @@ typeapexrecord *crumapexrecord(typecbc *ptr) {
     size_t n = alignup(sizeof(typeapexrecord));
 
     if (!o->apex) {
-        if (!(o->apex = (typeapexrecord *)slabtake(n))) {
+        if (!(o->apex = (typeapexrecord *)slabtakeextra(ptr, n))) {
             crumaccount(n);
             if (!(o->apex = malloc(n)))
                 gerror("crumapexrecord: out of memory\n");

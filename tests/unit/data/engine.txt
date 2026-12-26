@@ -16,6 +16,11 @@
 #   badset KEY=VALUE         the setting must be rejected
 #   ealloc COUNT SIZE        COUNT ealloc(SIZE)s before any crum exists
 #                            (nothing to reap: core must be grabbed)
+#   slabspill EXTRA TEXT1 TEXT2
+#                            a slab for one granfilade crum and EXTRA bytes
+#                            of text (slabopen(), credel.c): a crum with
+#                            TEXT1, then one that does not fit, with TEXT2;
+#                            both freed, all their memory comes back
 #   dumpinfo TEXT LEN OUT    dumpinfo() of a text crum holding TEXT (then
 #                            'X' up to GRANTEXTLENGTH, no NUL) with
 #                            textlength LEN prints "text:  OUT"
@@ -86,6 +91,17 @@
 #                            request running (after: one that failed)
 
 # ---------------------------------------------------------- the allocator
+
+# A node's sons are read into one slab (TODO 36b): the crums at its front,
+# their text and apex records after them.  A son that does not fit gets its
+# own allocation, and so must what it owns: its text used to go into the
+# slab's room left by the others, and freeing it then free()d a pointer
+# into the slab (an abort, in the medium edit benchmark with a 3 MB budget).
+scenario slab-spills-a-crum-with-its-text
+    slabspill 64 abcd efgh
+    slabspill 0 abcd efgh
+    slabspill 1024 abcdefghijklmnopqrstuvwxyz z
+end
 
 # With nothing to reap, ealloc() used to fall through to grimlyreap(),
 # which aborted ("nothing to reap!"), instead of growing.  Over the budget

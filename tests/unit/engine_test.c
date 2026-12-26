@@ -61,6 +61,43 @@ static bool op_ealloc(char **in, char **out) {
     return TRUE;
 }
 
+/* A slab with room for one granfilade crum and EXTRA bytes of what crums
+   own (slabopen(), credel.c): a crum with TEXT1, then a second crum, which
+   does not fit, with TEXT2.  Freeing both must give back all the memory
+   (and not free() TEXT2 as if it were its own allocation when it is in
+   the first crum's slab). */
+static bool op_slabspill(char **in, char **out) {
+    char text1[GRANTEXTLENGTH + 1], text2[GRANTEXTLENGTH + 1];
+    size_t len1, len2, before = crummemoryinuse();
+    INT extra;
+    typecbc *c1, *c2;
+
+    if (!tl_parse_int(in[0], &extra))
+        return FALSE;
+    len1 = unescape(in[1], text1, sizeof(text1));
+    len2 = unescape(in[2], text2, sizeof(text2));
+    slabopen(1, crumsize(0, GRAN), (size_t)extra);
+    c1 = (typecbc *)createcrum(0, GRAN);
+    c1->cinfo.infotype = GRANTEXT;
+    crumtextset(c1, text1, (unsigned)len1);
+    c2 = (typecbc *)createcrum(0, GRAN);
+    c2->cinfo.infotype = GRANTEXT;
+    crumtextset(c2, text2, (unsigned)len2);
+    slabclose();
+    if (memcmp(c1->cinfo.granstuff.textstuff.textstring, text1, len1) != 0 ||
+        memcmp(c2->cinfo.granstuff.textstuff.textstring, text2, len2) != 0) {
+        tl_fail("the texts were not kept");
+        return FALSE;
+    }
+    freecrum((typecorecrum *)c2);
+    freecrum((typecorecrum *)c1);
+    if (crummemoryinuse() != before) {
+        tl_fail("%zu bytes of crum memory left, %zu before", crummemoryinuse(), before);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 /* ---------------- dumps ---------------- */
 
 /* dumpinfo() of a GRANTEXT crum holding TEXT (padded with 'X' to
@@ -825,6 +862,7 @@ static const tl_op ops[] = {
     {"set", 1, 0, op_set},
     {"badset", 1, 0, op_badset},
     {"ealloc", 2, 0, op_ealloc},
+    {"slabspill", 3, 0, op_slabspill},
 
     {"dumpinfo", 2, 1, op_dumpinfo},
     {"vtext", 4, 1, op_vtext},
