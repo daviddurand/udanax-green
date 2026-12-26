@@ -56,5 +56,6 @@ extern int portname;           /* daemon.port */
 extern bool unsafenosync;      /* disk.unsafe_nosync: skip the syncs (benchmarks only) */
 #define STATSFILENAMEMAX 1024
 extern char statsfilename[STATSFILENAMEMAX]; /* stats.file: "" = no stats (stats.c) */
+extern int testmaxsons; /* test.max_sons: also split beyond this many sons; 0 = no limit */
 
 #endif /* XU_SETTINGS_H */

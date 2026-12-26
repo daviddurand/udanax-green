@@ -38,6 +38,10 @@ void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *i
         ptr->cinfo.granstuff.textstuff.textlength < GRANTEXTLENGTH) {
         if (!fillupcbcseq(ptr, &nextaddress, info)) {
             ivemodified((typecorecrum *)ptr);
+            /* A granfilade leaf holds as many bottom crums as fit (TODO
+               36a), so the longer text can overflow it. */
+            if (splitcrumupwards(findfather((typecorecrum *)ptr)))
+                recombine(fullcrumptr);
             return;
         }
     }
@@ -61,9 +65,11 @@ void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *i
     adopt(new, RIGHTBRO, (typecorecrum *)ptr);
     ivemodified(new);
     ivemodified((typecorecrum *)ptr);
+    /* The widths first: with MAXBCINLOAF = 1 every new bottom crum split
+       its father, and the split fixed them; now a leaf takes it as long as
+       it fits (TODO 36a), and splitcrumupwards() checks the tree. */
+    setwispupwards(findfather((typecorecrum *)ptr), 1);
     splitsomething = splitcrumupwards(findfather(new));
-    setwispupwards(findfather((typecorecrum *)ptr), 0);
-    setwispupwards(findfather((typecorecrum *)new), 1);
     splitsomething |= splitcrumupwards(findfather((typecorecrum *)ptr));
     unreserve((typecorecrum *)ptr);
     unreserve(new);

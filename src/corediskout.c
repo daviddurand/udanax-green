@@ -127,16 +127,84 @@ static void hputwiddsp(typecuc *ptr, char **loafptrptr) {
 #define MAXPACKEDSON ((2 * MAXLOXIZE + 1) * MAXPACKEDTUMBLER + 2 * MAXPACKEDHUMBER + GRANTEXTLENGTH)
 
 /*
+ * packedsonsize(son, exact) -- the bytes son takes in its father's loaf, as
+ * varpackloafinto() packs it: its dsp and wid (hputwiddsp()), then for an
+ * upper crum its sonorigin, for a bottom crum its info (hputinfo()).  The
+ * fan-out is by these sizes (sonsbytes(), genf.c).  A disk pointer is
+ * assigned only when its crum is written, so it counts SONPTRBYTES, its
+ * longest -- unless exact, which counts the pointer as it is now (for
+ * checksonsbytes(), after the sons are written).
+ */
+static INT packedptrsize(typediskloafptr p, bool exact) {
+    if (!exact || p.diskblocknumber < 0 || p.insidediskblocknumber < 0)
+        return (SONPTRBYTES);
+    return ((INT)(intlengthoflength((UINT)p.diskblocknumber) +
+                  intlengthoflength((UINT)p.insidediskblocknumber)));
+}
+
+INT packedsonsize(typecorecrum *son, bool exact) {
+    INT i, nstreams, size = 0;
+    typecbc *b;
+
+    nstreams = widsize(son->cenftype);
+    for (i = 0; i < nstreams; ++i)
+        size +=
+            (INT)(tumblerpackedsize(&son->cdsp.dsas[i]) + tumblerpackedsize(&son->cwid.dsas[i]));
+    if (son->height != 0)
+        return (size + packedptrsize(((typecuc *)son)->sonorigin, exact));
+    b = (typecbc *)son;
+    if (is2dcrum(son))
+        return (size + (INT)tumblerpackedsize(&((type2dcbc *)son)->c2dinfo.homedoc));
+    switch (b->cinfo.infotype) {
+        case GRANTEXT:
+            return (size + 1 + (INT)intlengthoflength(b->cinfo.granstuff.textstuff.textlength) +
+                    (INT)b->cinfo.granstuff.textstuff.textlength);
+        case GRANORGL:
+            return (size + 1 + packedptrsize(b->cinfo.granstuff.orglstuff.diskorglptr, exact));
+        case GRANNULL:
+            return (size + 1);
+        default: /* hputinfo() refuses it */
+            return (size + MAXPACKEDHUMBER);
+    }
+}
+
+#if CHECK_DISK
+/* The sons of father just took packed bytes: packedsonsize() must agree
+   exactly when it counts the disk pointers as they are, and the fan-out's
+   estimate must not be smaller. */
+static void checksonsbytes(typecuc *father, INT packed) {
+    typecorecrum *son;
+    INT exact = 0, estimate = 0;
+
+    for (son = father->leftson; son; son = son->rightbro) {
+        exact += packedsonsize(son, TRUE);
+        estimate += packedsonsize(son, FALSE);
+    }
+    if (exact != packed || estimate < packed) {
+        fprintf(stderr,
+                "checksonsbytes: %s crum of height %d: %" XU_PRId " sons packed in %" XU_PRId
+                " bytes, packedsonsize() says %" XU_PRId " (estimate %" XU_PRId ")\n",
+                enftypestring(father->cenftype), father->height, father->numberofsons, packed,
+                exact, estimate);
+        gerror("checksonsbytes: packedsonsize() disagrees with packing\n");
+    }
+}
+#endif
+
+/*
  * Fixed: nothing ensured that the packed loaf fits in the caller's buffer
  * (typediskloaf, 1408 bytes) or in one disk block (MAXUNTERLOAFSPACE, 1018
  * bytes); a bigger loaf packed "successfully" and was then truncated on
  * disk.  The loaf is now packed into a scratch buffer with room for one more
  * son beyond a full block, packing stops as soon as a block is exceeded,
  * and such a loaf is refused (gerror) instead of being written truncated.
- * REVIEW(c17): refusing is only the safe minimum: a crum whose sons do not
- * fit in one block (possible only with very long tumblers, or text crums
- * near GRANTEXTLENGTH with long addresses) cannot be written at all; that
- * would need splitting such crums before they are written.
+ * Fixed (TODO 17, TODO 36a): a crum whose sons did not fit in one block
+ * (very long tumblers, or text crums near GRANTEXTLENGTH with long
+ * addresses) could not be written at all, and the refusal was all there
+ * was.  The fan-out is now by bytes and fitsubtree() splits every crum
+ * that is too big before it is written, so a loaf that does not fit here
+ * is an internal error; a single son too big for a loaf is refused as a
+ * limit when it is split (splitcrumtofit(), split.c).
  */
 static int varpackloaf(typecuc *father, typediskloaf *xloafptr, int flag) {
     int size = varpackloafinto(father, xloafptr, flag);
@@ -156,6 +224,9 @@ static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int flag) {
     typecorecrum *ptr;
     INT ret;
     char *loafptr; /*,*tempptr;*/
+#if CHECK_DISK
+    char *sonsstart; /* where the sons start, for checksonsbytes() */
+#endif
     UINT temp;
 
     loafptr = scratch;
@@ -168,10 +239,11 @@ static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int flag) {
         }
         if (father->leftson && toomanysons(father)) {
 #if DEBUG_DISK
-            fprintf(stderr, "PANIC:  %s(%d), %" XU_PRId " sons\n", enftypestring(father->cenftype),
-                    father->height, father->numberofsons);
+            fprintf(stderr, "PANIC:  %s(%d), %" XU_PRId " sons of %" XU_PRId " bytes\n",
+                    enftypestring(father->cenftype), father->height, father->numberofsons,
+                    sonsbytes(father));
 #endif
-            qerror("Too many sons in packloaf\n");
+            gerror("packloaf: a crum too big for its loaf was not split (fitsubtree())\n");
         }
         loafptr += LOAFLENGTHBYTES; /* room for the loaf's length, patched in below */
         hputinloaf(FALSE, loafptr, &temp);
@@ -201,6 +273,9 @@ static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int flag) {
 
         return ((int)ret); /* < one loaf */
     }
+#if CHECK_DISK
+    sonsstart = loafptr;
+#endif
     for (ptr = (typecorecrum *)findleftson(father); ptr; ptr = ptr->rightbro) {
         if (loafptr - scratch > MAXUNTERLOAFSPACE)
             return ((int)(loafptr - scratch)); /* too big already */
@@ -230,6 +305,9 @@ static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int flag) {
     ret = (INT)(loafptr - scratch);
     if (ret > MAXUNTERLOAFSPACE)
         return ((int)ret); /* the caller refuses it */
+#if CHECK_DISK
+    checksonsbytes(father, (INT)(loafptr - sonsstart));
+#endif
     (void)humber3put(ret, (humber)scratch, &temp);
     movmem(scratch, xloafptr, ret);
     return ((int)ret); /* < one loaf */
@@ -316,6 +394,7 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
     }
     if (infoptr->granstuff.orglstuff.orglincore) {
         reserve((typecorecrum *)orglcbcptr);
+        fitsubtree(orglptr); /* every loaf fits */
         subtreewriterecurs(taskptr, orglptr);
         writeapex(orglptr, &infoptr->granstuff.orglstuff.diskorglptr);
         /* NULL EFFECT HERE */
@@ -391,6 +470,7 @@ static void keepwriteorgl(typecbc *orglcbcptr) {
 static void keepwriteroot(typecuc *apex, typediskloafptr *root) {
     if (!apex->modified && root->diskblocknumber != DISKPTRNULL)
         return;
+    fitsubtree(apex); /* every loaf fits (the POOMs too, through their orgl crums) */
     keepwritesubtree(apex);
     writeapex(apex, root);
     apex->modified = FALSE;

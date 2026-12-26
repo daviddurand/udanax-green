@@ -115,6 +115,25 @@ INT tumblerfixedtoptr(tumbler *ptr, humber p) {
 }
 
 /*
+ * tumblerpackedsize(t) -- the length tumblerfixedtoptr() would give t,
+ * without encoding it: what t takes in a loaf (the fan-out by bytes,
+ * packedsonsize() in genf.c).  Any non-negative kind.  A digit of 2^31 or
+ * more, which tumblerfixedtoptr() refuses, counts as the longest humber
+ * (MAXPACKEDHUMBER bytes), so this never fails on a tumbler that packing
+ * would refuse.
+ */
+UINT tumblerpackedsize(tumbler *ptr) {
+    UINT body, i, n;
+
+    body = intlengthoflength((UINT)-ptr->exp);
+    n = nstories(ptr);
+    for (i = 0; i < n; i++)
+        body += ptr->mantissa[i] > INT32_MAX ? MAXPACKEDHUMBER
+                                             : intlengthoflength((UINT)ptr->mantissa[i]);
+    return (calculatetotallength(body));
+}
+
+/*
  * fooalloc(size) / foofree(p) -- allocate / free storage for humbers
  * (tagged HUMBERTAG).
  */

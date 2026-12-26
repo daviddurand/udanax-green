@@ -9,6 +9,7 @@
 /* genf.d - general enfilade manipulation routines */
 
 #include "crum.h"
+#include "settings.h"
 
 bool is2dcrum(typecorecrum *ptr) {
     return (ptr->cenftype != GRAN);
@@ -162,22 +163,52 @@ typecorecrum *findrightmostson(typecuc *ptr) {
     return (findrightmostbro(findleftson(ptr)));
 }
 
-bool toomanysons(typecuc *ptr) {
-    if (ptr->height) {
-        findleftson(ptr);
-    }
-    return (ptr->numberofsons >
-            (ptr->height > 1 ? MAXUCINLOAF
-                             : (is2dcrum((typecorecrum *)ptr) ? MAX2DBCINLOAF : MAXBCINLOAF)));
+/*
+ * The fan-out is by bytes (docs/storage.md 2.4, TODO 36a): a crum may have
+ * as many sons as fit in one loaf.  sonsbytes() is the packed size of a
+ * crum's sons (packedsonsize(), corediskout.c, each disk pointer counted at
+ * its longest), computed when asked rather than kept up to date: a son's
+ * size changes wherever its tumblers do, which is in many places.  The
+ * balancing code splits and merges by it, and before a checkpoint writes a
+ * crum, fitsubtree() (split.c) splits any modified crum that has grown too
+ * big without gaining a son, so every loaf fits.
+ */
+INT sonsbytes(typecuc *father) {
+    typecorecrum *son;
+    INT bytes = 0;
+
+    for (son = findleftson(father); son; son = son->rightbro)
+        bytes += packedsonsize(son, FALSE);
+    return (bytes);
 }
 
-bool roomformoresons(typecuc *ptr) {
-    if (ptr->height) {
-        findleftson(ptr);
-    }
-    return (ptr->numberofsons <
-            (ptr->height > 1 ? MAXUCINLOAF
-                             : (is2dcrum((typecorecrum *)ptr) ? MAX2DBCINLOAF : MAXBCINLOAF)));
+/* Fixed (TODO 36a): these compared the number of sons with MAXUCINLOAF (6),
+   MAXBCINLOAF (1) or MAX2DBCINLOAF (4), so a loaf could still be too big for
+   its block with long tumblers (TODO 17), and was mostly small: the fan-out
+   was 4 to 6 where a block holds 25 to 45 typical sons. */
+bool toomanysons(typecuc *ptr) {
+    if (ptr->height == 0)
+        return (FALSE);
+    if (testmaxsons && (findleftson(ptr), ptr->numberofsons > testmaxsons))
+        return (TRUE);
+    return (sonsbytes(ptr) > SONSPAYLOAD);
+}
+
+/* Would father's sons, with son added, take at most limit bytes
+   (SONSPAYLOAD, or MERGEPAYLOAD when merging)?  An estimate for a 2D
+   enfilade, where son's displacement is re-expressed for its new father. */
+bool roomforson(typecuc *father, typecorecrum *son, INT limit) {
+    if (testmaxsons && (findleftson(father), father->numberofsons + 1 > testmaxsons))
+        return (FALSE);
+    return (sonsbytes(father) + packedsonsize(son, FALSE) <= limit);
+}
+
+/* Do sons of nsons crums, taking bytes, fit within the fill target for a
+   merge (MERGEPAYLOAD)?  With the setting test.max_sons, which makes
+   small documents build deep trees for the tests, at most that many sons
+   too. */
+bool mergefits(INT bytes, INT nsons) {
+    return (bytes <= MERGEPAYLOAD && (!testmaxsons || nsons <= testmaxsons));
 }
 
 void levelpush(typecuc *fullcrumptr) {

@@ -298,8 +298,9 @@ void findcbcinspanseq(typecorecrum *crumptr, typewid *offsetptr, tumbler *spanst
             /* Fixed: this used offsetptr (the offset of the FIRST sibling)
              * instead of localoffset (this crum's), so every bottom crum after
              * the first of its brothers got the wrong totaloffset.  Masked
-             * because MAXBCINLOAF is 1 (one granfilade bottom crum per loaf),
-             * so no test shows it. */
+             * while MAXBCINLOAF was 1 (one granfilade bottom crum per loaf);
+             * since the fan-out by bytes (TODO 36a) a granfilade leaf holds
+             * many, and this is what keeps their offsets right. */
             context = makecontextfromcbc((typecbc *)crumptr, &localoffset);
             oncontextlistseq(headptr, context);
         }

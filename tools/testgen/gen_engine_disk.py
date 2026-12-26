@@ -61,10 +61,13 @@ def delete(m, at, w):
         n[p-w if p>=at+w else p]=v
     return n
 
-def scen(name, comment, steps):
+def scen(name, comment, steps, settings=()):
+    # settings: "KEY=VALUE"s set before each init (a restart starts a new
+    # process, which has the defaults again)
+    sets=['    set '+kv for kv in settings]
     out.append('')
     out.extend('# '+l.strip() if l.strip() else '#' for l in comment.strip().split('\n'))
-    out.append('scenario '+name); out.extend(setup())
+    out.append('scenario '+name); out.extend(sets); out.extend(setup())
     m={p:(c,p) for p,c in enumerate(P,1)}; out.extend(stat(m))
     for st in steps:
         kind=st[0]; x=''
@@ -72,7 +75,7 @@ def scen(name, comment, steps):
             if 'xfail' in st[-1]: x='xfail %s '%st[-1]['xfail']
             if 'c' in st[-1]: out.append('    # '+st[-1]['c'])
         if kind=='restart':
-            out.append('    restart'); out.append('    init')
+            out.append('    restart'); out.extend(sets); out.append('    init')
             out.append('    febe 35~%s~1~1~|35~%s~2~1~ 35~%s~35~%s~'%(A,V,A,V))
         elif kind=='flush':
             out.append('    flush')

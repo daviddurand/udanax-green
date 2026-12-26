@@ -93,6 +93,9 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
         gerror("enftype mismatch in varunpackloaf\n");
     }
     hgetfromloaf(&numberofsonstoread, loafp);
+    /* No loaf that fits a block has more sons (diskformat.h). */
+    if (numberofsonstoread > MAXSONSINLOAF)
+        gerror("varunpackloaf: more sons than a loaf can hold\n");
     father->numberofsons = 0;
     while (numberofsonstoread--) {
         ptr = (typecuc *)createcrum(height, enftype);

@@ -45,16 +45,23 @@ void recombineseq(typecuc *father) {
 
         if (ptr->reserved)
             continue;
-        if (ptr->leftson && roomformoresons(ptr)) {
-            if (((typecuc *)ptr->rightbro)->leftson) {
-                if (ptr->numberofsons + ((typecuc *)ptr->rightbro)->numberofsons <= MAXUCINLOAF) {
-                    eatbrossubtreeseq(ptr);
-                    break;
-                }
-                else {
-                    takeovernephewsseq((typecorecrum *)ptr);
-                    break;
-                }
+        /* By bytes (TODO 36a): merge when the two together fit within the
+           fill target; otherwise a crum under half full takes over its
+           brother's leftmost sons up to the target.  (By count, a crum
+           with any room took sons until it was full, which undid the
+           split that had just made room.) */
+        if (ptr->leftson && ((typecuc *)ptr->rightbro)->leftson) {
+            INT mine = sonsbytes(ptr), bros = sonsbytes((typecuc *)ptr->rightbro);
+
+            if (mergefits(mine + bros,
+                          ptr->numberofsons + ((typecuc *)ptr->rightbro)->numberofsons)) {
+                eatbrossubtreeseq(ptr);
+                break;
+            }
+            if (mine < SONSPAYLOAD / 2 &&
+                roomforson(ptr, ((typecuc *)ptr->rightbro)->leftson, MERGEPAYLOAD)) {
+                takeovernephewsseq((typecorecrum *)ptr);
+                break;
             }
         }
     }
@@ -67,7 +74,8 @@ void takeovernephewsseq(typecorecrum *me) {
     typecorecrum *next;
 
     for (ptr = (typecuc *)getleftson((typecuc *)(routinegetrightbro(me)));
-         ptr && roomformoresons((typecuc *)me); ptr = (typecuc *)next) {
+         ptr && roomforson((typecuc *)me, (typecorecrum *)ptr, MERGEPAYLOAD);
+         ptr = (typecuc *)next) {
         next = (typecorecrum *)routinegetrightbro((typecorecrum *)ptr);
         if (ptr->reserved)
             continue;
@@ -97,15 +105,14 @@ void eatbrossubtreeseq(typecuc *me) {
 
 /* 2d recombine */
 
-/* Room for the sons of a (possibly transiently over-full) crum plus a NULL. */
-#define MAXORDEREDSONS (2 * MAXUCINLOAF + 1)
-
 void recombinend(typecuc *father) {
 
     typecorecrum *ptr;
     /* Fixed: sons[MAXUCINLOAF] had no room for the NULL terminator, nor for a
-     * crum that is transiently over-full; getorderedsons() now also checks. */
-    typecorecrum *sons[MAXORDEREDSONS];
+     * crum that is transiently over-full.  With the fan-out by bytes (TODO
+     * 36a) there is no fixed bound: getorderedsons() allocates the array. */
+    typecorecrum **sons;
+    INT *bytes;
     INT i, j, n;
 
     if (father->height < 2 || !father->modified)
@@ -114,15 +121,28 @@ void recombinend(typecuc *father) {
         recombinend((typecuc *)ptr);
     }
 
-    getorderedsons(father, sons, MAXORDEREDSONS);
-    n = father->numberofsons;
+    sons = getorderedsons(father, &n);
+    /* The sons' sizes, computed once (-1: sons not in memory, which are not
+       merged) and kept up to date as brothers merge, so that the pairs cost
+       O(n^2) comparisons rather than O(n^3) packed sizes. */
+    if (!(bytes = malloc((size_t)(n > 0 ? n : 1) * sizeof(*bytes))))
+        gerror("recombinend: out of memory\n");
+    for (i = 0; i < n; i++)
+        bytes[i] = ((typecuc *)sons[i])->leftson ? sonsbytes((typecuc *)sons[i]) : -1;
     for (i = 0; i < n - 1; i++) {
         for (j = i + 1; sons[i] && j < n; j++) {
-            if (i != j && sons[j] && ishouldbother((typecuc *)sons[i], (typecuc *)sons[j])) {
+            if (sons[j] &&
+                ishouldbother((typecuc *)sons[i], (typecuc *)sons[j], bytes[i], bytes[j])) {
                 takeovernephewsnd((typecuc **)&sons[i], (typecuc **)&sons[j]);
+                if (sons[i])
+                    bytes[i] = sonsbytes((typecuc *)sons[i]);
+                if (sons[j])
+                    bytes[j] = sonsbytes((typecuc *)sons[j]);
             }
         }
     }
+    free(bytes);
+    free(sons);
     if (father->isapex)
         levelpull(father);
 }
@@ -130,7 +150,11 @@ bool randomness(double probability) {
     return (TRUE);
 }
 
-bool ishouldbother(typecuc *dest, typecuc *src) {
+/* Should dest and src, brothers whose sons take destbytes and srcbytes (-1:
+   not in memory), be merged?  When their sons fit together within the fill
+   target (MERGEPAYLOAD; TODO 36a: by bytes, where the sum of the son counts
+   was compared with MAXUCINLOAF or MAX2DBCINLOAF, i.e. up to a full loaf). */
+bool ishouldbother(typecuc *dest, typecuc *src, INT destbytes, INT srcbytes) {
     ++noishouldbother;
     if (src->numberofsons == 0) {
         if (src->sonorigin.diskblocknumber == DISKPTRNULL) {
@@ -144,14 +168,16 @@ bool ishouldbother(typecuc *dest, typecuc *src) {
     }
     if (dest->reserved || src->reserved)
         return (FALSE);
-    return (dest->numberofsons + src->numberofsons <=
-                (dest->height > 1 ? MAXUCINLOAF : MAX2DBCINLOAF) &&
+    /* takeovernephewsnd() merges only brothers whose sons are in memory */
+    if (destbytes < 0 || srcbytes < 0)
+        return (FALSE);
+    return (mergefits(destbytes + srcbytes, dest->numberofsons + src->numberofsons) &&
             randomness(.3));
 }
 
 int takeovernephewsnd(typecuc **meptr, typecuc **broptr) {
     /* Fixed: same overrun as in recombinend. */
-    typecorecrum *sons[MAXORDEREDSONS], *ptr;
+    typecorecrum **sons, *ptr;
     typecuc *me, *bro;
     INT i, n;
     bool ret;
@@ -162,20 +188,19 @@ int takeovernephewsnd(typecuc **meptr, typecuc **broptr) {
         return (FALSE);
     }
     ret = FALSE;
-    if (me->numberofsons + bro->numberofsons <= MAXUCINLOAF) {
+    if (mergefits(sonsbytes(me) + sonsbytes(bro), me->numberofsons + bro->numberofsons)) {
         eatbrossubtreend(me, bro);
         *broptr = NULL;
         return (TRUE);
     }
     else {
-        getorderedsons(bro, sons, MAXORDEREDSONS);
-        findleftson(bro); /* to make sure its in core zzzz*/
-        n = bro->numberofsons;
-        for (i = 0; i < n && roomformoresons(me); i++) {
+        sons = getorderedsons(bro, &n);
+        for (i = 0; i < n && roomforson(me, sons[i], MERGEPAYLOAD); i++) {
             ptr = sons[i];
             takenephewnd(me, (typecuc *)ptr);
             ret = TRUE;
         }
+        free(sons);
     }
     /* Fixed: takenephewnd() itself freed bro (disown + freecrum) once its last son
      * was taken, after which this read bro->numberofsons and then disowned and freed
@@ -260,29 +285,38 @@ void fixdspsofbroschildren(typecuc *me, typecuc *bro) {
     }
 }
 
-/* sons[] has room for maxsons entries, including the NULL terminator. */
-void getorderedsons(typecuc *father, typecorecrum *sons[], INT maxsons) {
-    typecorecrum *ptr;
-    INT i;
+/* The sons of father, sorted diagonally (shellsort()), in a malloc()ed
+   array of *np entries and a NULL; the caller frees it. */
+typecorecrum **getorderedsons(typecuc *father, INT *np) {
+    typecorecrum *ptr, **sons;
+    INT i, n;
 
-    sons[0] = NULL;
+    (void)getleftson(father); /* numberofsons is right once the sons are in memory */
+    n = father->numberofsons;
+    if (!(sons = malloc((size_t)(n + 1) * sizeof(*sons))))
+        gerror("getorderedsons: out of memory\n");
     for (ptr = getleftson(father), i = 0; ptr; ptr = (typecorecrum *)getrightbro(ptr)) {
-        if (i >= maxsons - 1)
+        if (i >= n)
             gerror("getorderedsons: too many sons\n");
         sons[i++] = ptr;
     }
     sons[i] = NULL;
     shellsort(sons, i);
+    *np = i;
+    return (sons);
 }
 
 void shellsort(typecorecrum *v[], INT n) {
     typecorecrum *temp;
     INT gap, i, j;
+    tumbler *tarray, **tarrayp, *temptp;
 
-    tumbler tarray[100], *tarrayp[100], *temptp;
-    if (n > 100) {
-        gerror("fatal error in shellsort in be under recombine - n > 100");
-    }
+    /* Fixed (TODO 36a): fixed arrays of 100, and n > 100 was a gerror();
+       with the fan-out by bytes a crum can have more sons. */
+    tarray = malloc((size_t)(n > 0 ? n : 1) * sizeof(*tarray));
+    tarrayp = malloc((size_t)(n > 0 ? n : 1) * sizeof(*tarrayp));
+    if (!tarray || !tarrayp)
+        gerror("shellsort: out of memory\n");
     for (i = 0; i < n; i++) { /* build up a list of sumps of disp[0] and dsp[1]*/
         /* for compare crums diagonally hack */
         tumbleradd(&v[i]->cdsp.dsas[0], &v[i]->cdsp.dsas[1], &tarray[i]);
@@ -299,6 +333,8 @@ void shellsort(typecorecrum *v[], INT n) {
                 v[j + gap] = temp;
                 tarrayp[j + gap] = temptp;
             }
+    free(tarray);
+    free(tarrayp);
 }
 
 INT comparecrumsdiagonally(typecorecrum *a, typecorecrum *b) {

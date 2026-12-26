@@ -92,6 +92,7 @@ void requestcheckpoint(void);
 void checknothingmodified(void);
 void checktreesondisk(void);
 void hputinfo(typecbc *ptr, char **loafptrptr);
+INT packedsonsize(typecorecrum *son, bool exact);
 void orglwrite(typecbc *orglcbcptr);
 void checkmodifiednotthere(typecuc *father, char *string);
 
@@ -264,8 +265,10 @@ typecorecrum *funcfindrightbro(typecorecrum *ptr);
 typecorecrum *findrightmostbro(typecorecrum *leftbro);
 typecorecrum *findleftson(typecuc *ptr);
 typecorecrum *findrightmostson(typecuc *ptr);
+INT sonsbytes(typecuc *father);
 bool toomanysons(typecuc *ptr);
-bool roomformoresons(typecuc *ptr);
+bool roomforson(typecuc *father, typecorecrum *son, INT limit);
+bool mergefits(INT bytes, INT nsons);
 void levelpush(typecuc *fullcrumptr);
 void transferloaf(typecuc *from, typecuc *to);
 void levelpull(typecuc *fullcrumptr);
@@ -502,12 +505,12 @@ void takeovernephewsseq(typecorecrum *me);
 void eatbrossubtreeseq(typecuc *me);
 void recombinend(typecuc *father);
 bool randomness(double probability);
-bool ishouldbother(typecuc *dest, typecuc *src);
+bool ishouldbother(typecuc *dest, typecuc *src, INT destbytes, INT srcbytes);
 int takeovernephewsnd(typecuc **meptr, typecuc **broptr);
 void eatbrossubtreend(typecuc *me, typecuc *bro);
 void takenephewnd(typecuc *me, typecuc *nephew);
 void fixdspsofbroschildren(typecuc *me, typecuc *bro);
-void getorderedsons(typecuc *father, typecorecrum *sons[], INT maxsons);
+typecorecrum **getorderedsons(typecuc *father, INT *np);
 void shellsort(typecorecrum *v[], INT n);
 INT comparecrumsdiagonally(typecorecrum *a, typecorecrum *b);
 void fixincoresubtreewids(typecuc *ptr);
@@ -571,11 +574,11 @@ typelink *makelinkitem(typetask *taskptr, typeisa *linkisa);
 /* split.c */
 bool splitcrumupwards(typecuc *father);
 void splitcrum(typecuc *father);
+void splitfullcrum(typecuc *fullcrum);
+void splitcrumtofit(typecuc *crum);
 void splitcrumseq(typecuc *father);
-void splitcrumsp(typecuc *father);
-void splitcrumpminthiscrum(typecuc *father);
-void splitcrumpm(typecuc *father);
-void peelcrumoffnd(typecorecrum *ptr);
+void splitcrumnd(typecuc *father);
+void fitsubtree(typecuc *father);
 
 /* sporgl.c */
 bool specset2sporglset(typetask *taskptr, typespecset specset, typesporglset *sporglsetptr,
@@ -705,6 +708,7 @@ void docidandvstream2tumbler(tumbler *docid, tumbler *vstream, tumbler *tumblept
 /* tumbleari.c */
 INT tumblerptrtofixed(humber p, tumbler *tptr);
 INT tumblerfixedtoptr(tumbler *ptr, humber p);
+UINT tumblerpackedsize(tumbler *ptr);
 humber fooalloc(UINT size);
 void foofree(humber ptr);
 UINT calculatetotallength(UINT lengthofbody);

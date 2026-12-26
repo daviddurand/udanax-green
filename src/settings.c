@@ -25,6 +25,7 @@ int crumlowwater = 98;
 int portname = PORT;
 bool unsafenosync = FALSE;
 char statsfilename[STATSFILENAMEMAX];
+int testmaxsons = 0;
 
 typedef enum { S_INT, S_BOOL, S_STRING } settingtype;
 
@@ -60,6 +61,8 @@ static const setting settings[] = {
      "write per-request counters and a summary at exit to this file, for benchmarks (tools/bench.py); empty: none"},
     {"daemon.port", S_INT, &portname, sizeof(portname), 1, 65535,
      "TCP port backenddaemon listens on"},
+    {"test.max_sons", S_INT, &testmaxsons, sizeof(testmaxsons), 0, 65535,
+     "for tests only: a crum with more sons than this is split, as one whose sons do not fit a loaf is, so that small documents make deep trees (0: no limit; else at least 3)"},
 };
 #define NSETTINGS ((int)(sizeof(settings) / sizeof(settings[0])))
 
@@ -273,6 +276,8 @@ bool settingsreadfile(const char *path, char *errbuf, size_t errsize) {
 }
 
 bool settingscheck(char *errbuf, size_t errsize) {
+    if (testmaxsons > 0 && testmaxsons < 3)
+        return fail(errbuf, errsize, "test.max_sons (%d) must be 0 or at least 3", testmaxsons);
     if (crummaxbytes && (unsigned long long)crummaxbytes < (unsigned long long)crumbudget)
         return fail(errbuf, errsize,
                     "memory.crum_max (%lld) is smaller than memory.crum_budget (%lld)",
