@@ -24,13 +24,13 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 10 |
+| Logic errors | 9 |
 | Server robustness / security | 14 |
 | Error handling / crash consistency | 4 |
 | Informational (not bugs) | 1 |
-| **Total** | **29** |
+| **Total** | **28** |
 
-## Logic errors (10)
+## Logic errors (9)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
@@ -43,7 +43,6 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/sporgl.c:20` -- the caller's ISPANID item is spliced into the result list in place, so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL) overwrites that item's ->next and corrupts/truncates the caller's spe...
 - `src/sporgl.c:96` -- an end with no pieces (e.g. a link made without a three-end) is reported as a failure, the same as a link that does not exist: FOLLOWLINK of it replies "?" instead of an empty set.
 - `src/sporgl.c:103` -- every sporgl of the set is converted through the POOM of `homedoc` and labelled with it, because the per-sporgl address is commented out here and in linksporglset2vspec() and sporglset2vspanset().  dofollowlink() pass...
-- `src/sporgl.c:219` -- the home set is ignored: `TRUE ||` makes every call search the default range (span keys from `spantype` to `spantype + 0.100`), and findlinksfromtothree() in fns.c does not even pass the request's home set (it passes ...
 
 ## Server robustness / security (14)
 

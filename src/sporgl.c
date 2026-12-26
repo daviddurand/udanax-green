@@ -216,47 +216,48 @@ void contextintosporgl(type2dcontext *context, tumbler *linkid, typesporgl *spor
     movetumbler(&context->contextwid.dsas[index], &sporglptr->sporglwidth);
 }
 
-/* REVIEW(c17): the home set is ignored: `TRUE ||` makes every call search the
- * default range (span keys from `spantype` to `spantype + 0.100`), and
- * findlinksfromtothree() in fns.c does not even pass the request's home set
- * (it passes NULL).  So FINDLINKSFROMTOTHREE (and the count and NEXTN
- * variants) return links whose home document is outside the home set the
- * client asked for.  The default range also leaves out links whose address
- * starts with a digit of 100 or more. */
+/* The links with an end of type `spantype` overlapping the sporgls, whose
+   address lies in one of the I-spans of `homeset`; all of them if there is
+   no home set.
+   Fixed: the home set was ignored (`TRUE ||` made every call search the
+   default range, span keys from `spantype` to `spantype + 0.100`, and
+   findlinksfromtothree() passed NULL), so FINDLINKSFROMTOTHREE and its
+   count and next-N variants returned links outside the home set; and the
+   default range left out links whose address starts with a digit of 100
+   or more.  Without a home set the whole range of `spantype` is searched
+   now (behaviour change). */
 void sporglset2linkset(typetask *taskptr, typecuc *spanfptr, typesporglset sporglset,
                        typelinkset *linksetptr, typeispan *homeset, INT spantype) {
-    typeispan nullhomeset;
+    typespan range;
 
     *linksetptr = NULL;
-    if (TRUE || !homeset) {
-        tumblerclear(&nullhomeset.stream);
-        tumblerclear(&nullhomeset.width);
-        nullhomeset.width.mantissa[0] = 100;
-        nullhomeset.next = NULL;
-        homeset = &nullhomeset;
+    if (!homeset) {
+        tumblerclear(&range.stream);
+        tumblerclear(&range.width);
+        range.stream.mantissa[0] = spantype;
+        range.width.mantissa[0] = 1;
+        range.next = NULL;
+        sporglset2linksetinrange(taskptr, spanfptr, sporglset, linksetptr, &range);
+        return;
     }
     for (; homeset; homeset = homeset->next) {
-        sporglset2linksetinrange(taskptr, spanfptr, sporglset, linksetptr, homeset, spantype);
+        prefixtumbler(&homeset->stream, spantype, &range.stream);
+        prefixtumbler(&homeset->width, 0, &range.width);
+        range.next = NULL;
+        sporglset2linksetinrange(taskptr, spanfptr, sporglset, linksetptr, &range);
     }
 }
 
+/* Add to the link set the links whose span key (span type, then link
+   address) lies in `range` and that have an end overlapping the sporgls. */
 void sporglset2linksetinrange(typetask *taskptr, typecuc *spanfptr, typesporglset sporglset,
-                              typelinkset *linksetptr, typeispan *orglrange, INT spantype) {
-    typespan range;
+                              typelinkset *linksetptr, typespan *range) {
     typecontext *context, *c;
     typeisa linksa;
 
     for (; sporglset; sporglset = (typesporglset)((typeitemheader *)sporglset)->next) {
-        if (orglrange) {
-            prefixtumbler(&orglrange->stream, spantype, &range.stream);
-            prefixtumbler(&orglrange->width, 0, &range.width);
-            context = retrieverestricted(spanfptr, (typespan *)sporglset, SPANRANGE, &range,
-                                         ORGLRANGE, (typeisa *)NULL);
-        }
-        else {
-            context = retrieverestricted(spanfptr, (typespan *)sporglset, SPANRANGE,
-                                         (typespan *)NULL, ORGLRANGE, (typeisa *)NULL);
-        }
+        context = retrieverestricted(spanfptr, (typespan *)sporglset, SPANRANGE, range, ORGLRANGE,
+                                     (typeisa *)NULL);
         for (c = context; c; c = c->nextcontext) {
             beheadtumbler(&c->totaloffset.dsas[ORGLRANGE], &linksa);
             onlinklist(taskptr, linksetptr, &linksa);

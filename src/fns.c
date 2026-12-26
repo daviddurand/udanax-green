@@ -151,8 +151,7 @@ void findlinksfromtothree(typetask *taskptr) {
 
     xu_readphase(); /* reads and checks only; no change */
     if (getfindlinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset, &homeset) &&
-        dofindlinksfromtothree(taskptr, fromvspecset, tovspecset, threevspecset,
-                               (typeispan *)NULL /*homeset*/, &linkset))
+        dofindlinksfromtothree(taskptr, fromvspecset, tovspecset, threevspecset, homeset, &linkset))
         putfindlinksfromtothree(taskptr, linkset);
     else
         putrequestfailed(taskptr);

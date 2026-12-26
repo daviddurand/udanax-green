@@ -599,7 +599,7 @@ void contextintosporgl(type2dcontext *context, tumbler *linkid, typesporgl *spor
 void sporglset2linkset(typetask *taskptr, typecuc *spanfptr, typesporglset sporglset,
                        typelinkset *linksetptr, typeispan *homeset, INT spantype);
 void sporglset2linksetinrange(typetask *taskptr, typecuc *spanfptr, typesporglset sporglset,
-                              typelinkset *linksetptr, typeispan *orglrange, INT spantype);
+                              typelinkset *linksetptr, typespan *range);
 
 /* task.c */
 void inittask(typetask *taskptr);
