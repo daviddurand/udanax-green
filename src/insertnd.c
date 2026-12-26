@@ -40,9 +40,14 @@ void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
         default:
             gerror("insertnd: bad enftype\n");
     }
-    if (/*TRUE||*/ bothertorecombine || (fullcrumptr->height != oldheight)) {
+    /* A POOM is recombined after every insert: makegappm()'s cuts split the
+       crums they pass through at every level, and the fragments stayed
+       (TODO 39: after 8,000 inserts at random places the POOM was 23
+       levels high, 1.1 sons per upper crum).  recombine() looks only at
+       modified crums, and skips pairs of unmodified brothers. */
+    if (fullcrumptr->cenftype == POOM || bothertorecombine || fullcrumptr->height != oldheight) {
 #if DEBUG_ENF
-        if (!bothertorecombine) {
+        if (!bothertorecombine && fullcrumptr->cenftype != POOM) {
             fprintf(stderr, "insertnd recombineing and notbothertorecombine\n");
         }
 #endif

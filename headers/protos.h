@@ -508,6 +508,7 @@ void eatbrossubtreend(typecuc *me, typecuc *bro);
 void takenephewnd(typecuc *me, typecuc *nephew);
 void fixdspsofbroschildren(typecuc *me, typecuc *bro);
 typecorecrum **getorderedsons(typecuc *father, INT *np);
+void recombinepm(typecuc *father);
 void shellsort(typecorecrum *v[], INT n);
 INT comparecrumsdiagonally(typecorecrum *a, typecorecrum *b);
 void fixincoresubtreewids(typecuc *ptr);
