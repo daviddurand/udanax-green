@@ -151,12 +151,66 @@ written out, must not make enf.enf grow.  At most 4 sons per crum
 node per block (TODO 36b) a rewritten node's block dies with it, so no
 rearrangement leaves dead space: 10, 20 more, a restart and 10 more use no
 more blocks.  (With loaves packed into blocks, the first 10 left 2 blocks
-of dead space in partly live blocks: NEW-diskspace.c:space-leaks.)  Five
-owners hold blocks: the granfilade, the spanfilade, the account 1.1.0.1
-(its orgl), the document and its version.  (Old loaves were never freed
-before the space accounting of docs/storage.md.)''',
- [('flush',),('owners',5),('mark',)]+rearrs(10)+[('grown',0),('mark',)]+rearrs(20,10)+[('grown',0),('restart',)]+rearrs(10,30)+[('grown',0),('orphans',0)],
+of dead space in partly live blocks: NEW-diskspace.c:space-leaks.)  Two
+owners hold blocks: the granfilade and the spanfilade; the POOMs of the
+account 1.1.0.1, the document and its version are small enough to be
+inline in their orgl crums (TODO 41; five owners before).  (Old loaves
+were never freed before the space accounting of docs/storage.md.)''',
+ [('flush',),('owners',2),('mark',)]+rearrs(10)+[('grown',0),('mark',)]+rearrs(20,10)+[('grown',0),('restart',)]+rearrs(10,30)+[('grown',0),('orphans',0)],
  settings=['test.max_sons=4'])
+scen('small-pooms-are-inline','''
+A small POOM is kept inline in its orgl crum in the granfilade (TODO 41,
+docs/storage.md 2.4): only the granfilade and the spanfilade own blocks,
+not the account, the document or its version, while the version is
+edited, written, reaped and read back.  (test.max_sons=0 also for the
+run with a narrow fan-out, which would give the version a second
+level.)''',
+ [('owners',2),('pooms',3,0),('restart',),('owners',2),('rearrange',[1,3,16]),('owners',2),('restart',),
+  ('insert',50,'(more text) '),('reap',1000),('owners',2),('delete',100,20),('flush',),
+  ('owners',2),('pooms',3,0),('restart',),('orphans',0)],
+ settings=['test.max_sons=0'])
+scen('poom-moves-to-a-block-and-back','''
+A POOM moves out of its orgl crum into a block of its own when it grows
+and back when it shrinks (TODO 41): with test.inline_bytes=60 the
+version's POOM of one crum is inline, the rearrangement makes it three
+crums, too many, so it takes a block (a third owner); deleting the first
+15 characters leaves one crum, inline again, and its block is freed.  The
+moves survive restarts and the reaper.''',
+ [('owners',2),('pooms',3,0),('rearrange',[1,3,16]),('owners',3),('pooms',2,1),('restart',),('owners',3),
+  ('delete',1,15),('owners',2),('pooms',3,0),('orphans',0),('restart',),('owners',2),
+  ('rearrange',[1,3,16]),('owners',3),('reap',1000),('delete',1,15),('owners',2),
+  ('flush',),('rearrange',[1,3,16]),('owners',3),('restart',),('orphans',0)],
+ settings=['test.inline_bytes=60'])
+tall=[]
+for k in range(8):
+    tall.append(('insert',1+37*k,chunk(k,30),{'nostat':1}))
+scen('tall-poom-with-inline-apex','''
+A POOM of several levels (at most 4 sons per crum, test.max_sons) whose
+apex node is small: the apex node is inline in the orgl crum and the
+nodes below it are in blocks of the version's own (TODO 41: the apex node
+goes inline at any height), so three owners hold blocks.  Written, read
+back, reaped and edited again.''',
+ tall+[('restart',),('owners',3),('pooms',3,0),('reap',1000),('delete',20,100),('restart',),
+       ('owners',3),('pooms',3,0),('orphans',0)],
+ settings=['test.max_sons=4'])
+out.extend('''
+# A link's POOM is small and kept inline in its orgl crum like a
+# document's (TODO 41): making a link adds no owner of blocks, and the link
+# is followed after a restart.
+scenario links-are-inline
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\\sworld~ 35~0.1.1.0.1.0.1~0~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    owners 2
+    pooms 3 0
+    checktrees
+    restart
+    init
+    febe 18~1~0.1.1.0.1.0.1.0.2.1~|18~2~0.1.1.0.1.0.1.0.2.1~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~
+    owners 2
+    checktrees
+end'''.split('\n'))
 X200='x'*200
 def churn(n):
     r=[]
@@ -243,4 +297,4 @@ out.append(X+st[2].strip()); out.append(X+st[3].strip())
 out.append('end')
 
 # a hand-written scenario (the granfaddress() bug), kept verbatim
-out.append("\n# A document and four versions of it: the granfilade grows to height 3.\n# granfaddress() (diskspace.c) gave version 4 the owner of version 3, so\n# the checkpoint's sweep (CHECK_DISK) found its POOM loaves in another\n# owner's blocks and aborted.\nscenario versions-are-their-own-owners\n    init\n    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~|36~0.1.1.0.1.0.1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~36~\n    febe 13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~ 13~0.1.1.0.1.0.1.1~13~0.1.1.0.1.0.1.2~13~0.1.1.0.1.0.1.3~13~0.1.1.0.1.0.1.4~\n    restart\n    init\n    febe 35~0.1.1.0.1.0.1.4~1~1~|5~1~v~0.1.1.0.1.0.1.4~1~0.1.1~1.5~ 35~0.1.1.0.1.0.1.4~5~1~t5~hello\n    owners 8                        # granf, spanf, the account, the document, 4 versions\nend")
+out.append("\n# A document and four versions of it: the granfilade grows to height 3.\n# granfaddress() (diskspace.c) gave version 4 the owner of version 3, so\n# the checkpoint's sweep (CHECK_DISK) found its POOM loaves in another\n# owner's blocks and aborted.  The POOMs are kept in blocks\n# (test.inline_bytes=1): small ones would be inline (TODO 41).\nscenario versions-are-their-own-owners\n    set test.inline_bytes=1\n    init\n    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~|36~0.1.1.0.1.0.1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~36~\n    febe 13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1~ 13~0.1.1.0.1.0.1.1~13~0.1.1.0.1.0.1.2~13~0.1.1.0.1.0.1.3~13~0.1.1.0.1.0.1.4~\n    restart\n    init\n    febe 35~0.1.1.0.1.0.1.4~1~1~|5~1~v~0.1.1.0.1.0.1.4~1~0.1.1~1.5~ 35~0.1.1.0.1.0.1.4~5~1~t5~hello\n    owners 8                        # granf, spanf, the account, the document, 4 versions\nend")

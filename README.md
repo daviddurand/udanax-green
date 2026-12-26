@@ -95,12 +95,13 @@ structures use fixed-width fields, and everything else is stored in the
 in `tumbleari.c`).  The file is in host byte order, so it is not portable
 between big- and little-endian machines.
 
-`enf.enf` (format 7) starts with two checkpoint slots (blocks 0 and 1);
+`enf.enf` (format 8) starts with two checkpoint slots (blocks 0 and 1);
 each records the apexes of the granfilade and spanfilade and the root of
 the space map (which blocks are in use) and carries a sequence number
 and checksum, and opening the file uses the newer valid one.  Every other
 block holds one node of an enfilade (the sons of one crum) or a page of
-the space map.  Every request that changes something ends with a
+the space map; a small document's or link's POOM takes no block, being
+kept in its entry in the granfilade.  Every request that changes something ends with a
 checkpoint, before its reply is sent: it writes the changed nodes and the
 changed pages of the space map to new blocks (copy-on-write), then the
 other slot, with an `fsync()` before and after (on macOS `F_FULLFSYNC`,
@@ -196,7 +197,9 @@ exit (`src/stats.c`), with the shape of the trees in memory.
 `test.max_sons` is for tests: it also splits a crum with more sons than
 that (the fan-out is otherwise by bytes: as many sons as fit in a disk
 block), so that small documents build deep trees; `make check` runs the
-engine tests a third time with 4.
+engine tests a third time with 4.  `test.inline_bytes` is for tests too:
+it lowers the size up to which a POOM is kept in its granfilade entry
+instead of a block (1: never).
 (This replaces `.backendrc`, which is no longer read.)
 
 ## Layout

@@ -10,8 +10,10 @@
 # write).  A checkpoint writes each block once (TODO 34): first the fresh
 # blocks of nodes (one node per block), in the order of their numbers,
 # then the space map's blocks, then the slot (which records the apexes of
-# the granfilade and the spanfilade; a POOM's apex is in its orgl crum).
-# The checkpoints take 4, 5 and 4 writes; N runs from 0 to 5.
+# the granfilade and the spanfilade; a POOM's apex is in its orgl crum,
+# and so is the version's whole POOM, which is small: TODO 41).
+# The checkpoints take 3, 4 and 3 writes; N runs from 0 to 4.  (4, 5 and
+# 4 until TODO 41, with the POOM in a block of its own.)
 # A new process then reads enf.enf: the version must be exactly as before
 # the crashed request or, if all its writes were done, as after it --
 # checked in one step (febeoneof) through its V-span set, its text in
@@ -26,8 +28,15 @@
 # The "-small-map" scenarios do the same with a space map of tiny pages
 # (mapgeometry 2 2: leaves of 2 blocks, index blocks of 2 children), whose
 # root is at level 4, so that crashes also cut the writing of every level
-# of the map; their checkpoints take 8, 12 and 8 writes, N runs from 0
-# to 12.
+# of the map; their checkpoints take 5, 8 and 5 writes, N runs from 0
+# to 8 (8, 12 and 8 until TODO 41).
+#
+# The "crash-moving-poom" scenarios cut the checkpoints that move the
+# version's POOM out of its orgl crum into a block of its own and back
+# (test.inline_bytes=60, set again in every new process; TODO 41): a
+# rearrangement that makes its POOM too big to stay inline, then a delete
+# that makes it small again.  Their checkpoints take 4 and 3 writes (8 and
+# 6 with the tiny space map); N runs from 0 to 4 (0 to 8).
 #
 # Every crash point recovers the last checkpoint: a block the last
 # checkpoint uses is never written, and a dead one -- or a map block a

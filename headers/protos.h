@@ -136,6 +136,7 @@ void freecrum(typecorecrum *ptr);
 void crumtextset(typecbc *ptr, const char *text, unsigned length);
 void crumtextappend(typecbc *ptr, const char *text, unsigned length);
 typeapexrecord *crumapexrecord(typecbc *ptr);
+void crumapexsetinline(typecbc *ptr, const char *node, unsigned n);
 void loaffree(typecuc *father);
 void orglfree(typecuc *ptr);
 typecuc *createenf(INT enftype);

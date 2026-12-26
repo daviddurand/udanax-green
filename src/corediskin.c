@@ -44,7 +44,9 @@ void initkluge(typecuc **granfptr, typecuc **spanfptr) {
 }
 
 /* The room a granfilade leaf of nsons sons may need besides the crums:
-   their text, which is shorter than the block, or their apex records. */
+   their text, which is shorter than the block, or their apex records.  (An
+   inline POOM node, TODO 41, that finds no room left gets its own
+   allocation, crumapexsetinline().) */
 static size_t slabextra(INT nsons) {
     size_t records = (size_t)nsons * (sizeof(typeapexrecord) + sizeof(max_align_t));
 
@@ -122,14 +124,26 @@ static void varunpackloaf(char *node, typecuc *father) {
     slabclose();
 }
 
+/* Read father's sons: from their block, or for a POOM apex whose node is
+   inline (TODO 41), from the apex record in its orgl crum. */
 void inloaf(typecuc *father) {
     typeuberrawdiskloaf block;
+    typeapexrecord *record;
     char *node;
 
     if (father->height == 0)
         gerror("inloaf on bottom crum\n");
     if (father->leftson)
         gerror("Its already got sons, and we aren't going to use pseudo-crums!\n");
+    if (father->sonorigin.diskblocknumber == DISKPTRINLINE) {
+        if (!father->isapex || father->cenftype != POOM || !father->leftbroorfather)
+            gerror("inloaf: an inline node that is not a POOM apex's\n");
+        record = ((typecbc *)father->leftbroorfather)->cinfo.granstuff.orglstuff.apex;
+        if (!record || record->sonorigin.diskblocknumber != DISKPTRINLINE || !record->inlinenode)
+            gerror("inloaf: an inline apex node that its record does not hold\n");
+        varunpackloaf(record->inlinenode, father);
+        return;
+    }
     node = readnodeblock(&block, father->sonorigin);
 #if CHECK_DISK
     checkblockowner(father->sonorigin, (typecorecrum *)father);
@@ -148,8 +162,9 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
 
     if (!apex)
         gerror("inorgl: an orgl crum without an apex record\n");
-    if (apex->sonorigin.diskblocknumber == 0 || apex->sonorigin.diskblocknumber == DISKPTRNULL)
-        gerror("inorgl: an apex record without its son block\n");
+    if (apex->sonorigin.diskblocknumber == 0 || apex->sonorigin.diskblocknumber == DISKPTRNULL ||
+        (apex->sonorigin.diskblocknumber == DISKPTRINLINE && !apex->inlinenode))
+        gerror("inorgl: an apex record without its son block or inline node\n");
     if (/*FALSE&&*/ crumptr) {
         /* crumptr is caller-supplied, zero-initialized storage, not a crum
            from createcrum().  (Its only caller, the refcount code, is gone;
@@ -179,9 +194,11 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
 }
 
 /* Read an apex record packed at *pp (hputapex(), corediskout.c), advancing
-   *pp; apex->enftype must be set (it says how many tumblers there are). */
+   *pp; apex->enftype must be set (it says how many tumblers there are).  A
+   POOM's inline node (TODO 41) is left where it is: apex->inlinenode points
+   into *pp's buffer, and the caller copies it (hgetinfo()). */
 void hgetapex(char **pp, typeapexrecord *apex) {
-    INT i, nstreams = widsize(apex->enftype);
+    INT i, nstreams = widsize(apex->enftype), length;
     UINT n;
 
     hgetfromloaf(&apex->height, *pp);
@@ -196,6 +213,18 @@ void hgetapex(char **pp, typeapexrecord *apex) {
         *pp += n;
     }
     hgetfromloaf(&apex->sonorigin.diskblocknumber, *pp);
+    apex->inlinenode = NULL;
+    apex->inlinebytes = 0;
+    if (apex->height >= 1 && apex->sonorigin.diskblocknumber == 0 && apex->enftype == POOM) {
+        hgetfromloaf(&length, *pp);
+        if (length < 1 || length > INLINEAPEXBYTES)
+            gerror("enf.enf: a corrupt inline apex node\n");
+        apex->sonorigin.diskblocknumber = DISKPTRINLINE;
+        apex->inlinenode = *pp;
+        apex->inlinebytes = (unsigned)length;
+        *pp += length;
+        return;
+    }
     if (apex->height < 1 || apex->sonorigin.diskblocknumber < FIRSTDATABLOCK)
         gerror("enf.enf: a corrupt apex record\n");
 }
@@ -242,9 +271,18 @@ void hgetinfo(/*this assumes ptr crum is ok except for info*/
                insidediskblocknumber was never read, and 2-D bottom crums lost
                their homedoc.  This now mirrors hputinfo() in corediskout.c. */
             typeapexrecord *apex = crumapexrecord(ptr); /* in the node's slab */
+            const char *node;
+            unsigned n;
 
             apex->enftype = POOM;
             hgetapex(loafptrptr, apex);
+            /* an inline node is copied out of the block (TODO 41) */
+            node = apex->inlinenode;
+            n = apex->inlinebytes;
+            apex->inlinenode = NULL;
+            apex->inlinebytes = 0;
+            if (n)
+                crumapexsetinline(ptr, node, n);
             return;
         }
         else {

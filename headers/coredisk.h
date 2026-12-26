@@ -88,7 +88,7 @@ _Static_assert(SPACEMAXLEAFSPAN <= 0xFFFF && SPACEMAXFANOUT <= 0xFFFF,
  * checksum covers the fixed fields before it and the records.
  */
 #define ENFMAGIC 0x31475558u /* "XUG1" */
-#define ENFFORMAT 7          /* format version of enf.enf (7: one node per block) */
+#define ENFFORMAT 8          /* format version of enf.enf (8: small POOMs inline, TODO 41) */
 #define SLOTHEADERBYTES 48
 typedef struct {
     uint32_t magic;       /* ENFMAGIC */
@@ -183,6 +183,7 @@ void spacereach(typediskloafptr p, const typeblockowner *owner);
 INT spacesweepunreached(void);
 INT spacedistinctowners(void);
 INT sweepdisk(INT *unreached);
+void sweeppooms(INT *inlinepooms, INT *blockpooms);
 void spacemapnew(void);
 void spacemapread(int fd, const typecheckpointslot *slot);
 void spacemapwrite(int fd, typecheckpointslot *slot);

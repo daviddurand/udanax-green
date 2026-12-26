@@ -87,6 +87,8 @@ def scen(name, comment, steps, settings=()):
             out.append('    %sorphans %d'%(x,st[1]))
         elif kind=='owners':
             out.append('    %sowners %d'%(x,st[1]))
+        elif kind=='pooms':
+            out.append('    %spooms %d %d'%(x,st[1],st[2]))
         elif kind=='reap':
             out.append('    reap %d'%st[1])
         elif kind=='rearrange':
