@@ -407,9 +407,9 @@ void makecutsdownnd(typecuc *fullcrumptr, typewid *offset, typeknives *knives);
 void makecutsbackuptohere(typecuc *ptr, typewid *offset, typeknives *knives);
 void cutsons(typecuc *ptr, typewid *offset, typeknives *knives);
 void makeithcutonson(typecorecrum *ptr, typewid *offset, typecorecrum *son, typewid *grasp,
-                     typeknives *knives, INT i);
+                     typeknives *knives, INT i, typecuc **hint);
 void peelsoncorrectly(typecorecrum *ptr, typewid *offset, typecorecrum *son, typewid *grasp,
-                      typeknives *knives, INT i);
+                      typeknives *knives, INT i, typecuc **hint);
 bool crumleftofithcut(typecorecrum *ptr, typewid *offset, typeknives *knives, INT i);
 int peeloffcorrectson(typecorecrum *ptr, typeknives *knives);
 void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle);

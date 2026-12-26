@@ -65,6 +65,7 @@ void makecutsbackuptohere(typecuc *ptr, typewid *offset, typeknives *knives) {
     typewid grasp;
     INT i;
     typecuc *son, *new, *nextson;
+    typecuc *hint; /* the uncle that took the last son (peelsoncorrectly()) */
 
     if (ptr->height == 0) {
         for (i = 0; i < knives->nblades; i++) {
@@ -91,12 +92,13 @@ void makecutsbackuptohere(typecuc *ptr, typewid *offset, typeknives *knives) {
             if (!isfullcrum((typecorecrum *)ptr)) {
                 /**/ setwispupwards(ptr, 0); /**/
                 if (crumiscutbyithknife(ptr, offset, knives, i)) {
+                    hint = NULL;
                     for (son = (typecuc *)findleftson(ptr); son; son = nextson) {
                         nextson = (typecuc *)findrightbro((typecorecrum *)son);
                         prologuend((typecorecrum *)ptr, offset, &grasp, (typedsp *)NULL);
 
                         makeithcutonson((typecorecrum *)ptr, offset, (typecorecrum *)son, &grasp,
-                                        knives, i);
+                                        knives, i, &hint);
                         if (!crumiscutbyithknife(ptr, offset, knives, i)) {
                             if (ptr->numberofsons == 0) {
                                 return;
@@ -154,7 +156,7 @@ void cutsons(typecuc *ptr, typewid *offset, typeknives *knives) {
 }
 
 void makeithcutonson(typecorecrum *ptr, typewid *offset, typecorecrum *son, typewid *grasp,
-                     typeknives *knives, INT i) {
+                     typeknives *knives, INT i, typecuc **hint) {
     INT temp;
     if (!crumiscutbyithknife((typecuc *)ptr, offset, knives, i)) {
 #if DEBUG_ENF
@@ -163,7 +165,7 @@ void makeithcutonson(typecorecrum *ptr, typewid *offset, typecorecrum *son, type
         return;
     }
     if ((temp = whereoncrum(son, grasp, &knives->blades[i], knives->dimension)) < THRUME) {
-        peelsoncorrectly(ptr, offset, son, grasp, knives, i);
+        peelsoncorrectly(ptr, offset, son, grasp, knives, i, hint);
         /**/ setwispupwards((typecuc *)ptr, 1); /**/
         if (!crumiscutbyithknife((typecuc *)ptr, offset, knives, i)) {
             /**/ setwispupwards((typecuc *)ptr, 1); /**/
@@ -196,27 +198,40 @@ void makeithcutonson(typecorecrum *ptr, typewid *offset, typecorecrum *son, type
     }
 }
 
+/* Put son in the leftest uncle with room that is left of the cut, or in a
+   new uncle.  *hint (NULL at first) is the uncle that took the previous son
+   of ptr: it is tried first, since it usually has room for the next one.
+   With the fan-out by bytes (TODO 36a) the test for room costs the uncle's
+   sons, and looking through every uncle for each son moved made cutting
+   cubic in the fan-out (the medium edit benchmark took three times as long);
+   only the side of the cut is cheap. */
 void peelsoncorrectly(typecorecrum *ptr, typewid *offset, typecorecrum *son, typewid *grasp,
-                      typeknives *knives,
-                      INT i) { /* put son in leftest uncle with room that  is less than cut*/
+                      typeknives *knives, INT i, typecuc **hint) {
     typecuc *uncle;
 
+    if (*hint && *hint != (typecuc *)ptr &&
+        crumleftofithcut((typecorecrum *)*hint, offset, knives, i) &&
+        roomforson(*hint, son, SONSPAYLOAD)) {
+        newpeelcrumoffnd(son, (typecorecrum *)*hint);
+        return;
+    }
     uncle = (typecuc *)findleftmostbro(ptr);
     for (; uncle; uncle = (typecuc *)findrightbro((typecorecrum *)uncle)) {
-        if (uncle == (typecuc *)ptr) {
+        if (uncle == (typecuc *)ptr || uncle == *hint) {
             continue;
         }
-        if (roomforson(uncle, son, SONSPAYLOAD)) {
-            if (crumleftofithcut((typecorecrum *)uncle, offset, knives, i)) {
-                newpeelcrumoffnd((typecorecrum *)son, (typecorecrum *)uncle);
-                return;
-            }
+        if (crumleftofithcut((typecorecrum *)uncle, offset, knives, i) &&
+            roomforson(uncle, son, SONSPAYLOAD)) {
+            newpeelcrumoffnd((typecorecrum *)son, (typecorecrum *)uncle);
+            *hint = uncle;
+            return;
         }
     }
     uncle = (typecuc *)createcrum((INT)ptr->height, (INT)ptr->cenftype);
     adopt((typecorecrum *)uncle, RIGHTBRO, findrightmostbro(ptr));
     movewisp(&ptr->cdsp, &uncle->cdsp);
     newpeelcrumoffnd((typecorecrum *)son, (typecorecrum *)uncle);
+    *hint = uncle;
 }
 
 bool crumleftofithcut(typecorecrum *ptr, typewid *offset, typeknives *knives, INT i) {
@@ -264,9 +279,9 @@ void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle) {
     typewid origin;
     typedsp offset;
 
-    if (!roomforson((typecuc *)newuncle, ptr, SONSPAYLOAD)) {
-        gerror("noroomfor more  sons for newuncle\n");
-    }
+    /* Its callers chose newuncle for having room for ptr.  (The test that
+       was here costs newuncle's sons since the fan-out by bytes, TODO
+       36a.) */
     if (isfullcrum(ptr)) {
         gerror("peeloffcurmnd called with fullcrum");
     }

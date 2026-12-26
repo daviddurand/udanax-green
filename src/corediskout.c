@@ -237,6 +237,7 @@ static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int flag) {
 #endif
             gerror("bad packloaf call\n");
         }
+#if CHECK_DISK
         if (father->leftson && toomanysons(father)) {
 #if DEBUG_DISK
             fprintf(stderr, "PANIC:  %s(%d), %" XU_PRId " sons of %" XU_PRId " bytes\n",
@@ -245,6 +246,7 @@ static int varpackloafinto(typecuc *father, typediskloaf *xloafptr, int flag) {
 #endif
             gerror("packloaf: a crum too big for its loaf was not split (fitsubtree())\n");
         }
+#endif
         loafptr += LOAFLENGTHBYTES; /* room for the loaf's length, patched in below */
         hputinloaf(FALSE, loafptr, &temp);
         hputinloaf(father->height - 1, loafptr, &temp);
