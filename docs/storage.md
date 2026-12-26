@@ -665,7 +665,7 @@ these benchmarks; CPU seconds, the longest reap, peak RSS):
   | 256 MB | 0.2 s, 220 ms | 0.1 s, 122 ms | 0.1 s, 82 ms |
 
 * A reap runs before the reply is sent (`dorequest()`), so its pause
-  delays the reply of the request that crossed the budget.
+  delays the reply of the request that crossed the budget (TODO 38).
 
 **The block size** (medium, 64 MB; 4 KB against 1 KB): the load reads
 37,452 blocks instead of 55,811 and writes 3.4 blocks per checkpoint
