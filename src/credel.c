@@ -13,6 +13,7 @@
 #include "enf.h"
 #include "reap.h"
 #include "alloc.h"
+#include "stats.h"
 
 typecorecrum *grimreaper;
 INT ingrimreaper = FALSE;
@@ -71,9 +72,18 @@ INT *eallocwithtag(unsigned nbytes, tagtype tag) {
 #define MAXALLOCQUEUEARRAY (XU_ASAN ? 0 : 500)
 static struct queue allocqueuearray[500];
 static size_t crumbytesinuse;
+static size_t crumbytespeak; /* the most since crummemoryresetpeak() */
 
 size_t crummemoryinuse(void) {
     return crumbytesinuse;
+}
+
+size_t crummemorypeak(void) {
+    return crumbytespeak;
+}
+
+void crummemoryresetpeak(void) {
+    crumbytespeak = crumbytesinuse;
 }
 
 INT *ealloc(/* with tag*/
@@ -102,6 +112,8 @@ INT *ealloc(/* with tag*/
         ret = (char *)(h + 1);
     }
     crumbytesinuse += need;
+    if (crumbytesinuse > crumbytespeak)
+        crumbytespeak = crumbytesinuse;
     *(tagtype *)ret = 0;
     return (INT *)(ret + TAGSLOTSIZE);
 }
@@ -152,10 +164,12 @@ bool grimlyreap(void) {
             ingrimreaper = FALSE;
             return (FALSE); /* nothing can be reaped now */
         }
+        ++xustats.reapvisits;
         if (grimreaper->reserved) {
             continue;
         }
         if (isreapable(&eh, grimreaper)) {
+            ++xustats.reaps;
             reap(grimreaper);
             reapnumber = 0;
             timesaroundreaper = 0;

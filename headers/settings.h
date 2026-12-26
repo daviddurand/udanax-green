@@ -53,5 +53,8 @@ extern size_t crumbudget;      /* memory.crum_budget: reap beyond this many byte
 extern long long crummaxbytes; /* memory.crum_max: fail beyond this; 0 = no limit */
 extern int crumlowwater;       /* memory.crum_low_water: percent of the budget to reap down to */
 extern int portname;           /* daemon.port */
+extern bool unsafenosync;      /* disk.unsafe_nosync: skip the syncs (benchmarks only) */
+#define STATSFILENAMEMAX 1024
+extern char statsfilename[STATSFILENAMEMAX]; /* stats.file: "" = no stats (stats.c) */
 
 #endif /* XU_SETTINGS_H */
