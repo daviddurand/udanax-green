@@ -89,8 +89,7 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
             return (FALSE);
         locinfo.infotype = GRANTEXT;
         locinfo.granstuff.textstuff.textlength = (unsigned)textset->length;
-        movmem(textset->string, locinfo.granstuff.textstuff.textstring,
-               locinfo.granstuff.textstuff.textlength);
+        locinfo.granstuff.textstuff.textstring = textset->string; /* borrowed */
         insertseq((typecuc *)fullcrumptr, &lsa, &locinfo);
         tumblerincrement(&lsa, 0, textset->length, &lsa);
     }

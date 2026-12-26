@@ -51,7 +51,15 @@ void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *i
     if (info->infotype == GRANORGL) {
         info->granstuff.orglstuff.orglptr->leftbroorfather = new;
     }
-    moveinfo(info, &((typecbc *)new)->cinfo);
+    ((typecbc *)new)->cinfo = *info;
+    if (info->infotype == GRANTEXT) {
+        /* info's text is borrowed (from the request): the crum gets its own
+           copy (crumtextset(), credel.c) */
+        ((typecbc *)new)->cinfo.granstuff.textstuff.textstring = NULL;
+        ((typecbc *)new)->cinfo.granstuff.textstuff.textlength = 0;
+        crumtextset((typecbc *)new, info->granstuff.textstuff.textstring,
+                    info->granstuff.textstuff.textlength);
+    }
     /*in GRAN */
     if (iszerotumbler(&ptr->cwid.dsas[WIDTH])) { /* last crum in granf */
         tumblerclear(&new->cwid.dsas[WIDTH]);
@@ -78,29 +86,24 @@ void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *i
     }
 }
 
+/* Append as much of info's text to the text crum ptr as fits it
+   (GRANTEXTLENGTH), advancing *crumboundary past what was added; what is
+   left stays in info.  FALSE if all of info's text went in (the crum is
+   not full then), TRUE if the crum is full and text is left. */
+/* Fixed: the copying loop wrote textstring[GRANTEXTLENGTH] (one past the
+   end) and read one past the end of the source text before backing off. */
 bool fillupcbcseq(typecbc *ptr, tumbler *crumboundary, typegranbottomcruminfo *info) {
-    char temp[GRANTEXTLENGTH];
-    INT i, j;
+    typegrantext *t = &info->granstuff.textstuff;
+    unsigned have = ptr->cinfo.granstuff.textstuff.textlength;
+    unsigned n = t->textlength;
 
-    /* Fixed: both tests used to run after copying a character, so the loop
-       wrote textstring[GRANTEXTLENGTH] (one past the end) and read one past the
-       end of the source text, then backed j off by one.  Testing first gives
-       the same lengths and boundary without touching memory out of range. */
-    for (j = 0, i = ptr->cinfo.granstuff.textstuff.textlength;;) {
-        if (j >= (INT)info->granstuff.textstuff.textlength) {
-            ptr->cinfo.granstuff.textstuff.textlength = (unsigned)i;
-            return (FALSE); /* info text used up, crum not full */
-        }
-        if (i >= GRANTEXTLENGTH) {
-            ptr->cinfo.granstuff.textstuff.textlength = GRANTEXTLENGTH;
-            break; /* crum is full */
-        }
-        ptr->cinfo.granstuff.textstuff.textstring[i++] = info->granstuff.textstuff.textstring[j++];
-        tumblerincrement(crumboundary, 0, 1, crumboundary);
-    }
-    info->granstuff.textstuff.textlength -= j;
-    movmem(&info->granstuff.textstuff.textstring[j], temp, info->granstuff.textstuff.textlength);
-    clear(info->granstuff.textstuff.textstring, GRANTEXTLENGTH);
-    movmem(temp, info->granstuff.textstuff.textstring, info->granstuff.textstuff.textlength);
-    return (TRUE);
+    if (have > GRANTEXTLENGTH)
+        gerror("fillupcbcseq: text crum too long\n");
+    if (n > GRANTEXTLENGTH - have)
+        n = GRANTEXTLENGTH - have;
+    crumtextappend(ptr, t->textstring, n);
+    tumblerincrement(crumboundary, 0, (INT)n, crumboundary);
+    t->textstring += n;
+    t->textlength -= n;
+    return (t->textlength > 0);
 }

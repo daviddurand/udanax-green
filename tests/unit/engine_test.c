@@ -72,7 +72,7 @@ static bool op_ealloc(char **in, char **out) {
    GRANTEXTLENGTH, not NUL-terminated) with textlength LEN prints OUT. */
 static bool op_dumpinfo(char **in, char **out) {
     typegranbottomcruminfo *info;
-    char buf[2 * GRANTEXTLENGTH], expect[GRANTEXTLENGTH + 32];
+    char buf[2 * GRANTEXTLENGTH], expect[GRANTEXTLENGTH + 32], text[GRANTEXTLENGTH];
     FILE *f;
     int saved;
     size_t n, len;
@@ -82,10 +82,12 @@ static bool op_dumpinfo(char **in, char **out) {
     if (!tl_parse_int(in[1], &textlen))
         return FALSE;
     info = malloc(sizeof(*info));
-    memset(info, 'X', sizeof(*info));
+    memset(info, 0, sizeof(*info));
     info->infotype = GRANTEXT;
     len = unescape(in[0], buf, sizeof(buf));
-    memcpy(info->granstuff.textstuff.textstring, buf, len < GRANTEXTLENGTH ? len : GRANTEXTLENGTH);
+    memset(text, 'X', sizeof(text));
+    memcpy(text, buf, len < GRANTEXTLENGTH ? len : GRANTEXTLENGTH);
+    info->granstuff.textstuff.textstring = text;
     info->granstuff.textstuff.textlength = (unsigned)textlen;
     fflush(stderr);
     f = tmpfile();
@@ -127,7 +129,7 @@ static bool op_vtext(char **in, char **out) {
         return FALSE;
     len = unescape(in[1], text, sizeof(text));
     c->contextinfo.granbottomcruminfo.infotype = GRANTEXT;
-    memcpy(c->contextinfo.granbottomcruminfo.granstuff.textstuff.textstring, text, len);
+    c->contextinfo.granbottomcruminfo.granstuff.textstuff.textstring = text;
     c->contextinfo.granbottomcruminfo.granstuff.textstuff.textlength = (unsigned)len;
     t = malloc(sizeof(*t));
     memset(t, 0, sizeof(*t));

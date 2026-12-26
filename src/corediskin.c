@@ -232,15 +232,15 @@ void hgetinfo(/*this assumes ptr crum is ok except for info*/
         hgetfromloaf(&ptr->cinfo.infotype, *loafptrptr);
         /*  dump(ptr);*/
         if (ptr->cinfo.infotype == GRANTEXT) {
-            ptr->cinfo.granstuff.textstuff.textlength = (unsigned)intof((humber)*loafptrptr);
+            unsigned length = (unsigned)intof((humber)*loafptrptr);
+
             (*loafptrptr) += lengthof((humber)*loafptrptr);
             /* Fixed: the length comes from disk and was not checked, so a corrupt
                value overflowed textstring. */
-            if (ptr->cinfo.granstuff.textstuff.textlength > GRANTEXTLENGTH)
+            if (length > GRANTEXTLENGTH)
                 gerror("hgetinfo: corrupt text length in enf.enf\n");
-            movmem((*loafptrptr), ptr->cinfo.granstuff.textstuff.textstring,
-                   ptr->cinfo.granstuff.textstuff.textlength);
-            (*loafptrptr) += ptr->cinfo.granstuff.textstuff.textlength;
+            crumtextset(ptr, *loafptrptr, length);
+            (*loafptrptr) += length;
             return;
         }
         else if (ptr->cinfo.infotype == GRANORGL) {

@@ -132,6 +132,56 @@ void efree(/* with tag */
         free(ptr - TAGSLOTSIZE);
     }
 }
+/*
+ * The text of a text crum (typegrantext, enf.h) is its own allocation of
+ * exactly its length, counted as crum memory like the crum itself, and
+ * freed with it (freecrum()).
+ */
+static void crumtextaccount(size_t oldlength, size_t newlength) {
+    if (newlength > oldlength && crummaxbytes > 0 &&
+        crumbytesinuse + (newlength - oldlength) > (size_t)crummaxbytes)
+        xu_fail(XU_ELIMIT, "crum memory limit (memory.crum_max = %lld bytes) reached",
+                crummaxbytes);
+    crumbytesinuse = crumbytesinuse - oldlength + newlength;
+    if (crumbytesinuse > crumbytespeak)
+        crumbytespeak = crumbytesinuse;
+}
+
+/* ptr's text becomes the length bytes at text (copied). */
+void crumtextset(typecbc *ptr, const char *text, unsigned length) {
+    typegrantext *t = &ptr->cinfo.granstuff.textstuff;
+    char *p = NULL;
+
+    if (length > GRANTEXTLENGTH)
+        gerror("crumtextset: text crum too long\n");
+    crumtextaccount(t->textlength, length);
+    if (length > 0) {
+        if (!(p = malloc(length)))
+            gerror("crumtextset: out of memory\n");
+        movmem(text, p, length);
+    }
+    free(t->textstring);
+    t->textstring = p;
+    t->textlength = length;
+}
+
+/* Append the length bytes at text to ptr's text. */
+void crumtextappend(typecbc *ptr, const char *text, unsigned length) {
+    typegrantext *t = &ptr->cinfo.granstuff.textstuff;
+    char *p;
+
+    if (length == 0)
+        return;
+    if (t->textlength + length > GRANTEXTLENGTH)
+        gerror("crumtextappend: text crum too long\n");
+    crumtextaccount(t->textlength, t->textlength + length);
+    if (!(p = realloc(t->textstring, t->textlength + length)))
+        gerror("crumtextappend: out of memory\n");
+    movmem(text, p + t->textlength, length);
+    t->textstring = p;
+    t->textlength += length;
+}
+
 void initgrimreaper(void) {
     allcrums = NULL;
     candidates = NULL;
@@ -491,7 +541,9 @@ void freecrum(typecorecrum *ptr) {
     }
     ptr->nextcrum->prevcrum = ptr->prevcrum;
     ptr->prevcrum->nextcrum = ptr->nextcrum;
-    /*zzz should it decrement usecount here sometimes?*/
+    if (ptr->height == 0 && ptr->cenftype == GRAN &&
+        ((typecbc *)ptr)->cinfo.infotype == GRANTEXT) /* its text goes with it */
+        crumtextset((typecbc *)ptr, NULL, 0);
     --crumnumber;
     efree((char *)ptr);
 }

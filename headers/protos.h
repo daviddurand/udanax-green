@@ -133,6 +133,8 @@ void reserve(typecorecrum *ptr);
 void testforreservedness(char *msg);
 void subtreefree(typecorecrum *ptr);
 void freecrum(typecorecrum *ptr);
+void crumtextset(typecbc *ptr, const char *text, unsigned length);
+void crumtextappend(typecbc *ptr, const char *text, unsigned length);
 void loaffree(typecuc *father);
 void orglfree(typecuc *ptr);
 typecuc *createenf(INT enftype);

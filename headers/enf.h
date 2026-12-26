@@ -86,9 +86,15 @@ typedef struct disktypeloafstruct {
 #define GRANORGL 2
 #define GRANCLEARLYILLEGALINFO 42
 
-/* typegrantext */
+/* typegrantext: the text of a granfilade text crum, textlength bytes (at
+   most GRANTEXTLENGTH) at textstring.  In a crum, textstring is the crum's
+   own allocation of exactly textlength bytes (crumtextset(), credel.c), or
+   NULL when it is empty; elsewhere (an insertion's info, a retrieval's
+   context) it may borrow the bytes of a request or a crum.  (Every text
+   crum used to carry a GRANTEXTLENGTH array, 863 bytes with 1 KB blocks,
+   whatever its length: docs/TODO.md item 36b.) */
 typedef struct structgrantext {
-    char textstring[GRANTEXTLENGTH];
+    char *textstring;
     unsigned textlength;
 } typegrantext;
 
@@ -127,7 +133,9 @@ typedef union unionbottomcruminfo {
     typegranbottomcruminfo granbottomcruminfo;
     type2dbottomcruminfo x2dbottomcruminfo;
 } typebottomcruminfo;
-#define moveinfo(A, B) movmem((A), (B), sizeof(typebottomcruminfo))
+/* (moveinfo() copied the whole union; a granfilade crum's cinfo is a
+   typegranbottomcruminfo, smaller than the union now that its text is not
+   an array, so it is copied by assignment.) */
 
 /* enf stuff */
 
