@@ -26,10 +26,10 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 |---|---|
 | Logic errors | 9 |
 | Server robustness / security | 12 |
-| Error handling / crash consistency | 5 |
+| Error handling / crash consistency | 4 |
 | Use-after-free / leaks / stale data | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **28** |
+| **Total** | **27** |
 
 ## Logic errors (9)
 
@@ -62,11 +62,10 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/tumble.c:681` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:94` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (5)
+## Error handling / crash consistency (4)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
-- `src/corediskout.c:136` -- refusing is only the safe minimum: a crum whose sons do not fit in one block (possible only with very long tumblers, or text crums near GRANTEXTLENGTH with long addresses) cannot be written at all; that would need spl...
 - `src/do1.c:250` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get1fe.c:209` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.

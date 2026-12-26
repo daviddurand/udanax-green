@@ -188,7 +188,11 @@ change the format of `enf.enf` are compile-time (`PLACES`, `BLOCKSIZE`, `WORD_BI
 the two syncs of each checkpoint (a crash of the machine may then lose or
 corrupt `enf.enf`), the second writes a line of counters per request
 (time, block reads and writes, reaping, crum memory) and a summary at
-exit (`src/stats.c`).
+exit (`src/stats.c`), with the shape of the trees in memory.
+`test.max_sons` is for tests: it also splits a crum with more sons than
+that (the fan-out is otherwise by bytes: as many sons as fit in a disk
+block), so that small documents build deep trees; `make check` runs the
+engine tests a third time with 4.
 (This replaces `.backendrc`, which is no longer read.)
 
 ## Layout

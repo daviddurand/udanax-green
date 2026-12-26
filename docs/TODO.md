@@ -126,11 +126,6 @@ in the middle of a request (item 2), are done: see docs/storage.md
 
 16. **Explicit byte order** for the raw structures (file header, block
     header, free-space table), which are now in host byte order.
-17. **Split crums that do not fit one disk block** instead of refusing them
-    (`corediskout.c`).  Fan-out by bytes (item 36) makes the refusal
-    impossible by construction; only a single son too large for a block
-    remains, which caps a tumbler at about a fifth of the payload.
-
 ## Tests
 
 18. **Engine-level tests** for the code that is still untested: links and
@@ -178,37 +173,34 @@ in the middle of a request (item 2), are done: see docs/storage.md
     locality, and raise the largest loaf.  With a checkpoint per editing
     request (item 2, done), a checkpoint writes its new blocks as one
     sequential batch.  Overlaps item 14.
-    Derive the fan-out (`MAXUCINLOAF` etc.) from the block size too.
+    (The fan-out follows the block size since item 36a: it is by bytes.)
     Testing: small blocks stress the disk code as a small crum budget
     stresses the reaper (more block boundaries, frees and crash points;
-    with a derived fan-out, deeper trees and more splits), so `make
+    deeper trees and more splits), so `make
     check` should also run a 512-byte-block build, and a large-block one
     for the per-block limits (`MAXLOAVESPERBLOCK`, the 3-byte loaf
     length).  `make BLOCKSIZE=N` builds them (own build directory); the
     engine and smoke tests pass at 512 and 4096, but `disk.txt`'s expected
-    values (file sizes, block numbers, 600-byte loaves) assume 1 KB, and
-    4 KB blocks hit `NEW-multiloaf.c:loaves-per-block` in the benchmarks.
+    values (file sizes, block numbers, 600-byte loaves) assume 1 KB.  4 KB
+    blocks hit `NEW-multiloaf.c:loaves-per-block` in the benchmarks until
+    item 36a (fewer, larger loaves since).  With `PLACES=32`, the
+    `crummemory` bounds of `engine-disk.txt` (the two apexes, 1024 bytes)
+    are too small: larger crums.
 36. **One node per block** (docs/storage.md section 3.2): the sons of an
     upper crum fill exactly one block, so a block dies exactly when its
     node is rewritten and dead space needs no compaction (replaces item
-    28).  Two steps:
-    a. *Fan-out by bytes, loaves kept*: `toomanysons()`,
-       `roomformoresons()` and recombine compare the sons' packed size with
-       the payload (merging within a fill target), with each crum's sons'
-       size kept up to date as tumblers change; the `MAX*INLOAF` counts
-       become bounds, and a granfilade leaf holds as many text crums as
-       fit (`MAXBCINLOAF` = 1 goes).  No format change; tests with `PLACES`
-       and `XU_BLOCKSIZE` variants.
+    28).  Step a, the fan-out by bytes with loaves kept, is done
+    (docs/storage.md sections 2.4 and 2.11).  What is left:
     b. *The apex in its father's record and one node per block, together,
        as one step* (format 7): a POOM's apex in its orgl crum, the global
        apexes in the slot; disk pointers become block numbers; inside
        numbers, `multiloaf.c`, loaf masks and live bytes go; the space map
        shrinks to state and owner per block; one slab per node (the
-       reaper's unit since item 35, so that freeing a node is one
-       `free()`) and variable-length text in memory (each text crum now
-       carries an 863-byte array).  Show that `enf.enf` stays
-       proportional to the live data.
-    After each step, and after item 37, re-run the production-size
+       reaper's unit since item 35, so that freeing a node is one `free()`)
+       and variable-length text in memory (each text crum now carries an
+       863-byte array).  Show that `enf.enf` stays proportional to the live
+       data.
+    After it, and after item 37, re-run the production-size
     benchmarks (`tools/bench.py`, docs/storage.md section 2.11, including
     the block-size sweep) and
     revisit the default crum budget and block size: each of these changes
@@ -234,6 +226,24 @@ in the middle of a request (item 2), are done: see docs/storage.md
     no input is waiting; the daemon would still make the next client wait.
     Item 35 (done) shortened the reaps themselves: at most 0.7 ms at 64 MB
     in the benchmarks, so this matters less now.
+39. **Cut in bulk, then recombine what the cuts split.**  Every insert,
+    delete and rearrange in a POOM cuts the tree (`makecutsnd()`,
+    `src/ndcuts.c`), and a cut splits the crum it passes through at every
+    level; `insertnd()` recombines only when something split, so the
+    fragments stay: after 8,000 inserts at random places the long
+    benchmark's POOM is 23 levels high, with about 2 bottom crums per leaf
+    and 1.1 sons per upper crum (docs/storage.md section 2.11; 190 levels
+    before item 36a).  Recombining after every insert gives 3 levels, 42
+    sons per leaf and a seventh of the file, but took 22 s of CPU instead
+    of 1.3: the cutting code moves the sons beyond a cut one at a time
+    (`peelsoncorrectly()`, `newpeelcrumoffnd()`), each followed by
+    `setwispupwards()`, which with the fan-out by bytes is quadratic in it
+    per level, and the next cut splits again what recombine merged.  The
+    same cost makes the 4 KB-block long session take 9 s of CPU and medium
+    edits 3.8 s at 1 KB (2.9 before item 36a).  Move the sons beyond a cut
+    as one batch into one new brother (fitting both once), then recombine
+    the crums the cut touched.  In the code where most of the crashes fixed
+    so far were: crash and narrow-fan-out tests (`test.max_sons`) first.
 
 ## Editing semantics
 

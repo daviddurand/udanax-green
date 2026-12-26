@@ -49,7 +49,8 @@ bytes; 3,000,000 until TODO 33), `memory.crum_low_water` (default 98;
 50 until TODO 33) and `memory.crum_max` (default 0, no limit); see
 section 2.8.  Two settings are for benchmarks (section 2.11):
 `disk.unsafe_nosync` skips the syncs of each checkpoint, and `stats.file`
-writes per-request counters.
+writes per-request counters.  One is for tests: `test.max_sons` also splits
+a crum with more sons than that (section 2.4).
 
 Settings that change the format of `enf.enf` are compile-time, so that a
 file can never be opened by a build that would misread it:
@@ -155,14 +156,35 @@ itself -- its height, enftype, son count, wid and dsp, and its
 Limits: a loaf must fit in any block, whatever the length of the block's
 owner (at most `MAXUNTERLOAFSPACE` = 927 bytes with 1 KB blocks and 16
 tumbler places: the block less the fixed header and the longest owner,
-`MAXBLOCKOWNERBYTES` = 91).  That is why the fan-out is small (`headers/diskformat.h`): at
-most 6 sons for an upper crum (`MAXUCINLOAF`), 1 bottom crum per
-granfilade height-1 crum (`MAXBCINLOAF`, so that a text crum of
-`GRANTEXTLENGTH` bytes fits: 863, derived from the largest loaf, so it
-grows with the block size; it was a fixed 950 before the block owner) and 4 bottom crums per POOM or
-spanfilade height-1 crum (`MAX2DBCINLOAF`).  A loaf that does not fit
-anyway (very long tumblers) is refused with `gerror()` rather than
-truncated (REVIEW note in `varpackloaf()`; TODO 17).
+`MAXBLOCKOWNERBYTES` = 91).  A text crum of `GRANTEXTLENGTH` bytes (863,
+derived from the largest loaf, so it grows with the block size; it was a
+fixed 950 before the block owner) must fit alone.
+
+**The fan-out is by bytes** (TODO 36a; `headers/diskformat.h`,
+`docs/algorithms.md` section 3.1): a crum has too many sons when their
+packed size exceeds `SONSPAYLOAD`, the largest loaf less its header (916
+bytes), counting each disk pointer at its longest since it is assigned
+only when its crum is written.  Typical sons take 20 to 40 bytes, so a
+1 KB block holds 25 to 45 of them, and a granfilade leaf holds as many
+text and orgl crums as fit.  The size is computed when needed
+(`sonsbytes()`), not kept in the crum, and before a checkpoint writes the
+trees `fitsubtree()` splits every modified crum that has grown too big
+without gaining a son (a width with one more digit, text appended), so
+every loaf fits by construction; `CHECK_DISK` compares the computed size
+with what was packed.  A split moves half of the sons' bytes to a new
+brother; two brothers are merged only within a fill target of 75%
+(`MERGEFILLPERCENT`), so that splits and merges do not alternate.  A
+single son too big for a loaf (very long tumblers) is refused as a limit,
+`xu_fail(XU_ELIMIT)`, which aborts the request since it has changed
+something; the per-request checkpoint keeps the file as it was.  Until
+TODO 36a the limits were counts -- 6 sons for an upper crum
+(`MAXUCINLOAF`), 4 for a POOM or spanfilade leaf (`MAX2DBCINLOAF`), one
+bottom crum per granfilade leaf (`MAXBCINLOAF`) -- and a loaf that did not
+fit anyway was refused with `gerror()` (TODO 17).  The setting
+`test.max_sons` (default 0, none) also splits a crum with more sons than
+that; `make check` runs the engine tests a second time with 4, so that
+their small documents build trees of several levels.  The effect on the
+benchmarks is in section 2.11.
 
 ### 2.5 Writing crums out
 
@@ -704,6 +726,9 @@ sessions abort: a fresh block is chosen for a loaf by its free space
 alone, so small loaves in a 4 KB block pass `MAXLOAVESPERBLOCK` (the
 REVIEW note in `partialdiskalloc()`, `src/multiloaf.c`).  The block size
 is to be chosen again once TODO 36b has changed what a block holds.
+(Since TODO 36a the sessions run at 4 KB, but the cutting code's cost,
+quadratic in the fan-out, makes the edits slow there: 12 s of CPU against
+3.8 at 1 KB; below.  The block size stays 1 KB.)
 
 **The syncs** (small and long, 3 MB and 64 MB, `--sync`): the long session
 takes 107 to 110 s of wall time instead of 7 to 8 s, and 30 s of CPU
@@ -765,6 +790,70 @@ fixed text arrays); block reads and writes (the fan-out).
 * The per-node data adds 24 to 32 bytes to each upper crum (64-bit
   addresses: 400 to 424 bytes with 32-bit words, 664 to 696 with 64-bit
   ones); peak crum memory is within 1% of before.
+
+**After TODO 36a (fan-out by bytes)**, measured the same way on 2026-12-26
+(low-water 98; before / after; CPU seconds, p99 request time, block reads,
+blocks written per checkpoint, `enf.enf` MB):
+
+| workload | block | budget | CPU s | p99 ms | block reads | writes/ckpt | `enf.enf` |
+|---|---|---|---|---|---|---|---|
+| medium load | 1 KB | 64 MB | 2.1 / 2.8 | 0.40 / 0.21 | 55,811 / 15,279 | 4.7 / 6.9 | 33.2 / 26.3 |
+| medium edit | 1 KB | 3 MB | 3.2 / 3.6 | 0.88 / 2.39 | 98,117 / 48,222 | 11.4 / 9.5 | 80.4 / 26.5 |
+| medium edit | 1 KB | 16 MB | 2.9 / 3.7 | 0.80 / 2.49 | 79,702 / 44,061 | 9.7 / 9.6 | 69.4 / 26.7 |
+| medium edit | 1 KB | 64 MB | 3.0 / 3.8 | 0.90 / 2.51 | 76,904 / 42,673 | 9.7 / 9.6 | 68.7 / 27.2 |
+| medium read-cold | 1 KB | 3 MB | 0.3 / 0.4 | 0.02 / 0.03 | 95,760 / 77,649 | -- | 33.8 / 25.6 |
+| medium read-cold | 1 KB | 64 MB | 0.3 / 0.3 | 0.02 / 0.02 | 22,415 / 17,433 | -- | 33.2 / 26.3 |
+| medium links | 1 KB | 3 MB | 0.2 / 0.1 | 0.45 / 0.04 | 25,309 / 15,544 | -- | 33.8 / 25.6 |
+| long | 1 KB | 3 MB | 3.9 / 1.6 | 1.52 / 0.32 | 90,814 / 43,029 | 9.2 / 7.1 | 24.9 / 8.2 |
+| long | 1 KB | 64 MB | 4.0 / 1.6 | 1.60 / 0.31 | 84,112 / 42,533 | 9.1 / 7.1 | 24.7 / 8.1 |
+| medium load | 4 KB | 64 MB | 2.4 / 3.9 | 0.47 / 0.28 | 37,773 / 8,150 | 3.4 / 3.9 | 55.8 / 42.7 |
+| medium edit | 4 KB | 64 MB | abort / 12.2 | abort / 13.2 | abort / 16,206 | abort / 4.4 | abort / 44.0 |
+| long | 4 KB | 64 MB | abort / 9.3 | abort / 7.0 | abort / 0 | abort / 9.3 | abort / 1.1 |
+
+The trees (`tools/bench.py report`, the shape of the trees in memory at
+the end of a session; heights of the granfilade / spanfilade / tallest
+POOM, mean sons per node):
+
+* **Before, the trees were degenerate**: the 2D split peeled off one son
+  at a time, so after the medium edit session the spanfilade was 53 to 78
+  levels high and the long session's POOM 185 to 195, with 1.0 to 1.4
+  sons per upper crum; the granfilade, one bottom crum per leaf, 8 or 9.
+  After: 4 / 4 / 1 to 3 for the medium sessions at 1 KB (3 / 3 / 1 to 2
+  at 4 KB), with 43 to 47 sons per upper granfilade crum, 15 to 16 per
+  upper and 17 to 24 per leaf spanfilade crum at 1 KB (about 200, 40 and
+  70 to 100 at 4 KB).
+* **Block reads** fell by half or more in the load, editing, link and
+  long sessions and by about 20% in the read sessions at 1 KB (at 4 KB
+  with a 16 MB budget the reads went up, from 10,293 to 12,226 in
+  read-hot): fewer, fuller nodes.  **The 18%
+  more reads with small budgets after TODO 35** (medium edit at 3 MB,
+  above) are gone with them: 48,222 instead of 98,117 (83,450 before TODO
+  35), so no tuning of the reaper's clock is needed.
+* **`enf.enf`** shrank: 26 MB for 16.4 MB of text after the load (33
+  before), 27 MB after the edits (69 to 80: the loaf layout's dead space,
+  `NEW-diskspace.c:space-leaks`, has far fewer loaves to pin); the long
+  session's 8 MB (25).  With 4 KB blocks 43 to 44 MB, and the medium edit
+  and long sessions no longer abort (fewer, larger loaves per block:
+  `NEW-multiloaf.c:loaves-per-block` is not reached).
+* **Writes per checkpoint** are about the same (a node is bigger, but
+  paths are shorter); the load writes 6.9 instead of 4.7 at 1 KB.
+* **CPU**: the long session takes 1.6 s instead of 4.0; the medium load
+  2.8 instead of 2.1 and the medium edits 3.8 instead of 3.0, with the
+  edits' p99 at 2.5 ms instead of 0.9 (and 12 s, 13 ms at 4 KB).  The
+  cost is the cutting code (TODO 39): it moves the sons beyond a cut one
+  at a time, each followed by `setwispupwards()`, which is quadratic in
+  the fan-out per level.  Two cubic cases were removed while measuring
+  (the room test for every uncle in `peelsoncorrectly()`, the sizes of
+  every pair of brothers in `recombineseq()`: 8.6 s and 4.2 s).
+* **Fragmented POOMs**: each cut splits the crum it passes through at every
+  level, and `insertnd()` recombines only after a split, so the long
+  session's POOM (8,000 inserts at random places) is 23 levels high with
+  about 2 bottom crums per leaf and 1.1 sons per upper crum (190 levels
+  before).  Recombining after every insert made it 3 levels high, 42 sons
+  per leaf and `enf.enf` 1.1 MB, but took 22 s of CPU instead of 1.3:
+  deferred to TODO 39 (cut in bulk, then recombine).
+* Crum memory: the medium edit session peaks at 29 MB instead of 64 at a
+  64 MB budget (fewer upper crums); the load's 50 MB instead of 63.
 
 ## 3. The design we are moving to
 
@@ -831,7 +920,8 @@ cannot express "free only after the next checkpoint"; the space map can.
 * **Block size per file** (TODO 29): chosen when `enf.enf` is made,
   recorded in the slot and checked at open (as today, but variable
   between files).  Larger blocks suit SSDs, which care more about write
-  size than locality, and raise the largest loaf (TODO 17).  It is a
+  size than locality, and raise the largest loaf, and with it the fan-out
+  (by bytes since TODO 36a).  It is a
   compile-time setting until the arrays sized by `NUMBYTESINLOAF` go; the
   static assertions in `headers/diskformat.h` already tie the derived
   sizes to `XU_BLOCKSIZE`.
@@ -877,16 +967,19 @@ node is rewritten, so dead space goes away with no compaction.
 * **A block is a header and one node**: the owner (kept for `CHECK_DISK`
   and locality), then isapex, height, enftype and the son count, then the
   sons encoded as today's loaf sons (`varpackloafinto()`).
-* **Fan-out by bytes, not by son count.**  `toomanysons()` and
-  `roomformoresons()` (`src/genf.c`) compare the packed size of a crum's
-  sons with the block's payload; recombine merges two brothers when they
-  fit together within a fill target (such as 75% of a block), so that
-  splits and merges do not alternate.  A son's packed size changes when
-  its tumblers do (a width that gains a digit), so a node can overflow
-  without gaining a son: each crum keeps its sons' packed size up to date
-  as they change.  With typical sons of 20 to 40 bytes, a 1 KB block holds
-  about 25 to 45 of them instead of 4 to 6, and the trees are much
-  shallower (10,000 bottom crums: 2 to 3 levels instead of about 5).
+* **Fan-out by bytes, not by son count** (done, TODO 36a; section 2.4).
+  `toomanysons()` and `roomforson()` (`src/genf.c`) compare the packed
+  size of a crum's sons with the payload; recombine merges two brothers
+  when they fit together within a fill target of 75%, so that splits and
+  merges do not alternate.  A son's packed size changes when its tumblers
+  do (a width that gains a digit), so a node can overflow without gaining
+  a son: rather than keeping each crum's size up to date at every place
+  that changes a tumbler, the size is computed when needed and
+  `fitsubtree()` splits what has grown before a checkpoint writes it.
+  With typical sons of 20 to 40 bytes, a 1 KB block holds about 25 to 45
+  of them instead of 4 to 6, and the trees are much shallower (10,000
+  bottom crums: 2 to 3 levels instead of about 5 -- in practice far more,
+  section 2.11, since one-son peels made degenerate trees).
 * **The apex lives in its father's record**: a POOM's apex (height, wid,
   dsp, son block) in its orgl crum in the granfilade, the granfilade and
   spanfilade apexes in the checkpoint slot.  Otherwise every document
@@ -895,20 +988,25 @@ node is rewritten, so dead space goes away with no compaction.
   owner.  `spacekillloaf()` becomes "kill block"; `releaseorphans()`
   kills blocks.
 * **Arrays sized by son count** (`d2dbcarray`, `ducarray` in
-  `headers/coredisk.h`, recombine's `sons[]`) get bounds derived from the
-  payload, or become dynamic.
+  `headers/coredisk.h`, recombine's `sons[]`): done with TODO 36a -- the
+  loaf buffer (`typediskloaf`) is a block of bytes, recombine's and the
+  2D split's arrays are allocated, and `MAXSONSINLOAF` (the payload over
+  the smallest son) only bounds what is read from `enf.enf`.
 * **Limits**: a node with one son must fit, which caps a tumbler at about
-  a fifth of the payload -- far above today's limits, and it replaces the
-  refusal in `varpackloaf()` (TODO 17).  A text crum must still fit alone
-  (`GRANTEXTLENGTH`), but granfilade leaves hold many text crums
-  (`MAXBCINLOAF` = 1 goes, with fan-out by bytes), and text can be split
-  to fill a block.  Text is already variable-length on disk; in memory each
+  a fifth of the payload -- far above today's limits.  Done with TODO 36a:
+  such a son is refused as a limit when it is split (`xu_fail(XU_ELIMIT)`,
+  `splitcrumtofit()`), replacing the refusal in `varpackloaf()` (TODO
+  17).  A text crum must still fit alone (`GRANTEXTLENGTH`), but
+  granfilade leaves hold many text crums (`MAXBCINLOAF` = 1 is gone).
+  Text could also be split to fill a block (not done).  Text is already
+  variable-length on disk; in memory each
   text crum carries a fixed `GRANTEXTLENGTH` array until the slab per node
   (with one node per block) makes it variable-length too.
 * **Space overhead**: the tail of each block (less than one son) and the
   fill factor -- B-trees under random inserts settle near 70% full -- so
   roughly 1.3 to 1.5 times the live bytes, bounded, where the loaf design's
-  growth is not.
+  growth is not.  (With loaves kept, TODO 36a: 26 MB for 16.4 MB of text after the
+  medium load, 27 MB after its edits; section 2.11.)
 
 **The reaper by node** (TODO 35, done 2026-12-25; section 2.8).  Until
 then `grimlyreap()` (`src/credel.c`) was a clock over every crum, bottom
@@ -984,7 +1082,7 @@ one entry, but not the width changes, so it is not planned.
 
 **Stages** (TODO 33 to 36, in the order of `docs/PLAN.md`): each fresh block
 written once per checkpoint (done); production-size benchmarks (done); the reaper by
-node, before the fan-out grows (done); fan-out by bytes with loaves kept; then,
+node, before the fan-out grows (done); fan-out by bytes with loaves kept (done); then,
 in one step and one format change (format 7), the apex in its father's
 record and one node per block, with the slab per node and
 variable-length text; then each checkpoint's blocks allocated

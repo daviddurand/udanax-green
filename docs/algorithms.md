@@ -160,59 +160,107 @@ once TODO 4 lets it).
 ### 3.1 Fan-out
 
 A crum's sons are stored on disk as one loaf, which must fit a block, so
-the fan-out is small (`headers/diskformat.h`): at most 6 sons for an
-upper crum above height 1 (`MAXUCINLOAF`), 1 bottom crum under a
-granfilade height-1 crum (`MAXBCINLOAF`) and 4 under a POOM or spanfilade
-height-1 crum (`MAX2DBCINLOAF`) (`toomanysons()`, `roomformoresons()` in
-`src/genf.c`).  Every change marks the crum and its ancestors modified
-(`ivemodified()`); see `docs/storage.md` for what that means on disk.
+the fan-out is by bytes (TODO 36a; `headers/diskformat.h`): a crum has too
+many sons when their packed size -- what `varpackloafinto()` would write
+for them -- exceeds `SONSPAYLOAD`, the largest loaf less its header (916
+bytes with 1 KB blocks).  `sonsbytes()` (`src/genf.c`) adds up
+`packedsonsize()` (`src/corediskout.c`) over the sons: each son's
+displacement and width tumblers, then an upper crum's disk pointer or a
+bottom crum's info (text, an orgl's disk pointer, a home document).  A
+disk pointer is assigned only when its crum is written, so it counts at
+its longest (`SONPTRBYTES`).  `toomanysons()` and `roomforson()` decide by
+it; typical sons take 20 to 40 bytes, so a 1 KB block holds 25 to 45 of
+them, and a granfilade leaf holds as many text and orgl crums as fit.
+(Until TODO 36a the limits were counts: 6 sons for an upper crum, 4 for a
+POOM or spanfilade leaf, and 1 bottom crum per granfilade leaf, so that a
+text crum of `GRANTEXTLENGTH` bytes would fit.)
+
+The size is computed when it is needed rather than kept in the crum: a
+son's size changes wherever its tumblers do -- a width that gains a digit,
+a displacement moved by an edit, text appended to a text crum -- which
+happens in many places, and a crum can grow too big without gaining a son.
+The balancing code (below) splits where sons are added; before a
+checkpoint writes the trees, `fitsubtree()` (`src/split.c`) splits every
+modified crum that has grown too big, so every loaf fits by construction.
+Under `CHECK_DISK`, `checksonsbytes()` compares `packedsonsize()` with what
+was actually packed.  A single son too big for a loaf -- possible only
+with very long tumblers, or a text crum near `GRANTEXTLENGTH` with a long
+width -- cannot be split: it is refused as a limit (`xu_fail(XU_ELIMIT)`),
+which, coming after the request has changed something, aborts it.
+
+For the tests, the setting `test.max_sons` also splits a crum with more
+than that many sons, so that the tests' small documents build trees of
+several levels; `make check` runs the engine tests a second time with 4.
+
+Every change marks the crum and its ancestors modified (`ivemodified()`);
+see `docs/storage.md` for what that means on disk.
 
 ### 3.2 Splitting and levelpush
 
 After an insertion, `splitcrumupwards()` (`src/split.c`) walks up from the
 father while a crum has too many sons:
 
-* at the apex, `levelpush()` (`src/genf.c`) first makes the tree one
-  level taller: a new crum takes over all the apex's sons and becomes its
-  only son; then that crum is split.  This is the only way the tree grows
-  in height.
-* `splitcrumseq()` (granfilade) moves the right half of the sons to a new
-  right brother.
-* `splitcrumpm()` (POOM) peels off the son with the largest V
-  displacement, `splitcrumsp()` (spanfilade) the son that is largest
-  diagonally, into a new right brother (`peelcrumoffnd()`), adjusting its
-  displacement for its new father.
+* at the apex, `splitfullcrum()` makes the tree one level taller with
+  `levelpush()` (`src/genf.c`) -- a new crum takes over all the apex's sons
+  and becomes its only son -- and splits that crum.  This is the only way
+  the tree grows in height.
+* below it, `splitcrumtofit()` splits the crum until it, and the brothers
+  split off it, fit.  One split moves about half of the sons' bytes to a
+  new right brother: `splitcrumseq()` (granfilade) the rightmost sons;
+  `splitcrumnd()` (POOM, spanfilade) the sons with the largest V
+  displacement (POOM) or diagonal (spanfilade, `cdsp[0] + cdsp[1]`).  The
+  new brother gets the father's displacement, so the moved sons' own
+  displacements stay valid, and `setwispupwards()` then fits both to their
+  sons.
 
-For the 2D enfilades one peel removes one son, so `splitcrumupwards()`
-peels until the crum fits before moving on to the father (insertion adds
-one son at a time, so in practice once).
+(Until TODO 36a the 2D split peeled off one son -- the one with the
+largest key -- into a new brother of its own, `peelcrumoffnd()`.  With
+the count limits that made degenerate trees: the father stayed full and
+split again at the next insert, and the grandfather filled with one-son
+crums; the benchmarks found POOMs 190 levels high after 8,000 inserts, and
+a spanfilade 78 levels high, with 1.0 to 1.4 sons per upper crum.)
 
 ### 3.3 Recombining and levelpull
 
 After deletions and rearrangements (and after an insertion that split
-something), `recombine()` (`src/recombine.c`) merges thin siblings:
+something), `recombine()` (`src/recombine.c`) merges thin siblings, by
+bytes and within a fill target: two crums are merged only if their sons
+together take at most `MERGEFILLPERCENT` (75%) of the payload
+(`MERGEPAYLOAD`, `mergefits()`), so that a merged crum has room to grow
+before it splits again and the two halves of a split are not merged back
+at once:
 
 * granfilade (`recombineseq()`, for crums of height 3 or more): two
-  adjacent sons whose sons together fit in one crum are merged
-  (`eatbrossubtreeseq()`), or the left one takes over some of the right
-  one's sons (`takeovernephewsseq()`).
+  adjacent sons whose sons fit together are merged
+  (`eatbrossubtreeseq()`); otherwise, if the left one is less than half
+  full, it takes over its brother's leftmost sons up to the target
+  (`takeovernephewsseq()`).  (By count, any crum with room took sons until
+  it was full.)
 * 2D (`recombinend()`, height 2 or more): the sons are sorted diagonally
   (`getorderedsons()`, a shell sort on `cdsp[0] + cdsp[1]`), and every
   pair whose sons fit together (`ishouldbother()`) is merged
   (`eatbrossubtreend()`), re-expressing the moved grandsons' displacements
-  relative to their new father (`fixdspsofbroschildren()`).
+  relative to their new father (`fixdspsofbroschildren()`).  The sons'
+  sizes are computed for the pairs looked at and updated as they merge.
 
-Reserved crums are never merged.  `levelpull()`, which should make the
-tree shorter again when the apex has a single son, is an empty function:
-trees never lose height, except that `deletend()` resets an emptied apex
-to the shape of a new, empty enfilade.
+In both, a pair of unmodified brothers is skipped: it is as it was when it
+was last looked at, and a size costs the crum's sons.  Fragments that cuts
+leave (section 3.4) are merged only when something split: `insertnd()`
+recombines only then (TODO 39).
+
+Only crums whose sons are in memory are merged, and reserved crums never
+are.  `levelpull()`, which should make the tree shorter again when the
+apex has a single son, is an empty function: trees never lose height,
+except that `deletend()` resets an emptied apex to the shape of a new,
+empty enfilade.
 
 The partial takeover in the 2D case (`takeovernephewsnd()` ->
 `takenephewnd()`) is not reached from `recombinend()`: `ishouldbother()`
-only accepts pairs whose sons fit into one crum, and for those
+only accepts pairs whose sons fit together, and for those
 `takeovernephewsnd()` always merges completely (a trace over all the
-engine tests: 367 merges, no takeovers).  Like `newpeelcrumoffnd()`, it
-makes room in the new father before adopting the nephew.
+engine tests: 367 merges, no takeovers, with the count limits).  Like
+`newpeelcrumoffnd()`, it makes room in the new father before adopting the
+nephew.
 
 ### 3.4 Cutting
 
@@ -232,7 +280,20 @@ so that no crum straddles a cut ("knife", `typeknives`: up to
   each son's displacement re-expressed for its new father
   (`newpeelcrumoffnd()`); this repeats until no crum at any level
   straddles a cut.  Overfull crums are relieved the same way
-  (`peeloffcorrectson()`), with a `levelpush()` at the apex if needed.
+  (`peeloffcorrectson()`), with a `levelpush()` at the apex if needed --
+  but only while the apex has more sons than there are sections between
+  the cuts (at most `MAXCUTS` + 1 = 5), since after the cuts it needs one
+  son per section; an apex with fewer is left over-full and split after
+  the edit.  (With the count limits an apex always had room for 5; by
+  bytes it need not, and the cutting pushed a level and cut again for
+  ever.)  Moving a son can lengthen its tumblers, re-expressed for its new
+  father, so the crum that takes it can end up too big; it is split
+  before it is written (`fitsubtree()`, section 3.1).  The uncle that took
+  the previous son is tried first (a hint passed down from
+  `makecutsbackuptohere()`), since the test for room costs the uncle's
+  sons.  The sons still move one at a time, each followed by
+  `setwispupwards()`, which with the fan-out by bytes costs the square of
+  the fan-out per level (TODO 39).
 
 After the cuts, every son of the apex lies entirely between two cuts, so
 the edit can simply classify the apex's sons -- which is why
