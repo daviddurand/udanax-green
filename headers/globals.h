@@ -33,7 +33,7 @@ extern INT contextnum;
 extern INT c2dontextnum;
 
 /* credel.c: crum reaper */
-extern typecorecrum *grimreaper;
+extern typecorecrum *allcrums; /* every crum in memory (credel.c) */
 extern INT ingrimreaper;
 
 /* disk.c: the enf.enf file and I/O counters */

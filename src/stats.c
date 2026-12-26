@@ -21,8 +21,8 @@
  *   reads      blocks read from enf.enf (cache misses: nolread)
  *   writes     blocks written to enf.enf (nolwrote)
  *   syncs      syncs of enf.enf (made or, with disk.unsafe_nosync, skipped)
- *   visits     crums the reaper's clock looked at
- *   reaps      families (or orgls) the reaper freed
+ *   visits     nodes the reaper's clock looked at (candidates)
+ *   reaps      nodes (or orgls) the reaper freed
  *   crum_peak  the most bytes of crums in memory during the request
  *   crum_after bytes of crums in memory at its end
  * At exit, a comment line "# summary" with the totals, the longest reap

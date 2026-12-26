@@ -6,7 +6,8 @@
  * license.html.  If this file is absent, a copy can be found at
  * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
  */
-/*orglwrite and subtree write are called from  reap in credel.d */
+/* orglwrite() writes an orgl out and frees it (writeenfilades()); the
+   checkpoint (checkpointenfilades()) writes what changed and keeps it. */
 
 #include "crum.h"
 #include "coredisk.h"
@@ -405,9 +406,9 @@ bool enfiladesmodified(void) {
 void checknothingmodified(void) {
     typecorecrum *ptr;
 
-    if (!grimreaper)
+    if (!allcrums)
         return;
-    ptr = grimreaper;
+    ptr = allcrums;
     do {
         if (ptr->modified) {
 #if DEBUG_DISK
@@ -417,7 +418,7 @@ void checknothingmodified(void) {
         }
         ptr = ptr->nextcrum;
     }
-    while (ptr != grimreaper);
+    while (ptr != allcrums);
 }
 
 /* The trees on disk, complete after everything is written: every loaf
@@ -456,20 +457,13 @@ void requestcheckpoint(void) {
         checkpointenfilades();
 }
 
-void subtreewrite(typecuc *father) {
-    typetask task;
-    inittask(&task);
-    subtreewriterecurs(&task, father);
-    tfree(&task);
-}
-
 /* Fixed: data loss under memory pressure (memory.crum_budget = 16 KB):
    granfilade text crums, and with 64-bit words the POOM crums of the
    original text, were lost after being written out and read back.  The
    fault was not here: the grim reaper freed the sons inloaf() had read so
    far while it was still reading the rest, so the father kept only the
-   later sons (isreapable() in credel.c now spares the sons of a reserved
-   father). */
+   later sons (the reaper now spares the node of a reserved father:
+   isreapable() in credel.c). */
 static void subtreewriterecurs(typetask *taskptr, typecuc *father) {
     typecbc *ptr;
     /*fprintf(stderr,"entering subtreewriterecurs \n");*/

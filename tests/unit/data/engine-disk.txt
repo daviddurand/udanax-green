@@ -447,6 +447,66 @@ scenario reaper-ages-into-reserved
     febe 11~ 11~0.1.1.0.1.0.2~
 end
 
+# The reaper's unit is a node (the sons of a crum, or a POOM's whole orgl),
+# and a node is freed only once nothing below its sons is in memory
+# (TODO 35, docs/storage.md 2.8): reaping long enough frees every tree
+# from the bottom up, all but the granfilade's and spanfilade's apexes,
+# and everything reads back.  (A POOM a few levels deep: 40 inserts at
+# random places.)
+scenario reaper-frees-whole-trees
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.4~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.19~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.18~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.9~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.24~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.59~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.61~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.81~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.75~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.9~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.78~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.2~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.121~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.67~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.142~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.60~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.50~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.121~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.139~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.141~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.122~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.102~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.164~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.221~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.39~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.119~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.78~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.268~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.200~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.8~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.33~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.82~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.303~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.22~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.155~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.16~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.138~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.243~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.305~1~t10~abcdefghij~ 0~
+    checktrees
+    reap 100000
+    w32 crummemory 1024              # the two apexes
+    w64 crummemory 1536
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.400~ 5~1~t400~aabcdefabcdefghabcdefghijijghijabcdefghijbcabcdeabcdabcdefghijefghijabcdefghijabcdefghijfghijabcdefababcdefghijcdefghijghijdefgabcdefghijabcdefghijababcdefghijcdefghiabcdefghabcdefghijijjhabcabcdefgabcdefghijhijdefghijababcdefgabcaabcdefghijbabcdefghijcdefghijdefghijhababcabcdefabcdefghijghijdefghijcdefabcdefghijghijijcdefabcdefghijghijijabcdefghijabcdefghijaaabcdefghijbcdefabcdefghijghijbcdefghij
+    checktrees
+    reap 100000
+    w32 crummemory 1024
+    w64 crummemory 1536
+end
+
 # Deleting all of a document's text leaves an empty document, which survives
 # a restart and can be written into again.  (This used to abort: deletend()
 # freed every son of the apex and setwispnd() then found none.)  The V-span

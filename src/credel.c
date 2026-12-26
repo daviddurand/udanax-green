@@ -15,12 +15,11 @@
 #include "alloc.h"
 #include "stats.h"
 
-typecorecrum *grimreaper;
+typecorecrum *allcrums; /* every crum in memory: circular, through nextcrum / prevcrum */
 INT ingrimreaper = FALSE;
-static INT timesaroundreaper = 0;
 static INT crumnumber = 0;
-static INT reapnumber = 0;
-static INT nreapings = 0;
+static typecuc *candidates; /* the reaper's clock hand (see grimlyreap()); NULL if none */
+static INT ncandidates;
 
 INT reservnumber = 0;
 
@@ -135,254 +134,272 @@ void efree(/* with tag */
     }
 }
 void initgrimreaper(void) {
-    grimreaper = NULL;
+    allcrums = NULL;
+    candidates = NULL;
+    ncandidates = 0;
 }
 
-/* Reap one crum; FALSE if nothing could be reaped. */
+/*
+ * The grim reaper by node (docs/storage.md 2.8, TODO 35).  The unit of
+ * reaping is a node: the sons of an upper crum, which loaffree() frees and
+ * findleftson() reads back, or for a POOM apex its whole orgl, which
+ * orglfree() frees and fetchorglgr() reads back.  A node's data lives in its
+ * father (typecuc): busysons counts the sons with something in memory below
+ * them (crumhasnode()), and a node can be freed only when that count is 0,
+ * since freeing a son would free what is below it.  Such nodes are the
+ * candidates, kept on a circular list (nodenext / nodeprev); freeing one
+ * lowers its father's count, which may make the father a candidate.  So a
+ * reap costs the nodes it frees, whatever the fan-out or the memory size.
+ *
+ * The order is a clock: descending into a node (findleftson(),
+ * getleftson()) sets its reference bit, and the reaper's hand, going round
+ * the candidates, clears a set bit and passes on (a second chance) and
+ * frees the first node whose bit is clear.  A node that becomes a candidate
+ * joins just behind the hand, so it is looked at last.
+ *
+ * The counts are kept where sons come and go: adopt(), disownnomodify()
+ * and transferloaf() (genf.c), the brothers' merges in recombine.c
+ * (nodemerge()), inorgl() and orglfree() for orgls; freecrum() takes a
+ * freed node off the list.  checkreapernodes() (CHECK_ALLOC) recounts them.
+ */
+/* Something in memory hangs below this crum (as a son of its father): its
+   sons, or, for an orgl crum of the granfilade, its orgl. */
+bool crumhasnode(typecorecrum *ptr) {
+    if (ptr->height > 0)
+        return ((typecuc *)ptr)->leftson != NULL;
+    return ptr->cenftype == GRAN && ((typecbc *)ptr)->cinfo.infotype == GRANORGL &&
+           ((typecbc *)ptr)->cinfo.granstuff.orglstuff.orglincore;
+}
+
+static bool ispoomapex(typecuc *ptr) {
+    return ptr->isapex && ptr->cenftype == POOM;
+}
+
+/* Whether ptr's node belongs on the candidate list: nothing in memory below
+   its sons, and something to free -- its sons, or a POOM apex's orgl. */
+static bool iscandidate(typecuc *ptr) {
+    return ptr->busysons == 0 && (ptr->leftson || ispoomapex(ptr));
+}
+
+static void nodeunlink(typecuc *ptr) {
+    if (ptr->nodenext == ptr) {
+        candidates = NULL;
+    }
+    else {
+        if (candidates == ptr)
+            candidates = ptr->nodenext;
+        ptr->nodenext->nodeprev = ptr->nodeprev;
+        ptr->nodeprev->nodenext = ptr->nodenext;
+    }
+    ptr->nodenext = ptr->nodeprev = NULL;
+    --ncandidates;
+}
+
+/* Put ptr's node on the candidate list (just behind the hand) or take it
+   off, as iscandidate() now says. */
+void nodeupdate(typecuc *ptr) {
+    bool want = iscandidate(ptr);
+
+    if (want && !ptr->nodenext) {
+        if (candidates) {
+            ptr->nodenext = candidates;
+            ptr->nodeprev = candidates->nodeprev;
+            candidates->nodeprev->nodenext = ptr;
+            candidates->nodeprev = ptr;
+        }
+        else {
+            candidates = ptr->nodenext = ptr->nodeprev = ptr;
+        }
+        ++ncandidates;
+    }
+    else if (!want && ptr->nodenext) {
+        nodeunlink(ptr);
+    }
+}
+
+/* One of father's sons gained (delta 1) or lost (-1) what hangs below it. */
+void nodebusysons(typecuc *father, INT delta) {
+    father->busysons += delta;
+    assert(father->busysons >= 0 && father->busysons <= father->numberofsons);
+    nodeupdate(father);
+}
+
+/* ptr has just gained its first son in memory (sonsin) or lost its last
+   (!sonsin): it counts in its father's busysons.  A POOM apex counts in
+   its father through its orgl crum's orglincore instead (inorgl(),
+   orglfree()), and the other apexes have no father. */
+void nodesonschanged(typecuc *ptr, bool sonsin) {
+    typecuc *father;
+
+    if (sonsin)
+        ptr->referenced = TRUE;
+    if (!ptr->isapex && (father = weakfindfather(ptr)))
+        nodebusysons(father, sonsin ? 1 : -1);
+    nodeupdate(ptr);
+}
+
+/* recombine.c spliced from's sons onto into's (from is freed next): their
+   counts go with them.  from's leftson still points at them, so disowning
+   from still finds it busy and corrects its father's count. */
+void nodemerge(typecuc *into, typecuc *from) {
+    into->busysons += from->busysons;
+    from->busysons = 0;
+    nodeupdate(into);
+}
+
+/* The node of ptr may be freed now: unmodified (between requests every
+   crum is, and the reaper may not write), not reserved, and nothing in it
+   reserved.  Reservations exist only during a request (reservnumber), so
+   the test that climbs to the apex for a pinned orgl and scans the sons
+   runs only then; between requests this is O(1). */
+static bool isreapable(typecuc *ptr) {
+    typecorecrum *p;
+
+    if (ptr->modified || ptr->reserved)
+        return FALSE;
+    if (ispoomapex(ptr) && !ptr->leftbroorfather)
+        return FALSE; /* a new orgl not yet in the granfilade */
+    if (reservnumber == 0)
+        return TRUE;
+    /* Nothing in an enfilade whose apex is reserved (an orgl a request is
+       using, pinorgl()), nor an orgl whose granfilade crum is reserved (by a
+       request working next to it, e.g. insertseq(); orglwritepart2()'s
+       reserve() of that crum then aborted). */
+    for (p = (typecorecrum *)ptr; p && !p->isapex; p = (typecorecrum *)weakfindfather(p))
+        ;
+    if (p && p->reserved)
+        return FALSE;
+    if (ispoomapex(ptr) && ptr->leftbroorfather->reserved)
+        return FALSE;
+    for (p = ptr->leftson; p; p = p->rightbro) {
+        if (p->reserved || p->modified)
+            return FALSE;
+    }
+    return TRUE;
+}
+
+/* Free ptr's node: its sons, or a POOM apex's whole orgl.  The father's
+   count goes down (disownnomodify(), orglfree()). */
+static void reap(typecuc *ptr) {
+    if (ispoomapex(ptr)) {
+        orglfree(ptr);
+        return;
+    }
+    if (ptr->sonorigin.diskblocknumber == DISKPTRNULL) {
+#if DEBUG_ALLOC
+        dump((typecorecrum *)ptr);
+#endif
+        gerror("reap: sons that were never written\n");
+    }
+    loaffree(ptr);
+}
+
+/* Free one node; FALSE if nothing could be reaped. */
 bool grimlyreap(void) {
-    typecorecrum *ptr;
-    int eh;
+    typecuc *ptr;
+    INT visits;
 
     /* Fixed: a recursion counter here could never report a recursive call
        (it was tested after its post-increment) and was decremented only on
        the successful path, so it grew forever.  The reaper is never
-       re-entered -- its only caller, ealloc(), does not call it while
-       ingrimreaper is set -- so the counter is gone and that is asserted. */
+       re-entered, and that is asserted. */
     assert(!ingrimreaper);
     ingrimreaper = TRUE;
-    if (!grimreaper) {
-        ingrimreaper = FALSE;
-        return (FALSE);
-    }
-    reapnumber = 0;
-    timesaroundreaper = 0;
-    for (ptr = grimreaper; grimreaper; grimreaper = (typecorecrum *)grimreaper->nextcrum) {
-        if (grimreaper == ptr) {
-            ++timesaroundreaper;
-        }
-        if (timesaroundreaper > 10) {
-            ingrimreaper = FALSE;
-            return (FALSE); /* nothing can be reaped now */
-        }
+    /* Two laps: the first may only clear reference bits. */
+    for (visits = 0; candidates && visits <= 2 * ncandidates; ++visits) {
+        ptr = candidates;
+        candidates = ptr->nodenext; /* ptr is now just behind the hand */
         ++xustats.reapvisits;
-        if (grimreaper->reserved) {
+        if (ptr->referenced) {
+            ptr->referenced = FALSE;
             continue;
         }
-        if (isreapable(&eh, grimreaper)) {
-            ++xustats.reaps;
-            reap(grimreaper);
-            reapnumber = 0;
-            timesaroundreaper = 0;
-            ingrimreaper = FALSE;
-            return (TRUE);
-        }
-        else {
-            if (eh) {
-                /*dump(grimreaper);*/
-            }
-        }
-        ++reapnumber;
-        if (grimreaper->age < AGEMAX)
-            grimreaper->age++;
+        if (!isreapable(ptr))
+            continue;
+        ++xustats.reaps;
+        reap(ptr);
+        ingrimreaper = FALSE;
+        return (TRUE);
     }
     ingrimreaper = FALSE;
-    return (FALSE);
+    return (FALSE); /* nothing can be reaped now */
 }
 
 /*
- * Between requests: once crum memory exceeds memory.crum_budget, free crums
+ * Between requests: once crum memory exceeds memory.crum_budget, free nodes
  * until it is within memory.crum_low_water percent of the budget or nothing
- * more can be reaped -- fewer, larger reaps, since the reaper's clock scan
- * costs time in proportion to the crums in memory.  It runs after the
- * request's checkpoint, so every crum is unmodified and reaping only frees
- * memory; a write to enf.enf here aborts (diskwritesforbidden).
+ * more can be reaped.  It runs after the request's checkpoint, so every
+ * crum is unmodified and reaping only frees memory; a write to enf.enf here
+ * aborts (diskwritesforbidden).
  */
 void reaptobudget(void) {
     bool forbidden = diskwritesforbidden;
     size_t lowwater = crumbudget / 100 * (size_t)crumlowwater;
 
+#if CHECK_ALLOC
+    checkreapernodes();
+#endif
     if (!crumbudget || crumbytesinuse <= crumbudget)
         return;
     diskwritesforbidden = TRUE;
-    while (crumbytesinuse > lowwater && grimreaper && grimlyreap())
+    while (crumbytesinuse > lowwater && grimlyreap())
         ;
     diskwritesforbidden = forbidden;
+#if CHECK_ALLOC
+    checkreapernodes();
+#endif
 }
 
-bool isreapable(int *fuckinap, typecorecrum *localreaper) {
-    register typecorecrum *p;
-    typecuc *father;
+/* CHECK_ALLOC: recount every node's busysons and check the candidate list
+   against iscandidate(). */
+void checkreapernodes(void) {
+    typecorecrum *ptr, *son;
+    typecuc *n;
+    INT busy, sons, expected = 0, listed = 0;
 
-    *fuckinap = 0;
-    if (!localreaper)
-        gerror("localreaper NULL\n");
-    if (localreaper->age < OLD || localreaper->reserved) {
-        *fuckinap = 1;
-        return (FALSE);
-    }
-    /* Nothing in an enfilade whose apex is reserved (an orgl a request is
-       using, pinorgl()). */
-    for (p = localreaper; p && !p->isapex; p = (typecorecrum *)weakfindfather(p))
-        ;
-    if (p && p->reserved)
-        return (FALSE);
-
-    if (localreaper->isapex) {
-        if (localreaper->cenftype != POOM) {
-            return (FALSE);
-        }
-        /* Fixed: an orgl whose granfilade crum is reserved (by a request
-           working next to it, e.g. insertseq()) was reaped anyway, and
-           orglwritepart2()'s reserve() of that crum aborted ("reserve
-           already reserved"; seen with small memory pools). */
-        if (localreaper->leftbroorfather && localreaper->leftbroorfather->reserved) {
-            return (FALSE);
-        }
-        if (localreaper->modified) {
-            if (!((typecuc *)localreaper)->leftson) {
+    if (allcrums) {
+        ptr = allcrums;
+        do {
+            if (ptr->height > 0) {
+                n = (typecuc *)ptr;
+                busy = sons = 0;
+                for (son = n->leftson; son; son = son->rightbro) {
+                    ++sons;
+                    if (crumhasnode(son))
+                        ++busy;
+                }
+                if (busy != n->busysons || (n->leftson && sons != n->numberofsons)) {
 #if DEBUG_ALLOC
-                dump(localreaper);
-                fprintf(stderr, "in isreapable modified and no son in apex");
+                    dump(ptr);
+                    fprintf(stderr, "busysons %" XU_PRId ", counted %" XU_PRId "\n", n->busysons,
+                            busy);
 #endif
-                return (FALSE);
-            }
-            for (p = ((typecuc *)localreaper)->leftson; p; p = p->rightbro) {
-                if (p->modified) {
-                    return (FALSE);
+                    gerror("checkreapernodes: a node's count of busy sons is wrong\n");
                 }
-
-                if (p->age < OLD || p->reserved) {
-                    return (FALSE);
-                }
-                if (p->height > 0 && ((typecuc *)p)->leftson) {
-                    return (FALSE);
-                }
-                if (p->height == 0 && p->cenftype == GRAN &&
-                    ((typecbc *)p)->cinfo.infotype == GRANORGL &&
-                    ((typecbc *)p)->cinfo.granstuff.orglstuff.orglincore) {
-                    return (FALSE);
-                }
-            }
-            return (TRUE);
-        }
-        else {
-            for (p = ((typecuc *)localreaper)->leftson; p; p = p->rightbro) {
-                if (p->modified) {
-                    return (FALSE);
-                }
-                if (p->age < OLD || p->reserved) {
-                    return (FALSE);
-                }
-                if (p->height > 0 && ((typecuc *)p)->leftson) {
-                    return (FALSE);
-                }
-                if (p->height == 0 && p->cenftype == GRAN &&
-                    ((typecbc *)p)->cinfo.infotype == GRANORGL &&
-                    ((typecbc *)p)->cinfo.granstuff.orglstuff.orglincore) {
-                    return (FALSE);
-                }
-            }
-            return (TRUE);
-        }
-    }
-    if (!localreaper) {
-        gerror("in isreapable localreaper is NULL\n");
-    }
-    father = weakfindfather(localreaper);
-    if (!father) {
+                if (iscandidate(n) != (n->nodenext != NULL)) {
 #if DEBUG_ALLOC
-        fprintf(stderr, "in isreapable no father !! \n");
+                    dump(ptr);
 #endif
-        return (FALSE);
-    }
-    /* Fixed: the sons of a reserved father were reaped (reap() writes and
-       frees the whole family, loaffree(father)).  findleftson() reserves a
-       father while inloaf() reads its sons, and every son varunpackloaf()
-       creates can run the reaper, which ages the sons already read until
-       they are OLD and then freed them: the father kept only the sons read
-       afterwards.  With a small crum budget the granfilade lost text crums
-       (and a later change of the father wrote the loss to disk).  Nothing
-       under a reserved father is reaped now. */
-    if (father->reserved) {
-        return (FALSE);
-    }
-    if (localreaper->height == 0) {
-        if (localreaper->cenftype == GRAN) {
-            if (((typecbc *)localreaper)->cinfo.infotype == GRANORGL) {
-                if (((typecbc *)localreaper)->cinfo.granstuff.orglstuff.orglincore) {
-                    return (FALSE);
+                    gerror("checkreapernodes: a node is wrongly on or off the candidate list\n");
                 }
+                if (iscandidate(n))
+                    ++expected;
             }
+            ptr = ptr->nextcrum;
         }
-        for (p = weakfindleftmostbro(localreaper); p; p = p->rightbro) {
-            if (p->age < OLD || p->reserved) {
-                return (FALSE);
-            }
-            if (p->height == 0 && p->cenftype == GRAN &&
-                ((typecbc *)p)->cinfo.infotype == GRANORGL &&
-                ((typecbc *)p)->cinfo.granstuff.orglstuff.orglincore) {
-                return (FALSE);
-            }
-        }
-        return (TRUE);
+        while (ptr != allcrums);
     }
-    else { /* != 0*/
-        if (father->modified) {
-            for (p = weakfindleftmostbro(localreaper); p; p = p->rightbro) {
-                if (p->modified) {
-                    return (FALSE);
-                }
-                if (p->age < OLD || p->reserved) {
-                    return (FALSE);
-                }
-                if (p->height > 0 && ((typecuc *)p)->leftson) {
-                    return (FALSE);
-                }
-            }
-            return (TRUE);
+    if ((n = candidates)) {
+        do {
+            if (n->nodenext->nodeprev != n || n->height <= 0)
+                gerror("checkreapernodes: the candidate list is broken\n");
+            ++listed;
+            n = n->nodenext;
         }
-        else /* if (!father->modified) */ {
-            for (p = weakfindleftmostbro(localreaper); p; p = p->rightbro) {
-                if (p->modified) {
-                    return (FALSE);
-                }
-                if (p->age < OLD || p->reserved) {
-                    return (FALSE);
-                }
-                if (p->height > 0 && ((typecuc *)p)->leftson) {
-                    return (FALSE);
-                }
-            }
-            return (TRUE);
-        }
+        while (n != candidates && listed <= expected);
     }
-}
-
-void reap(typecorecrum *localreaper) {
-    typecuc *temp;
-
-    if (!localreaper)
-        gerror("localreaper NULL0\n");
-    ++nreapings;
-    if (localreaper->isapex) {
-        temp = (typecuc *)localreaper->leftbroorfather;
-        grimreaper = grimreaper->nextcrum;
-        if (!temp) {
-            return;
-        }
-        orglwrite((typecbc *)temp);
-        if (!localreaper)
-            gerror("localreaper NULL2\n");
-        return;
-    }
-    temp = weakfindfather(localreaper);
-    if (!temp)
-        gerror("localreaper doesn't have a father\n");
-    if (!temp->leftson) {
-        grimreaper = grimreaper->nextcrum;
-        return;
-    }
-    subtreewrite(temp);
+    if (listed != expected || ncandidates != expected)
+        gerror("checkreapernodes: the candidate list has the wrong length\n");
 }
 
 void testforrejuvinate(register typecorecrum *ptr) {
@@ -427,7 +444,7 @@ void testforreservedness(char *msg) {
     INT numreserved = 0;
     bool first;
 
-    for (ptr = grimreaper, first = TRUE; ptr && (first ? TRUE : ptr != grimreaper);
+    for (ptr = allcrums, first = TRUE; ptr && (first ? TRUE : ptr != allcrums);
          ptr = ptr->nextcrum, first = FALSE)
         if (ptr->reserved) {
             ++numreserved;
@@ -474,11 +491,13 @@ void subtreefree(typecorecrum *ptr) {
 void freecrum(typecorecrum *ptr) {
     if (ptr->reserved)
         gerror("freecrum called with RESERVED crum.\n");
-    if (grimreaper == ptr) {
-        grimreaper = grimreaper->nextcrum;
+    if (ptr->height > 0 && ((typecuc *)ptr)->nodenext)
+        nodeunlink((typecuc *)ptr);
+    if (allcrums == ptr) {
+        allcrums = allcrums->nextcrum;
     }
-    if (grimreaper == ptr) {
-        grimreaper = NULL;
+    if (allcrums == ptr) {
+        allcrums = NULL;
     }
     ptr->nextcrum->prevcrum = ptr->prevcrum;
     ptr->prevcrum->nextcrum = ptr->nextcrum;
@@ -509,6 +528,9 @@ void loaffree(typecuc *father) {
    checkpoint for nothing and could not be reaped until then.  The apex is
    now detached from its orgl crum first. */
 void orglfree(typecuc *ptr) {
+    typecorecrum *orglcrum;
+    typecuc *father;
+
     if (!ptr)
         qerror("orglfree called with no orglptr.\n");
     if (!ptr->isapex)
@@ -516,9 +538,12 @@ void orglfree(typecuc *ptr) {
     if (((typecbc *)ptr->leftbroorfather)->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber ==
         DISKPTRNULL)
         qerror("orglfree called with unwritten-out orgl.\n");
-    ((typecbc *)ptr->leftbroorfather)->cinfo.granstuff.orglstuff.orglincore = FALSE;
-    ((typecbc *)ptr->leftbroorfather)->cinfo.granstuff.orglstuff.orglptr = NULL;
+    orglcrum = ptr->leftbroorfather;
+    ((typecbc *)orglcrum)->cinfo.granstuff.orglstuff.orglincore = FALSE;
+    ((typecbc *)orglcrum)->cinfo.granstuff.orglstuff.orglptr = NULL;
     ptr->leftbroorfather = NULL;
+    if ((father = weakfindfather(orglcrum))) /* not for writeenfilades()'s stack crum */
+        nodebusysons(father, -1);
     subtreefree((typecorecrum *)ptr);
 }
 
@@ -542,14 +567,14 @@ typecorecrum *createcrum(INT crumheight, INT enftype) {
     typecorecrum *ptr;
 
     ptr = createcruminternal(crumheight, enftype, (typecorecrum *)NULL);
-    if (grimreaper) {
-        ptr->nextcrum = grimreaper;
-        ptr->prevcrum = grimreaper->prevcrum;
-        grimreaper->prevcrum->nextcrum = ptr;
-        grimreaper->prevcrum = ptr;
+    if (allcrums) {
+        ptr->nextcrum = allcrums;
+        ptr->prevcrum = allcrums->prevcrum;
+        allcrums->prevcrum->nextcrum = ptr;
+        allcrums->prevcrum = ptr;
     }
     else {
-        grimreaper = ptr->nextcrum = ptr->prevcrum = ptr;
+        allcrums = ptr->nextcrum = ptr->prevcrum = ptr;
     }
     return (ptr);
 }
@@ -604,6 +629,9 @@ typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allo
         ((typecuc *)ptr)->numberofsons = 0;
         ((typecuc *)ptr)->leftson = NULL;
         ((typecuc *)ptr)->sonorigin.diskblocknumber = DISKPTRNULL;
+        ((typecuc *)ptr)->nodenext = ((typecuc *)ptr)->nodeprev = NULL;
+        ((typecuc *)ptr)->busysons = 0;
+        ((typecuc *)ptr)->referenced = TRUE;
     }
     else {
         if (enftype == GRAN) {

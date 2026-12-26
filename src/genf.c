@@ -16,6 +16,7 @@ bool is2dcrum(typecorecrum *ptr) {
 
 typecorecrum *getleftson(typecuc *ptr) {
     rejuvinateifnotRESERVED((typecorecrum *)ptr);
+    ptr->referenced = TRUE; /* the reaper's clock (credel.c) */
     ptr = (typecuc *)ptr->leftson;
     if (ptr) {
         rejuvinateifnotRESERVED((typecorecrum *)ptr);
@@ -190,6 +191,7 @@ typecorecrum *findleftson(register typecuc *ptr) {
         if (!oldreserved) /* zzz experimental zz */
             rejuvinate((typecorecrum *)ptr);
     }
+    ptr->referenced = TRUE; /* the reaper's clock (credel.c) */
     rejuvinateifnotRESERVED(ptr->leftson);
     return (ptr->leftson);
 }
@@ -262,6 +264,13 @@ void transferloaf(typecuc *from, typecuc *to) {
         ptr->leftbroorfather = (typecorecrum *)to;
     to->leftson = (typecorecrum *)ptr;
     from->leftson = NULL;
+    /* The reaper's counts go with the sons (credel.c). */
+    to->busysons = from->busysons;
+    from->busysons = 0;
+    if (ptr) {
+        nodesonschanged(from, FALSE);
+        nodesonschanged(to, TRUE);
+    }
 /*  to->sonorigin = from->sonorigin;
      from->sonorigin = DISKPTRNULL;
      */}
@@ -313,6 +322,8 @@ void disownnomodify(typecorecrum *crumptr) {
     }
     right = findrightbro(crumptr);
     father->numberofsons -= 1;
+    if (crumhasnode(crumptr))
+        --father->busysons; /* the reaper's count (credel.c) */
 
     if (crumptr->isleftmost) {
         father->leftson = right;
@@ -329,6 +340,10 @@ void disownnomodify(typecorecrum *crumptr) {
         }
     }
     crumptr->leftbroorfather = crumptr->rightbro = NULL;
+    if (father->leftson)
+        nodeupdate(father);
+    else
+        nodesonschanged(father, FALSE);
     /*  ivemodified(father) ; */ /*for now till we remove this*/
 }
 
@@ -339,6 +354,7 @@ void disownnomodify(typecorecrum *crumptr) {
 void adopt(typecorecrum *new, INT relative, typecorecrum *old) {
     typecuc *father;
     typecorecrum *left, *right;
+    bool hadsons;
 
     if (!new || !old)
         qerror("adopt with NULL\n");
@@ -391,6 +407,7 @@ void adopt(typecorecrum *new, INT relative, typecorecrum *old) {
 #endif
         qerror("height mismatch in adopt\n");
     }
+    hadsons = father->leftson != NULL;
     if (left) {
         left->rightbro = new;
         new->leftbroorfather = left;
@@ -409,6 +426,13 @@ void adopt(typecorecrum *new, INT relative, typecorecrum *old) {
     }
 
     ++father->numberofsons;
+    /* The reaper's counts (credel.c). */
+    if (crumhasnode(new))
+        ++father->busysons;
+    if (hadsons)
+        nodeupdate(father);
+    else
+        nodesonschanged(father, TRUE);
 }
 
 void ivemodified(typecorecrum *ptr) {

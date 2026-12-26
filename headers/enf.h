@@ -182,6 +182,15 @@ struct structcuc {
     typecorecrum *leftson;
     /* if no sons in core this == NULL */
     INT numberofsons;
+
+    /* The grim reaper's unit is a node: the sons of an upper crum (for a
+       POOM apex, its whole orgl), kept here in the father (credel.c,
+       docs/storage.md 2.8). */
+    struct structcuc *nodenext, *nodeprev; /* on the reaper's candidate list
+                                              (circular); NULL if not on it */
+    INT busysons;                          /* sons with something in memory below them (sons, or
+                        an orgl): a node is a candidate only at 0 */
+    bool referenced;                       /* descended into since the reaper's clock last passed */
 };
 typedef struct structcuc typecuc;
 

@@ -89,6 +89,7 @@ void eatbrossubtreeseq(typecuc *me) {
     bro->leftson->isleftmost = FALSE;
 
     me->numberofsons += bro->numberofsons;
+    nodemerge(me, bro);
     releaseorphans((typecorecrum *)bro, FALSE); /* bro's loaf is an orphan */
     disown((typecorecrum *)bro);
     freecrum((typecorecrum *)bro);
@@ -208,6 +209,7 @@ void eatbrossubtreend(typecuc *me, typecuc *bro) {
     bro->leftson->isleftmost = FALSE;
 
     me->numberofsons += bro->numberofsons;
+    nodemerge(me, bro);
     for (son = findleftson(me); son; son = findrightbro(son)) {
         setwisp(son);
     }

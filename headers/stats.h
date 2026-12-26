@@ -25,8 +25,8 @@
 
 typedef struct {
     uint64_t syncs;      /* syncenffile() calls (diskalloc.c), made or skipped */
-    uint64_t reapvisits; /* crums the reaper's clock looked at (credel.c) */
-    uint64_t reaps;      /* families (or orgls) it freed: reap() calls */
+    uint64_t reapvisits; /* nodes the reaper's clock looked at (credel.c) */
+    uint64_t reaps;      /* nodes (or orgls) it freed */
 } xustatcounters;
 
 extern xustatcounters xustats;

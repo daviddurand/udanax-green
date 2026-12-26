@@ -143,7 +143,7 @@ void inorgl(typecbc *granorglptr) {
 }
 void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     typediskloaf loaf;
-    typecuc *ptr;
+    typecuc *ptr, *father;
     UINT temp, temp2;
     char *loafp;
     INT size;
@@ -191,6 +191,11 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     ptr->leftbroorfather = (typecorecrum *)granorglptr;
     granorglptr->cinfo.granstuff.orglstuff.orglptr = (typecuc *)ptr;
     granorglptr->cinfo.granstuff.orglstuff.orglincore = TRUE;
+    /* The reaper's counts (credel.c): the orgl crum now has its orgl in
+       memory below it, and the orgl is a candidate until its sons are read. */
+    if ((father = weakfindfather(granorglptr))) /* initkluge()'s crum has none */
+        nodebusysons(father, 1);
+    nodeupdate(ptr);
 #if CHECK_DISK
     checkloafowner(granorglptr->cinfo.granstuff.orglstuff.diskorglptr, (typecorecrum *)ptr);
 #endif

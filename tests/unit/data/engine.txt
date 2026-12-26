@@ -52,8 +52,9 @@
 #                            checked): no checkpoint of theirs writes a
 #                            block of enf.enf twice, and none writes more
 #                            than MAX blocks (loaves, space map and slot)
-#   reap COUNT               run the grim reaper COUNT times (each writes
-#                            out and frees one crum that may be reaped)
+#   reap COUNT               run the grim reaper COUNT times (each frees
+#                            one node that may be reaped: a crum's sons
+#                            or a POOM's whole orgl)
 #   checktrees               run the consistency checks (test.c) on every
 #                            enfilade in core: granf, spanf, each POOM
 #   markblocks               remember how many blocks of enf.enf are in use

@@ -93,7 +93,6 @@ void checknothingmodified(void);
 void checktreesondisk(void);
 void hputinfo(typecbc *ptr, char **loafptrptr);
 void orglwrite(typecbc *orglcbcptr);
-void subtreewrite(typecuc *father);
 void checkmodifiednotthere(typecuc *father, char *string);
 
 /* correspond.c */
@@ -122,8 +121,12 @@ void efree(char *ptr);
 void initgrimreaper(void);
 bool grimlyreap(void);
 void reaptobudget(void);
-bool isreapable(int *fuckinap, typecorecrum *localreaper);
-void reap(typecorecrum *localreaper);
+bool crumhasnode(typecorecrum *ptr);
+void nodeupdate(typecuc *ptr);
+void nodebusysons(typecuc *father, INT delta);
+void nodesonschanged(typecuc *ptr, bool sonsin);
+void nodemerge(typecuc *into, typecuc *from);
+void checkreapernodes(void);
 void testforrejuvinate(typecorecrum *ptr);
 void funcrejuvinate(typecorecrum *ptr);
 void reserve(typecorecrum *ptr);

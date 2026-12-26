@@ -743,8 +743,8 @@ void dumpisagr(tumbler *offsetptr) {
 }
 
 typecorecrum *checkenftypes(typecuc *father, char *message) {
-    if (grimreaper == NULL)
-        fprintf(stderr, "grimreaper tests null");
+    if (allcrums == NULL)
+        fprintf(stderr, "allcrums tests null");
     return ((typecorecrum *)father);
     /*        if (!father) {
      fputs(stderr,message);
@@ -775,8 +775,8 @@ typecorecrum *checkenftypes(typecuc *father, char *message) {
 }
 
 typecorecrum *checkthebleedingcrum(typecorecrum *crumptr) {
-    if (grimreaper == NULL)
-        fprintf(stderr, "grimreaper tests null");
+    if (allcrums == NULL)
+        fprintf(stderr, "allcrums tests null");
     return (crumptr);
     /*        if(!crumptr){
      qerror("checkbleeding NULL crum");
