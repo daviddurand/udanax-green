@@ -41,6 +41,9 @@ Options for run:
   --out FILE                  results (JSON, default bench-results.json);
                               appended to, so runs can be split up
   --keep DIR                  keep the databases and stats files in DIR
+  --set KEY=VALUE             another backend setting (-o), e.g.
+                              memory.crum_low_water=90; repeatable, kept
+                              with the results
 """
 import argparse
 import bisect
@@ -291,8 +294,10 @@ def parse_stats(path):
     return config, rows, summary
 
 
-def run_backend(backend, data, cwd, budget, sync):
+def run_backend(backend, data, cwd, budget, sync, extra):
     args = [backend, "-o", "memory.crum_budget=%d" % budget, "-o", "stats.file=stats.tsv"]
+    for kv in extra:
+        args += ["-o", kv]
     if not sync:
         args += ["-o", "disk.unsafe_nosync=true"]
     start = time.monotonic()
@@ -382,7 +387,7 @@ def run_suite(a):
                         os.mkdir(d)
                         if phase not in ("load", "long"):
                             shutil.copy(os.path.join(base, "enf.enf"), d)
-                        r = run_backend(backend, make(), d, budget, a.sync)
+                        r = run_backend(backend, make(), d, budget, a.sync, a.set)
                         if phase == "load":
                             shutil.rmtree(base, ignore_errors=True)
                             shutil.copytree(d, base)
@@ -392,15 +397,16 @@ def run_suite(a):
                             shutil.copytree(d, k)
                         s = summarize(r)
                         s.update(size=size, block=block, budget_mb=budget_mb, phase=phase,
-                                 sync=a.sync, seed=a.seed,
+                                 sync=a.sync, seed=a.seed, settings=" ".join(a.set),
                                  long_n=a.long_n if size == "long" else None)
                         results = [x for x in results if not (
                             x["size"] == size and x["block"] == block and x["budget_mb"] == budget_mb
-                            and x["phase"] == phase and x["sync"] == a.sync)]
+                            and x["phase"] == phase and x["sync"] == a.sync
+                            and x.get("settings", "") == " ".join(a.set))]
                         results.append(s)
                         with open(a.out, "w") as f:
                             json.dump(results, f, indent=1)
-                        print("%-6s %5d B %4d MB %-9s %7d req  wall %7.1f s  cpu %6.1f s  "
+                        print(("%s " % " ".join(a.set) if a.set else "") + "%-6s %5d B %4d MB %-9s %7d req  wall %7.1f s  cpu %6.1f s  "
                               "reap %6.2f s (max %7.1f ms)  crum %6.1f MB  rss %6.1f MB  "
                               "enf %6.1f MB%s" % (size, block, budget_mb, phase, s["requests"],
                                                   s["wall_s"], s["cpu_s"], s["reap_s"],
@@ -416,14 +422,16 @@ def report(path):
     with open(path) as f:
         results = json.load(f)
     order = {"load": 0, "edit": 1, "read-hot": 2, "read-cold": 3, "links": 4, "long": 5}
-    results.sort(key=lambda x: (x["sync"], ["small", "medium", "long"].index(x["size"]),
+    for x in results:
+        x.setdefault("settings", "")
+    results.sort(key=lambda x: (x["sync"], x["settings"], ["small", "medium", "long"].index(x["size"]),
                                 order[x["phase"]], x["block"], x["budget_mb"]))
-    cols = [("size", "%s"), ("phase", "%s"), ("block", "%d"), ("budget MB", "%d"),
+    cols = [("size", "%s"), ("phase", "%s"), ("settings", "%s"), ("block", "%d"), ("budget MB", "%d"),
             ("requests", "%d"), ("wall s", "%.1f"), ("CPU s", "%.1f"), ("reap s", "%.2f"),
             ("reaps", "%d"), ("max reap ms", "%.1f"), ("p99 ms", "%.2f"),
             ("block reads", "%d"), ("writes/ckpt", "%.1f"), ("crum peak MB", "%.1f"),
             ("RSS MB", "%.1f"), ("enf.enf MB", "%.1f")]
-    keys = ["size", "phase", "block", "budget_mb", "requests", "wall_s", "cpu_s", "reap_s",
+    keys = ["size", "phase", "settings", "block", "budget_mb", "requests", "wall_s", "cpu_s", "reap_s",
             "reap_events", "max_reap_ms", "p99_ms", "reads", "writes_per_ckpt", "crum_peak_mb",
             "rss_mb", "enf_mb"]
     sync = None
@@ -449,6 +457,7 @@ def main():
     ap.add_argument("--sync", action="store_true")
     ap.add_argument("--out", default="bench-results.json")
     ap.add_argument("--keep")
+    ap.add_argument("--set", action="append", default=[])
     a = ap.parse_args()
     if a.cmd == "report":
         report(a.results or a.out)
