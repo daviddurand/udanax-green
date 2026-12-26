@@ -119,6 +119,7 @@
   "the count is tested only after the first link is taken, so asking for ": "Logic errors",
   "ispan2vspanset() returns its list pointer, never NULL, so a spec is ma": "Server robustness / security",
   "every item is taken for a V-spec: an I-span item of the client's specs": "Server robustness / security",
-  "ISPAN items from the caller's specset are linked into the result in pl": "Logic errors"
+  "ISPAN items from the caller's specset are linked into the result in pl": "Logic errors",
+  "vspanset2ispanset() (permute()) converts the V-span it is given and ev": "Logic errors"
  }
 }

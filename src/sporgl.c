@@ -54,6 +54,11 @@ typesporglset *vspanset2sporglset(typetask *taskptr, typeisa *docisa, typevspans
     if (!findorgl(taskptr, granf, docisa, &orgl, type)) {
         return (NULL);
     }
+    /* REVIEW(c17): vspanset2ispanset() (permute()) converts the V-span it is
+     * given and every one after it in the chain, and it is called for each
+     * V-span, so the k-th V-span is converted k times.  A V-spec of 3 spans
+     * in CREATELINK makes an end of 6 pieces (1.1, 1.3, 1.5, 1.3, 1.5,
+     * 1.5), which FOLLOWLINK and RETRIEVEENDSETS then report. */
     for (; vspanset; vspanset = vspanset->next) {
         (void)vspanset2ispanset(taskptr, orgl, vspanset, &ispanset);
         for (; ispanset; ispanset = ispanset->next) {
