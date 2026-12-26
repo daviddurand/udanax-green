@@ -227,6 +227,24 @@ in the middle of a request (item 2), are done: see docs/storage.md
     Item 35 (done) shortened the reaps themselves: at most 0.7 ms at 64 MB
     in the benchmarks, so this matters less now.
 
+## Links and version comparison
+
+40. **The link and version-comparison bugs** in docs/KNOWN_BUGS.md, the
+    largest group of logic errors left once the storage work is done:
+    specset handling that splices the caller's items into results in place
+    and corrupts the caller's list (`do2.c`, `sporgl.c:20`), conversions
+    that use one home document for every item (`sporgl.c:100`,
+    `spanf1.c:234`), FINDLINKS ignoring the home set (`sporgl.c:216`), a
+    duplicate at the tail of the link list (`spanf2.c:33`), and
+    SHOWRELATIONOF2VERSIONS ignoring every ispan after the first and
+    over-reporting the last pair (`correspond.c:46`, `:289`).  Some
+    interact (the specset bugs feed the others), so fix them as one item:
+    first the engine-level tests of item 18 for links and FINDDOCSCONTAINING
+    where they are missing, with an xfail case per note
+    (`NEW-sporgl.c:followlink-two-documents`, `NEW-sporgl.c:findlinks-home-set`
+    and `correspond.c:46` already exist in engine-edit.txt), then the fixes.
+    Related, not in scope: item 31 (the spanfilade only grows).
+
 ## Editing semantics
 
 27. **Rearrange cuts past the end of the text** are accepted: the text
