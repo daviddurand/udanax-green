@@ -337,6 +337,16 @@ typediskloafptr partialdiskalloc(INT size, const typeblockowner *owner, INT *new
                                     (INT)diskntohl(freeentry->partialdiskblocknumber));
         dlp.insidediskblocknumber =
             findandallocateinsidediskblocknumber(dlp.diskblocknumber, size, &loaf);
+        /* REVIEW(c17): findfreeenoughloafinbucket() offers a fresh block
+           by its free space alone, never by its loaf count, so small
+           loaves in a large block pass MAXLOAVESPERBLOCK and this aborts
+           the backend (an internal error, at the checkpoint of an ordinary
+           editing request).  Unreachable with 1 KB blocks and real crums
+           (a loaf would have to average under 10 bytes); with 4 KB blocks
+           the benchmarks hit it within a few thousand edits (TODO 33).  A
+           block with MAXLOAVESPERBLOCK loaves should leave the free
+           tables, as a full one does (disk.txt, loaves-per-block-limit, xfail
+           NEW-multiloaf.c:loaves-per-block).  TODO 36b removes loaves. */
         if (dlp.insidediskblocknumber > MAXLOAVESPERBLOCK) {
             gerror("partialdiskalloc insidediskblocknumber >100\n");
         }

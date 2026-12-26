@@ -1031,3 +1031,115 @@ scenario damaged-space-map
     rawwrite 3 5a
     reopen abort
 end
+
+# A fresh block is chosen for a loaf by its free space alone, not by its
+# loaf count: small loaves in a large block exceed MAXLOAVESPERBLOCK (100),
+# and partialdiskalloc() aborts.  With 1 KB blocks only loaves of 9 bytes
+# show it; with 4 KB blocks the benchmarks' ordinary loaves do (TODO 33).
+# Expected: a full block (by count) is not offered, the loaf goes to a
+# new block.
+scenario loaves-per-block-limit
+    open new
+    put L0 9 2.0 new
+    put L1 9 2.1 old
+    put L2 9 2.2 old
+    put L3 9 2.3 old
+    put L4 9 2.4 old
+    put L5 9 2.5 old
+    put L6 9 2.6 old
+    put L7 9 2.7 old
+    put L8 9 2.8 old
+    put L9 9 2.9 old
+    put L10 9 2.10 old
+    put L11 9 2.11 old
+    put L12 9 2.12 old
+    put L13 9 2.13 old
+    put L14 9 2.14 old
+    put L15 9 2.15 old
+    put L16 9 2.16 old
+    put L17 9 2.17 old
+    put L18 9 2.18 old
+    put L19 9 2.19 old
+    put L20 9 2.20 old
+    put L21 9 2.21 old
+    put L22 9 2.22 old
+    put L23 9 2.23 old
+    put L24 9 2.24 old
+    put L25 9 2.25 old
+    put L26 9 2.26 old
+    put L27 9 2.27 old
+    put L28 9 2.28 old
+    put L29 9 2.29 old
+    put L30 9 2.30 old
+    put L31 9 2.31 old
+    put L32 9 2.32 old
+    put L33 9 2.33 old
+    put L34 9 2.34 old
+    put L35 9 2.35 old
+    put L36 9 2.36 old
+    put L37 9 2.37 old
+    put L38 9 2.38 old
+    put L39 9 2.39 old
+    put L40 9 2.40 old
+    put L41 9 2.41 old
+    put L42 9 2.42 old
+    put L43 9 2.43 old
+    put L44 9 2.44 old
+    put L45 9 2.45 old
+    put L46 9 2.46 old
+    put L47 9 2.47 old
+    put L48 9 2.48 old
+    put L49 9 2.49 old
+    put L50 9 2.50 old
+    put L51 9 2.51 old
+    put L52 9 2.52 old
+    put L53 9 2.53 old
+    put L54 9 2.54 old
+    put L55 9 2.55 old
+    put L56 9 2.56 old
+    put L57 9 2.57 old
+    put L58 9 2.58 old
+    put L59 9 2.59 old
+    put L60 9 2.60 old
+    put L61 9 2.61 old
+    put L62 9 2.62 old
+    put L63 9 2.63 old
+    put L64 9 2.64 old
+    put L65 9 2.65 old
+    put L66 9 2.66 old
+    put L67 9 2.67 old
+    put L68 9 2.68 old
+    put L69 9 2.69 old
+    put L70 9 2.70 old
+    put L71 9 2.71 old
+    put L72 9 2.72 old
+    put L73 9 2.73 old
+    put L74 9 2.74 old
+    put L75 9 2.75 old
+    put L76 9 2.76 old
+    put L77 9 2.77 old
+    put L78 9 2.78 old
+    put L79 9 2.79 old
+    put L80 9 2.80 old
+    put L81 9 2.81 old
+    put L82 9 2.82 old
+    put L83 9 2.83 old
+    put L84 9 2.84 old
+    put L85 9 2.85 old
+    put L86 9 2.86 old
+    put L87 9 2.87 old
+    put L88 9 2.88 old
+    put L89 9 2.89 old
+    put L90 9 2.90 old
+    put L91 9 2.91 old
+    put L92 9 2.92 old
+    put L93 9 2.93 old
+    put L94 9 2.94 old
+    put L95 9 2.95 old
+    put L96 9 2.96 old
+    put L97 9 2.97 old
+    put L98 9 2.98 old
+    put L99 9 2.99 old
+    put L100 9 2.100 old
+    xfail NEW-multiloaf.c:loaves-per-block put L101 9 3.0 new
+end

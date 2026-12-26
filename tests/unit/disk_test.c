@@ -21,7 +21,7 @@
  * enftype (1) and numberofsons (2), then payload bytes (no refcount since
  * format 3).  The payload depends only on the loaf's tag.
  */
-#define MAXLOAVES 64
+#define MAXLOAVES 256
 #define HEADERBYTES 7 /* size (3) + isapex, height, enftype, numberofsons */
 #define NSONS 2
 

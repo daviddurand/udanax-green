@@ -34,6 +34,7 @@
   }
  ],
  "notes": {
+  "findfreeenoughloafinbucket() offers a fresh block by its free space al": "Logic errors",
   "disk space leaks: a block is freed only when all its loaves are dead, ": "Use-after-free / leaks / stale data",
   "the home set is ignored: `TRUE ||` makes every call search the default": "Logic errors",
   "wheretoputit is the original document, but docreatenewversion() expect": "Logic errors",
