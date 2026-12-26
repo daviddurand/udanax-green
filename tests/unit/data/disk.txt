@@ -1,7 +1,6 @@
 # Unit tests for the enf.enf disk layer: block bitmap (src/diskalloc.c),
-# loaves packed into blocks and the partial-free tables (src/multiloaf.c),
-# fresh and committed blocks and dead loaves (src/diskspace.c),
-# readloaf/writeloaf (src/disk.c) and the block cache
+# one node per block (src/disk.c), fresh and committed blocks, dead nodes
+# and the space map (src/diskspace.c) and the block cache
 # (src/cashedisk.c).  Run by build/.../disk_test.
 #
 # FORMAT
@@ -16,28 +15,35 @@
 #   '#' starts a comment; blank lines are ignored.  Step prefixes, as in
 #   tumbler.txt:  "xfail REF" (a known bug; REF names the REVIEW(c17) note
 #   as file:line from docs/KNOWN_BUGS.md, or NEW-... if there is none) and
-#   "w32"/"w64".  A last token "abort" means the step must abort().  Put a
+#   "w32"/"w64"; also "p11"/"p16"/"p32" for builds with that many tumbler
+#   places.  A last token "abort" means the step must abort().  Put a
 #   step that is expected to abort or crash last in its scenario: the rest
 #   of the scenario cannot run after it.
 #
-# LAYOUT of a new enf.enf (both word sizes): blocks 0 and 1 are the two
-# checkpoint slots; diskalloc() hands out the lowest free block from 2 up,
-# or grows the file.  A checkpoint writes the blocks of the space map (the
-# blocks with loaves) that changed into the lowest free blocks, before
-# freeing the ones they replace: a small map is one leaf of 63 blocks, one
-# block; a checkpoint that changes nothing writes no map block.  A block below the high-water mark that the
-# map does not list is free after a reopen -- so a block allocated but
-# given no loaves does not survive one.  A new file gets checkpoint 1 (in
-# slot 1, no map); each close writes the next one, alternating slots.
-# Block numbers below are literal.
+# LAYOUT of a new enf.enf (both word sizes; the file assumes 1 KB blocks):
+# blocks 0 and 1 are the two checkpoint slots; diskalloc() hands out the
+# lowest free block from 2 up, or grows the file.  Every block that holds a
+# node holds exactly one: the block's owner (1 byte for the granfilade and
+# the spanfilade, an address for a document), then the node.  A disk pointer
+# is the block number.  A node always goes into a NEW block, which is fresh
+# until the next checkpoint; a committed block is never written.  The space
+# map has one bit for each block that holds a node, in leaves of 8096
+# blocks (mapgeometry makes smaller ones).  A checkpoint writes the fresh
+# node blocks, then the space-map blocks that changed into the lowest free
+# blocks (before freeing the ones they replace), then the slot; a checkpoint
+# that changes nothing writes no map block.  A block below the high-water
+# mark that the map does not list is free after a reopen -- so a block
+# allocated but given no node does not survive one.  A new file gets
+# checkpoint 1 (in slot 1, no map); each close writes the next one,
+# alternating slots.  Block numbers below are literal.
 #
 # OPERATIONS
 #   open new|existing       initenffile(); says whether enf.enf existed
 #   close                   writecheckpoint(), then closediskfile()
 #   reopen new|existing     simulate a restart after "close": forget all
-#                           in-memory state (header, cache, free tables,
-#                           which blocks are fresh) and
-#                           read enf.enf again the way initenffile() does
+#                           in-memory state (header, cache, which blocks are
+#                           fresh) and read enf.enf again the way
+#                           initenffile() does
 #   sequence N              the checkpoint sequence number
 #   corruptslot N           overwrite checkpoint slot N (0 or 1) with
 #                           garbage
@@ -51,49 +57,37 @@
 #   diskread N HEX          actuallyreadrawloaf() (bypasses the cache)
 #   cached N BOOL           blockisinhash(N) says the block is cached
 #   dropcache               inithash(): empty the cache
-#   put NAME SIZE B.I new|old
-#                           partialdiskalloc(SIZE) returns block B, loaf I
-#                           inside it, in a new or an existing block; then
-#                           writeloaf() a SIZE-byte loaf named NAME (header
-#                           like corediskout.c packs)
-#   putmany COUNT SIZE FIRST  COUNT such loaves, each in a new block,
-#                           in blocks FIRST, FIRST+1, ...
-#   fillall SIZE COUNT      put SIZE-byte loaves until one needs a new block;
-#                           COUNT went into existing blocks
-#   get NAME                readloaf() gives back exactly NAME's bytes
-#   rewrite NAME            writeloaf() new contents over NAME, in place
-#   count B N               the block's numberofunterloafs is N
-#   live B N                numberofliveunterloafs() of block B is N
-#   fits SIZE B|none        findfreeenoughloafinbucket(SIZE): the partial
-#                           block it would use (best fit by 50-byte bucket:
-#                           only blocks whose free space is in a HIGHER
-#                           bucket than SIZE are considered)
-#   readat B.I              readloaf() at an arbitrary location
-#   inside B I OFF|none     findinsideloaf(): byte offset of loaf I in block B
-#   loafend B OFF|none      findendofunterloafs(): offset after the last loaf
-#   dealloc B I N           deallocateinloaf() of loaf I returns N (bytes
-#                           freed); the block is written back
-#   addfree B SPACE         addtofreediskstructures() with a raw entry
-#   resize NAME SIZE        writeloaf() new contents of SIZE bytes over NAME,
-#                           in place
+#   owner granf|spanf|ADDRESS
+#                           the owner of the nodes put stores from now on
+#                           (the granfilade at first)
+#   put NAME SIZE B         writenewnode() of a test node named NAME whose
+#                           SIZE bytes (counted after the owner: 4 header
+#                           humbers and the payload, at least 4) go into
+#                           block B, the lowest free one
+#   putmany COUNT SIZE FIRST  COUNT such nodes, in blocks FIRST, FIRST+1, ...
+#   get NAME                readnodeblock() gives back NAME's whole block,
+#                           its node after the owner
+#   readat B                readnodeblock() of block B (aborts if its owner
+#                           is corrupt)
+#   blockowner B OWNER OFFSET
+#                           block B records OWNER, and its node starts at
+#                           byte OFFSET (the length of the owner: 1 for
+#                           granf and spanf)
 #   truncate BYTES          cut enf.enf to BYTES bytes
 #   checkpoint              writecheckpoint(): the fresh blocks become
-#                           committed, blocks whose loaves are all dead are
-#                           freed
-#   kill NAME               spacekillloaf(): NAME's loaf is dead
+#                           committed, the dead committed blocks are freed
+#   kill NAME               spacekillblock(): NAME's node is dead (a fresh
+#                           block is freed at once, a committed one when the
+#                           next checkpoint is durable); aborts for a block
+#                           that holds no node, or killed twice
 #   mapgeometry L F         a new enf.enf (before "open new") gets a space
 #                           map with leaves of L blocks and index blocks of
 #                           F children (a reopened file keeps its own)
 #   maplevel N              the space map's root is at level N (0: a leaf)
 #   mapwrites N             the last checkpoint wrote N space-map blocks
-#   space B STATE LOAVES BYTES
-#                           spacestate(): block B is fresh, committed or
-#                           unknown (free, or not touched since opening),
-#                           with LOAVES live loaves of BYTES bytes
-#
-# Partly filled blocks are packed only until the next checkpoint: after
-# it, every new loaf goes to a new block, and no committed block is ever
-# written (writeloaf() aborts).
+#   space B STATE           spacestate(): block B is fresh or committed (it
+#                           holds a node) or unknown (it holds none: free,
+#                           dead, raw or a map block)
 
 # ------------------------------------------------------ allocating blocks
 
@@ -201,13 +195,13 @@ end
 
 # ----------------------------------------------- the space map (reopen)
 
-# Blocks with loaves survive a reopen; the space map lists them.  The
+# Blocks with nodes survive a reopen; the space map lists them.  The
 # first checkpoint's map goes into block 4, the second's into 5 (4 is
 # still the last checkpoint's map while 5 is written), then 4 is free.
 scenario blocks-survive-reopen
     open new
-    put A 600 2.0 new
-    put B 600 3.0 new
+    put A 600 2
+    put B 600 3
     close
     reopen existing
     sequence 2
@@ -217,8 +211,8 @@ scenario blocks-survive-reopen
     good 5 false
     get A
     get B
-    space 2 committed 1 600
-    put C 600 5.0 new
+    space 2 committed
+    put C 600 5
     close
     reopen existing
     good 4 false                    # the first map, freed
@@ -226,7 +220,7 @@ scenario blocks-survive-reopen
     get C
 end
 
-# A block allocated but given no loaves is not in the space map: after a
+# A block allocated but holding no node is not in the space map: after a
 # reopen it is free.
 scenario raw-blocks-do-not-survive-reopen
     open new
@@ -240,7 +234,7 @@ end
 
 scenario close-writes-a-checkpoint
     open new
-    put A 100 2.0 new
+    put A 100 2
     close
     sequence 2
     filesize 4096                   # blocks 0 to 3: the map is block 3
@@ -271,9 +265,27 @@ scenario no-valid-slot
     reopen abort
 end
 
+# With 1 KB blocks a leaf of the space map holds one bit for each of 8096
+# blocks, so 300 nodes need one map block, a leaf that is the root.
+scenario many-blocks-survive-reopen
+    open new
+    putmany 300 600 2
+    close
+    mapwrites 1
+    maplevel 0
+    reopen existing
+    maplevel 0
+    good 2 true
+    good 301 true
+    good 302 true                   # the space map
+    good 303 false
+    space 301 committed
+end
+
 # A space map of several blocks: 300 blocks in use, in five leaves of 63
 # blocks (blocks 302 to 306) under a root index block (307).
-scenario many-blocks-survive-reopen
+scenario many-leaves-survive-reopen
+    mapgeometry 63 253
     open new
     putmany 300 600 2
     close
@@ -286,9 +298,7 @@ scenario many-blocks-survive-reopen
     good 302 true                   # the space map: blocks 302 to 307
     good 307 true
     good 308 false
-    count 2 1
-    count 301 1
-    space 301 committed 1 600
+    space 301 committed
 end
 
 # ------------------------------------- the space map's tree (TODO 32)
@@ -305,14 +315,14 @@ end
 scenario map-tree-survives-reopen
     mapgeometry 2 2
     open new
-    put A 600 2.0 new
-    put B 600 3.0 new
-    put C 600 4.0 new
-    put D 600 5.0 new
-    put E 600 6.0 new
-    put F 600 7.0 new
-    put G 600 8.0 new
-    put H 600 9.0 new
+    put A 600 2
+    put B 600 3
+    put C 600 4
+    put D 600 5
+    put E 600 6
+    put F 600 7
+    put G 600 8
+    put H 600 9
     checkpoint
     mapwrites 10
     maplevel 3
@@ -325,7 +335,7 @@ scenario map-tree-survives-reopen
     good 10 true                    # the map
     good 19 true
     good 20 false
-    space 9 committed 1 600
+    space 9 committed
     get A
     get H
 end
@@ -334,14 +344,14 @@ end
 scenario map-unchanged-is-not-rewritten
     mapgeometry 2 2
     open new
-    put A 600 2.0 new
-    put B 600 3.0 new
-    put C 600 4.0 new
-    put D 600 5.0 new
-    put E 600 6.0 new
-    put F 600 7.0 new
-    put G 600 8.0 new
-    put H 600 9.0 new
+    put A 600 2
+    put B 600 3
+    put C 600 4
+    put D 600 5
+    put E 600 6
+    put F 600 7
+    put G 600 8
+    put H 600 9
     checkpoint
     mapwrites 10
     checkpoint
@@ -356,18 +366,18 @@ end
 # One changed block: its leaf and the path above it are rewritten (4
 # blocks, into 20 to 23, the lowest free), and the blocks they replace
 # (leaf 10, index blocks 14 and 17, root 19) are freed with A's block 2,
-# whose only loaf is dead.
+# whose node is dead.
 scenario map-rewrites-one-path
     mapgeometry 2 2
     open new
-    put A 600 2.0 new
-    put B 600 3.0 new
-    put C 600 4.0 new
-    put D 600 5.0 new
-    put E 600 6.0 new
-    put F 600 7.0 new
-    put G 600 8.0 new
-    put H 600 9.0 new
+    put A 600 2
+    put B 600 3
+    put C 600 4
+    put D 600 5
+    put E 600 6
+    put F 600 7
+    put G 600 8
+    put H 600 9
     checkpoint
     kill A
     checkpoint
@@ -397,18 +407,18 @@ end
 scenario map-grows-a-level
     mapgeometry 2 2
     open new
-    put A 600 2.0 new
-    put B 600 3.0 new
-    put C 600 4.0 new
-    put D 600 5.0 new
-    put E 600 6.0 new
-    put F 600 7.0 new
-    put G 600 8.0 new
-    put H 600 9.0 new
+    put A 600 2
+    put B 600 3
+    put C 600 4
+    put D 600 5
+    put E 600 6
+    put F 600 7
+    put G 600 8
+    put H 600 9
     close
     mapgeometry 63 253
     reopen existing
-    put I 600 20.0 new
+    put I 600 20
     checkpoint
     mapwrites 5
     maplevel 4
@@ -426,9 +436,9 @@ end
 scenario map-empties
     mapgeometry 2 2
     open new
-    put A 600 2.0 new
-    put B 600 3.0 new
-    put C 600 4.0 new
+    put A 600 2
+    put B 600 3
+    put C 600 4
     checkpoint                      # leaves 1 and 2, index blocks, root
     mapwrites 5
     kill A
@@ -453,14 +463,14 @@ end
 scenario map-damaged-root
     mapgeometry 2 2
     open new
-    put A 600 2.0 new
-    put B 600 3.0 new
-    put C 600 4.0 new
-    put D 600 5.0 new
-    put E 600 6.0 new
-    put F 600 7.0 new
-    put G 600 8.0 new
-    put H 600 9.0 new
+    put A 600 2
+    put B 600 3
+    put C 600 4
+    put D 600 5
+    put E 600 6
+    put F 600 7
+    put G 600 8
+    put H 600 9
     checkpoint
     rawwrite 19 5a
     reopen abort
@@ -468,14 +478,14 @@ end
 scenario map-damaged-leaf
     mapgeometry 2 2
     open new
-    put A 600 2.0 new
-    put B 600 3.0 new
-    put C 600 4.0 new
-    put D 600 5.0 new
-    put E 600 6.0 new
-    put F 600 7.0 new
-    put G 600 8.0 new
-    put H 600 9.0 new
+    put A 600 2
+    put B 600 3
+    put C 600 4
+    put D 600 5
+    put E 600 6
+    put F 600 7
+    put G 600 8
+    put H 600 9
     checkpoint
     rawwrite 12 5a
     reopen abort
@@ -576,56 +586,42 @@ scenario read-freed-block-uncached
     rawread 2 abort
 end
 
-# ------------------------------------------- loaves and partial blocks
+# ---------------------------------------------------------- nodes in blocks
 
-scenario one-loaf
+scenario one-node
     open new
-    put A 100 2.0 new
+    put A 100 2
     get A
-    count 2 1
-    live 2 1
     good 2 true
-    fits 50 2                       # 918 bytes free
-    fits 899 2
-    fits 900 none                   # 918 is in the same 50-byte bucket
+    space 2 fresh
+    blockowner 2 granf 1
+    good 3 false
 end
 
-scenario three-loaves-in-one-block
+# Each node goes into a block of its own, however small.
+scenario one-node-per-block
     open new
-    put A 100 2.0 new
-    put B 200 2.1 old
-    put C 300 2.2 old
-    count 2 3
-    live 2 3
+    put A 100 2
+    put B 200 3
+    put C 300 4
     get A
     get B
     get C
-    put D 500 3.0 new  # only 418 bytes left in 56
-    put E 300 2.3 old
-    put F 300 3.1 old
-    get A
-    get B
-    get C
-    get D
-    get E
-    get F
-    count 2 4
-    count 3 2
+    good 5 false
 end
 
-scenario loaves-survive-reopen
+scenario nodes-survive-reopen
     open new
-    put A 100 2.0 new
-    put B 150 2.1 old
-    put C 800 3.0 new
+    put A 100 2
+    put B 150 3
+    put C 800 4
     close
     reopen existing
     get A
     get B
     get C
-    fits 100 none                   # committed blocks are not packed
-    put D 100 5.0 new               # 4 is the space map
-    put E 60 5.1 old
+    put D 100 6                     # 5 is the space map
+    put E 60 7
     close
     reopen existing
     get A
@@ -633,365 +629,207 @@ scenario loaves-survive-reopen
     get C
     get D
     get E
-    count 2 2
-    count 3 1
-    count 5 2
+    space 2 committed
+    space 7 committed
 end
 
-# The largest loaf (MAXUNTERLOAFSPACE: 952, 927 or 847 bytes with 11, 16
-# or 32 tumbler places) fits any block, whatever the length of its owner's
-# address; a granfilade block (a one-byte owner) has 65, 90 or 170 bytes
-# left.  (Best fit only offers a block whose free space is in a higher
-# 50-byte bucket than the loaf.)
-scenario full-block
+# The smallest node is its four header humbers.
+scenario smallest-node
     open new
-    p11 put A 952 2.0 new
-    p16 put A 927 2.0 new
-    p32 put A 847 2.0 new
+    put A 4 2
     get A
-    blockowner 2 granf 7
-    put B 10 2.1 old                # 55, 80 or 160 bytes left
-    p11 fits 49 2
-    p11 fits 50 none
-    p16 fits 49 2
-    p16 fits 50 none
-    p32 fits 149 2
-    p32 fits 150 none
-    get A
-    get B
 end
 
-scenario documents-and-granf-do-not-share-blocks
+# A node may fill the block exactly after its owner (a one-byte owner for
+# the granfilade).
+scenario node-filling-a-block-exactly
     open new
-    put A 100 2.0 new
+    put A 1023 2
+    get A
+    close
+    reopen existing
+    get A
+end
+
+# A block's owner is recorded in the block: nodes of different owners are
+# in different blocks (each node has its own anyway).
+scenario owners-are-recorded
+    open new
+    put A 100 2
     owner 1.1.0.1.0.1
-    put B 100 3.0 new
-    blockowner 3 1.1.0.1.0.1 15
-    put C 100 3.1 old
+    put B 100 3
+    blockowner 3 1.1.0.1.0.1 9
+    put C 100 4
     owner 1.1.0.1.0.2
-    put D 100 4.0 new
+    put D 100 5
     owner granf
-    put E 100 2.1 old
+    put E 100 6
     owner spanf
-    put F 100 5.0 new
-    blockowner 5 spanf 7
+    put F 100 7
+    blockowner 7 spanf 1
     get A
     get B
     get C
     get D
     get E
     get F
-    blockowner 2 granf 7
+    blockowner 2 granf 1
+    blockowner 6 granf 1
+    blockowner 4 1.1.0.1.0.1 9
+    blockowner 5 1.1.0.1.0.2 9
+    close
+    reopen existing
+    blockowner 5 1.1.0.1.0.2 9
+    get D
 end
 
 # An address of the most places, each of the largest digit, takes the most
-# room in the header; the largest loaf still fits after it.
+# room in front of the node; the largest node still fits after it.
 scenario longest-owner
     open new
     p11 owner 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647
-    p11 put A 952 2.0 new
-    p11 blockowner 2 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647 64
+    p11 put A 966 2
+    p11 blockowner 2 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647 58
     p16 owner 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647
-    p16 put A 927 2.0 new
-    p16 blockowner 2 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647 89
+    p16 put A 941 2
+    p16 blockowner 2 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647 83
     p32 owner 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647
-    p32 put A 847 2.0 new
-    p32 blockowner 2 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647 170
+    p32 put A 860 2
+    p32 blockowner 2 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.2147483647 164
     get A
 end
 
-scenario small-loaves-fill-a-block
-    open new
-    put A 50 2.0 new
-    put B 50 2.1 old
-    put C 50 2.2 old
-    put D 50 2.3 old
-    put E 50 2.4 old
-    get A
-    get C
-    get E
-    live 2 5
-end
+# ------------------------------------------------------------- dead nodes
 
-scenario loaf-ending-6-bytes-before-block-end
-    open new
-    put A 517 2.0 new  # 500 bytes free
-    put B 493 2.1 old
-    get A
-    get B
-end
-
-# A loaf ending within 6 bytes of the end of its block used to lose its
-# tail (writeloaf() copied 6 bytes less than partialdiskalloc() gave out).
-scenario loaf-filling-a-block-exactly
-    open new
-    put A 517 2.0 new  # 500 bytes free
-    put B 499 2.1 old
-    get A
-    get B
-end
-
-# Rewriting a loaf in place must not change the number of loaves in the
-# block, nor touch the loaves after it (both used to happen).
-scenario rewrite-only-loaf
-    open new
-    put A 100 2.0 new
-    rewrite A
-    get A
-    count 2 1
-end
-
-scenario rewrite-first-of-two
-    open new
-    put A 100 2.0 new
-    put B 100 2.1 old
-    rewrite A
-    get A
-    count 2 2
-    get B
-end
-
-# ---------------------------------------------- the partial-free table
-
-# The partial-free table is no longer saved: after a restart (or any
-# checkpoint) nothing more is packed into the blocks already used.
-scenario committed-blocks-are-not-packed
-    open new
-    putmany 126 600 2               # 418 bytes free in each block
-    fillall 349 126                 # before a checkpoint: packed
-    close
-    reopen existing
-    fillall 349 0                   # after: never
-end
-
-scenario checkpoint-stops-packing
-    open new
-    put A 100 2.0 new
-    space 2 fresh 1 100
-    checkpoint
-    space 2 committed 1 100
-    fits 100 none
-    put B 100 4.0 new               # 3 is the space map
-    put C 100 4.1 old
-    space 4 fresh 2 200
-end
-
-scenario rewriting-a-committed-loaf-aborts
-    open new
-    put A 100 2.0 new
-    rewrite A                       # fresh: in place
-    get A
-    checkpoint
-    rewrite A abort
-end
-
-# ------------------------------------------------------- dead loaves
-
-# A fresh block whose loaves are all dead is freed at once: the last
-# checkpoint never used it.
+# A fresh block is freed at once: the last checkpoint never used it.
 scenario dead-fresh-block-freed-at-once
     open new
-    put A 100 2.0 new
-    put B 200 2.1 old
+    put A 100 2
+    put B 200 3
     kill A
-    space 2 fresh 1 200
-    good 2 true
-    kill B
     good 2 false
-    space 2 unknown 0 0
-    put C 100 2.0 new               # reused at once
+    space 2 unknown
+    space 3 fresh
+    put C 100 2                     # reused at once
+    kill B
+    kill C
+    good 2 false
+    good 3 false
+    alloc 2
 end
 
 # A committed one only once the next checkpoint is durable.
 scenario dead-committed-block-freed-after-checkpoint
     open new
-    put A 100 2.0 new
-    put B 200 2.1 old
-    checkpoint
+    put A 100 2
+    put B 200 3
+    checkpoint                      # the map is block 4
     kill A
     kill B
-    space 2 committed 0 0
+    space 2 unknown
     good 2 true                     # the last checkpoint may still use it
-    put C 100 4.0 new               # 3 is the space map
+    good 3 true
+    put C 100 5                     # not 2 or 3
     checkpoint
     good 2 false
-    put D 100 2.0 new
+    good 3 false
+    put D 100 2
 end
 
-# After a restart the space map says which loaves are dead.
-scenario dead-loaf-after-restart
+# After a restart the space map says which nodes are alive.
+scenario dead-block-after-restart
     open new
-    put A 100 2.0 new
-    put B 200 2.1 old
+    put A 100 2
+    put B 200 3
     checkpoint
     kill B
     close
     reopen existing
-    space 2 committed 1 100
+    space 2 committed
+    space 3 unknown
+    good 3 false
     kill B abort
 end
 
-scenario dead-loaves-free-a-block-after-restart
+scenario dead-block-freed-after-restart
     open new
-    put A 100 2.0 new
-    put B 200 2.1 old
+    put A 100 2
+    put B 200 3
     close
     reopen existing
-    space 2 committed 2 300
+    space 2 committed
+    space 3 committed
     kill B
-    space 2 committed 1 100
+    space 3 unknown
+    good 3 true                     # until the next checkpoint
+    checkpoint
+    good 3 false
+    good 2 true
+    get A
+end
+
+# One dead node does not keep another's block (nodes share none).
+scenario live-neighbour-is-kept
+    open new
+    put A 100 2
+    put B 200 3
+    checkpoint
     kill A
     checkpoint
     good 2 false
-end
-
-scenario partly-dead-block-is-kept
-    open new
-    put A 100 2.0 new
-    put B 200 2.1 old
-    checkpoint
-    kill A
-    checkpoint
-    good 2 true
+    good 3 true
     get B
-    space 2 committed 1 200
+    space 3 committed
 end
 
 scenario killing-twice-aborts
     open new
-    put A 100 2.0 new
-    put B 100 2.1 old
+    put A 100 2
+    put B 100 3
     kill A
     kill A abort
 end
 
-# A free-table entry claiming more space than a block holds (e.g. from a
-# corrupt table) is dropped instead of indexing past the bucket table.
-scenario free-table-bad-entry
+scenario killing-a-committed-block-twice-aborts
     open new
-    p11 put A 952 2.0 new           # fresh, at most 170 bytes free
-    p16 put A 927 2.0 new
-    p32 put A 847 2.0 new
-    addfree 2 2000
-    fits 200 none
-    addfree 2 65535
-    fits 200 none
-    addfree 2 1017                  # the most an empty block has
-    fits 200 2
+    put A 100 2
+    checkpoint
+    kill A
+    kill A abort
 end
 
-# ------------------------------------------------- loaves that do not fit
-
-# A loaf may have at most MAXUNTERLOAFSPACE bytes (so that it fits a block
-# whatever its owner); a bigger loaf used to make the free space negative
-# (an out-of-bounds bucket index) and was truncated.
-scenario loaf-over-the-largest-aborts-p11
+# A block that holds no node (a raw one) is not listed: A's block was freed
+# and handed out again without a node in it.
+scenario killing-a-block-with-no-node-aborts
     open new
-    p11 put A 953 abort
+    put A 100 2
+    kill A
+    alloc 2
+    rawwrite 2 11
+    kill A abort
 end
 
-scenario loaf-over-the-largest-aborts-p16
-    open new
-    p16 put A 928 abort
-end
+# --------------------------------------------------------- damaged blocks
 
-scenario loaf-over-the-largest-aborts-p32
-    open new
-    p32 put A 848 abort
-end
-
-scenario loaf-over-the-largest-after-others-aborts
-    open new
-    put A 100 2.0 new
-    put B 1200 abort
-end
-
-# ------------------------------------------- finding loaves inside a block
-
-# findinsideloaf() returns NULL for an index past the last loaf (it used to
-# return a pointer into the free space, which readloaf() decoded as a loaf).
-scenario find-inside-past-the-end
-    open new
-    put A 100 2.0 new
-    put B 200 2.1 old
-    inside 2 0 7                    # after the 7-byte header (granf owner)
-    inside 2 1 107
-    inside 2 2 none
-    inside 2 50 none
-    inside 2 -1 none
-    loafend 2 307
-    readat 2.2 abort
-end
-
-# A block whose header is garbage: the walkers find no loaves instead of
-# reading past the block.  (0x7f is no owner kind.)
+# A block whose owner byte is garbage is not a node's: reading it stops the
+# backend.  (0x7f is no owner kind.)
 scenario corrupt-block
     open new
     alloc 2
-    rawwrite 2 7f                   # count 0x7f7f, owner kind 0x7f
-    inside 2 0 none
-    inside 2 8 none
-    live 2 0
-    loafend 2 none
-    readat 2.20 abort
+    rawwrite 2 7f
+    readat 2 abort
 end
 
-# ------------------------------------------------ rewriting loaves in place
-
-scenario rewrite-growing-loaf
+scenario corrupt-block-owner-of-a-node
     open new
-    put A 100 2.0 new
-    put B 100 2.1 old
-    put C 100 2.2 old
-    fits 690 2                      # 718 bytes free
-    resize A 150
-    get A
-    get B
-    get C
-    count 2 3
-    fits 690 none                   # 668 bytes free
-    fits 640 2
-    close
-    reopen existing
-    get A
-    get B
-    get C
+    put A 100 2
+    rawwrite 2 7f
+    get A abort
 end
 
-scenario rewrite-shrinking-loaf
+scenario read-a-free-block-aborts
     open new
-    put A 100 2.0 new
-    put B 100 2.1 old
-    put C 100 2.2 old
-    resize B 40
-    get A
-    get B
-    get C
-    count 2 3
-    fits 740 2                      # 778 bytes free (718 before)
-    put D 745 2.3 old
-    get C
-    get D
-end
-
-scenario rewrite-that-does-not-fit-aborts
-    open new
-    put A 517 2.0 new
-    put B 499 2.1 old  # one byte left
-    resize A 519 abort
-end
-
-# deallocateinloaf() (used only by the disabled newpartialdiskfree()) used
-# to copy from past the end of the block.
-scenario deallocate-in-loaf
-    open new
-    put A 517 2.0 new
-    put B 499 2.1 old
-    dealloc 2 0 516
-    get B
-    live 2 1
-    dealloc 2 1 498
-    live 2 0
+    readat 2 abort
 end
 
 # ------------------------------------------------------ a truncated file
@@ -1001,11 +839,11 @@ end
 # Three checkpoints put the map back into block 3, before B's block 4 (the
 # third must change something: a checkpoint that changes nothing writes no
 # map block).
-scenario truncated-loaf-block
+scenario truncated-node-block
     open new
-    put A 100 2.0 new
+    put A 100 2
     checkpoint                      # map in 3
-    put B 800 4.0 new
+    put B 800 4
     checkpoint                      # map in 5, 3 freed
     kill A
     checkpoint                      # map in 3; 5 and A's block 2 freed
@@ -1017,7 +855,7 @@ end
 
 scenario truncated-space-map
     open new
-    put A 100 2.0 new
+    put A 100 2
     close                           # map in 3
     truncate 3172
     reopen abort
@@ -1026,120 +864,8 @@ end
 # A damaged space map (each map block has a checksum) stops the backend.
 scenario damaged-space-map
     open new
-    put A 100 2.0 new
+    put A 100 2
     checkpoint                      # map in 3
     rawwrite 3 5a
     reopen abort
-end
-
-# A fresh block is chosen for a loaf by its free space alone, not by its
-# loaf count: small loaves in a large block exceed MAXLOAVESPERBLOCK (100),
-# and partialdiskalloc() aborts.  With 1 KB blocks only loaves of 9 bytes
-# show it; with 4 KB blocks the benchmarks' ordinary loaves do (TODO 33).
-# Expected: a full block (by count) is not offered, the loaf goes to a
-# new block.
-scenario loaves-per-block-limit
-    open new
-    put L0 9 2.0 new
-    put L1 9 2.1 old
-    put L2 9 2.2 old
-    put L3 9 2.3 old
-    put L4 9 2.4 old
-    put L5 9 2.5 old
-    put L6 9 2.6 old
-    put L7 9 2.7 old
-    put L8 9 2.8 old
-    put L9 9 2.9 old
-    put L10 9 2.10 old
-    put L11 9 2.11 old
-    put L12 9 2.12 old
-    put L13 9 2.13 old
-    put L14 9 2.14 old
-    put L15 9 2.15 old
-    put L16 9 2.16 old
-    put L17 9 2.17 old
-    put L18 9 2.18 old
-    put L19 9 2.19 old
-    put L20 9 2.20 old
-    put L21 9 2.21 old
-    put L22 9 2.22 old
-    put L23 9 2.23 old
-    put L24 9 2.24 old
-    put L25 9 2.25 old
-    put L26 9 2.26 old
-    put L27 9 2.27 old
-    put L28 9 2.28 old
-    put L29 9 2.29 old
-    put L30 9 2.30 old
-    put L31 9 2.31 old
-    put L32 9 2.32 old
-    put L33 9 2.33 old
-    put L34 9 2.34 old
-    put L35 9 2.35 old
-    put L36 9 2.36 old
-    put L37 9 2.37 old
-    put L38 9 2.38 old
-    put L39 9 2.39 old
-    put L40 9 2.40 old
-    put L41 9 2.41 old
-    put L42 9 2.42 old
-    put L43 9 2.43 old
-    put L44 9 2.44 old
-    put L45 9 2.45 old
-    put L46 9 2.46 old
-    put L47 9 2.47 old
-    put L48 9 2.48 old
-    put L49 9 2.49 old
-    put L50 9 2.50 old
-    put L51 9 2.51 old
-    put L52 9 2.52 old
-    put L53 9 2.53 old
-    put L54 9 2.54 old
-    put L55 9 2.55 old
-    put L56 9 2.56 old
-    put L57 9 2.57 old
-    put L58 9 2.58 old
-    put L59 9 2.59 old
-    put L60 9 2.60 old
-    put L61 9 2.61 old
-    put L62 9 2.62 old
-    put L63 9 2.63 old
-    put L64 9 2.64 old
-    put L65 9 2.65 old
-    put L66 9 2.66 old
-    put L67 9 2.67 old
-    put L68 9 2.68 old
-    put L69 9 2.69 old
-    put L70 9 2.70 old
-    put L71 9 2.71 old
-    put L72 9 2.72 old
-    put L73 9 2.73 old
-    put L74 9 2.74 old
-    put L75 9 2.75 old
-    put L76 9 2.76 old
-    put L77 9 2.77 old
-    put L78 9 2.78 old
-    put L79 9 2.79 old
-    put L80 9 2.80 old
-    put L81 9 2.81 old
-    put L82 9 2.82 old
-    put L83 9 2.83 old
-    put L84 9 2.84 old
-    put L85 9 2.85 old
-    put L86 9 2.86 old
-    put L87 9 2.87 old
-    put L88 9 2.88 old
-    put L89 9 2.89 old
-    put L90 9 2.90 old
-    put L91 9 2.91 old
-    put L92 9 2.92 old
-    put L93 9 2.93 old
-    put L94 9 2.94 old
-    put L95 9 2.95 old
-    put L96 9 2.96 old
-    put L97 9 2.97 old
-    put L98 9 2.98 old
-    put L99 9 2.99 old
-    put L100 9 2.100 old
-    xfail NEW-multiloaf.c:loaves-per-block put L101 9 3.0 new
 end

@@ -243,19 +243,25 @@ end
 # checkpoint begins (flushdirtyblocks(), src/cashedisk.c).  It used to be
 # written again for every loaf packed into it: an insert into this
 # document wrote about 50 blocks, some of them several times.  Each case
-# bounds the writes of the request's checkpoint (loaves, space map, slot).
+# bounds the writes of the request's checkpoint (nodes, space map, slot).
+# (One node per block, TODO 36b: the apexes still take blocks of their
+# own, three per checkpoint here.)  The bounds are for the default fan-out:
+# make check's narrow-fan-out pass (test.max_sons=4) builds trees of several
+# levels, a block per node.
 scenario a-checkpoint-writes-each-block-once
+    set test.max_sons=0
     init
-    blockwrites 11~|35~0.1.1.0.1.0.1~2~1~ 6
-    blockwrites 0~0.1.1.0.1.0.1~0.1.1~1~t40~0123456789012345678901234567890123456789~ 6
+    blockwrites 11~|35~0.1.1.0.1.0.1~2~1~ 9
+    blockwrites 0~0.1.1.0.1.0.1~0.1.1~1~t40~0123456789012345678901234567890123456789~ 9
     febe 0~0.1.1.0.1.0.1~0.1.1~1~t40~0123456789012345678901234567890123456789~|0~0.1.1.0.1.0.1~0.1.41~1~t40~0123456789012345678901234567890123456789~|0~0.1.1.0.1.0.1~0.1.21~1~t40~0123456789012345678901234567890123456789~|0~0.1.1.0.1.0.1~0.1.61~1~t40~0123456789012345678901234567890123456789~|0~0.1.1.0.1.0.1~0.1.101~1~t40~0123456789012345678901234567890123456789~|0~0.1.1.0.1.0.1~0.1.7~1~t40~0123456789012345678901234567890123456789~|0~0.1.1.0.1.0.1~0.1.150~1~t40~0123456789012345678901234567890123456789~|0~0.1.1.0.1.0.1~0.1.33~1~t40~0123456789012345678901234567890123456789~|0~0.1.1.0.1.0.1~0.1.201~1~t40~0123456789012345678901234567890123456789~|0~0.1.1.0.1.0.1~0.1.77~1~t40~0123456789012345678901234567890123456789~ 0~0~0~0~0~0~0~0~0~0~
-    blockwrites 0~0.1.1.0.1.0.1~0.1.250~1~t40~0123456789012345678901234567890123456789~ 6
-    blockwrites 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 6
-    blockwrites 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.40~0.1.200~ 6
-    blockwrites 12~0.1.1.0.1.0.1.1~0.1.100~1.30~ 6
+    blockwrites 0~0.1.1.0.1.0.1~0.1.250~1~t40~0123456789012345678901234567890123456789~ 9
+    blockwrites 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 9
+    blockwrites 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.40~0.1.200~ 9
+    blockwrites 12~0.1.1.0.1.0.1.1~0.1.100~1.30~ 9
     restart
+    set test.max_sons=0
     init
-    blockwrites 35~0.1.1.0.1.0.1.1~2~1~|0~0.1.1.0.1.0.1.1~0.1.50~1~t40~0123456789012345678901234567890123456789~ 6
+    blockwrites 35~0.1.1.0.1.0.1.1~2~1~|0~0.1.1.0.1.0.1.1~0.1.50~1~t40~0123456789012345678901234567890123456789~ 9
 end
 
 # A write to enf.enf in the middle of a request aborts.
@@ -374,8 +380,8 @@ scenario fanout-fragmented-poom
     height 1.1.0.1.0.1 2
     height granf 4
     height spanf 4
-    blockwrites 0~0.1.1.0.1.0.1~0.1.1500~1~t10~yyyyyyyyyy 8
-    blockwrites 0~0.1.1.0.1.0.1~0.1.40~1~t10~yyyyyyyyyy 8
+    blockwrites 0~0.1.1.0.1.0.1~0.1.1500~1~t10~yyyyyyyyyy 11
+    blockwrites 0~0.1.1.0.1.0.1~0.1.40~1~t10~yyyyyyyyyy 11
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.38~1.14~|5~1~v~0.1.1.0.1.0.1~1~0.1.1508~1.14~ 5~1~t14~xxyyyyyyyyyyxx5~1~t14~xxyyyyyyyyyyxx
     height 1.1.0.1.0.1 2
     checktrees

@@ -17,11 +17,11 @@
  * about 400 MB.)
  *
  * A checkpoint writes the leaves of the space map that changed and their
- * paths to its root (diskspace.c: the blocks in use with their loaves)
+ * paths to its root (diskspace.c: the blocks holding nodes)
  * into newly allocated blocks, then the slot that names the root.  Opening
  * reads the slot and the map: every block below the high-water mark that
  * the map does not list is free.  The map blocks a checkpoint replaces,
- * like dead loaves, are freed only once its slot is durable.
+ * like dead nodes' blocks, are freed only once its slot is durable.
  */
 /* F_FULLFSYNC (syncenffile()) is a Darwin extension, hidden by the
    Makefile's _XOPEN_SOURCE unless _DARWIN_C_SOURCE is set. */
@@ -36,8 +36,8 @@
 #include "settings.h"
 #include "stats.h"
 
-typediskloafptr granfroot = {DISKPTRNULL, 0};
-typediskloafptr spanfroot = {DISKPTRNULL, 0};
+typediskloafptr granfroot = {DISKPTRNULL};
+typediskloafptr spanfroot = {DISKPTRNULL};
 uint64_t checkpointsequence = 0;
 
 bool maximumsetupsizehasbeenhit = FALSE;
@@ -129,7 +129,6 @@ typediskloafptr diskalloc(void) {
     setinuse(n, TRUE);
     lowestfree = n + 1;
     ret.diskblocknumber = n;
-    ret.insidediskblocknumber = 0;
     if (maximumsetupsize && ret.diskblocknumber >= maximumsetupsize) {
         maximumsetupsizehasbeenhit = TRUE;
     }
@@ -149,10 +148,10 @@ void diskfree(typediskloafptrdigit n) {
     /* Fixed: a freed block stayed in the block cache (so it could still be
        read, see cashedisk.c) and in the partial-allocation free tables (so
        partialdiskalloc() handed out space in it, and writing there aborted
-       or gave the block two owners once it was reallocated). */
+       or gave the block two owners once it was reallocated; the tables went
+       with TODO 36b). */
     removefromhash(n);
     forgetdirtyblock(n); /* a fresh block that died before the checkpoint */
-    removefromfreediskstructures(n);
 }
 
 /* Fixed: there was no range check, so a negative block number (e.g.
@@ -237,9 +236,7 @@ bool readcheckpoint(int fd) {
         gerror("enf.enf: bad checkpoint slot\n");
     checkpointsequence = use->sequence;
     granfroot.diskblocknumber = use->granfblock;
-    granfroot.insidediskblocknumber = use->granfinside;
     spanfroot.diskblocknumber = use->spanfblock;
-    spanfroot.insidediskblocknumber = use->spanfinside;
     slotread = *use;
     return (TRUE);
 }
@@ -276,12 +273,12 @@ static void syncenffile(int fd) {
 /*
  * writecheckpoint(fd) -- commit what has been written (the engine's callers
  * first check it under CHECK_DISK: checktreesondisk()): the fresh blocks
- * the loaves went into, each once (flushdirtyblocks(): until now they were
+ * the new nodes went into, each once (flushdirtyblocks(): until now they were
  * only in memory); the space map's changed blocks, into newly allocated
  * blocks (spacemapwrite()); an fsync;
  * the next checkpoint slot, which names the roots granfroot and spanfroot
  * (writeenfilades() has written them) and the map; an fsync.  Then the
- * blocks the new checkpoint no longer uses -- dead loaves' blocks and the
+ * blocks the new checkpoint no longer uses -- dead nodes' blocks and the
  * map blocks replaced -- are freed and the fresh ones are committed
  * (spacecheckpointed()).
  */
@@ -293,7 +290,7 @@ void writecheckpoint(int fd) {
     typecheckpointslot slot;
 
     memset(&slot, 0, sizeof(slot));
-    flushdirtyblocks(); /* the loaves written since the last checkpoint */
+    flushdirtyblocks(); /* the nodes written since the last checkpoint */
     spacemapwrite(fd, &slot);
     syncenffile(fd);
     slot.magic = ENFMAGIC;
@@ -302,9 +299,7 @@ void writecheckpoint(int fd) {
     slot.blocksize = NUMBYTESINLOAF;
     slot.places = NPLACES;
     slot.granfblock = (int32_t)granfroot.diskblocknumber;
-    slot.granfinside = (int32_t)granfroot.insidediskblocknumber;
     slot.spanfblock = (int32_t)spanfroot.diskblocknumber;
-    slot.spanfinside = (int32_t)spanfroot.insidediskblocknumber;
     slot.highwater = (int32_t)highwater;
     slot.checksum = enfchecksum(&slot, offsetof(typecheckpointslot, checksum));
     diskwritehook((INT)(slot.sequence & 1));

@@ -457,9 +457,9 @@ static bool op_markblocks(char **in, char **out) {
    markblocks: disk space freed by rewriting crums must be reused, not
    leaked.  A failure prints the growth. */
 /* Walk the trees on disk (sweepdisk(); right after a flush, while they are
-   complete): N live loaves are orphans, reached by no tree. */
+   complete): N node blocks are orphans, reached by no tree. */
 static bool op_orphans(char **in, char **out) {
-    INT want, orphans, blocks;
+    INT want, orphans;
 
     if (!engineup) {
         tl_fail("orphans before init");
@@ -467,17 +467,16 @@ static bool op_orphans(char **in, char **out) {
     }
     if (!tl_parse_int(in[0], &want))
         return FALSE;
-    (void)sweepdisk(&orphans, &blocks);
+    (void)sweepdisk(&orphans);
     if (orphans != want) {
-        tl_fail("%" XU_PRId " orphaned loaves in %" XU_PRId " blocks, expected %" XU_PRId, orphans,
-                blocks, want);
+        tl_fail("%" XU_PRId " orphaned blocks, expected %" XU_PRId, orphans, want);
         return FALSE;
     }
     return TRUE;
 }
 
-/* The blocks in use have N different owners (the granfilade, the
-   spanfilade and each document with loaves on disk). */
+/* The node blocks have N different owners (the granfilade, the
+   spanfilade and each document with nodes on disk). */
 /* spacemapgeometry(): the space map of a new enf.enf gets leaves of L
    blocks and index blocks of F children (before init; a reopened file
    keeps its own). */

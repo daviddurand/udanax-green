@@ -11,16 +11,16 @@
  *
  * sweepdisk() starts at the granfilade and spanfilade roots, follows every
  * upper crum's sons and every orgl crum of the granfilade into its
- * document's POOM, and reports each loaf it reaches to the space accounting
- * (spacereach(), diskspace.c), which checks that the loaf is live, in a
- * block in use, of the right owner, and reached once.  The loaves it does
- * not reach are orphans.  It reads loaves as bytes (the format of
- * varpackloafinto(), corediskout.c) and builds no crums.
+ * document's POOM, and reports each block it reaches to the space
+ * accounting (spacereach(), diskspace.c), which checks that the block holds
+ * a node of the checkpoint, of the right owner, and is reached once.  The
+ * node blocks it does not reach are orphans.  It reads nodes as bytes (the
+ * format of packnode(), corediskout.c) and builds no crums.
  *
  * The trees on disk are complete only right after writeenfilades(): call it
  * then (writecheckpoint() does, under CHECK_DISK).
  *
- * releaseorphans() releases the loaves an edit orphans -- a subtree
+ * releaseorphans() releases the blocks an edit orphans -- a subtree
  * deletend() removed, a brother recombine() emptied -- when it happens; the
  * full sweep checks under CHECK_DISK that it missed none.
  */
@@ -36,7 +36,7 @@ static INT sweephumber(char **pp, const char *end) {
     INT n;
 
     if (*pp >= end || (len = lengthof((humber)*pp)) > (UINT)(end - *pp) || len > MAXPACKEDHUMBER)
-        gerror("sweep: a damaged loaf\n");
+        gerror("sweep: a damaged node\n");
     n = (INT)intof((humber)*pp);
     *pp += len;
     return n;
@@ -49,14 +49,26 @@ static void sweeptumbler(char **pp, const char *end, tumbler *t) {
 
     if (*pp >= end || (len = intof((humber)*pp)) < 1 || len > (UINT)(end - *pp) ||
         len > MAXPACKEDTUMBLER)
-        gerror("sweep: a damaged loaf (tumbler)\n");
+        gerror("sweep: a damaged node (tumbler)\n");
     (void)tumblerptrtofixed((humber)*pp, t ? t : &scratch);
     *pp += len;
 }
 
+/* Read the block at p; where its node starts, and *end the end of the
+   block. */
+static char *sweepblock(typeuberrawdiskloaf *block, typediskloafptr p, char **end) {
+    INT offset;
+
+    actuallyreadrawloaffromhash(block, p.diskblocknumber);
+    if (!(offset = blocknodeoffset(block)))
+        gerror("sweep: a block with a corrupt owner\n");
+    *end = block->rawdiskloaf + sizeof(*block);
+    return block->rawdiskloaf + offset;
+}
+
 /*
- * Walk the loaf at p (wantapex: an apex loaf) of owner's tree; offset is
- * where the crum whose loaf it is starts in the granfilade (for the owners
+ * Walk the node at p (wantapex: an apex block) of owner's tree; offset is
+ * where the crum whose node it is starts in the granfilade (for the owners
  * of the POOMs below).  The granfilade is sequential: a son starts where
  * its left brothers end (their dsps are not kept).
  */
@@ -64,25 +76,20 @@ static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumb
                       bool wantapex) {
     typeuberrawdiskloaf block;
     char *lp, *end;
-    INT size, isapex, height, enftype, nsons, i, k, nstreams, info;
+    INT isapex, height, enftype, nsons, i, k, nstreams, info;
     tumbler dsp, wid, here, pos;
     typediskloafptr son;
     typeblockowner docowner;
 
     spacereach(p, owner);
     ++nreached;
-    actuallyreadrawloaffromhash(&block, p.diskblocknumber);
-    if (!(lp = findinsideloaf((typeuberdiskloaf *)&block, p.insidediskblocknumber)))
-        gerror("sweep: no such loaf\n");
-    end = (char *)&block + sizeof(block);
-    size = sweephumber(&lp, end);
-    (void)size;
+    lp = sweepblock(&block, p, &end);
     isapex = sweephumber(&lp, end);
     height = sweephumber(&lp, end);
     enftype = sweephumber(&lp, end);
     nsons = sweephumber(&lp, end);
     if ((bool)isapex != wantapex || (enftype != GRAN && enftype != POOM && enftype != SPAN))
-        gerror("sweep: a loaf of the wrong kind\n");
+        gerror("sweep: a node of the wrong kind\n");
     nstreams = widsize(enftype);
 
     if (isapex) {
@@ -92,7 +99,6 @@ static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumb
         for (k = 0; k < nstreams; ++k) /* ... and wid */
             sweeptumbler(&lp, end, NULL);
         son.diskblocknumber = sweephumber(&lp, end);
-        son.insidediskblocknumber = sweephumber(&lp, end);
         if (son.diskblocknumber != DISKPTRNULL)
             sweeploaf(son, owner, offset, FALSE);
         return;
@@ -109,7 +115,6 @@ static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumb
         tumbleradd(&pos, &wid, &pos);
         if (height != 0) {
             son.diskblocknumber = sweephumber(&lp, end);
-            son.insidediskblocknumber = sweephumber(&lp, end);
             sweeploaf(son, owner, &here, FALSE);
         }
         else if (enftype == GRAN) {
@@ -123,7 +128,6 @@ static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumb
             }
             else if (info == GRANORGL) {
                 son.diskblocknumber = sweephumber(&lp, end);
-                son.insidediskblocknumber = sweephumber(&lp, end);
                 memset(&docowner, 0, sizeof(docowner));
                 docowner.kind = OWNERDOCUMENT;
                 docowner.doc = here;
@@ -141,13 +145,12 @@ static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumb
 }
 
 /*
- * sweepdisk(&unreached, &unreachedblocks) -- walk every tree on disk;
- * returns the number of loaves reached, and gives the number of live
- * loaves nothing reaches (orphans) and of blocks holding them.  Aborts
- * (gerror) if a reachable loaf is dead, free, shared or in another owner's
- * block.
+ * sweepdisk(&unreached) -- walk every tree on disk; returns the number of
+ * blocks reached, and gives the number of node blocks nothing reaches
+ * (orphans).  Aborts (gerror) if a reachable node's block is free, dead,
+ * shared or another owner's.
  */
-INT sweepdisk(INT *unreached, INT *unreachedblocks) {
+INT sweepdisk(INT *unreached) {
     typeblockowner owner;
     tumbler zero;
 
@@ -164,18 +167,17 @@ INT sweepdisk(INT *unreached, INT *unreachedblocks) {
         owner.kind = OWNERSPANF;
         sweeploaf(spanfroot, &owner, &zero, TRUE);
     }
-    *unreached = spacesweepunreached(unreachedblocks);
+    *unreached = spacesweepunreached();
     return nreached;
 }
 
 /* ------------------------------------------------- releasing orphans */
 
 /*
- * Kill the loaf at p and every loaf below it on disk (the sons' loaves
- * named in it, recursively): a subtree that an edit deleted, whose sons
- * were not in memory.  The loaves are parsed as sweeploaf() does; no crums
- * are built.  Only POOMs and the spanfilade are edited this way, so no
- * orgl crum is met.
+ * Kill the node at p and every node below it on disk (the sons' blocks named
+ * in it, recursively): a subtree that an edit deleted, whose sons were not
+ * in memory.  The nodes are parsed as sweeploaf() does; no crums are built.
+ * Only POOMs and the spanfilade are edited this way, so no orgl crum is met.
  */
 static void killdisktree(typediskloafptr p) {
     typeuberrawdiskloaf block;
@@ -185,44 +187,39 @@ static void killdisktree(typediskloafptr p) {
 
     if (p.diskblocknumber == DISKPTRNULL)
         return;
-    actuallyreadrawloaffromhash(&block, p.diskblocknumber);
-    if (!(lp = findinsideloaf((typeuberdiskloaf *)&block, p.insidediskblocknumber)))
-        gerror("releaseorphans: no such loaf\n");
-    end = (char *)&block + sizeof(block);
-    (void)sweephumber(&lp, end); /* size */
+    lp = sweepblock(&block, p, &end);
     isapex = sweephumber(&lp, end);
     height = sweephumber(&lp, end);
     enftype = sweephumber(&lp, end);
     nsons = sweephumber(&lp, end);
     if (isapex || (enftype != POOM && enftype != SPAN))
-        gerror("releaseorphans: a loaf of the wrong kind\n");
+        gerror("releaseorphans: a node of the wrong kind\n");
     nstreams = widsize(enftype);
     for (i = 0; i < nsons; ++i) {
         for (k = 0; k < 2 * nstreams; ++k) /* dsp and wid */
             sweeptumbler(&lp, end, NULL);
         if (height != 0) {
             son.diskblocknumber = sweephumber(&lp, end);
-            son.insidediskblocknumber = sweephumber(&lp, end);
             killdisktree(son);
         }
         else {
             sweeptumbler(&lp, end, NULL); /* the homedoc */
         }
     }
-    spacekillloaf(p);
+    spacekillblock(p);
 }
 
-/* crum and everything below it are deleted: kill their loaves. */
+/* crum and everything below it are deleted: kill their blocks. */
 static void killsubtree(typecuc *crum) {
     typecorecrum *son;
 
     if (crum->leftson) {
         /* The sons in memory are the truth: a son rewritten since crum's
-           loaf was written had its old loaf killed then. */
+           node was written had its old block killed then. */
         for (son = crum->leftson; son; son = son->rightbro)
             if (son->height > 0)
                 killsubtree((typecuc *)son);
-        spacekillloaf(crum->sonorigin);
+        spacekillblock(crum->sonorigin);
     }
     else {
         killdisktree(crum->sonorigin);
@@ -231,18 +228,18 @@ static void killsubtree(typecuc *crum) {
 
 /*
  * releaseorphans(crum, subtree) -- an editing operation is freeing the
- * upper crum crum, whose loaf (and, for a deleted subtree, the loaves
- * below it) nothing will reach any more: mark them dead now
- * (spacekillloaf(): freed at once in a fresh block, after the next durable
+ * upper crum crum, whose node's block (and, for a deleted subtree, the
+ * blocks below it) nothing will reach any more: mark them dead now
+ * (spacekillblock(): freed at once if fresh, after the next durable
  * checkpoint otherwise).  subtree: deletend() deletes crum with everything
  * below it; otherwise (recombine) crum's sons have moved to another father,
- * and only crum's own loaf -- the old copy of its sons -- dies.  A bottom
- * crum lives in its father's loaf, which is rewritten anyway.  The cost is
+ * and only crum's own block -- the old copy of its sons -- dies.  A bottom
+ * crum lives in its father's node, which is rewritten anyway.  The cost is
  * the size of what is deleted.
  * (This replaced the owner sweep, which at every checkpoint walked the
  * whole tree of each owner an edit had touched and killed the loaves it
  * did not reach: a cost per request of the size of the document.  Under
- * CHECK_DISK every checkpoint checks that no live loaf is unreached.)
+ * CHECK_DISK every checkpoint checks that no node block is unreached.)
  */
 void releaseorphans(typecorecrum *crum, bool subtree) {
     if (crum->height == 0)
@@ -250,5 +247,5 @@ void releaseorphans(typecorecrum *crum, bool subtree) {
     if (subtree)
         killsubtree((typecuc *)crum);
     else
-        spacekillloaf(((typecuc *)crum)->sonorigin);
+        spacekillblock(((typecuc *)crum)->sonorigin);
 }

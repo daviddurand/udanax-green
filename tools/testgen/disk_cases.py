@@ -147,14 +147,15 @@ scen('disk-space-is-reused','''
 Rewriting a modified document must free the blocks of its old copy:
 rearrangements (swapped and swapped back, so no content is added), each
 written out, must not make enf.enf grow.  At most 4 sons per crum
-(test.max_sons), so that the document's POOM takes several loaves, as it
-did before the fan-out by bytes (TODO 36a), which puts it in one.  The first 10 leave 2 blocks of
-dead space in partly live blocks (not reclaimed until compaction,
-docs/TODO.md item 28); after that it settles: 20 more and a restart and 10 more use no more
-blocks.  Five owners hold blocks: the granfilade, the spanfilade, the
-account 1.1.0.1 (its orgl), the document and its version.  (Old loaves were never freed before the space accounting of
-docs/storage.md.)''',
- [('flush',),('owners',5),('mark',)]+rearrs(10)+[('grown',0,{'xfail':'NEW-diskspace.c:space-leaks'}),('mark',)]+rearrs(20,10)+[('grown',0),('restart',)]+rearrs(10,30)+[('grown',0),('orphans',0)],
+(test.max_sons), so that the document's POOM takes several nodes.  With one
+node per block (TODO 36b) a rewritten node's block dies with it, so no
+rearrangement leaves dead space: 10, 20 more, a restart and 10 more use no
+more blocks.  (With loaves packed into blocks, the first 10 left 2 blocks
+of dead space in partly live blocks: NEW-diskspace.c:space-leaks.)  Five
+owners hold blocks: the granfilade, the spanfilade, the account 1.1.0.1
+(its orgl), the document and its version.  (Old loaves were never freed
+before the space accounting of docs/storage.md.)''',
+ [('flush',),('owners',5),('mark',)]+rearrs(10)+[('grown',0),('mark',)]+rearrs(20,10)+[('grown',0),('restart',)]+rearrs(10,30)+[('grown',0),('orphans',0)],
  settings=['test.max_sons=4'])
 X200='x'*200
 def churn(n):

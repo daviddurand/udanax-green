@@ -534,13 +534,14 @@ end
 # Rewriting a modified document must free the blocks of its old copy:
 # rearrangements (swapped and swapped back, so no content is added), each
 # written out, must not make enf.enf grow.  At most 4 sons per crum
-# (test.max_sons), so that the document's POOM takes several loaves, as it
-# did before the fan-out by bytes (TODO 36a), which puts it in one.  The first 10 leave 2 blocks of
-# dead space in partly live blocks (not reclaimed until compaction,
-# docs/TODO.md item 28); after that it settles: 20 more and a restart and 10 more use no more
-# blocks.  Five owners hold blocks: the granfilade, the spanfilade, the
-# account 1.1.0.1 (its orgl), the document and its version.  (Old loaves were never freed before the space accounting of
-# docs/storage.md.)
+# (test.max_sons), so that the document's POOM takes several nodes.  With one
+# node per block (TODO 36b) a rewritten node's block dies with it, so no
+# rearrangement leaves dead space: 10, 20 more, a restart and 10 more use no
+# more blocks.  (With loaves packed into blocks, the first 10 left 2 blocks
+# of dead space in partly live blocks: NEW-diskspace.c:space-leaks.)  Five
+# owners hold blocks: the granfilade, the spanfilade, the account 1.1.0.1
+# (its orgl), the document and its version.  (Old loaves were never freed
+# before the space accounting of docs/storage.md.)
 scenario disk-space-is-reused
     set test.max_sons=4
     init
@@ -578,7 +579,7 @@ scenario disk-space-is-reused
     flush
     febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.14~0.1.16~ 3~
     flush
-    xfail NEW-diskspace.c:space-leaks blocksgrown 0
+    blocksgrown 0
     markblocks
     febe 3~0.1.1.0.1.0.1.1~3~0.1.1~0.1.3~0.1.16~ 3~
     flush

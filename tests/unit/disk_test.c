@@ -1,8 +1,8 @@
 /*
  * disk_test.c -- scenario tests of the enf.enf disk layer: the block bitmap
- * (src/diskalloc.c), packing several loaves into one block and the
- * partial-free tables (src/multiloaf.c), readloaf/writeloaf
- * (src/disk.c) and the block cache (src/cashedisk.c).
+ * (src/diskalloc.c), one node per block and the space accounting
+ * (src/diskspace.c), readnodeblock()/writenewnode() (src/disk.c) and the
+ * block cache (src/cashedisk.c).
  *
  * Usage: disk_test tests/unit/data/disk.txt
  * Each scenario runs in a fresh child process in an empty temporary
@@ -16,28 +16,29 @@
 #include "coredisk.h"
 
 /*
- * A test loaf is laid out like the ones corediskout.c packs: a 3-byte
- * humber with the loaf's size, then the humbers isapex (0), height (1),
- * enftype (1) and numberofsons (2), then payload bytes (no refcount since
- * format 3).  The payload depends only on the loaf's tag.
+ * A test node is laid out like the ones corediskout.c packs (packnode()):
+ * the block's owner, then the humbers isapex (0), height (1), enftype (1)
+ * and numberofsons (2), then payload bytes that depend only on the node's
+ * tag; the rest of the block is zero.  Its size counts everything but the
+ * owner.
  */
-#define MAXLOAVES 256
-#define HEADERBYTES 7 /* size (3) + isapex, height, enftype, numberofsons */
+#define MAXNODES 256
+#define HEADERBYTES 4 /* isapex, height, enftype, numberofsons */
 #define NSONS 2
 
 typedef struct {
     char name[16];
     typediskloafptr where;
-    INT payload; /* number of payload bytes */
-    INT size;    /* total size of the loaf */
+    typeblockowner owner;
+    INT size; /* the node's bytes, after the owner */
     unsigned tag;
-    typediskloaf data; /* expected contents */
-} loafrec;
+    typeuberrawdiskloaf data; /* the block's expected contents */
+} noderec;
 
-static loafrec loaves[MAXLOAVES];
-static int nloaves;
+static noderec nodes[MAXNODES];
+static int nnodes;
 
-/* The owner of the loaves "put" stores (op owner); the granfilade until
+/* The owner of the nodes "put" stores (op owner); the granfilade until
    set. */
 static typeblockowner curowner = {OWNERGRANF, {0}};
 
@@ -49,20 +50,6 @@ static void setup(void) {
 
 static bool parse_block(const char *s, INT *b) {
     return tl_parse_int(s, b);
-}
-
-/* "BLOCK.INSIDE" */
-static bool parse_where(const char *s, typediskloafptr *w) {
-    char buf[64], *dot;
-
-    snprintf(buf, sizeof(buf), "%s", s);
-    if (!(dot = strchr(buf, '.'))) {
-        tl_fail("bad location '%s' (want BLOCK.INSIDE)", s);
-        return FALSE;
-    }
-    *dot = '\0';
-    return tl_parse_int(buf, &w->diskblocknumber) &&
-           tl_parse_int(dot + 1, &w->insidediskblocknumber);
 }
 
 static bool want_int(const char *what, long long got, const char *expect) {
@@ -91,90 +78,69 @@ static bool want_bool(const char *what, bool got, const char *expect) {
     return FALSE;
 }
 
-static void buildloaf(loafrec *l) {
-    unsigned char *p = (unsigned char *)&l->data;
-    UINT n;
-    INT i;
+/* Lay out n's block; FALSE if it does not fit. */
+static bool buildnode(noderec *n) {
+    unsigned char *p = (unsigned char *)n->data.rawdiskloaf;
+    INT i, ownerbytes;
+    UINT k;
 
-    l->size = HEADERBYTES + l->payload;
-    memset(&l->data, 0, sizeof(l->data));
-    humber3put(l->size, p, &n);
-    p += n;
-    humberput(0, p, &n); /* isapex */
-    p += n;
-    humberput(1, p, &n); /* height */
-    p += n;
-    humberput(1, p, &n); /* enftype */
-    p += n;
-    humberput(NSONS, p, &n);
-    p += n;
-    for (i = 0; i < l->payload; ++i)
-        *p++ = (unsigned char)((l->tag + (unsigned)i) % 255 + 1);
+    memset(&n->data, 0, sizeof(n->data));
+    ownerbytes = ownerpack(&n->owner, (char *)p);
+    if (n->size < HEADERBYTES || ownerbytes + n->size > NUMBYTESINLOAF) {
+        tl_fail("a node of %" XU_PRId " bytes does not fit a block after its owner", n->size);
+        return FALSE;
+    }
+    p += ownerbytes;
+    humberput(0, p, &k); /* isapex */
+    p += k;
+    humberput(1, p, &k); /* height */
+    p += k;
+    humberput(1, p, &k); /* enftype */
+    p += k;
+    humberput(NSONS, p, &k);
+    p += k;
+    for (i = HEADERBYTES; i < n->size; ++i)
+        *p++ = (unsigned char)((n->tag + (unsigned)i) % 255 + 1);
+    return TRUE;
 }
 
-static loafrec *findloaf(const char *name) {
+static noderec *findnode(const char *name) {
     int i;
 
-    for (i = 0; i < nloaves; ++i)
-        if (!strcmp(loaves[i].name, name))
-            return &loaves[i];
-    tl_fail("no loaf named '%s'", name);
+    for (i = 0; i < nnodes; ++i)
+        if (!strcmp(nodes[i].name, name))
+            return &nodes[i];
+    tl_fail("no node named '%s'", name);
     return NULL;
 }
 
-static loafrec *newloaf(const char *name) {
-    loafrec *l;
+static noderec *newnode(const char *name) {
+    noderec *n;
     unsigned h = 0;
     const char *p;
 
-    if (nloaves == MAXLOAVES) {
-        tl_fail("too many loaves");
+    if (nnodes == MAXNODES) {
+        tl_fail("too many nodes");
         return NULL;
     }
-    l = &loaves[nloaves++];
-    memset(l, 0, sizeof(*l));
-    snprintf(l->name, sizeof(l->name), "%s", name);
+    n = &nodes[nnodes++];
+    memset(n, 0, sizeof(*n));
+    snprintf(n->name, sizeof(n->name), "%s", name);
     for (p = name; *p; ++p)
         h = h * 31 + (unsigned char)*p;
-    l->tag = h;
-    return l;
+    n->tag = h;
+    return n;
 }
 
-/* Allocate space for a loaf with partialdiskalloc() and write it. */
-static bool store(loafrec *l, INT size, const char *expwhere, const char *expnew) {
-    INT isnew = -1;
-    typediskloafptr w;
-    bool ok = TRUE;
-
-    l->payload = size - HEADERBYTES;
-    if (l->payload < 0) {
-        tl_fail("loaf size %" XU_PRId " too small for its header", size);
+/* Write a node of size bytes into a new block (writenewnode()); expect it
+   in block expblock. */
+static bool store(noderec *n, INT size, const char *expblock) {
+    n->size = size;
+    n->owner = curowner;
+    if (!buildnode(n))
         return FALSE;
-    }
-    buildloaf(l);
-    w = partialdiskalloc(l->size, &curowner, &isnew);
-    l->where = w;
-    if (expwhere) {
-        typediskloafptr e;
-        if (!parse_where(expwhere, &e))
-            return FALSE;
-        if (e.diskblocknumber != w.diskblocknumber ||
-            e.insidediskblocknumber != w.insidediskblocknumber) {
-            tl_fail("partialdiskalloc: got %" XU_PRId ".%" XU_PRId ", expected %s",
-                    w.diskblocknumber, w.insidediskblocknumber, expwhere);
-            ok = FALSE;
-        }
-    }
-    if (expnew && strcmp(expnew, isnew ? "new" : "old")) {
-        tl_fail("partialdiskalloc: got a%s block, expected %s", isnew ? " new" : "n old", expnew);
-        ok = FALSE;
-    }
-    writeloaf(&l->data, w, isnew);
-    return ok;
-}
-
-static void readblock(INT block, typeuberrawdiskloaf *b) {
-    actuallyreadrawloaffromhash(b, block);
+    n->where = writenewnode(&n->data);
+    return want_int("writenewnode", n->where.diskblocknumber, expblock);
 }
 
 /* Simulate a restart: forget everything in memory and read enf.enf again,
@@ -261,15 +227,11 @@ static bool op_filesize(char **in, char **out) {
 static bool op_alloc(char **in, char **out) {
     typediskloafptr p = diskalloc();
 
-    if (p.insidediskblocknumber != 0) {
-        tl_fail("diskalloc: insidediskblocknumber %" XU_PRId, p.insidediskblocknumber);
-        return FALSE;
-    }
     return want_int("diskalloc", p.diskblocknumber, out[0]);
 }
 
 static bool op_allocmany(char **in, char **out) {
-    typediskloafptr p = {0, 0};
+    typediskloafptr p = {0};
     INT n, i;
 
     if (!tl_parse_int(in[0], &n))
@@ -371,100 +333,72 @@ static bool op_dropcache(char **in, char **out) {
     return TRUE;
 }
 
-/* ---------------- loaves ---------------- */
+/* ---------------- nodes ---------------- */
 
 static bool op_put(char **in, char **out) {
     INT size;
-    loafrec *l;
+    noderec *n;
 
     if (!tl_parse_int(in[1], &size))
         return FALSE;
-    if (!(l = newloaf(in[0])))
+    if (!(n = newnode(in[0])))
         return FALSE;
-    return store(l, size, out[0], out[1]);
+    return store(n, size, out[0]);
 }
 
 static bool op_putmany(char **in, char **out) {
-    INT n, size, first = 0, i;
-    loafrec l;
-    char name[32];
+    INT count, size, first = 0, i;
+    noderec n;
+    char where[32];
 
-    if (!tl_parse_int(in[0], &n) || !tl_parse_int(in[1], &size) ||
+    if (!tl_parse_int(in[0], &count) || !tl_parse_int(in[1], &size) ||
         (out[0] && !tl_parse_int(out[0], &first)))
         return FALSE;
-    for (i = 0; i < n; ++i) {
-        char where[64];
-        memset(&l, 0, sizeof(l));
-        snprintf(name, sizeof(name), "many%" XU_PRId, i);
-        l.tag = (unsigned)i * 7u;
-        snprintf(where, sizeof(where), "%" XU_PRId ".0", out[0] ? first + i : 0);
-        if (!store(&l, size, out[0] ? where : NULL, "new"))
+    for (i = 0; i < count; ++i) {
+        memset(&n, 0, sizeof(n));
+        n.tag = (unsigned)i * 7u;
+        snprintf(where, sizeof(where), "%" XU_PRId, first + i);
+        if (!store(&n, size, out[0] ? where : NULL))
             return FALSE;
     }
     return TRUE;
 }
 
-/* Allocate loaves of SIZE until partialdiskalloc() needs a new block;
-   expect COUNT allocations in existing blocks before that. */
-static bool op_fillall(char **in, char **out) {
-    INT size, count = 0, isnew;
-    loafrec l;
-
-    if (!tl_parse_int(in[0], &size))
-        return FALSE;
-    for (;;) {
-        memset(&l, 0, sizeof(l));
-        l.tag = (unsigned)count;
-        l.payload = size - HEADERBYTES;
-        buildloaf(&l);
-        isnew = 0;
-        l.where = partialdiskalloc(l.size, &curowner, &isnew);
-        writeloaf(&l.data, l.where, isnew);
-        if (isnew)
-            break;
-        if (++count > 100000) {
-            tl_fail("partialdiskalloc never asked for a new block");
-            return FALSE;
-        }
-    }
-    return want_int("allocations in existing blocks", count, out[0]);
-}
-
+/* readnodeblock() gives back NAME's block exactly, its node after its
+   owner. */
 static bool op_get(char **in, char **out) {
-    typediskloaf buf;
-    const unsigned char *got = (const unsigned char *)&buf;
-    const unsigned char *exp;
-    loafrec *l;
+    typeuberrawdiskloaf buf;
+    noderec *n;
+    char *node;
     INT i;
 
-    if (!(l = findloaf(in[0])))
+    if (!(n = findnode(in[0])))
         return FALSE;
-    exp = (const unsigned char *)&l->data;
     memset(&buf, 0xcc, sizeof(buf));
-    readloaf(&buf, l->where);
-    if ((INT)intof((humber)got) != l->size) {
-        tl_fail("readloaf: size field %" XU_PRIu ", expected %" XU_PRId, (UINT)intof((humber)got),
-                l->size);
+    node = readnodeblock(&buf, n->where);
+    if (node - buf.rawdiskloaf != ownersize(&n->owner)) {
+        tl_fail("readnodeblock: the node starts at byte %td, expected %" XU_PRId,
+                node - buf.rawdiskloaf, ownersize(&n->owner));
         return FALSE;
     }
-    for (i = 0; i < l->size; ++i) {
-        if (got[i] != exp[i]) {
-            tl_fail("readloaf: byte %" XU_PRId " of %" XU_PRId " is %02x, expected %02x", i,
-                    l->size, got[i], exp[i]);
+    for (i = 0; i < NUMBYTESINLOAF; ++i) {
+        if (buf.rawdiskloaf[i] != n->data.rawdiskloaf[i]) {
+            tl_fail("readnodeblock: byte %" XU_PRId " is %02x, expected %02x", i,
+                    (unsigned char)buf.rawdiskloaf[i], (unsigned char)n->data.rawdiskloaf[i]);
             return FALSE;
         }
     }
     return TRUE;
 }
 
-static bool op_rewrite(char **in, char **out) {
-    loafrec *l;
+/* readnodeblock() of block B (for blocks that hold no node). */
+static bool op_readat(char **in, char **out) {
+    typeuberrawdiskloaf buf;
+    typediskloafptr w;
 
-    if (!(l = findloaf(in[0])))
+    if (!parse_block(in[0], &w.diskblocknumber))
         return FALSE;
-    l->tag += 101;
-    buildloaf(l);
-    writeloaf(&l->data, l->where, FALSE);
+    (void)readnodeblock(&buf, w);
     return TRUE;
 }
 
@@ -482,12 +416,12 @@ static bool parse_owner(const char *s, typeblockowner *o) {
     return TRUE;
 }
 
-/* The owner of the loaves put stores from now on. */
+/* The owner of the nodes put stores from now on. */
 static bool op_owner(char **in, char **out) {
     return parse_owner(in[0], &curowner);
 }
 
-/* Block B's header records OWNER, and its loaves start at byte OFFSET. */
+/* Block B records OWNER, and its node starts at byte OFFSET. */
 static bool op_blockowner(char **in, char **out) {
     typeuberrawdiskloaf b;
     typeblockowner want, have;
@@ -496,7 +430,7 @@ static bool op_blockowner(char **in, char **out) {
     if (!parse_block(in[0], &block) || !parse_owner(out[0], &want))
         return FALSE;
     actuallyreadrawloaffromhash(&b, block);
-    if (!blockowner((typeuberdiskloaf *)&b, &have)) {
+    if (!blockowner(&b, &have)) {
         tl_fail("block %" XU_PRId ": corrupt owner", block);
         return FALSE;
     }
@@ -504,7 +438,7 @@ static bool op_blockowner(char **in, char **out) {
         tl_fail("block %" XU_PRId ": another owner (kind %" XU_PRId ")", block, have.kind);
         return FALSE;
     }
-    return want_int("first loaf at", blockloavesoffset((typeuberdiskloaf *)&b), out[1]);
+    return want_int("node at", blocknodeoffset(&b), out[1]);
 }
 
 /* Cut enf.enf to BYTES bytes (as a crash or a full disk might). */
@@ -546,162 +480,30 @@ static bool op_mapwrites(char **in, char **out) {
     return want_int("map blocks written", spacemapwrites(), out[0]);
 }
 
-/* spacekillloaf(): NAME's loaf is dead (as when its node is rewritten). */
+/* spacekillblock(): NAME's node is dead (as when it is rewritten). */
 static bool op_kill(char **in, char **out) {
-    loafrec *l;
+    noderec *n;
 
-    if (!(l = findloaf(in[0])))
+    if (!(n = findnode(in[0])))
         return FALSE;
-    spacekillloaf(l->where);
+    spacekillblock(n->where);
     return TRUE;
 }
 
-/* spacestate(): block B is fresh, committed or unknown, with LOAVES live
-   loaves of BYTES bytes. */
+/* spacestate(): block B holds a fresh or committed node, or neither
+   (unknown). */
 static bool op_space(char **in, char **out) {
-    INT block, nlive, bytes;
+    INT block;
     const char *state;
 
     if (!parse_block(in[0], &block))
         return FALSE;
-    state = spacestate(block, &nlive, &bytes);
+    state = spacestate(block);
     if (strcmp(state, out[0])) {
         tl_fail("block %" XU_PRId " is %s, expected %s", block, state, out[0]);
         return FALSE;
     }
-    return want_int("live loaves", nlive, out[1]) && want_int("live bytes", bytes, out[2]);
-}
-
-static bool op_count(char **in, char **out) {
-    typeuberrawdiskloaf b;
-    INT block;
-
-    if (!parse_block(in[0], &block))
-        return FALSE;
-    readblock(block, &b);
-    return want_int("numberofunterloafs", b.xuberdiskloaf.numberofunterloafs, out[0]);
-}
-
-static bool op_live(char **in, char **out) {
-    typeuberrawdiskloaf b;
-    INT block;
-
-    if (!parse_block(in[0], &block))
-        return FALSE;
-    readblock(block, &b);
-    return want_int("numberofliveunterloafs", numberofliveunterloafs((typeuberdiskloaf *)&b),
-                    out[0]);
-}
-
-/* readloaf() at an arbitrary B.I (for loaves that do not exist). */
-static bool op_readat(char **in, char **out) {
-    typediskloaf buf;
-    typediskloafptr w;
-
-    if (!parse_where(in[0], &w))
-        return FALSE;
-    readloaf(&buf, w);
     return TRUE;
-}
-
-static bool want_offset(const char *what, const char *p, const void *base, const char *expect) {
-    char got[32];
-
-    if (p)
-        snprintf(got, sizeof(got), "%td", p - (const char *)base);
-    else
-        snprintf(got, sizeof(got), "none");
-    if (!expect || !strcmp(got, expect))
-        return TRUE;
-    tl_fail("%s: got %s, expected %s", what, got, expect);
-    return FALSE;
-}
-
-/* findinsideloaf(): offset of loaf I in block B, or none. */
-static bool op_inside(char **in, char **out) {
-    typeuberrawdiskloaf b;
-    INT block, i;
-
-    if (!parse_block(in[0], &block) || !tl_parse_int(in[1], &i))
-        return FALSE;
-    readblock(block, &b);
-    return want_offset("findinsideloaf", findinsideloaf((typeuberdiskloaf *)&b, i), &b, out[0]);
-}
-
-/* findendofunterloafs(): offset after the last loaf of block B, or none. */
-static bool op_loafend(char **in, char **out) {
-    typeuberrawdiskloaf b;
-    INT block;
-
-    if (!parse_block(in[0], &block))
-        return FALSE;
-    readblock(block, &b);
-    return want_offset("findendofunterloafs", findendofunterloafs((typeuberdiskloaf *)&b), &b,
-                       out[0]);
-}
-
-/* deallocateinloaf() on loaf I of block B (then written back); it returns
-   the bytes freed. */
-static bool op_dealloc(char **in, char **out) {
-    typeuberrawdiskloaf b;
-    INT block, i, r;
-
-    if (!parse_block(in[0], &block) || !tl_parse_int(in[1], &i))
-        return FALSE;
-    readblock(block, &b);
-    r = deallocateinloaf((typeuberdiskloaf *)&b, i);
-    actuallywriteloaf(&b, block);
-    return want_int("deallocateinloaf", r, out[0]);
-}
-
-/* addtofreediskstructures() with a raw entry. */
-static bool op_addfree(char **in, char **out) {
-    freediskentry e;
-    INT block, space;
-
-    if (!parse_block(in[0], &block) || !tl_parse_int(in[1], &space))
-        return FALSE;
-    memset(&e, 0, sizeof(e));
-    e.partialdiskblocknumber = diskhtonl((int32_t)block);
-    e.freespaceinloaf = (unsigned short)space;
-    addtofreediskstructures(&e);
-    return TRUE;
-}
-
-/* Rewrite NAME in place with new contents of a different total SIZE. */
-static bool op_resize(char **in, char **out) {
-    loafrec *l;
-    INT size;
-
-    if (!(l = findloaf(in[0])) || !tl_parse_int(in[1], &size))
-        return FALSE;
-    l->payload = size - HEADERBYTES;
-    if (l->payload < 0) {
-        tl_fail("loaf size %" XU_PRId " too small for its header", size);
-        return FALSE;
-    }
-    l->tag += 7;
-    buildloaf(l);
-    writeloaf(&l->data, l->where, FALSE);
-    return TRUE;
-}
-
-static bool op_fits(char **in, char **out) {
-    freediskentry *e;
-    INT size;
-    char got[32];
-
-    if (!tl_parse_int(in[0], &size))
-        return FALSE;
-    e = findfreeenoughloafinbucket(size, &curowner);
-    if (e)
-        snprintf(got, sizeof(got), "%" PRId32, (int32_t)diskntohl(e->partialdiskblocknumber));
-    else
-        snprintf(got, sizeof(got), "none");
-    if (!out[0] || !strcmp(got, out[0]))
-        return TRUE;
-    tl_fail("findfreeenoughloafinbucket: got %s, expected %s", got, out[0]);
-    return FALSE;
 }
 
 static const tl_op ops[] = {
@@ -720,11 +522,10 @@ static const tl_op ops[] = {
     {"diskread", 1, 1, op_diskread},
     {"cached", 1, 1, op_cached},
     {"dropcache", 0, 0, op_dropcache},
-    {"put", 2, 2, op_put},
+    {"put", 2, 1, op_put},
     {"putmany", 2, 1, op_putmany},
-    {"fillall", 1, 1, op_fillall},
     {"get", 1, 0, op_get},
-    {"rewrite", 1, 0, op_rewrite},
+    {"readat", 1, 0, op_readat},
     {"truncate", 1, 0, op_truncate},
     {"owner", 1, 0, op_owner},
     {"blockowner", 1, 2, op_blockowner},
@@ -733,16 +534,7 @@ static const tl_op ops[] = {
     {"mapgeometry", 2, 0, op_mapgeometry},
     {"maplevel", 0, 1, op_maplevel},
     {"mapwrites", 0, 1, op_mapwrites},
-    {"space", 1, 3, op_space},
-    {"count", 1, 1, op_count},
-    {"live", 1, 1, op_live},
-    {"fits", 1, 1, op_fits},
-    {"readat", 1, 0, op_readat},
-    {"inside", 2, 1, op_inside},
-    {"loafend", 1, 1, op_loafend},
-    {"dealloc", 2, 1, op_dealloc},
-    {"addfree", 2, 0, op_addfree},
-    {"resize", 2, 0, op_resize},
+    {"space", 1, 1, op_space},
     {NULL, 0, 0, NULL},
 };
 

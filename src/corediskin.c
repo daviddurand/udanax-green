@@ -14,7 +14,7 @@
 #include "crum.h"
 #include "coredisk.h"
 #include "alloc.h"
-static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typecuc *father);
+static void varunpackloaf(char *node, typecuc *father);
 static void hgetwiddsp(typecuc *ptr, char **loafptrptr);
 
 /* Initialize thing from old enf.enf */
@@ -40,36 +40,22 @@ void initkluge(typecuc **granfptr, typecuc **spanfptr) {
     freecrum((typecorecrum *)tempcbc);
 }
 
-typediskloaf *lookinsideloaffor(INT insidenumber, typediskloaf *uloafptr) {
-    return (uloafptr);
-}
-
-static void unpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typecuc *father) {
-    varunpackloaf(insidediskblocknumber, uloafptr, father);
-    return;
-}
-
-static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typecuc *father) {
-    typediskloaf *xloafptr;
+/* Read father's sons from node, the node in its block (readnodeblock()). */
+static void varunpackloaf(char *node, typecuc *father) {
     typecuc *ptr;
-    char *loafp;
+    char *loafp = node;
     INT numberofsonstoread;
     INT height, enftype;
     INT isapex;
-    INT size;
 
-    if (!uloafptr || !father || father->height <= 0) {
+    if (!node || !father || father->height <= 0) {
         gerror("bad varunpackloaf call\n");
     }
-    xloafptr = lookinsideloaffor(insidediskblocknumber, uloafptr);
-    loafp = (char *)xloafptr;
-    hgetfromloaf(&size, loafp);
     hgetfromloaf(&isapex, loafp);
     /*fprintf(stderr,"isapex = %d\n",isapex);*/
     if (isapex /*ISAPEX*/) {
 #if DEBUG_DISK
-        dumphexstuff((char *)uloafptr);
-        dumphexstuff((char *)xloafptr);
+        dumphexstuff(node);
 #endif
         gerror("attempt to read apex in varumpackloaf\n");
     }
@@ -82,7 +68,7 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
     if (height != father->height - 1) {
 #if DEBUG_DISK
         dump((typecorecrum *)father);
-        dumphexstuff((char *)uloafptr);
+        dumphexstuff(node);
         fprintf(stderr, "next thing = %" XU_PRId "\n", intof((humber)loafp));
         fprintf(stderr, "father height = %d %" XU_PRId "\n", father->height, height);
 #endif
@@ -94,14 +80,14 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
         gerror("enftype mismatch in varunpackloaf\n");
     }
     hgetfromloaf(&numberofsonstoread, loafp);
-    /* No loaf that fits a block has more sons (diskformat.h). */
+    /* No node that fits a block has more sons (diskformat.h). */
     if (numberofsonstoread > MAXSONSINLOAF)
         gerror("varunpackloaf: more sons than a loaf can hold\n");
     father->numberofsons = 0;
     /* The sons in one slab (credel.c), with room for their text, which is
-       shorter than the loaf. */
+       shorter than the block. */
     slabopen(numberofsonstoread, crumsize(height, enftype),
-             height == 0 && enftype == GRAN ? (size_t)size : 0);
+             height == 0 && enftype == GRAN ? (size_t)NUMBYTESINLOAF : 0);
     while (numberofsonstoread--) {
         ptr = (typecuc *)createcrum(height, enftype);
         adopt((typecorecrum *)ptr, RIGHTMOSTSON, (typecorecrum *)father);
@@ -109,13 +95,12 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
         if (height != 0) {
             ptr->isapex = (bool)isapex;
             hgetfromloaf(&ptr->sonorigin.diskblocknumber, loafp);
-            hgetfromloaf(&ptr->sonorigin.insidediskblocknumber, loafp);
 
             if (ptr->sonorigin.diskblocknumber == 0) {
 #if DEBUG_DISK
                 dumphexstuff(loafp);
                 dump((typecorecrum *)ptr);
-                dumphexstuff((char *)uloafptr);
+                dumphexstuff(node);
 #endif
                 gerror("trying to read 0 block\n");
             }
@@ -136,30 +121,29 @@ static void varunpackloaf(INT insidediskblocknumber, typediskloaf *uloafptr, typ
 }
 
 void inloaf(typecuc *father) {
-    typediskloaf loaf;
+    typeuberrawdiskloaf block;
+    char *node;
+
     if (father->height == 0)
         gerror("inloaf on bottom crum\n");
     if (father->leftson)
         gerror("Its already got sons, and we aren't going to use pseudo-crums!\n");
-    readloaf(&loaf, father->sonorigin);
+    node = readnodeblock(&block, father->sonorigin);
 #if CHECK_DISK
-    checkloafowner(father->sonorigin, (typecorecrum *)father);
+    checkblockowner(father->sonorigin, (typecorecrum *)father);
 #endif
-    unpackloaf(father->sonorigin.insidediskblocknumber, &loaf, father);
+    varunpackloaf(node, father);
 }
 void inorgl(typecbc *granorglptr) {
     inorglinternal(granorglptr, (typeuberrawdiskloaf *)NULL);
 }
 void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
-    typediskloaf loaf;
+    typeuberrawdiskloaf block;
     typecuc *ptr, *father;
     UINT temp, temp2;
     char *loafp;
-    INT size;
 
-    readloaf(&loaf, granorglptr->cinfo.granstuff.orglstuff.diskorglptr);
-    loafp = (char *)&loaf;
-    hgetfromloaf(&size, loafp);
+    loafp = readnodeblock(&block, granorglptr->cinfo.granstuff.orglstuff.diskorglptr);
     hgetfromloaf(&temp, loafp);
     /*isapex*/
     hgetfromloaf(&temp, loafp);
@@ -194,8 +178,6 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
 #endif
         gerror("trying to write DSKPTRNULL block\n");
     }
-    hgetfromloaf(&temp, loafp);
-    ptr->sonorigin.insidediskblocknumber = temp;
     ptr->modified = FALSE;
     ptr->leftbroorfather = (typecorecrum *)granorglptr;
     granorglptr->cinfo.granstuff.orglstuff.orglptr = (typecuc *)ptr;
@@ -206,7 +188,7 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
         nodebusysons(father, 1);
     nodeupdate(ptr);
 #if CHECK_DISK
-    checkloafowner(granorglptr->cinfo.granstuff.orglstuff.diskorglptr, (typecorecrum *)ptr);
+    checkblockowner(granorglptr->cinfo.granstuff.orglstuff.diskorglptr, (typecorecrum *)ptr);
 #endif
     unreserve((typecorecrum *)ptr);
 
@@ -256,9 +238,6 @@ void hgetinfo(/*this assumes ptr crum is ok except for info*/
                insidediskblocknumber was never read, and 2-D bottom crums lost
                their homedoc.  This now mirrors hputinfo() in corediskout.c. */
             ptr->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber = intof((humber)*loafptrptr);
-            (*loafptrptr) += lengthof((humber)*loafptrptr);
-            ptr->cinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber =
-                intof((humber)*loafptrptr);
             (*loafptrptr) += lengthof((humber)*loafptrptr);
             return;
         }

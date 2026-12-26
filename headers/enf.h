@@ -72,9 +72,10 @@ typedef typewid typewisp;
 
 typedef INT typediskloafptrdigit; /*long  disk block number*/
 
+/* A disk pointer: the block holding a node (docs/storage.md 2.4).  (It
+   was a block and the index of a loaf inside it, until TODO 36b.) */
 typedef struct disktypeloafstruct {
     typediskloafptrdigit diskblocknumber;
-    INT insidediskblocknumber;
 } typediskloafptr;
 
 #define DISKPTRNULL -1 /* invalid disk pointer */

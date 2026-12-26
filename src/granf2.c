@@ -113,7 +113,6 @@ bool createorglgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     reserve((typecorecrum *)locinfo.granstuff.orglstuff.orglptr);
     locinfo.granstuff.orglstuff.orglincore = TRUE;
     locinfo.granstuff.orglstuff.diskorglptr.diskblocknumber = DISKPTRNULL;
-    locinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber = 0;
     insertseq((typecuc *)fullcrumptr, isaptr, &locinfo);
     unreserve((typecorecrum *)locinfo.granstuff.orglstuff.orglptr);
     return (TRUE);
