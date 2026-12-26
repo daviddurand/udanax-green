@@ -45,52 +45,44 @@ int enffiledes;          /* enfilade file descriptor where disk stuff is */
 static bool enffileread; /* yeah another external */
 static bool enffileopen; /* initenffile() has opened enf.enf */
 
-/*
- * The live unterloaf that diskptr names inside the block read into loaf.
- * Fixed: callers used findinsideloaf()'s result unchecked (it used to return
- * a pointer into free space for a bad index instead of NULL), so a bad disk
- * pointer decoded free space or garbage as a loaf.  A missing or dead
- * (tombstoned) loaf is now an error.
- */
-static char *findliveloaf(typeuberrawdiskloaf *loaf, typediskloafptr diskptr, const char *who) {
-    char *lp = findinsideloaf((typeuberdiskloaf *)loaf, diskptr.insidediskblocknumber);
-
-    if (!lp || unterloafsize(lp, (char *)loaf + sizeof(*loaf)) <= 1) {
-#if DEBUG_DISK
-        fprintf(stderr, "%s: no live loaf %" XU_PRId ".%" XU_PRId "\n", who,
-                diskptr.diskblocknumber, diskptr.insidediskblocknumber);
-#endif
-        gerror("no such loaf\n");
-    }
-    return lp;
-}
-
 /* Fixed: refcounts are gone (format 3; docs/storage.md), and with them
    changerefcount(), changeunterrefcount() (whose shrinking case never
    moved the following bytes and whose size update had its sign inverted)
    and findnumberofdamnsons(). */
 
-/* Reads whats on disk at place named by loafptr in
- *       place pointed to by loaf
+/*
+ * readnodeblock(block, diskptr) -- read the block diskptr names into *block
+ * and return where its node starts (after the owner: docs/storage.md 2.4).
+ * A block whose owner does not parse means enf.enf is damaged.
+ * (Until TODO 36b, readloaf() found one of several loaves in the block by
+ * its inside number; findliveloaf() refused a missing or dead one.)
  */
-void readloaf(typediskloaf *loafptr, typediskloafptr diskptr) {
-    typeuberrawdiskloaf uberrawloaf;
-    humber temp;
+char *readnodeblock(typeuberrawdiskloaf *block, typediskloafptr diskptr) {
+    INT offset;
 
-    /*fprintf(stderr,"entering readloaf diskblocknumber = %d insdiediskblocknumber = %d\n",diskptr.diskblocknumber,diskptr.insidediskblocknumber);*/
-    actuallyreadrawloaffromhash(&uberrawloaf, diskptr.diskblocknumber);
-    /*fprintf(stderr,"in readloaf dumping loaf\n");*/
-    /*dumphexstuff(&uberrawloaf);*/
-    /* Fixed: findinsideloaf() never returned NULL (it returned a pointer past
-       the last loaf), so the old fallback to the first loaf was dead and a bad
-       insidediskblocknumber silently read free space as a loaf; and the
-       length intof(temp), which comes from disk, was not checked against the
-       end of the block, so a corrupt length overflowed the caller's buffer.
-       findliveloaf() rejects both (unterloafsize() bounds the length by the
-       block, which is smaller than *loafptr). */
-    temp = (humber)findliveloaf(&uberrawloaf, diskptr, "readloaf");
-    movmem(temp, loafptr, intof(temp));
-    /* humber at temp is length of loaf */
+    actuallyreadrawloaffromhash(block, diskptr.diskblocknumber);
+    if (!(offset = blocknodeoffset(block))) {
+#if DEBUG_DISK
+        fprintf(stderr, "block %" XU_PRId " has a corrupt owner\n", diskptr.diskblocknumber);
+#endif
+        gerror("enf.enf: a node's block has a corrupt owner\n");
+    }
+    return block->rawdiskloaf + offset;
+}
+
+/*
+ * writenewnode(block) -- a node packed into *block goes into a new block
+ * (diskalloc(): the lowest free one), which is fresh until the next
+ * checkpoint (spacenewblock()) and written by it (writedirtyblock(),
+ * cashedisk.c).  Returns the new block's disk pointer.  A committed block
+ * is never written: copy-on-write (docs/storage.md 2.5).
+ */
+typediskloafptr writenewnode(typeuberrawdiskloaf *block) {
+    typediskloafptr p = diskalloc();
+
+    spacenewblock(p.diskblocknumber);
+    writedirtyblock(block, p.diskblocknumber);
+    return p;
 }
 
 void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber) {
@@ -134,101 +126,6 @@ void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber) {
     }
     /*dumphexstuff(loafptr);*/
     ++nolread;
-}
-
-/* Writes stuff at loaf onto piece of disk named by loafptr
- */
-void writeloaf(typediskloaf *loafptr, typediskloafptr diskptr, INT newloaf) {
-    typeuberrawdiskloaf loaf;
-    char *temp;
-    char *end, *blockend = (char *)&loaf + sizeof(loaf);
-    INT size, oldsize, number;
-    /*fprintf(stderr,"entering writeloaf newloaf flag = %d diskblocknumber = %d insdiediskblocknumber = %d\n",newloaf,diskptr.diskblocknumber,diskptr.insidediskblocknumber);*/
-    if (diskptr.insidediskblocknumber > MAXLOAVESPERBLOCK || diskptr.insidediskblocknumber < 0) {
-        gerror("in write laof large diskblocknumber\n");
-    }
-    /*dumphexstuff(loafptr);*/
-    /* Fixed: the loaf's own length was not used, so a loaf over 1018 bytes
-       (see corediskout.c) was silently truncated to fit the block.  It is
-       now refused. */
-    size = (INT)intof((humber)loafptr);
-    if (size <= 1 || size > MAXUNTERLOAFSPACE) {
-#if DEBUG_DISK
-        fprintf(stderr, "writeloaf: loaf of %" XU_PRId " bytes\n", size);
-#endif
-        gerror("writeloaf: bad loaf size\n");
-    }
-
-    /* test diskalloc if alloced read in else do as old version */
-
-    /*
-     * Fixed: an existing block used to be handled by copying s bytes to the
-     * loaf's place, where s was the free space after the last loaf minus
-     * another 6 bytes, and then always incrementing the loaf count.  So a loaf
-     * ending within 6 bytes of the end of its block lost its tail; rewriting
-     * an existing loaf in place (as the granf/spanf tops are on every flush)
-     * counted it again, so the count grew with each rewrite, and anything
-     * copied over a loaf that was not the last overwrote the loaves after
-     * it.  Now a new loaf (insidediskblocknumber == the count, the place
-     * partialdiskalloc() reserved) is appended after the last one, and an
-     * existing one is replaced in place, moving the loaves after it if its
-     * size changed; either way it must fit in the block.
-     */
-    /* Never write a block the last checkpoint may use (diskspace.c). */
-    if (!spaceisfresh(diskptr.diskblocknumber)) {
-#if DEBUG_DISK
-        fprintf(stderr, "writeloaf: block %" XU_PRId " is not fresh\n",
-                (INT)diskptr.diskblocknumber);
-#endif
-        gerror("writeloaf: writing a committed block\n");
-    }
-    if (!newloaf) {
-        /*fprintf(stderr,"writeloaf 1\n");*/
-        actuallyreadrawloaffromhash(&loaf, diskptr.diskblocknumber);
-        number = (INT)(unsigned short)diskntohs(loaf.xuberdiskloaf.numberofunterloafs);
-        if (!(end = findendofunterloafs((typeuberdiskloaf *)&loaf)))
-            gerror("writeloaf: corrupt block\n");
-        if (diskptr.insidediskblocknumber == number) {
-            if (size > blockend - end)
-                gerror("writeloaf: loaf does not fit in its block\n");
-            movmem(loafptr, end, size);
-            loaf.xuberdiskloaf.numberofunterloafs = diskhtons(number + 1);
-        }
-        else {
-            if (!(temp = findinsideloaf((typeuberdiskloaf *)&loaf, diskptr.insidediskblocknumber)))
-                gerror("writeloaf: no such loaf\n");
-            oldsize = (INT)unterloafsize(temp, blockend);
-            if (size - oldsize > blockend - end)
-                gerror("writeloaf: rewritten loaf does not fit in its block\n");
-            movmem(temp + oldsize, temp + size, end - (temp + oldsize));
-            if (size < oldsize)
-                clear(end - (oldsize - size), oldsize - size);
-            movmem(loafptr, temp, size);
-            adjustfreespaceinblock(diskptr.diskblocknumber, oldsize - size);
-        }
-        loaf.xuberdiskloaf.versiondisknumber = diskhtonl(1);
-    }
-    else {
-        /*fprintf(stderr,"writeloaf A\n");*/
-        typeblockowner owner;
-        INT start;
-
-        clear(&loaf, sizeof(loaf));
-        spaceowner(diskptr.diskblocknumber, &owner);
-        start = blockstart((typeuberdiskloaf *)&loaf, &owner);
-        if (size > (INT)sizeof(loaf) - start)
-            gerror("writeloaf: loaf does not fit after its block's header\n");
-        movmem(loafptr, ((char *)&loaf) + start, size);
-        /*fprintf(stderr,"writeloaf B\n");*/
-        loaf.xuberdiskloaf.numberofunterloafs = diskhtons(1);
-    }
-    /*dumphexstuff(&loaf);*/
-    /* Written at the next checkpoint, once however many loaves go into the
-       block (cashedisk.c).  Fixed: the whole block was written again for
-       every loaf packed into it -- about 50 block writes per insert, 229
-       per checkpoint late in a session of 8,000 (TODO 34). */
-    writedirtyblock(&loaf, diskptr.diskblocknumber);
-    /*fprintf(stderr,"leaving wrietloaf\n");*/
 }
 
 void actuallywriteloaf(typeuberrawdiskloaf *loafptr, INT diskblocknumber) {
@@ -332,7 +229,7 @@ bool initenffile(void) {
     enffileopen = TRUE;
     enffileread = TRUE;
     initheader();
-    granfroot.diskblocknumber = spanfroot.diskblocknumber = DISKPTRNULL;
+    granfroot.sonorigin.diskblocknumber = spanfroot.sonorigin.diskblocknumber = DISKPTRNULL;
     checkpointsequence = 0;
     writecheckpoint(fd);
     return (FALSE);

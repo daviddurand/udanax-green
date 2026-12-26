@@ -17,11 +17,11 @@
  * about 400 MB.)
  *
  * A checkpoint writes the leaves of the space map that changed and their
- * paths to its root (diskspace.c: the blocks in use with their loaves)
+ * paths to its root (diskspace.c: the blocks holding nodes)
  * into newly allocated blocks, then the slot that names the root.  Opening
  * reads the slot and the map: every block below the high-water mark that
  * the map does not list is free.  The map blocks a checkpoint replaces,
- * like dead loaves, are freed only once its slot is durable.
+ * like dead nodes' blocks, are freed only once its slot is durable.
  */
 /* F_FULLFSYNC (syncenffile()) is a Darwin extension, hidden by the
    Makefile's _XOPEN_SOURCE unless _DARWIN_C_SOURCE is set. */
@@ -36,8 +36,8 @@
 #include "settings.h"
 #include "stats.h"
 
-typediskloafptr granfroot = {DISKPTRNULL, 0};
-typediskloafptr spanfroot = {DISKPTRNULL, 0};
+typeapexrecord granfroot = {.enftype = GRAN, .sonorigin = {DISKPTRNULL}};
+typeapexrecord spanfroot = {.enftype = SPAN, .sonorigin = {DISKPTRNULL}};
 uint64_t checkpointsequence = 0;
 
 bool maximumsetupsizehasbeenhit = FALSE;
@@ -129,7 +129,6 @@ typediskloafptr diskalloc(void) {
     setinuse(n, TRUE);
     lowestfree = n + 1;
     ret.diskblocknumber = n;
-    ret.insidediskblocknumber = 0;
     if (maximumsetupsize && ret.diskblocknumber >= maximumsetupsize) {
         maximumsetupsizehasbeenhit = TRUE;
     }
@@ -149,10 +148,10 @@ void diskfree(typediskloafptrdigit n) {
     /* Fixed: a freed block stayed in the block cache (so it could still be
        read, see cashedisk.c) and in the partial-allocation free tables (so
        partialdiskalloc() handed out space in it, and writing there aborted
-       or gave the block two owners once it was reallocated). */
+       or gave the block two owners once it was reallocated; the tables went
+       with TODO 36b). */
     removefromhash(n);
     forgetdirtyblock(n); /* a fresh block that died before the checkpoint */
-    removefromfreediskstructures(n);
 }
 
 /* Fixed: there was no range check, so a negative block number (e.g.
@@ -194,12 +193,59 @@ bool readallocinfo(int fd) {
     return (TRUE);
 }
 
+/* The checksum of slot: its fixed fields and the apex records. */
+static uint32_t slotchecksum(const typecheckpointslot *slot) {
+    uint32_t h = enfchecksum(slot, offsetof(typecheckpointslot, checksum));
+    const unsigned char *b = slot->roots;
+    size_t n = slot->rootbytes;
+
+    while (n--) { /* FNV-1a, continued over the records */
+        h ^= *b++;
+        h *= 16777619u;
+    }
+    return h;
+}
+
 /* Read checkpoint slot 0 or 1; TRUE if it is valid for this build. */
 static bool readslot(int fd, int which, typecheckpointslot *slot) {
     if (!readfully(fd, (off_t)which * NUMBYTESINLOAF, slot, sizeof(*slot)))
         return (FALSE);
     return (slot->magic == ENFMAGIC && slot->format == ENFFORMAT &&
-            slot->checksum == enfchecksum(slot, offsetof(typecheckpointslot, checksum)));
+            slot->rootbytes <= sizeof(slot->roots) && slot->checksum == slotchecksum(slot));
+}
+
+/* Pack root, the apex record of the granfilade or the spanfilade, at *pp
+   (before end): a byte, 0 if it has none yet, else 1 and the record.  FALSE
+   if it does not fit. */
+static bool packroot(const typeapexrecord *root, char **pp, const char *end) {
+    char buf[2 * sizeof(typeapexrecord) + 16], *p = buf;
+
+    if (root->sonorigin.diskblocknumber == DISKPTRNULL) {
+        *p++ = 0;
+    }
+    else {
+        *p++ = 1;
+        hputapex(root, &p);
+    }
+    if (p - buf > end - *pp)
+        return FALSE;
+    memcpy(*pp, buf, (size_t)(p - buf));
+    *pp += p - buf;
+    return TRUE;
+}
+
+/* Read a root packed by packroot() at *pp (its enftype is set). */
+static void unpackroot(typeapexrecord *root, char **pp, const char *end) {
+    if (*pp >= end || (**pp != 0 && **pp != 1))
+        gerror("enf.enf: bad checkpoint slot (roots)\n");
+    clear(&root->cwid, sizeof(root->cwid));
+    clear(&root->cdsp, sizeof(root->cdsp));
+    root->height = 0;
+    root->sonorigin.diskblocknumber = DISKPTRNULL;
+    if (*(*pp)++ == 1)
+        hgetapex(pp, root); /* the slot's checksum was right: trusted */
+    if (*pp > end)
+        gerror("enf.enf: bad checkpoint slot (roots)\n");
 }
 
 /*
@@ -236,10 +282,14 @@ bool readcheckpoint(int fd) {
          (use->maproot < FIRSTDATABLOCK || use->maproot >= use->highwater)))
         gerror("enf.enf: bad checkpoint slot\n");
     checkpointsequence = use->sequence;
-    granfroot.diskblocknumber = use->granfblock;
-    granfroot.insidediskblocknumber = use->granfinside;
-    spanfroot.diskblocknumber = use->spanfblock;
-    spanfroot.insidediskblocknumber = use->spanfinside;
+    {
+        char *p = (char *)use->roots, *end = p + use->rootbytes;
+
+        granfroot.enftype = GRAN;
+        spanfroot.enftype = SPAN;
+        unpackroot(&granfroot, &p, end);
+        unpackroot(&spanfroot, &p, end);
+    }
     slotread = *use;
     return (TRUE);
 }
@@ -253,6 +303,29 @@ bool readcheckpoint(int fd) {
    committed block is never written, a dead one is freed only after the
    next checkpoint (diskspace.c), and the space map is written to new
    blocks.  Shown by tests/unit/data/engine-crash.txt. */
+/*
+ * After a durable checkpoint: cut the free blocks at the end of the file
+ * (TODO 36b), so that enf.enf stays proportional to what is in use.  Safe:
+ * nothing the durable checkpoint uses is there, and if a crash comes before
+ * the next slot records the lower high-water mark, the blocks between are
+ * simply free (diskalloc() grows the file again when it reaches them).
+ */
+static void trimfile(int fd) {
+    INT n = highwater;
+
+    while (n > FIRSTDATABLOCK && !isinuse(n - 1))
+        --n;
+    if (n == highwater)
+        return;
+    if (ftruncate(fd, (off_t)n * NUMBYTESINLOAF) != 0) {
+        perror("ftruncate enf.enf");
+        gerror("enf.enf: cannot cut its free tail\n");
+    }
+    highwater = n;
+    if (lowestfree > n)
+        lowestfree = n;
+}
+
 /*
  * Make what has been written to fd durable.  On macOS fsync() only hands
  * the data to the drive, whose cache may still lose it in a power failure;
@@ -276,14 +349,15 @@ static void syncenffile(int fd) {
 /*
  * writecheckpoint(fd) -- commit what has been written (the engine's callers
  * first check it under CHECK_DISK: checktreesondisk()): the fresh blocks
- * the loaves went into, each once (flushdirtyblocks(): until now they were
+ * the new nodes went into, each once (flushdirtyblocks(): until now they were
  * only in memory); the space map's changed blocks, into newly allocated
  * blocks (spacemapwrite()); an fsync;
- * the next checkpoint slot, which names the roots granfroot and spanfroot
+ * the next checkpoint slot, which records the apexes granfroot and spanfroot
  * (writeenfilades() has written them) and the map; an fsync.  Then the
- * blocks the new checkpoint no longer uses -- dead loaves' blocks and the
+ * blocks the new checkpoint no longer uses -- dead nodes' blocks and the
  * map blocks replaced -- are freed and the fresh ones are committed
- * (spacecheckpointed()).
+ * (spacecheckpointed()), and free blocks at the end of the file are cut
+ * off (trimfile()).
  */
 /* Fixed: the whole space map was rewritten at each checkpoint, about 10
    bytes per block in use, so a checkpoint's cost grew with the file
@@ -293,7 +367,20 @@ void writecheckpoint(int fd) {
     typecheckpointslot slot;
 
     memset(&slot, 0, sizeof(slot));
-    flushdirtyblocks(); /* the loaves written since the last checkpoint */
+    {
+        char *p = (char *)slot.roots, *end = p + sizeof(slot.roots);
+
+        /* A limit: with very long tumblers (or small blocks and many tumbler
+           places) the two apex records might not fit the slot.  Checked
+           before anything is written, so the request is refused (an abort,
+           since it has changed something) and the last checkpoint stays the
+           one that opens. */
+        if (!packroot(&granfroot, &p, end) || !packroot(&spanfroot, &p, end))
+            xu_fail(XU_ELIMIT, "the apexes of the granfilade and the spanfilade do not fit a "
+                               "checkpoint slot");
+        slot.rootbytes = (uint16_t)(p - (char *)slot.roots);
+    }
+    flushdirtyblocks(); /* the nodes written since the last checkpoint */
     spacemapwrite(fd, &slot);
     syncenffile(fd);
     slot.magic = ENFMAGIC;
@@ -301,12 +388,8 @@ void writecheckpoint(int fd) {
     slot.sequence = checkpointsequence + 1;
     slot.blocksize = NUMBYTESINLOAF;
     slot.places = NPLACES;
-    slot.granfblock = (int32_t)granfroot.diskblocknumber;
-    slot.granfinside = (int32_t)granfroot.insidediskblocknumber;
-    slot.spanfblock = (int32_t)spanfroot.diskblocknumber;
-    slot.spanfinside = (int32_t)spanfroot.insidediskblocknumber;
     slot.highwater = (int32_t)highwater;
-    slot.checksum = enfchecksum(&slot, offsetof(typecheckpointslot, checksum));
+    slot.checksum = slotchecksum(&slot);
     diskwritehook((INT)(slot.sequence & 1));
     if (!writefully(fd, (off_t)(slot.sequence & 1) * NUMBYTESINLOAF, &slot, sizeof(slot))) {
         fprintf(stderr, "cannot write the checkpoint slot (%s)\n", strerror(errno));
@@ -315,6 +398,7 @@ void writecheckpoint(int fd) {
     syncenffile(fd);
     checkpointsequence = slot.sequence;
     spacecheckpointed();
+    trimfile(fd);
 #if CHECK_DISK
     checkspacemap(fd);
 #endif

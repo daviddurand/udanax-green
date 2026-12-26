@@ -23,8 +23,8 @@ typecontext *createcontext(SINT type) {
     }
     else {
         /* Fixed: a 2D context was allocated with sizeof(type2dcontext), which is
-         * much smaller than typecontext (whose contextinfo union holds ~950 bytes
-         * of text), but it is returned and passed around as typecontext *, so any
+         * much smaller than typecontext (whose contextinfo union held ~950 bytes
+         * of text then), but it is returned and passed around as typecontext *, so any
          * access to ->contextinfo (or a copy of the whole typecontext) on a
          * POOM/SPAN context went past the end of the allocation.  Every context
          * now gets a full typecontext; the 2D one is still used through
@@ -173,7 +173,7 @@ typecontext *makecontextfromcbc(typecbc *crumptr, typewid *offsetptr) {
     if (is2dcrum((typecorecrum *)crumptr))
         move2dinfo(&((type2dcbc *)crumptr)->c2dinfo, &((type2dcontext *)context)->context2dinfo);
     else
-        moveinfo(&crumptr->cinfo, &context->contextinfo);
+        context->contextinfo.granbottomcruminfo = crumptr->cinfo;
     if (crumptr->cenftype != GRAN)
         dspadd(&context->totaloffset, &crumptr->cdsp, &context->totaloffset,
                (INT)crumptr->cenftype);

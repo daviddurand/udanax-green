@@ -49,19 +49,51 @@ static size_t unescape(const char *s, char *buf, size_t size) {
 /* COUNT ealloc()s of SIZE bytes, each written to, before any crum exists
    (so there is nothing for the grim reaper to reap). */
 static bool op_ealloc(char **in, char **out) {
-    static bool queuesup;
     INT count, size, i;
     char *p;
 
     if (!tl_parse_int(in[0], &count) || !tl_parse_int(in[1], &size))
         return FALSE;
-    if (!queuesup) {
-        initqueues();
-        queuesup = TRUE;
-    }
     for (i = 0; i < count; ++i) {
         p = (char *)ealloc((unsigned)size);
         memset(p, 0x5a, (size_t)size);
+    }
+    return TRUE;
+}
+
+/* A slab with room for one granfilade crum and EXTRA bytes of what crums
+   own (slabopen(), credel.c): a crum with TEXT1, then a second crum, which
+   does not fit, with TEXT2.  Freeing both must give back all the memory
+   (and not free() TEXT2 as if it were its own allocation when it is in
+   the first crum's slab). */
+static bool op_slabspill(char **in, char **out) {
+    char text1[GRANTEXTLENGTH + 1], text2[GRANTEXTLENGTH + 1];
+    size_t len1, len2, before = crummemoryinuse();
+    INT extra;
+    typecbc *c1, *c2;
+
+    if (!tl_parse_int(in[0], &extra))
+        return FALSE;
+    len1 = unescape(in[1], text1, sizeof(text1));
+    len2 = unescape(in[2], text2, sizeof(text2));
+    slabopen(1, crumsize(0, GRAN), (size_t)extra);
+    c1 = (typecbc *)createcrum(0, GRAN);
+    c1->cinfo.infotype = GRANTEXT;
+    crumtextset(c1, text1, (unsigned)len1);
+    c2 = (typecbc *)createcrum(0, GRAN);
+    c2->cinfo.infotype = GRANTEXT;
+    crumtextset(c2, text2, (unsigned)len2);
+    slabclose();
+    if (memcmp(c1->cinfo.granstuff.textstuff.textstring, text1, len1) != 0 ||
+        memcmp(c2->cinfo.granstuff.textstuff.textstring, text2, len2) != 0) {
+        tl_fail("the texts were not kept");
+        return FALSE;
+    }
+    freecrum((typecorecrum *)c2);
+    freecrum((typecorecrum *)c1);
+    if (crummemoryinuse() != before) {
+        tl_fail("%zu bytes of crum memory left, %zu before", crummemoryinuse(), before);
+        return FALSE;
     }
     return TRUE;
 }
@@ -72,7 +104,7 @@ static bool op_ealloc(char **in, char **out) {
    GRANTEXTLENGTH, not NUL-terminated) with textlength LEN prints OUT. */
 static bool op_dumpinfo(char **in, char **out) {
     typegranbottomcruminfo *info;
-    char buf[2 * GRANTEXTLENGTH], expect[GRANTEXTLENGTH + 32];
+    char buf[2 * GRANTEXTLENGTH], expect[GRANTEXTLENGTH + 32], crumtext[GRANTEXTLENGTH];
     FILE *f;
     int saved;
     size_t n, len;
@@ -82,10 +114,12 @@ static bool op_dumpinfo(char **in, char **out) {
     if (!tl_parse_int(in[1], &textlen))
         return FALSE;
     info = malloc(sizeof(*info));
-    memset(info, 'X', sizeof(*info));
+    memset(info, 0, sizeof(*info));
     info->infotype = GRANTEXT;
     len = unescape(in[0], buf, sizeof(buf));
-    memcpy(info->granstuff.textstuff.textstring, buf, len < GRANTEXTLENGTH ? len : GRANTEXTLENGTH);
+    memset(crumtext, 'X', sizeof(crumtext));
+    memcpy(crumtext, buf, len < GRANTEXTLENGTH ? len : GRANTEXTLENGTH);
+    info->granstuff.textstuff.textstring = crumtext;
     info->granstuff.textstuff.textlength = (unsigned)textlen;
     fflush(stderr);
     f = tmpfile();
@@ -127,7 +161,7 @@ static bool op_vtext(char **in, char **out) {
         return FALSE;
     len = unescape(in[1], text, sizeof(text));
     c->contextinfo.granbottomcruminfo.infotype = GRANTEXT;
-    memcpy(c->contextinfo.granbottomcruminfo.granstuff.textstuff.textstring, text, len);
+    c->contextinfo.granbottomcruminfo.granstuff.textstuff.textstring = text;
     c->contextinfo.granbottomcruminfo.granstuff.textstuff.textlength = (unsigned)len;
     t = malloc(sizeof(*t));
     memset(t, 0, sizeof(*t));
@@ -460,9 +494,9 @@ static bool op_markblocks(char **in, char **out) {
    markblocks: disk space freed by rewriting crums must be reused, not
    leaked.  A failure prints the growth. */
 /* Walk the trees on disk (sweepdisk(); right after a flush, while they are
-   complete): N live loaves are orphans, reached by no tree. */
+   complete): N node blocks are orphans, reached by no tree. */
 static bool op_orphans(char **in, char **out) {
-    INT want, orphans, blocks;
+    INT want, orphans;
 
     if (!engineup) {
         tl_fail("orphans before init");
@@ -470,17 +504,16 @@ static bool op_orphans(char **in, char **out) {
     }
     if (!tl_parse_int(in[0], &want))
         return FALSE;
-    (void)sweepdisk(&orphans, &blocks);
+    (void)sweepdisk(&orphans);
     if (orphans != want) {
-        tl_fail("%" XU_PRId " orphaned loaves in %" XU_PRId " blocks, expected %" XU_PRId, orphans,
-                blocks, want);
+        tl_fail("%" XU_PRId " orphaned blocks, expected %" XU_PRId, orphans, want);
         return FALSE;
     }
     return TRUE;
 }
 
-/* The blocks in use have N different owners (the granfilade, the
-   spanfilade and each document with loaves on disk). */
+/* The node blocks have N different owners (the granfilade, the
+   spanfilade and each document with nodes on disk). */
 /* spacemapgeometry(): the space map of a new enf.enf gets leaves of L
    blocks and index blocks of F children (before init; a reopened file
    keeps its own). */
@@ -829,6 +862,7 @@ static const tl_op ops[] = {
     {"set", 1, 0, op_set},
     {"badset", 1, 0, op_badset},
     {"ealloc", 2, 0, op_ealloc},
+    {"slabspill", 3, 0, op_slabspill},
 
     {"dumpinfo", 2, 1, op_dumpinfo},
     {"vtext", 4, 1, op_vtext},

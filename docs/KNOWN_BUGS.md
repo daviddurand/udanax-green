@@ -24,21 +24,19 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 9 |
+| Logic errors | 8 |
 | Server robustness / security | 12 |
 | Error handling / crash consistency | 4 |
-| Use-after-free / leaks / stale data | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **27** |
+| **Total** | **25** |
 
-## Logic errors (9)
+## Logic errors (8)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
-- `src/multiloaf.c:340` -- findfreeenoughloafinbucket() offers a fresh block by its free space alone, never by its loaf count, so small loaves in a large block pass MAXLOAVESPERBLOCK and this aborts the backend (an internal error, at the checkp...
 - `src/spanf1.c:234` -- only the FIRST spec's docisa is used as homedoc for every result below, so a multi-document specset reports wrong docs; and if the first item is an ISPANID typespan, "docisa" is read from the span's stream field via t...
 - `src/spanf2.c:33` -- the loop stops before testing the LAST element (it only compares nodes that have a successor), so a link equal to the tail -- including the only element of a one-item list -- is appended again as a duplicate.
 - `src/sporgl.c:20` -- the caller's ISPANID item is spliced into the result list in place, so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL) overwrites that item's ->next and corrupts/truncates the caller's spe...
@@ -70,12 +68,6 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/get1fe.c:209` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
-
-## Use-after-free / leaks / stale data (1)
-
-Lifetime errors: freed or dangling memory, resource leaks, stale caches.
-
-- `src/diskspace.c:46` -- disk space leaks: a block is freed only when all its loaves are dead, and loaves are never moved, so a block with one live loaf keeps all its dead ones (compaction: docs/TODO.md item 28).
 
 ## Informational (not bugs) (1)
 

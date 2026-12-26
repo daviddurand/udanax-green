@@ -147,14 +147,15 @@ scen('disk-space-is-reused','''
 Rewriting a modified document must free the blocks of its old copy:
 rearrangements (swapped and swapped back, so no content is added), each
 written out, must not make enf.enf grow.  At most 4 sons per crum
-(test.max_sons), so that the document's POOM takes several loaves, as it
-did before the fan-out by bytes (TODO 36a), which puts it in one.  The first 10 leave 2 blocks of
-dead space in partly live blocks (not reclaimed until compaction,
-docs/TODO.md item 28); after that it settles: 20 more and a restart and 10 more use no more
-blocks.  Five owners hold blocks: the granfilade, the spanfilade, the
-account 1.1.0.1 (its orgl), the document and its version.  (Old loaves were never freed before the space accounting of
-docs/storage.md.)''',
- [('flush',),('owners',5),('mark',)]+rearrs(10)+[('grown',0,{'xfail':'NEW-diskspace.c:space-leaks'}),('mark',)]+rearrs(20,10)+[('grown',0),('restart',)]+rearrs(10,30)+[('grown',0),('orphans',0)],
+(test.max_sons), so that the document's POOM takes several nodes.  With one
+node per block (TODO 36b) a rewritten node's block dies with it, so no
+rearrangement leaves dead space: 10, 20 more, a restart and 10 more use no
+more blocks.  (With loaves packed into blocks, the first 10 left 2 blocks
+of dead space in partly live blocks: NEW-diskspace.c:space-leaks.)  Five
+owners hold blocks: the granfilade, the spanfilade, the account 1.1.0.1
+(its orgl), the document and its version.  (Old loaves were never freed
+before the space accounting of docs/storage.md.)''',
+ [('flush',),('owners',5),('mark',)]+rearrs(10)+[('grown',0),('mark',)]+rearrs(20,10)+[('grown',0),('restart',)]+rearrs(10,30)+[('grown',0),('orphans',0)],
  settings=['test.max_sons=4'])
 X200='x'*200
 def churn(n):
@@ -164,12 +165,12 @@ def churn(n):
     return r
 scen('deleted-text-leaves-no-orphans','''
 Text inserted and deleted again, each written out: the file grows by the
-text (the granfilade keeps all content, deleted or not), but no loaf is
+text (the granfilade keeps all content, deleted or not), but no node is
 left that no tree reaches.''',
  [('flush',)]+churn(5)+[('flush',),('orphans',0)])
 scen('delete-everything-of-a-large-document','''
 All the text of a document whose enfilade has several levels.  Deleting it
-orphans the loaves of the POOM's subtrees (9 here): no tree reaches them.
+orphans the nodes of the POOM's subtrees: no tree reaches them.
 deletend() releases them as it frees the subtrees (releaseorphans(),
 disksweep.c).''',
  big+[('restart',),('delete',1,2025),('restart',),('orphans',0),('insert',1,'fresh start'),('restart',),('orphans',0)])
@@ -220,9 +221,9 @@ out.append('end')
 out.append('')
 out.extend('''# Large deletes, each its own request, with a small crum budget (the reaper
 # frees crums between requests): each removes whole subtrees of the POOM,
-# whose loaves deletend() releases as it frees them (releaseorphans(),
-# disksweep.c).  Every checkpoint checks (CHECK_DISK) that no live loaf is
-# left that no tree reaches.
+# whose blocks deletend() releases as it frees them (releaseorphans(),
+# disksweep.c).  Every checkpoint checks (CHECK_DISK) that no node block
+# is left that no tree reaches.
 scenario large-deletes-of-subtrees-on-disk'''.split('\n'))
 out.append('    set memory.crum_budget=16384')
 out.append('    set memory.crum_low_water=50')

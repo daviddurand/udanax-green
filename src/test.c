@@ -342,11 +342,8 @@ void dump(typecorecrum *ptr) {
     fprintf(stderr, "\n");
     dumphedr(ptr);
     if (ptr->height) {
-        fprintf(stderr,
-                "sonorigin = %" XU_PRIx " insideloaf %" XU_PRIx "  leftson = %p  #sons = %" XU_PRIx
-                "\n",
-                ((typecuc *)ptr)->sonorigin.diskblocknumber,
-                ((typecuc *)ptr)->sonorigin.insidediskblocknumber, ((typecuc *)ptr)->leftson,
+        fprintf(stderr, "sonorigin = %" XU_PRIx "  leftson = %p  #sons = %" XU_PRIx "\n",
+                ((typecuc *)ptr)->sonorigin.diskblocknumber, ((typecuc *)ptr)->leftson,
                 ((typecuc *)ptr)->numberofsons);
     }
     else {
@@ -424,9 +421,10 @@ void dumpinfo(typegranbottomcruminfo *infoptr, INT enftype) {
                 break;
             case GRANORGL:
                 /* Fixed: passed the whole typediskloafptr struct to %x. */
-                fprintf(stderr, " diskorgl %" XU_PRId ".%" XU_PRId ", ",
-                        infoptr->granstuff.orglstuff.diskorglptr.diskblocknumber,
-                        infoptr->granstuff.orglstuff.diskorglptr.insidediskblocknumber);
+                fprintf(stderr, " apex sons in block %" XU_PRId ", ",
+                        infoptr->granstuff.orglstuff.apex
+                            ? infoptr->granstuff.orglstuff.apex->sonorigin.diskblocknumber
+                            : (INT)DISKPTRNULL);
                 fprintf(stderr, "orgl %p\n ", infoptr->granstuff.orglstuff.orglptr);
                 break;
             case GRANNULL:
@@ -654,9 +652,11 @@ void showgranwids(/* down is distance from top */
             fprintf(stderr, " orgl %p ", ((typecbc *)crum)->cinfo.granstuff.orglstuff.orglptr);
         else
             /* Fixed: passed the whole typediskloafptr struct to %x. */
-            fprintf(stderr, " diskorgl %" XU_PRId ".%" XU_PRId,
-                    ((typecbc *)crum)->cinfo.granstuff.orglstuff.diskorglptr.diskblocknumber,
-                    ((typecbc *)crum)->cinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber);
+            fprintf(
+                stderr, " apex sons in block %" XU_PRId,
+                ((typecbc *)crum)->cinfo.granstuff.orglstuff.apex
+                    ? ((typecbc *)crum)->cinfo.granstuff.orglstuff.apex->sonorigin.diskblocknumber
+                    : (INT)DISKPTRNULL);
         movetumbler(&crum->cwid.dsas[WIDTH], retptr);
     }
     else

@@ -4,7 +4,7 @@ This document explains how the backend stores documents and links and how
 each request works, for a programmer joining the project.  It builds on
 `docs/tumblers.md`, which defines tumblers, I-space and V-space, the kinds
 of tumbler (I-address, V-position, displacement, span key) and their
-arithmetic; read that first.  The disk side (loaves, checkpoints, the grim
+arithmetic; read that first.  The disk side (nodes in blocks, checkpoints, the grim
 reaper) is in `docs/storage.md`.
 
 Function and file names refer to the sources at the time of writing.
@@ -35,7 +35,7 @@ it.  The backend has three kinds (`cenftype`):
 
 * The **granfilade** (`granf`) is the store of everything permanent,
   ordered by I-address.  Its bottom crums hold either text (`GRANTEXT`: up
-  to `GRANTEXTLENGTH` bytes, 863 with 1 KB blocks, at consecutive I-addresses) or an
+  to `GRANTEXTLENGTH` bytes, 869 with 1 KB blocks, at consecutive I-addresses) or an
   *orgl* (`GRANORGL`): the POOM of the document, link, account or node at
   that address.  Text is never changed or deleted once it is here.
 * A **POOM** ("permutation matrix") is one document's current
@@ -159,14 +159,14 @@ once TODO 4 lets it).
 
 ### 3.1 Fan-out
 
-A crum's sons are stored on disk as one loaf, which must fit a block, so
-the fan-out is by bytes (TODO 36a; `headers/diskformat.h`): a crum has too
-many sons when their packed size -- what `varpackloafinto()` would write
-for them -- exceeds `SONSPAYLOAD`, the largest loaf less its header (916
-bytes with 1 KB blocks).  `sonsbytes()` (`src/genf.c`) adds up
+A crum's sons are stored on disk as one node, which fills one block
+(TODO 36b), so the fan-out is by bytes (TODO 36a; `headers/diskformat.h`):
+a crum has too many sons when their packed size -- what `packnode()` would
+write for them -- exceeds `SONSPAYLOAD`, the largest node less its header
+(926 bytes with 1 KB blocks).  `sonsbytes()` (`src/genf.c`) adds up
 `packedsonsize()` (`src/corediskout.c`) over the sons: each son's
 displacement and width tumblers, then an upper crum's disk pointer or a
-bottom crum's info (text, an orgl's disk pointer, a home document).  A
+bottom crum's info (text, an orgl's apex record, a home document).  A
 disk pointer is assigned only when its crum is written, so it counts at
 its longest (`SONPTRBYTES`).  `toomanysons()` and `roomforson()` decide by
 it; typical sons take 20 to 40 bytes, so a 1 KB block holds 25 to 45 of
@@ -181,9 +181,9 @@ a displacement moved by an edit, text appended to a text crum -- which
 happens in many places, and a crum can grow too big without gaining a son.
 The balancing code (below) splits where sons are added; before a
 checkpoint writes the trees, `fitsubtree()` (`src/split.c`) splits every
-modified crum that has grown too big, so every loaf fits by construction.
+modified crum that has grown too big, so every node fits by construction.
 Under `CHECK_DISK`, `checksonsbytes()` compares `packedsonsize()` with what
-was actually packed.  A single son too big for a loaf -- possible only
+was actually packed.  A single son too big for a node -- possible only
 with very long tumblers, or a text crum near `GRANTEXTLENGTH` with a long
 width -- cannot be split: it is refused as a limit (`xu_fail(XU_ELIMIT)`),
 which, coming after the request has changed something, aborts it.
@@ -194,8 +194,8 @@ several levels; `make check` runs the engine tests a second time with 4.
 
 Every change marks the crum and its ancestors modified (`ivemodified()`);
 see `docs/storage.md` for what that means on disk.  For an upper crum,
-modified means that the checkpoint rewrites its sons' loaf, so a change
-to a crum's displacement or width alone -- recorded in its father's loaf
+modified means that the checkpoint rewrites its sons' node, so a change
+to a crum's displacement or width alone -- recorded in its father's node
 -- marks the father, not the crum (`setwispnd()`, `expandcrumleftward()`,
 `makegappm()`, `rearrangend()`, `fixdspsofbroschildren()`; until TODO 39
 they marked every son they shifted, and a cut, merge or gap rewrote a node

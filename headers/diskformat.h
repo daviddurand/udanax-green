@@ -24,8 +24,7 @@
 #endif
 #define XUBUFSIZ XU_BLOCKSIZE /* the historical name */
 
-/* A "loaf" (the packed sons of one crum) lives inside one block; several
-   loaves may be packed into a block. */
+/* NUMBYTESINLOAF: the bytes of one node's block (the historical name). */
 #define NUMDISKBLOCKSINLOAF 1
 #define NUMBYTESINLOAF (NUMDISKBLOCKSINLOAF * XU_BLOCKSIZE)
 
@@ -34,44 +33,39 @@
 #define MAXPACKEDHUMBER 5
 #define MAXPACKEDTUMBLER ((2 + XU_TUMBLER_PLACES) * MAXPACKEDHUMBER)
 
-/* Every block starts with a 4-byte version and a 2-byte count of the
-   loaves packed into it (typeuberdiskloaf in coredisk.h), then its owner
-   (diskspace.c): a kind byte, and for a document its address as a packed
-   tumbler.  The loaves follow. */
-#define SIZEOFUBERDISKHEADER 6
+/*
+ * One node per block (docs/storage.md 2.4, TODO 36b): every block of a tree
+ * holds the sons of one upper crum.  It starts with the block's owner (a
+ * kind byte, and for a document its address as a packed tumbler:
+ * diskspace.c), then the node header -- height, enftype and the number of
+ * sons, each a humber: one byte for the enftype, at most three for the
+ * height and the son count (both below 65536) -- then the sons (packnode(),
+ * corediskout.c).  The rest of the block is zero.  An apex has no block:
+ * its father records it (typeapexrecord, enf.h).
+ */
 #define MAXBLOCKOWNERBYTES (1 + MAXPACKEDTUMBLER)
-/* The largest loaf: what any block can hold, whatever its owner.  (A block
-   with a short owner address has room for a little more, which packing
-   uses.) */
-#define MAXUNTERLOAFSPACE (NUMBYTESINLOAF - SIZEOFUBERDISKHEADER - MAXBLOCKOWNERBYTES)
-/* The most free space a block can have: empty, with a one-byte owner. */
-#define MAXBLOCKFREESPACE (NUMBYTESINLOAF - SIZEOFUBERDISKHEADER - 1)
+#define NODEHEADERBYTES (3 + 1 + 3)
+/* The largest node: what any block holds after the longest owner.  (A
+   block with a short owner address has room for a little more.) */
+#define MAXNODEBYTES (NUMBYTESINLOAF - MAXBLOCKOWNERBYTES)
 
 /* The most text in one granfilade bottom crum (and in one text element of
-   a request): its loaf, with the other fields of a text crum and a short
-   address (64 bytes), must fit the largest loaf.  So it grows with the
-   block size.  (It was a fixed 950 before the block owner.) */
-#define GRANTEXTLENGTH (MAXUNTERLOAFSPACE - 64)
-/* Each loaf starts with its length as a humber that always takes this many
-   bytes (humber3put()), so it can be patched in after packing. */
-#define LOAFLENGTHBYTES 3
-/* The most loaves in one block (a sanity bound on the inside index of a
-   disk pointer; the loaf count in the block header is 16 bits). */
-#define MAXLOAVESPERBLOCK 100
+   a request): its node, with the other fields of a text crum and a short
+   address (64 bytes), must fit the largest node.  So it grows with the
+   block size.  (863 with 1 KB blocks until TODO 36b, 869 since; a fixed 950
+   before the block owner.) */
+#define GRANTEXTLENGTH (MAXNODEBYTES - 64)
 
 /*
  * Fan-out of the enfilades, by bytes (docs/storage.md 2.4, TODO 36a): a
  * crum has too many sons when their packed size (sonsbytes(), genf.c)
- * exceeds SONSPAYLOAD, the largest loaf less its header -- the length
- * (LOAFLENGTHBYTES), then isapex, height, enftype and the son count, each a
- * humber: one byte for isapex and enftype, at most three for the height and
- * the son count (both below 65536).  A son whose disk pointer is not known until it is written (an
- * upper crum's sonorigin, an orgl crum's diskorglptr) is counted at
- * SONPTRBYTES, the most its block number and inside number can take.
+ * exceeds SONSPAYLOAD, the largest node less its header.  A son whose disk
+ * pointer is not known until it is written (an upper crum's sonorigin, the
+ * son block in an orgl crum's apex record) is counted at SONPTRBYTES, the
+ * most a block number can take.
  */
-#define LOAFHEADERBYTES (LOAFLENGTHBYTES + 1 + 3 + 1 + 3)
-#define SONSPAYLOAD (MAXUNTERLOAFSPACE - LOAFHEADERBYTES)
-#define SONPTRBYTES (MAXPACKEDHUMBER + 1) /* the inside number is < 128 */
+#define SONSPAYLOAD (MAXNODEBYTES - NODEHEADERBYTES)
+#define SONPTRBYTES MAXPACKEDHUMBER
 /* Two brothers are merged (recombine.c) only if their sons together take at
    most this share of SONSPAYLOAD, so that a merged crum has room to grow
    before it splits again, and the halves of a split (about 50% each) are
@@ -80,18 +74,14 @@
 #define MERGEPAYLOAD (SONSPAYLOAD * MERGEFILLPERCENT / 100)
 /* The smallest packed son: a granfilade bottom crum with no info (a zero
    wid and dsp, three bytes each, and its infotype); every other son is
-   larger.  So no loaf has more sons than MAXSONSINLOAF, a bound for
+   larger.  So no node has more sons than MAXSONSINLOAF, a bound for
    checking what is read from enf.enf. */
 #define MINPACKEDSON 7
 #define MAXSONSINLOAF (SONSPAYLOAD / MINPACKEDSON)
 
-_Static_assert(MAXUNTERLOAFSPACE < 0x10000,
-               "a loaf's length must fit humber3put() (LOAFLENGTHBYTES = 3): blocks of "
-               "64 KB or more need a longer length field");
-_Static_assert(MAXLOAVESPERBLOCK <= 0xFFFF, "the loaf count in a block header is 16 bits");
-_Static_assert(MAXLOAVESPERBLOCK < 128, "SONPTRBYTES counts one byte for an inside number");
-_Static_assert(MAXSONSINLOAF < 0x10000, "LOAFHEADERBYTES counts three bytes for the son count");
+_Static_assert(MAXSONSINLOAF < 0x10000, "NODEHEADERBYTES counts three bytes for the son count");
 _Static_assert(XU_BLOCKSIZE >= 512 && (XU_BLOCKSIZE & (XU_BLOCKSIZE - 1)) == 0,
                "XU_BLOCKSIZE must be a power of two, at least 512");
+_Static_assert(GRANTEXTLENGTH > 0, "a block must hold a text crum");
 
 #endif /* XU_DISKFORMAT_H */

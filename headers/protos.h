@@ -133,14 +133,15 @@ void reserve(typecorecrum *ptr);
 void testforreservedness(char *msg);
 void subtreefree(typecorecrum *ptr);
 void freecrum(typecorecrum *ptr);
+void crumtextset(typecbc *ptr, const char *text, unsigned length);
+void crumtextappend(typecbc *ptr, const char *text, unsigned length);
+typeapexrecord *crumapexrecord(typecbc *ptr);
 void loaffree(typecuc *father);
 void orglfree(typecuc *ptr);
 typecuc *createenf(INT enftype);
 typecorecrum *createcrum(INT crumheight, INT enftype);
 void initcrum(INT crumheight, INT enftype, typecorecrum *ptr);
 typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allocated);
-void initqueues(void);
-void dumptable(void);
 
 /* disksweep.c (the rest is in coredisk.h) */
 void releaseorphans(typecorecrum *crum, bool subtree);
