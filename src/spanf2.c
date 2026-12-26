@@ -20,25 +20,28 @@ bool isinlinklist(typelinkset linkset, typeisa *linkisaptr) {
     return (FALSE);
 }
 
+/* Add a link to a link set, which is kept sorted by address and without
+   duplicates.
+   Fixed: the search stopped before testing the last element (it compared
+   only nodes with a successor), so a link equal to the tail -- including
+   the only element of a one-item list -- was appended again: FINDLINKS...
+   reported it twice.  The set was also in the order the spanfilade gave
+   the links; it is now sorted (behaviour change), which gives
+   FINDNEXTNLINKSFROMTOTHREE a defined order to page through. */
 void onlinklist(typetask *taskptr, typelinkset *linksetptr, typeisa *linkisaptr) {
-    typelink *linkset, *temp, *nextlink;
+    typelink *link;
+    INT cmp = LESS;
 
-    linkset = makelinkitem(taskptr, linkisaptr);
-
-    if (*linksetptr == NULL) {
-        *linksetptr = linkset;
+    for (; *linksetptr; linksetptr = &(*linksetptr)->next) {
+        cmp = tumblercmp(&(*linksetptr)->address, linkisaptr);
+        if (cmp != LESS)
+            break;
+    }
+    if (*linksetptr && cmp == EQUAL)
         return;
-    }
-
-    /* REVIEW(c17): the loop stops before testing the LAST element (it only compares
-     * nodes that have a successor), so a link equal to the tail -- including the only
-     * element of a one-item list -- is appended again as a duplicate. */
-    for (temp = *linksetptr; nextlink = temp->next; temp = nextlink) {
-        if (tumblereq(&temp->address, linkisaptr))
-            return;
-    }
-
-    temp->next = linkset;
+    link = makelinkitem(taskptr, linkisaptr);
+    link->next = *linksetptr;
+    *linksetptr = link;
 }
 
 void intersectlinksets(typetask *taskptr, typelinkset linkset1, typelinkset linkset2,
