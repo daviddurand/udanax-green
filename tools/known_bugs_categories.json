@@ -56,7 +56,6 @@
   "these extra chunks lie outside zzallocbot..zzalloctop and baseallocate": "Logic errors",
   "likely bug: this repeats the test above, so it is dead code; the shrin": "Logic errors",
   "broken (only used by commented-out debug code): each new node is never": "Logic errors",
-  "possible: ISPAN items from the caller's specset are linked into the re": "Logic errors",
   "a document created under any other account that has no entry still get": "Logic errors",
   "ages only grow here, and age is an unsigned char whose top value 0xff ": "Logic errors",
   "the success reply goes out before dorearrange() runs, so a rearrangeme": "Error handling / crash consistency",
@@ -119,6 +118,7 @@
   "every front end (be.c, bed.c, and engine_test) calls init(1), which al": "Logic errors",
   "the count is tested only after the first link is taken, so asking for ": "Logic errors",
   "ispan2vspanset() returns its list pointer, never NULL, so a spec is ma": "Server robustness / security",
-  "every item is taken for a V-spec: an I-span item of the client's specs": "Server robustness / security"
+  "every item is taken for a V-spec: an I-span item of the client's specs": "Server robustness / security",
+  "ISPAN items from the caller's specset are linked into the result in pl": "Logic errors"
  }
 }

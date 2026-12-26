@@ -19,12 +19,16 @@ bool specset2ispanset(typetask *taskptr, typespec *specset, typeispanset *ispans
 
     *ispansetptr = NULL;
     for (; specset; specset = (typespec *)((typeitemheader *)specset)->next) {
-        /* REVIEW(c17): possible: ISPAN items from the caller's specset are
-           linked into the result in place, so a following VSPEC's ispans
-           are written into that item's ->next, mutating the caller's list
-           (doshowrelationof2versions reuses version1/version2 afterwards);
-           and if a trailing VSPEC yields no ispans, ->next still points at
-           the VSPEC, which then is treated as an ispan. */
+        /* REVIEW(c17): ISPAN items from the caller's specset are linked
+           into the result in place, and vspanset2ispanset() (permute())
+           returns the pointer it was given, not the end of what it added.
+           So a VSPEC followed by an ISPAN loses the VSPEC's ispans (the
+           ISPAN item overwrites the head they were put at); an ISPAN
+           followed by a VSPEC appends the VSPEC's ispans at the end of the
+           caller's list, after the VSPEC itself, which is then read as an
+           ispan; and the caller's list is changed either way
+           (doshowrelationof2versions() reads version1/version2 again).
+           RETRIEVEV of "hello" (v) then "abc" (s) returns only "abc". */
         if (((typeitemheader *)specset)->itemid == ISPANID) {
             *ispansetptr = (typeispanset)specset;
             ispansetptr = (typeispanset *)&((typeitemheader *)specset)->next;
