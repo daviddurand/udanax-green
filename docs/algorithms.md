@@ -193,7 +193,13 @@ than that many sons, so that the tests' small documents build trees of
 several levels; `make check` runs the engine tests a second time with 4.
 
 Every change marks the crum and its ancestors modified (`ivemodified()`);
-see `docs/storage.md` for what that means on disk.
+see `docs/storage.md` for what that means on disk.  For an upper crum,
+modified means that the checkpoint rewrites its sons' loaf, so a change
+to a crum's displacement or width alone -- recorded in its father's loaf
+-- marks the father, not the crum (`setwispnd()`, `expandcrumleftward()`,
+`makegappm()`, `rearrangend()`, `fixdspsofbroschildren()`; until TODO 39
+they marked every son they shifted, and a cut, merge or gap rewrote a node
+for each son of the crums it touched).
 
 ### 3.2 Splitting and levelpush
 
@@ -222,8 +228,9 @@ a spanfilade 78 levels high, with 1.0 to 1.4 sons per upper crum.)
 
 ### 3.3 Recombining and levelpull
 
-After deletions and rearrangements (and after an insertion that split
-something), `recombine()` (`src/recombine.c`) merges thin siblings, by
+After deletions and rearrangements, after every insertion into a POOM
+and after an insertion into the spanfilade that split something,
+`recombine()` (`src/recombine.c`) merges thin siblings, by
 bytes and within a fill target: two crums are merged only if their sons
 together take at most `MERGEFILLPERCENT` (75%) of the payload
 (`MERGEPAYLOAD`, `mergefits()`), so that a merged crum has room to grow
@@ -236,17 +243,35 @@ at once:
   full, it takes over its brother's leftmost sons up to the target
   (`takeovernephewsseq()`).  (By count, any crum with room took sons until
   it was full.)
-* 2D (`recombinend()`, height 2 or more): the sons are sorted diagonally
-  (`getorderedsons()`, a shell sort on `cdsp[0] + cdsp[1]`), and every
-  pair whose sons fit together (`ishouldbother()`) is merged
+* spanfilade (`recombinend()`, height 2 or more): the sons are sorted
+  diagonally (`getorderedsons()`, a shell sort on `cdsp[0] + cdsp[1]`),
+  and every pair whose sons fit together (`ishouldbother()`) is merged
   (`eatbrossubtreend()`), re-expressing the moved grandsons' displacements
   relative to their new father (`fixdspsofbroschildren()`).  The sons'
   sizes are computed for the pairs looked at and updated as they merge.
+* POOM (`recombinepm()`, height 2 or more; TODO 39): the sons are sorted
+  by V displacement, and each is merged (as above) only with its
+  neighbour in V, which may then take the next one too.  A POOM's bottom
+  crums never overlap in V (a document maps each V-address once), and
+  splitting (`splitcrumnd()`, by V) and cutting (section 3.4) divide sons
+  by V, so merging only neighbours keeps the crums of each level apart in
+  V, and a cut passes through one crum per level.  With the diagonal
+  order and any pair merged, merged POOM crums spanned wide, overlapping V
+  ranges -- in a document edited at random places I grows with time and V
+  does not -- and each insert's cut split several crums per level (3
+  leaves per insert in the long benchmark at 1 KB, 12 at 4 KB), which
+  recombine then merged again.  The price: a POOM's crums are grouped by
+  V only, so a lookup by I may visit more of them (the links benchmark,
+  `docs/storage.md` section 2.11, did not change).
 
-In both, a pair of unmodified brothers is skipped: it is as it was when it
-was last looked at, and a size costs the crum's sons.  Fragments that cuts
-leave (section 3.4) are merged only when something split: `insertnd()`
-recombines only then (TODO 39).
+In all three, a pair of unmodified brothers is skipped: it is as it was
+when it was last looked at, and a size costs the crum's sons.  A POOM is
+recombined after every insert, deletion and rearrangement, so the
+fragments that cuts leave (section 3.4) are merged at once; the
+spanfilade after deletions and after an insertion that split something.
+Under a small crum budget, fragments whose brothers' sons have been
+reaped stay unmerged (the long benchmark's POOM at 3 MB: 4 levels, 13 to
+16 sons per node, against 3 levels and 21 to 24 at 64 MB).
 
 Only crums whose sons are in memory are merged, and reserved crums never
 are.  `levelpull()`, which should make the tree shorter again when the
@@ -274,26 +299,32 @@ so that no crum straddles a cut ("knife", `typeknives`: up to
   POOM invariant makes valid.  Example: crum A above (`V 1.1`, width
   `0.6`) cut at `1.4` becomes `(0, 0)` width `0.3` and `(0.0.0.0.0.0.0.0.3,
   0.3)` width `0.3`.
-* an upper crum that a cut passes through has its sons on the far side
-  of the cut moved out (`makeithcutonson()`, `peelsoncorrectly()`): to a
-  brother on that side of the cut that has room, or to a new brother,
-  each son's displacement re-expressed for its new father
-  (`newpeelcrumoffnd()`); this repeats until no crum at any level
-  straddles a cut.  Overfull crums are relieved the same way
-  (`peeloffcorrectson()`), with a `levelpush()` at the apex if needed --
+* an upper crum that a cut passes through, once none of its sons is cut
+  (`cutsons()`, recursively), is cut in two (`cutcrumnd()`, TODO 39): the
+  sons beyond the cut move, as one batch, to a new right brother, which
+  takes the crum's displacement so that theirs stay valid, and both are
+  then fitted to their sons once (`setwispupwards()`).  The move is
+  `transfersons()` (`src/genf.c`), one pass over the sons that keeps the
+  reaper's per-node counts exact as `adopt()` and `disown()` do (each of
+  those walks the brothers to find the father).  This repeats until no
+  crum at any level straddles a cut; the halves are merged with their
+  neighbours again by the `recombine()` that follows every edit of a POOM
+  (section 3.3).  Overfull crums are relieved one son at a time
+  (`peeloffcorrectson()`, `newpeelcrumoffnd()`: to a brother with room or
+  to a new one), with a `levelpush()` at the apex if needed --
   but only while the apex has more sons than there are sections between
   the cuts (at most `MAXCUTS` + 1 = 5), since after the cuts it needs one
   son per section; an apex with fewer is left over-full and split after
   the edit.  (With the count limits an apex always had room for 5; by
   bytes it need not, and the cutting pushed a level and cut again for
-  ever.)  Moving a son can lengthen its tumblers, re-expressed for its new
-  father, so the crum that takes it can end up too big; it is split
-  before it is written (`fitsubtree()`, section 3.1).  The uncle that took
-  the previous son is tried first (a hint passed down from
-  `makecutsbackuptohere()`), since the test for room costs the uncle's
-  sons.  The sons still move one at a time, each followed by
-  `setwispupwards()`, which with the fan-out by bytes costs the square of
-  the fan-out per level (TODO 39).
+  ever.)  Moving sons can lengthen their tumblers, re-expressed for their
+  new father, so the crum that takes them can end up too big; it is split
+  before it is written (`fitsubtree()`, section 3.1).  (Until TODO 39 the
+  sons beyond a cut also moved one at a time, each to the first uncle
+  beyond the cut with room or to a new one, each followed by
+  `setwispupwards()`: with the fan-out by bytes, quadratic in the fan-out
+  per level -- 12 s of CPU for the medium edits at 4 KB blocks, 2.0 s
+  now.)
 
 After the cuts, every son of the apex lies entirely between two cuts, so
 the edit can simply classify the apex's sons -- which is why

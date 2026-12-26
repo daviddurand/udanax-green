@@ -176,7 +176,13 @@ bool setwispnd(typecuc *father) {
     clear(&newwid, sizeof(newwid));
     for (ptr = findleftson(father); ptr; ptr = getrightbro(ptr)) {
         if (!lockiszerop) {
-            ptr->modified = TRUE; /* father gets ivemodified soon */
+            /* Fixed (TODO 39): this marked each son modified, which makes
+               a checkpoint rewrite the son's own sons (reading them in
+               first if they were not in memory), although a son's
+               displacement is recorded in its father's loaf, and the
+               father is marked below.  Every cut and merge shifts the
+               sons of the crums it touches, so a cut rewrote a node for
+               every son of every crum on its path. */
             dspsub(&ptr->cdsp, &mindsp, &ptr->cdsp, (INT)ptr->cenftype);
         }
         lockadd((tumbler *)&ptr->cdsp, (tumbler *)&ptr->cwid, (tumbler *)&tempwid,

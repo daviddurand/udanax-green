@@ -726,9 +726,10 @@ sessions abort: a fresh block is chosen for a loaf by its free space
 alone, so small loaves in a 4 KB block pass `MAXLOAVESPERBLOCK` (the
 REVIEW note in `partialdiskalloc()`, `src/multiloaf.c`).  The block size
 is to be chosen again once TODO 36b has changed what a block holds.
-(Since TODO 36a the sessions run at 4 KB, but the cutting code's cost,
-quadratic in the fan-out, makes the edits slow there: 12 s of CPU against
-3.8 at 1 KB; below.  The block size stays 1 KB.)
+(Since TODO 36a the sessions run at 4 KB; the cutting code's cost,
+quadratic in the fan-out, made the edits slow there -- 12 s of CPU against
+3.8 at 1 KB -- until TODO 39: 2.0 s against 1.4; below.  The block size
+stays 1 KB for now.)
 
 **The syncs** (small and long, 3 MB and 64 MB, `--sync`): the long session
 takes 107 to 110 s of wall time instead of 7 to 8 s, and 30 s of CPU
@@ -851,9 +852,68 @@ POOM, mean sons per node):
   about 2 bottom crums per leaf and 1.1 sons per upper crum (190 levels
   before).  Recombining after every insert made it 3 levels high, 42 sons
   per leaf and `enf.enf` 1.1 MB, but took 22 s of CPU instead of 1.3:
-  deferred to TODO 39 (cut in bulk, then recombine).
+  deferred to TODO 39 (cut in bulk, then recombine; done, below).
 * Crum memory: the medium edit session peaks at 29 MB instead of 64 at a
   64 MB budget (fewer upper crums); the load's 50 MB instead of 63.
+
+**After TODO 39 (cut in bulk, recombine by V, write only what changed)**,
+measured the same way on 2026-12-26 (low-water 98; before / after; CPU
+seconds, p99 request time, block reads, blocks written per checkpoint,
+`enf.enf` MB, height of the tallest POOM):
+
+| workload | block | budget | CPU s | p99 ms | block reads | writes/ckpt | `enf.enf` | POOM height |
+|---|---|---|---|---|---|---|---|---|
+| medium edit | 1 KB | 3 MB | 3.8 / 1.5 | 2.60 / 0.33 | 48,222 / 42,781 | 9.5 / 6.1 | 26.5 / 26.7 | 3 / 3 |
+| medium edit | 1 KB | 64 MB | 4.0 / 1.4 | 2.67 / 0.30 | 42,673 / 31,833 | 9.6 / 6.2 | 27.2 / 27.3 | 3 / 3 |
+| medium edit | 4 KB | 3 MB | 11.5 / 2.1 | 12.40 / 0.44 | 19,547 / 18,425 | 4.4 / 3.6 | 41.0 / 41.2 | 2 / 2 |
+| medium edit | 4 KB | 64 MB | 12.8 / 2.0 | 13.84 / 0.47 | 16,206 / 15,381 | 4.4 / 3.8 | 44.0 / 44.1 | 2 / 2 |
+| long | 1 KB | 3 MB | 1.7 / 1.2 | 0.34 / 0.22 | 43,029 / 30,764 | 7.1 / 5.6 | 8.2 / 1.4 | 23 / 4 |
+| long | 1 KB | 64 MB | 1.7 / 1.1 | 0.34 / 0.17 | 42,533 / 4,046 | 7.1 / 5.7 | 8.1 / 1.0 | 23 / 3 |
+| long | 4 KB | 3 MB | 10.2 / 2.2 | 7.72 / 1.01 | 0 / 127 | 9.4 / 3.6 | 1.1 / 1.3 | 3 / 3 |
+| long | 4 KB | 64 MB | 9.7 / 1.9 | 7.26 / 0.31 | 0 / 0 | 9.4 / 3.7 | 1.1 / 0.9 | 3 / 2 |
+
+The medium load, read and link sessions are unchanged (within 0.1 s of
+CPU and 1% of block reads; they edit little).  Three changes, measured
+in turn on the long session (1 KB, 64 MB):
+
+* **Cutting in bulk**: a cut through an upper crum moves the sons beyond
+  it to one new brother in one pass (`cutcrumnd()`, `transfersons()`;
+  `docs/algorithms.md` section 3.4) instead of one at a time with a
+  `setwispupwards()` each, and a POOM is recombined after every insert.
+  With that alone the medium edits took 1.9 s instead of 4.0, but the
+  long session 5.0 s instead of 1.7, writing 45 blocks per checkpoint
+  instead of 7: its POOM was 4 levels high (from 23), but each insert cut
+  3 leaves at 1 KB and 12 at 4 KB, and recombine merged as many pairs.
+* **Write only what changed**: `setwispnd()` and four other places marked
+  every son whose displacement they shifted modified, so the checkpoint
+  rewrote (and first read in) each son's own sons, although the
+  displacement is recorded in the father's loaf; they now mark the father
+  (`docs/algorithms.md` section 3.1).  An insert in the middle of the
+  long session's document rewrote some 33 POOM leaves at 4 KB.  Block
+  reads 94,000 -> 36,000, writes per checkpoint 45 -> 24.
+* **Recombining POOMs by V**: the diagonal order (V + I) with any pair
+  merged made merged POOM crums overlap in V, which is why a cut passed
+  through several crums per level; `recombinepm()` merges only
+  neighbours in V (`docs/algorithms.md` section 3.3), so a cut passes
+  through one crum per level: per insert one cut and about one merge.
+  With all three, the numbers in the table.
+
+* **The trees**: the long session's POOM is 3 levels high at 1 KB with
+  21 to 24 sons per node (23 levels and 1.1 to 2 before), 2 at 4 KB with
+  about 120; the medium edit POOMs stay at 2 to 3 levels.  With a 3 MB
+  budget the long POOM is 4 levels high, 13 to 16 sons per node:
+  recombine merges only crums whose sons are in memory, and reaped
+  fragments stay.
+* **CPU** is below what it was before TODO 36a everywhere it was
+  measured: medium edits 1.4 s (2.9 before 36a, 4.0 after), p99 0.30 ms
+  (0.84, 2.67); at 4 KB 2.0 s and 0.47 ms instead of 12.8 s and 13.8 ms,
+  so the block size no longer costs the edits much (TODO 36).  What is
+  left in the long session at 4 KB is mostly the checkpoint (packing the
+  modified nodes, `fitsubtree()`'s sizes) and recombine's sizes of the
+  modified sons, each proportional to the fan-out.
+* **Writes** per checkpoint fell by a third or more, **block reads** in
+  the long session tenfold at 64 MB, and its `enf.enf` from 8 MB to 1:
+  fewer, fuller nodes.
 
 ## 3. The design we are moving to
 

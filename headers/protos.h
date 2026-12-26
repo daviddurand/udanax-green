@@ -275,6 +275,7 @@ void levelpull(typecuc *fullcrumptr);
 void disown(typecorecrum *crumptr);
 void disownnomodify(typecorecrum *crumptr);
 void adopt(typecorecrum *new, INT relative, typecorecrum *old);
+INT transfersons(typecuc *from, typecuc *to, bool (*moveit)(typecorecrum *, void *), void *arg);
 void ivemodified(typecorecrum *ptr);
 _Noreturn void qerror(char *message);
 
@@ -406,11 +407,7 @@ void makecutsnd(typecuc *fullcrumptr, typeknives *knives);
 void makecutsdownnd(typecuc *fullcrumptr, typewid *offset, typeknives *knives);
 void makecutsbackuptohere(typecuc *ptr, typewid *offset, typeknives *knives);
 void cutsons(typecuc *ptr, typewid *offset, typeknives *knives);
-void makeithcutonson(typecorecrum *ptr, typewid *offset, typecorecrum *son, typewid *grasp,
-                     typeknives *knives, INT i, typecuc **hint);
-void peelsoncorrectly(typecorecrum *ptr, typewid *offset, typecorecrum *son, typewid *grasp,
-                      typeknives *knives, INT i, typecuc **hint);
-bool crumleftofithcut(typecorecrum *ptr, typewid *offset, typeknives *knives, INT i);
+void cutcrumnd(typecuc *ptr, typewid *offset, typeknives *knives, INT i);
 int peeloffcorrectson(typecorecrum *ptr, typeknives *knives);
 void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle);
 bool crumiscut(typecuc *ptr, typewid *offset, typeknives *knives);
@@ -511,6 +508,7 @@ void eatbrossubtreend(typecuc *me, typecuc *bro);
 void takenephewnd(typecuc *me, typecuc *nephew);
 void fixdspsofbroschildren(typecuc *me, typecuc *bro);
 typecorecrum **getorderedsons(typecuc *father, INT *np);
+void recombinepm(typecuc *father);
 void shellsort(typecorecrum *v[], INT n);
 INT comparecrumsdiagonally(typecorecrum *a, typecorecrum *b);
 void fixincoresubtreewids(typecuc *ptr);

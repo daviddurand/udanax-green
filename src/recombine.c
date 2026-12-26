@@ -21,7 +21,7 @@ void recombine(typecuc *father) {
             recombinend(father);
             break;
         case POOM:
-            recombinend(father);
+            recombinepm(father);
             break;
     }
 }
@@ -107,7 +107,7 @@ void eatbrossubtreeseq(typecuc *me) {
     setwispupwards(me, 1);
 }
 
-/* 2d recombine */
+/* 2d recombine: the spanfilade (POOMs: recombinepm()) */
 
 void recombinend(typecuc *father) {
 
@@ -157,6 +157,74 @@ void recombinend(typecuc *father) {
     if (father->isapex)
         levelpull(father);
 }
+/* POOM recombine: sort by V. */
+static int comparevdsps(const void *a, const void *b) {
+    return (int)tumblercmp(&(*(typecorecrum *const *)a)->cdsp.dsas[V],
+                           &(*(typecorecrum *const *)b)->cdsp.dsas[V]);
+}
+
+/* A POOM's recombine (TODO 39): the sons are sorted by V, and each is
+   merged with its neighbour in V when their sons fit together within the
+   fill target (ishouldbother()).  A POOM's bottom crums never overlap in V
+   (a document maps each V-address once), and splitting (splitcrumnd(), by
+   V) and cutting (cutcrumnd()) divide sons by V, so merging only
+   neighbours keeps the crums of each level apart in V: a cut passes
+   through one crum per level.  recombinend()'s diagonal order (V + I),
+   with any pair merged, made merged POOM crums span wide, overlapping V
+   ranges -- in a document edited at random places, I grows with time
+   while V does not -- so that each insert's cut split several crums per
+   level and recombine merged them again: 3 leaves cut per insert in the
+   long benchmark at 1 KB, 12 at 4 KB.  The price: a POOM's crums are
+   grouped by V only, so a lookup by I may visit more of them.  As in
+   recombinend(), a pair of unmodified brothers is skipped. */
+void recombinepm(typecuc *father) {
+    typecorecrum **sons, *ptr;
+    INT *bytes;
+    INT i, j, n;
+
+    if (father->height < 2 || !father->modified)
+        return;
+    for (ptr = getleftson(father); ptr; ptr = (typecorecrum *)getrightbro(ptr)) {
+        recombinepm((typecuc *)ptr);
+    }
+    n = father->numberofsons;
+    sons = malloc((size_t)(n > 0 ? n : 1) * sizeof(*sons));
+    bytes = malloc((size_t)(n > 0 ? n : 1) * sizeof(*bytes));
+    if (!sons || !bytes)
+        gerror("recombinepm: out of memory\n");
+    for (ptr = getleftson(father), i = 0; ptr; ptr = (typecorecrum *)getrightbro(ptr)) {
+        if (i >= n)
+            gerror("recombinepm: too many sons\n");
+        sons[i] = ptr;
+        bytes[i++] = -2; /* as in recombinend() */
+    }
+    n = i;
+    qsort(sons, (size_t)n, sizeof(*sons), comparevdsps);
+    /* sons[i] is the crum before sons[j] in V that is still there */
+    for (i = 0, j = 1; j < n; j++) {
+        if (!sons[i]->modified && !sons[j]->modified) {
+            i = j;
+            continue;
+        }
+        if (bytes[i] == -2)
+            bytes[i] = ((typecuc *)sons[i])->leftson ? sonsbytes((typecuc *)sons[i]) : -1;
+        if (bytes[j] == -2)
+            bytes[j] = ((typecuc *)sons[j])->leftson ? sonsbytes((typecuc *)sons[j]) : -1;
+        if (ishouldbother((typecuc *)sons[i], (typecuc *)sons[j], bytes[i], bytes[j])) {
+            takeovernephewsnd((typecuc **)&sons[i], (typecuc **)&sons[j]);
+            bytes[i] = sonsbytes((typecuc *)sons[i]);
+            if (!sons[j]) /* eaten: sons[i] may take the next one too */
+                continue;
+            bytes[j] = sonsbytes((typecuc *)sons[j]);
+        }
+        i = j;
+    }
+    free(bytes);
+    free(sons);
+    if (father->isapex)
+        levelpull(father);
+}
+
 bool randomness(double probability) {
     return (TRUE);
 }
@@ -292,7 +360,9 @@ void fixdspsofbroschildren(typecuc *me, typecuc *bro) {
     for (nephew = getleftson(bro); nephew; nephew = (typecorecrum *)getrightbro(nephew)) {
         dspadd(&bro->cdsp, &nephew->cdsp, &nephew->cdsp, me->cenftype);
         dspsub(&nephew->cdsp, &me->cdsp, &nephew->cdsp, me->cenftype);
-        ivemodified(nephew);
+        /* Fixed (TODO 39): each nephew was marked modified, which rewrote
+           its own sons at the next checkpoint; its displacement is
+           recorded in me's loaf, and me is marked modified. */
     }
 }
 

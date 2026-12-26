@@ -40,9 +40,14 @@ void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
         default:
             gerror("insertnd: bad enftype\n");
     }
-    if (/*TRUE||*/ bothertorecombine || (fullcrumptr->height != oldheight)) {
+    /* A POOM is recombined after every insert: makegappm()'s cuts split the
+       crums they pass through at every level, and the fragments stayed
+       (TODO 39: after 8,000 inserts at random places the POOM was 23
+       levels high, 1.1 sons per upper crum).  recombine() looks only at
+       modified crums, and skips pairs of unmodified brothers. */
+    if (fullcrumptr->cenftype == POOM || bothertorecombine || fullcrumptr->height != oldheight) {
 #if DEBUG_ENF
-        if (!bothertorecombine) {
+        if (!bothertorecombine && fullcrumptr->cenftype != POOM) {
             fprintf(stderr, "insertnd recombineing and notbothertorecombine\n");
         }
 #endif
@@ -92,7 +97,13 @@ void makegappm(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid
                 break;
             case 1: /*9-17-87 fix */
                 tumbleradd(&ptr->cdsp.dsas[V], &width->dsas[V], &ptr->cdsp.dsas[V]);
-                ivemodified(ptr);
+                /* Fixed (TODO 39): this was ivemodified(ptr), which makes the
+                   checkpoint rewrite ptr's own sons (reading them in first if
+                   they are not in memory) for every son after the insertion
+                   point -- 33 leaves per insert in the long benchmark at 4 KB
+                   -- although only ptr's displacement changed, and that is
+                   recorded in father's loaf. */
+                ivemodified((typecorecrum *)father);
                 break;
             default:
                 gerror("unexpected cutsection\n");

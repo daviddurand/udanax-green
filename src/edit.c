@@ -133,7 +133,10 @@ void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index) {
                 }
 #endif
                 /*fprintf(stderr,"\nptr = %x i = %d ",ptr,i); dump(ptr); */
-                ivemodified((typecorecrum *)ptr);
+                /* Fixed (TODO 39): ivemodified(ptr) made the checkpoint
+                   rewrite ptr's own sons, although only its displacement,
+                   recorded in father's loaf, changed. */
+                ivemodified((typecorecrum *)father);
                 break;
             default:
                 gerror("unexpected cutsection\n");

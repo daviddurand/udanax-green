@@ -8,6 +8,8 @@
  */
 /* genf.d - general enfilade manipulation routines */
 
+#include <assert.h>
+
 #include "crum.h"
 #include "settings.h"
 
@@ -426,6 +428,89 @@ void adopt(typecorecrum *new, INT relative, typecorecrum *old) {
         nodeupdate(father);
     else
         nodesonschanged(father, TRUE);
+}
+
+/* Move the sons of from for which moveit(son, arg) is true to to, as its
+   leftmost sons (in their order), in one pass over from's sons; from's
+   sons must be in memory.  Like disown() and adopt() for each, with the
+   reaper's counts following (credel.c), but each of those walks the
+   brothers to find the father, which made moving many sons quadratic
+   (TODO 39).  The sons' displacements are not touched: the caller sees
+   that they stay valid in to.  Marks both modified when anything moved;
+   returns the number of sons moved. */
+INT transfersons(typecuc *from, typecuc *to, bool (*moveit)(typecorecrum *, void *), void *arg) {
+    typecorecrum *son, *next, *kepthead, *kepttail, *movedhead, *movedtail, *old;
+    INT moved;
+    bool tohadsons;
+
+    if (from == to || from->height != to->height)
+        gerror("transfersons: bad crums\n");
+    kepthead = kepttail = movedhead = movedtail = NULL;
+    moved = 0;
+    for (son = findleftson(from); son; son = next) {
+        next = son->rightbro;
+        if (moveit(son, arg)) {
+            if (movedtail) {
+                movedtail->rightbro = son;
+                son->leftbroorfather = movedtail;
+                son->isleftmost = FALSE;
+            }
+            else {
+                movedhead = son;
+            }
+            movedtail = son;
+            ++moved;
+            if (crumhasnode(son)) {
+                --from->busysons;
+                ++to->busysons;
+            }
+        }
+        else {
+            if (kepttail) {
+                kepttail->rightbro = son;
+                son->leftbroorfather = kepttail;
+                son->isleftmost = FALSE;
+            }
+            else {
+                kepthead = son;
+                son->leftbroorfather = (typecorecrum *)from;
+                son->isleftmost = TRUE;
+            }
+            kepttail = son;
+        }
+    }
+    if (!moved)
+        return 0;
+    if (kepttail)
+        kepttail->rightbro = NULL;
+    from->leftson = kepthead;
+    from->numberofsons -= moved;
+
+    tohadsons = to->leftson != NULL;
+    old = tohadsons ? findleftson(to) : NULL;
+    movedhead->leftbroorfather = (typecorecrum *)to;
+    movedhead->isleftmost = TRUE;
+    movedtail->rightbro = old;
+    if (old) {
+        old->leftbroorfather = movedtail;
+        old->isleftmost = FALSE;
+    }
+    to->leftson = movedhead;
+    to->numberofsons += moved;
+
+    assert(from->busysons >= 0 && from->busysons <= from->numberofsons);
+    assert(to->busysons >= 0 && to->busysons <= to->numberofsons);
+    if (from->leftson)
+        nodeupdate(from);
+    else
+        nodesonschanged(from, FALSE);
+    if (tohadsons)
+        nodeupdate(to);
+    else
+        nodesonschanged(to, TRUE);
+    ivemodified((typecorecrum *)from);
+    ivemodified((typecorecrum *)to);
+    return moved;
 }
 
 void ivemodified(typecorecrum *ptr) {
