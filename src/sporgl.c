@@ -14,14 +14,21 @@
 bool specset2sporglset(typetask *taskptr, typespecset specset, typesporglset *sporglsetptr,
                        int type) {
 
+    typeispan *ispan;
+
     *sporglsetptr = NULL;
     for (; specset; specset = (typespecset)((typeitemheader *)specset)->next) {
         if (((typeitemheader *)specset)->itemid == ISPANID) {
-            /* REVIEW(c17): the caller's ISPANID item is spliced into the result list in place,
-             * so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL)
-             * overwrites that item's ->next and corrupts/truncates the caller's specset. */
-            *sporglsetptr = (typesporglset)specset;
-            sporglsetptr = (typesporglset *)&((typeitemheader *)specset)->next;
+            /* Fixed: the caller's I-span item was spliced into the result in
+             * place, so a following V-spec's sporgls (or the final NULL)
+             * overwrote its ->next and changed the caller's specset.  It is
+             * copied now.  (No caller reads its specset again, so nothing
+             * showed.) */
+            ispan = (typeispan *)taskalloc(taskptr, sizeof(typesporglitem));
+            movmem(specset, ispan, sizeof(typeispan));
+            ispan->next = NULL;
+            *sporglsetptr = (typesporglset)ispan;
+            sporglsetptr = (typesporglset *)&ispan->next;
         }
         else if (((typeitemheader *)specset)->itemid == VSPECID) {
 

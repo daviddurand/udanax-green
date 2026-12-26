@@ -24,22 +24,21 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 6 |
+| Logic errors | 5 |
 | Server robustness / security | 14 |
 | Error handling / crash consistency | 4 |
 | Informational (not bugs) | 1 |
-| **Total** | **25** |
+| **Total** | **24** |
 
-## Logic errors (6)
+## Logic errors (5)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:300` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
 - `src/spanf1.c:233` -- only the FIRST spec's docisa is used as homedoc for every result below, so a multi-document specset reports wrong docs; and if the first item is an ISPANID typespan, "docisa" is read from the span's stream field via t...
-- `src/sporgl.c:20` -- the caller's ISPANID item is spliced into the result list in place, so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL) overwrites that item's ->next and corrupts/truncates the caller's spe...
-- `src/sporgl.c:96` -- an end with no pieces (e.g. a link made without a three-end) is reported as a failure, the same as a link that does not exist: FOLLOWLINK of it replies "?" instead of an empty set.
-- `src/sporgl.c:103` -- every sporgl of the set is converted through the POOM of `homedoc` and labelled with it, because the per-sporgl address is commented out here and in linksporglset2vspec() and sporglset2vspanset().  dofollowlink() pass...
+- `src/sporgl.c:103` -- an end with no pieces (e.g. a link made without a three-end) is reported as a failure, the same as a link that does not exist: FOLLOWLINK of it replies "?" instead of an empty set.
+- `src/sporgl.c:110` -- every sporgl of the set is converted through the POOM of `homedoc` and labelled with it, because the per-sporgl address is commented out here and in linksporglset2vspec() and sporglset2vspanset().  dofollowlink() pass...
 
 ## Server robustness / security (14)
 
