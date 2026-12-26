@@ -47,7 +47,8 @@ INT *eallocwithtag(unsigned nbytes, tagtype tag) {
  * node's sons into one slab sized for them and their text (slabopen(),
  * slabclose()), so freeing a node that is as it was read -- what the reaper
  * does -- is one free().  Crums that move to another node keep their slab
- * alive; crums made otherwise get a slab of their own.  crumbytesinuse
+ * alive; crums made otherwise are on their own: their own malloc() block,
+ * its HEADER naming no slab but the block's size.  crumbytesinuse
  * counts the slabs (whole, while any crum in them lives) and the texts
  * allocated outside them (crumtextset()).  During a request it only grows
  * (up to memory.crum_max, beyond which the request fails); after each
@@ -57,7 +58,7 @@ INT *eallocwithtag(unsigned nbytes, tagtype tag) {
  * crum used after it was freed went unnoticed) and limited pools to 32 bits.
  * Fixed: per-size free queues hid it too (a freed crum went onto a queue,
  * not back to malloc); they are gone.  Built with AddressSanitizer (make
- * sanitize), every crum has a slab of its own, so ASan sees each one freed.
+ * sanitize), every crum is on its own, so ASan sees each one freed.
  */
 #if defined(__SANITIZE_ADDRESS__)
 #define XU_ASAN 1
@@ -171,7 +172,7 @@ static char *slabtakeextra(void *ptr, size_t n) {
  * crumbytes each, and extra bytes of their text and apex records) are a
  * node's sons, read together: allocate them from one slab until
  * slabclose(), the crums from the front, what they own after them.  A crum
- * that does not fit gets a slab of its own, and so does what it owns; text
+ * that does not fit is on its own, and so is what it owns; text
  * or a record that does not fit gets its own allocation.  (No-op under
  * AddressSanitizer.)
  * Fixed: the crums and what they own came from the same room, so in a
@@ -205,7 +206,6 @@ static typeslab *crumslab(void *ptr) {
 INT *ealloc(/* with tag*/
             unsigned nbytes) {
     size_t unit = slabunit(nbytes);
-    typeslab *slab;
     HEADER *h;
 
     /* No reaping here: a request may have modified crums, and writing them
@@ -214,16 +214,18 @@ INT *ealloc(/* with tag*/
        checkpoint, when reaping only frees.  (This reaped -- writing crums
        out -- whenever memory.crum_budget was exceeded.) */
     if ((h = (HEADER *)slabtake(unit))) {
-        slab = openslab;
+        h->s.slab = openslab;
+        ++openslab->s.live;
     }
     else {
-        slab = slabnew(unit);
-        slab->s.used += (uint32_t)unit;
-        slab->s.crumsend = slab->s.extra = slab->s.used;
-        h = (HEADER *)(slab + 1);
+        /* a crum on its own: no slab, just its HEADER (slab NULL, and the
+           size, for crumbytesinuse), so it costs no more than before slabs */
+        crumaccount(unit);
+        if (!(h = malloc(unit)))
+            gerror("ealloc: out of memory\n");
+        h->s.slab = NULL;
+        h->s.size = unit;
     }
-    h->s.slab = slab;
-    ++slab->s.live;
     *(tagtype *)(h + 1) = 0;
     return (INT *)((char *)(h + 1) + TAGSLOTSIZE);
 }
@@ -231,11 +233,17 @@ INT *ealloc(/* with tag*/
 void efree(/* with tag */
            char *ptr) {
     typeslab *slab;
+    HEADER *h;
 
     if (*(ptr - TAGSLOTSIZE) == CBCTAG || *(ptr - TAGSLOTSIZE) == CUCTAG) {
-        slab = crumslab(ptr);
-        if (--slab->s.live == 0 && slab != openslab)
+        h = (HEADER *)(ptr - TAGSLOTSIZE) - 1;
+        if (!(slab = h->s.slab)) { /* a crum on its own */
+            crumbytesinuse -= h->s.size;
+            free(h);
+        }
+        else if (--slab->s.live == 0 && slab != openslab) {
             slabfree(slab);
+        }
     }
     else {
         free(ptr - TAGSLOTSIZE);
@@ -251,7 +259,8 @@ void efree(/* with tag */
 static bool inslab(void *ptr, const void *p) {
     typeslab *slab = crumslab(ptr);
 
-    return p && (const char *)p >= (char *)slab && (const char *)p < (char *)slab + slab->s.bytes;
+    return p && slab && (const char *)p >= (char *)slab &&
+           (const char *)p < (char *)slab + slab->s.bytes;
 }
 
 static bool textinslab(typecbc *ptr) {

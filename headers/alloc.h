@@ -14,12 +14,14 @@
 /*
  * ALIGN forces the alignment of HEADER (and therefore of every crum
  * ealloc() hands out): the strictest fundamental alignment.  A HEADER
- * precedes each crum and names the slab it is in (credel.c).
+ * precedes each crum and names the slab it is in, or for a crum on its
+ * own its size (credel.c).
  */
 typedef max_align_t ALIGN;
 union header {
     struct {
-        union slab *slab;
+        union slab *slab; /* NULL: a crum on its own */
+        size_t size;      /* of a crum on its own (its malloc() block) */
     } s;
     ALIGN x;
 };
