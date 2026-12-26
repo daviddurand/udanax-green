@@ -41,10 +41,12 @@
 #   unit           build and run the data-driven unit tests (tests/unit/)
 #   sanitize       'make check' with SANITIZE=1 (AddressSanitizer and
 #                  UndefinedBehaviorSanitizer)
-#   check32        build 32-bit-address versions (both word
-#                  sizes) with gcc in an i386 Linux container and run
-#                  'make check' (smoke + unit tests) there; needs Docker.
-#                  KNOWN_BUGS_OK is passed through.
+#   check-linux    run 'make check' (smoke + unit tests, both word sizes)
+#                  with gcc in a Linux container of the host's own
+#                  architecture (no emulation, so about as fast as a local
+#                  check); needs Docker.  KNOWN_BUGS_OK is passed through.
+#   check32        the same with 32-bit addresses, in an i386 container:
+#                  emulated on other hosts, so slow; needs Docker.
 #   compdb         write compile_commands.json (the flags of every source
 #                  and unit-test file, for clangd and other clang tools);
 #                  needs clang.  Honours WORD_BITS etc.; default 32-bit words.
@@ -197,7 +199,7 @@ UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o
 # Rules
 # ---------------------------------------------------------------------------
 
-.PHONY: all check unit sanitize check32 compdb known-bugs format clean-config clean distclean
+.PHONY: all check unit sanitize check-linux check32 compdb known-bugs format clean-config clean distclean
 .DELETE_ON_ERROR:
 
 all: $(PROGRAMS)
@@ -294,23 +296,37 @@ endif
 sanitize:
 	$(MAKE) SANITIZE=1 check
 
-# 32-bit addresses cannot be linked on current macOS, so check32 builds the
-# current working tree inside an i386 Linux container (image built from
-# tests/Dockerfile.i386 and cached by Docker) and runs 'make check' for
-# WORD_BITS=32 and WORD_BITS=64.
-DOCKER     ?= docker
-I386_IMAGE ?= xanadu-green-i386
+# Linux builds in Docker.  check-linux runs 'make check' with gcc in a
+# container of the host's own architecture (tests/Dockerfile.linux): gcc,
+# glibc and Linux, at native speed.  32-bit addresses cannot be linked on
+# current macOS, so check32 does the same in an i386 container
+# (tests/Dockerfile.i386), which other hosts emulate -- slow, so it is run
+# once per branch rather than per commit.  Both build the current working
+# tree (copied, read-only mount) for WORD_BITS=32 and WORD_BITS=64; the
+# images are built once and cached by Docker.
+DOCKER      ?= docker
+I386_IMAGE  ?= xanadu-green-i386
+LINUX_IMAGE ?= xanadu-green-linux
 
-check32:
-	$(DOCKER) build -q --platform linux/386 -t $(I386_IMAGE) -f tests/Dockerfile.i386 tests
-	$(DOCKER) run --rm --platform linux/386 -v "$(CURDIR)":/src:ro $(I386_IMAGE) sh -c '\
+# $(call docker-check,IMAGE,PLATFORM-FLAG,ADDRESS_BITS,LABEL)
+define docker-check
+	$(DOCKER) run --rm $(2) -v "$(CURDIR)":/src:ro $(1) sh -c '\
 	    cp -R /src /xu && cd /xu && rm -rf build && status=0; \
 	    for w in 32 64; do \
-	        echo "=== gcc, i386, WORD_BITS=$$w ADDRESS_BITS=32"; \
-	        make -s CC=gcc WORD_BITS=$$w ADDRESS_BITS=32 \
+	        echo "=== gcc, $(4), WORD_BITS=$$w"; \
+	        make -s CC=gcc WORD_BITS=$$w ADDRESS_BITS=$(3) \
 	            KNOWN_BUGS_OK=$(KNOWN_BUGS_OK) check; s=$$?; \
 	        if [ $$s -gt $$status ]; then status=$$s; fi; \
 	    done; exit $$status'
+endef
+
+check-linux:
+	$(DOCKER) build -q -t $(LINUX_IMAGE) -f tests/Dockerfile.linux tests
+	$(call docker-check,$(LINUX_IMAGE),,,native Linux)
+
+check32:
+	$(DOCKER) build -q --platform linux/386 -t $(I386_IMAGE) -f tests/Dockerfile.i386 tests
+	$(call docker-check,$(I386_IMAGE),--platform linux/386,32,i386 ADDRESS_BITS=32)
 
 # compile_commands.json: clang's -MJ writes one database entry per
 # compilation; each file is compiled once with -fsyntax-only and the same

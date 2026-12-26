@@ -97,7 +97,7 @@ Success means **no bugs detected**.  A driver exits with
 `make unit` and `make check` therefore fail whenever any case fails, and
 print a `RESULT` line saying whether all failures were expected.  With
 `KNOWN_BUGS_OK=1` (e.g. `make check KNOWN_BUGS_OK=1`, also passed through by
-`make check32`) a run whose only failures are expected ones counts as
+`make check-linux` and `make check32`) a run whose only failures are expected ones counts as
 success; unexpected failures still fail.
 
 ## Adding a case

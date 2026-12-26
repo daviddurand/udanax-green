@@ -22,7 +22,8 @@ Requires GNU Make and a C17 compiler (clang or gcc).
     make sanitize        # 'make check' built with -fsanitize=address,undefined
     make WORD_BITS=64    # 64-bit INT
     make PLACES=11       # tumblers of 11 digits (default 16)
-    make check32         # 32-bit-address builds + all tests in Docker
+    make check-linux     # gcc + all tests in a native Linux container (Docker)
+    make check32         # the same with 32-bit addresses (i386, emulated: slow)
     make ADDRESS_BITS=32 # add -m32 (needs a platform that can link 32-bit)
     make compdb          # write compile_commands.json for clangd / clang tools
     make DEBUG=none CHECK=none   # without debugging output and checks
@@ -193,12 +194,16 @@ change the format of `enf.enf` are compile-time (`PLACES`, `WORD_BITS`).
 | Compiler / platform              | WORD_BITS | Address | Run with         |
 |----------------------------------|-----------|---------|------------------|
 | Apple clang 21, macOS arm64      | 32, 64    | 64      | `make check`, `make sanitize` |
+| gcc 12, Debian arm64 (container) | 32, 64    | 64      | `make check-linux` |
 | gcc 12, Debian i386 (container)  | 32, 64    | 32      | `make check32`   |
 
-`make check32` needs Docker; it builds an i386 Debian image from
-`tests/Dockerfile.i386` (cached after the first run), copies the working tree
-into a container and runs `make check` (smoke and unit tests) for both word
-sizes.
+`make check-linux` and `make check32` need Docker.  Each builds a Debian
+image (`tests/Dockerfile.linux`, of the host's own architecture, or
+`tests/Dockerfile.i386`; cached after the first run), copies the working
+tree into a container and runs `make check` (smoke and unit tests) for both
+word sizes.  `check-linux` runs natively and takes about as long as a local
+check; `check32` is the only way to test 32-bit addresses on current macOS,
+and runs emulated on any host that is not x86, so it is much slower.
 
 ## Known problems
 
