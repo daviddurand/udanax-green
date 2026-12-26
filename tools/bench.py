@@ -32,7 +32,9 @@ backend process on a copy of that enf.enf (so it starts with a cold cache):
   links      follow every link and retrieve its target, find the documents
              containing random spans, compare every version with its original
 Every reply is checked: a session with a failed request ('?') or an
-incomplete one is reported as an error.
+incomplete one is reported as an error.  The report also gives the shape
+of the trees in memory at the end of each session (heights, mean sons per
+node; src/stats.c, "# trees").
 
 Options for run:
   --sizes small,medium,long   --budgets 3,16,64,256 (MB)
@@ -284,7 +286,9 @@ def parse_stats(path):
         for line in f:
             line = line.rstrip("\n")
             if line.startswith("# summary"):
-                summary = dict(kv.split("=") for kv in line.split()[2:])
+                summary.update(kv.split("=") for kv in line.split()[2:])
+            elif line.startswith("# trees"):
+                summary.update(kv.split("=") for kv in line.split()[2:])
             elif line.startswith("# xanadu stats:"):
                 config = dict(kv.split("=") for kv in line.split()[3:])
             elif header is None:
@@ -353,6 +357,9 @@ def summarize(r):
         crum_end_mb=(rows[-1]["crum_after"] / 1e6) if rows else 0,
         rss_mb=int(sm.get("max_rss", 0)) / 1e6, enf_mb=r["enf"] / 1e6,
         byreq={k: dict(n=v[0], mean_us=v[1] / v[0], reads=v[2]) for k, v in byreq.items()},
+        trees={k: int(v) for k, v in sm.items()
+               if k.endswith("_height") or k.endswith("_height_max") or k.endswith("_nodes")
+               or k.endswith("_sons")},
     )
 
 
@@ -443,6 +450,27 @@ def report(path):
             print("|" + "---|" * len(cols))
         print("| " + " | ".join(fmt % x[k] for (c, fmt), k in zip(cols, keys)) + " |"
               + (" ERROR: %s" % x["error"][:80] if x["error"] else ""))
+    shaped = [x for x in results if x.get("trees")]
+    if shaped:
+        # The trees in memory at the end of each session (stats.c: "# trees"):
+        # heights, and the mean sons per node in memory, leaves (height 1)
+        # and upper nodes apart.
+        print("\nTrees in memory at the end (heights; mean sons per node, leaf / upper):\n")
+        print("| size | phase | settings | sync | block | budget MB | granf | spanf | tallest POOM "
+              "| granf sons | spanf sons | POOM sons |")
+        print("|" + "---|" * 12)
+
+        def mean(t, e, kind):
+            n = t.get("%s_%s_nodes" % (e, kind), 0)
+            return ("%.1f" % (t.get("%s_%s_sons" % (e, kind), 0) / n)) if n else "--"
+        for x in shaped:
+            t = x["trees"]
+            print("| %s | %s | %s | %s | %d | %d | %d | %d | %d | %s | %s | %s |" % (
+                x["size"], x["phase"], x["settings"], "yes" if x["sync"] else "no", x["block"],
+                x["budget_mb"], t.get("gran_height", 0), t.get("span_height", 0),
+                t.get("poom_height_max", 0),
+                *("%s / %s" % (mean(t, e, "leaf"), mean(t, e, "upper"))
+                  for e in ("gran", "span", "poom"))))
 
 
 def main():
