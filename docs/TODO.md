@@ -102,14 +102,14 @@ in the middle of a request (item 2), are done: see docs/storage.md
 
 ## Resources
 
-14. **Raise the default sizes** chosen for 1980s machines: the crum
-    budget (`memory.crum_budget`, 3 MB by default, in `xanadu.toml` or
-    with `-o`), how much of the enfilades stays cached in memory
-    between requests (the grim reaper frees the rest after each one); the
-    disk block size (`XU_BLOCKSIZE`, 1 KB, `headers/diskformat.h`), which
-    also limits crum size (item 29); the daemon's client limit
-    (`MAX_PLAYERS`, 25 in `socketbe.c`).  Changing the block size changes the `enf.enf`
-    format (allowed: there are no other clients).  Measure before and after.
+14. **Raise the default sizes** chosen for 1980s machines.  The crum
+    budget is done (64 MB and a low-water mark of 98%, from the
+    production-size benchmarks, `docs/storage.md` section 2.11).  Left:
+    the disk block size (`XU_BLOCKSIZE`, 1 KB; `make BLOCKSIZE=N`), which
+    also limits crum size (item 29), to be chosen again with
+    `tools/bench.py` after item 36b; the daemon's client limit
+    (`MAX_PLAYERS`, 25 in `socketbe.c`).  Changing the block size changes
+    the `enf.enf` format (allowed: there are no other clients).
 
 ## Daemon
 
@@ -184,23 +184,16 @@ in the middle of a request (item 2), are done: see docs/storage.md
     with a derived fan-out, deeper trees and more splits), so `make
     check` should also run a 512-byte-block build, and a large-block one
     for the per-block limits (`MAXLOAVESPERBLOCK`, the 3-byte loaf
-    length).
-33. **Production-size benchmarks.**  Every test and benchmark so far uses
-    deliberately small sizes (a 16 KB or 3 MB crum budget, 1 KB blocks),
-    which exercise reaping and splitting but say little about production.
-    Extend `tools/bench-inserts.py`: parameters for block size, crum budget
-    and places; many documents, with a working set larger than the budget;
-    read-heavy sessions that hit the cache; report time spent reaping per
-    request, the longest pause, block writes per request, `enf.enf` size
-    and RSS.  These are the baselines for items 35 and 36 (TODO 34, done, removed
-    the redundant writes from them); the production
-    defaults for the crum budget and block size (items 14, 29) are chosen
-    from them, with the user.
+    length).  `make BLOCKSIZE=N` builds them (own build directory); the
+    engine and smoke tests pass at 512 and 4096, but `disk.txt`'s expected
+    values (file sizes, block numbers, 600-byte loaves) assume 1 KB, and
+    4 KB blocks hit `NEW-multiloaf.c:loaves-per-block` in the benchmarks.
 35. **Reap by node** (docs/storage.md section 3.2).  `grimlyreap()` is a
     clock over every crum and `isreapable()` climbs to the apex and scans
     all brothers at each one: a cost per family of the square of the
-    fan-out, 9-12% of a long session now, and much worse with item 36's
-    fan-out and production budgets.  Make the node (a father's sons) the
+    fan-out, 9-12% of a long session with the syncs, about half of it
+    without (`docs/storage.md` section 2.11, the baselines), and much worse
+    with item 36's fan-out and production budgets.  Make the node (a father's sons) the
     unit: a reference bit or LRU links, a count of sons with sons in
     memory, a cheap pinned-tree test; candidates are the nodes whose count
     is 0, so a reap costs the nodes it frees.  Before item 36's fan-out
@@ -225,7 +218,8 @@ in the middle of a request (item 2), are done: see docs/storage.md
        variable-length text in memory (item 35).  Show that `enf.enf` stays
        proportional to the live data.
     After each step, and after item 37, re-run the production-size
-    benchmarks (item 33's suite, including the block-size sweep) and
+    benchmarks (`tools/bench.py`, docs/storage.md section 2.11, including
+    the block-size sweep) and
     revisit the default crum budget and block size: each of these changes
     what the best sizes are.
 37. **Allocate each checkpoint's fresh blocks contiguously.**
