@@ -24,19 +24,20 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 9 |
+| Logic errors | 10 |
 | Server robustness / security | 12 |
 | Error handling / crash consistency | 4 |
 | Informational (not bugs) | 1 |
-| **Total** | **26** |
+| **Total** | **27** |
 
-## Logic errors (9)
+## Logic errors (10)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
+- `src/init.c:86` -- every front end (be.c, bed.c, and engine_test) calls init(1), which also turns FINDNUMOFLINKSFROMTOTHREE and FINDNEXTNLINKSFROMTOTHREE off (as in the original): they always reply "?", although they are only FINDLINKSF...
 - `src/spanf1.c:234` -- only the FIRST spec's docisa is used as homedoc for every result below, so a multi-document specset reports wrong docs; and if the first item is an ISPANID typespan, "docisa" is read from the span's stream field via t...
 - `src/spanf2.c:33` -- the loop stops before testing the LAST element (it only compares nodes that have a successor), so a link equal to the tail -- including the only element of a one-item list -- is appended again as a duplicate.
 - `src/sporgl.c:20` -- the caller's ISPANID item is spliced into the result list in place, so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL) overwrites that item's ->next and corrupts/truncates the caller's spe...

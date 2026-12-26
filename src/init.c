@@ -83,6 +83,10 @@ void init(bool safe) {
     requestfns[CLOSE] = myclose;
     requestfns[XACCOUNT] = xaccount;
 
+    /* REVIEW(c17): every front end (be.c, bed.c, and engine_test) calls
+     * init(1), which also turns FINDNUMOFLINKSFROMTOTHREE and
+     * FINDNEXTNLINKSFROMTOTHREE off (as in the original): they always reply
+     * "?", although they are only FINDLINKSFROMTOTHREE counted or paged. */
     if (safe) {
         requestfns[SOURCEUNIXCOMMAND] = nullfun;
         requestfns[NAVIGATEONHT] = nullfun;
