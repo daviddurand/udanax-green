@@ -14,12 +14,11 @@ remove it here.
    fragments stay: the long benchmark's POOM is 4 levels high with 13 to
    16 sons per node at 3 MB, against 3 levels and 21 to 24 at 64 MB
    (`docs/storage.md` section 2.11).  Reading the sons in to merge would
-   cost block reads now and save nodes later; a policy decision.  (The
-   `fanout-fragmented-poom` scenario in `tests/unit/data/engine.txt` sets a
-   large budget because of this.)
+   cost block reads now and save nodes, reads and writes later; a policy
+   decision.  (The `fanout-fragmented-poom` scenario in
+   `tests/unit/data/engine.txt` sets a large budget because of this.)
 
-2. **What is left of the CPU at 4 KB blocks.**  (Measured again after TODO
-   36b: open question 2, below.)  The long session at 4 KB
+2. **What is left of the CPU at 4 KB blocks.**  The long session at 4 KB
    (1.9 s) is now mostly the checkpoint -- packing the modified nodes
    (`uniqueoutloaf()`) and `fitsubtree()`'s `toomanysons()` ->
    `sonsbytes()` for every modified crum -- and `recombinepm()`'s
@@ -51,8 +50,7 @@ remove it here.
    be split, so no fragments and no recombine after inserts, and a
    checkpoint would write only the path.  With POOMs kept apart in V
    (`recombinepm()`) a cut passes through one crum per level, so batch
-   cutting already gets most of the benefit; worth reconsidering if the
-   cuts show up in profiles again.
+   cutting already gets most of the benefit.
 
 5. **POOMs grouped by V only.**  `recombinepm()` merges neighbours in V,
    so a POOM's crums can overlap widely in I, and lookups by I-span
@@ -110,10 +108,8 @@ remove it here.
 Decisions still to be made, raised by the notes above (numbers 1 to 6
 refer to the TODO 39 section).
 
-1. **Should recombine read reaped sons in to merge fragments?**  Under a
-   small crum budget the fragments next to reaped brothers are never
-   merged (note 1).  Reading them in costs block reads at the time and
-   saves nodes, reads and writes later.  Always, never, or only when the
+1. **Should recombine read reaped sons in to merge fragments?**  The
+   costs and savings are in note 1.  Always, never, or only when the
    fragment is small (say under a quarter of a loaf)?
 2. **Fold the size check into packing?**  Settled with TODO 36b: no, not
    now.  Measured after it (`docs/storage.md` section 2.11),
@@ -122,13 +118,10 @@ refer to the TODO 39 section).
    (note 7).  Worth revisiting if the fan-out grows a lot (larger blocks)
    and the writes get cheaper (TODO 37).
 3. **Replace the one-son-at-a-time relief of over-full crums during a
-   cut?**  `peeloffcorrectson()` (note 3) is rarely reached now; leave it,
-   or replace it with one split by V (`splitcrumnd()`) followed by
-   another pass of the cuts?
-4. **Edit by descent instead of cutting?**  Shifting or freeing whole
-   subtrees on the way down, with no upper crum split (note 4), would
-   write only the path of an edit and need no recombine after inserts.
-   Pursue it, or only if the cuts show up in profiles again?
+   cut?**  Leave it (note 3), or replace it with one split by V
+   (`splitcrumnd()`) followed by another pass of the cuts?
+4. **Edit by descent instead of cutting?**  Pursue it (note 4), or only
+   if the cuts show up in profiles again?
 5. **Is the V-only grouping of POOMs acceptable for I-lookups?**  Measure
    a workload of heavily edited, transcluded documents followed by link
    following and version comparison (note 5) before deciding whether
