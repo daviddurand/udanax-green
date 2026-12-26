@@ -24,19 +24,18 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 7 |
+| Logic errors | 6 |
 | Server robustness / security | 14 |
 | Error handling / crash consistency | 4 |
 | Informational (not bugs) | 1 |
-| **Total** | **26** |
+| **Total** | **25** |
 
-## Logic errors (7)
+## Logic errors (6)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:300` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
-- `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, and vspanset2ispanset() (permute()) returns the pointer it was given, not the end of what it added.
 - `src/spanf1.c:233` -- only the FIRST spec's docisa is used as homedoc for every result below, so a multi-document specset reports wrong docs; and if the first item is an ISPANID typespan, "docisa" is read from the span's stream field via t...
 - `src/sporgl.c:20` -- the caller's ISPANID item is spliced into the result list in place, so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL) overwrites that item's ->next and corrupts/truncates the caller's spe...
 - `src/sporgl.c:96` -- an end with no pieces (e.g. a link made without a three-end) is reported as a failure, the same as a link that does not exist: FOLLOWLINK of it replies "?" instead of an empty set.
