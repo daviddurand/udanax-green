@@ -47,6 +47,11 @@ void restrictvspecsetovercommonispans(typetask *taskptr, typeispanset ispanset, 
          * resets it, so after the first ispan specset is NULL and every later ispan in
          * ispanset is silently ignored.  Needs a local cursor reset per ispan. */
         for (; specset; specset = (typespecset)((typeitemheader *)specset)->next) {
+            /* REVIEW(c17): every item is taken for a V-spec: an I-span
+             * item of the client's specset is read through the union, its
+             * stream as the document, and when that is no document this
+             * gerror() kills the backend (client input, not an internal
+             * error). */
             if (!findorgl(taskptr, granf, &((typevspec *)specset)->docisa, &versionorgl, READBERT))
                 gerror("restrictvspecset\n");
             docvspanset = NULL;
