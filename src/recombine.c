@@ -50,6 +50,10 @@ void recombineseq(typecuc *father) {
            brother's leftmost sons up to the target.  (By count, a crum
            with any room took sons until it was full, which undid the
            split that had just made room.) */
+        /* Two unmodified brothers are as they were when they were last
+           looked at; their sizes cost their sons (TODO 36a). */
+        if (!ptr->modified && !ptr->rightbro->modified)
+            continue;
         if (ptr->leftson && ((typecuc *)ptr->rightbro)->leftson) {
             INT mine = sonsbytes(ptr), bros = sonsbytes((typecuc *)ptr->rightbro);
 
@@ -122,17 +126,24 @@ void recombinend(typecuc *father) {
     }
 
     sons = getorderedsons(father, &n);
-    /* The sons' sizes, computed once (-1: sons not in memory, which are not
-       merged) and kept up to date as brothers merge, so that the pairs cost
-       O(n^2) comparisons rather than O(n^3) packed sizes. */
+    /* The sons' sizes, computed when first needed (-2: not yet; -1: sons
+       not in memory, which are not merged) and kept up to date as brothers
+       merge, so that the pairs cost O(n^2) comparisons rather than O(n^3)
+       packed sizes.  A pair of unmodified brothers is skipped: they are as
+       they were when they were last looked at (TODO 36a). */
     if (!(bytes = malloc((size_t)(n > 0 ? n : 1) * sizeof(*bytes))))
         gerror("recombinend: out of memory\n");
     for (i = 0; i < n; i++)
-        bytes[i] = ((typecuc *)sons[i])->leftson ? sonsbytes((typecuc *)sons[i]) : -1;
+        bytes[i] = -2;
     for (i = 0; i < n - 1; i++) {
         for (j = i + 1; sons[i] && j < n; j++) {
-            if (sons[j] &&
-                ishouldbother((typecuc *)sons[i], (typecuc *)sons[j], bytes[i], bytes[j])) {
+            if (!sons[j] || (!sons[i]->modified && !sons[j]->modified))
+                continue;
+            if (bytes[i] == -2)
+                bytes[i] = ((typecuc *)sons[i])->leftson ? sonsbytes((typecuc *)sons[i]) : -1;
+            if (bytes[j] == -2)
+                bytes[j] = ((typecuc *)sons[j])->leftson ? sonsbytes((typecuc *)sons[j]) : -1;
+            if (ishouldbother((typecuc *)sons[i], (typecuc *)sons[j], bytes[i], bytes[j])) {
                 takeovernephewsnd((typecuc **)&sons[i], (typecuc **)&sons[j]);
                 if (sons[i])
                     bytes[i] = sonsbytes((typecuc *)sons[i]);
