@@ -20,57 +20,17 @@
  * Everything else is packed into blocks using the humber encoding.
  */
 
-/* typediskloafhedr */
-typedef struct structdiskloafhedr {
-    INT sizeofthisloaf;
-    SINT /*bool*/ isapex; /* TRUE if this is top of orgl */
-    SINT height;          /* if == 0, then dbcloaf */
-    SINT denftype;        /* GRAN, SPAN, POOM */
-    SINT numberofcrums;
-    SINT allignmentdummy;
-} typediskloafhedr;
-
-/* typeduc */ /* disk upper crum */
-typedef struct structduc {
-    typewid dwid;
-    typedsp ddsp;
-    typediskloafptr sonloafptr;
-} typeduc;
-
-/* typedbc */ /* disk bottom crum = loaf */
-typedef struct structdbc {
-    /**/ typediskloafhedr xdbchedr; /**/
-    typewid dbcwid;
-    typedsp dbcdsp;
-    typebottomcruminfo dinfo;
-} typedbc;
-#define typedbcloaf struct structdbc
-
-/* type2ddbc */ /* disk bottom crum = loaf */
-typedef struct struct2ddbc {
-    /* */ typediskloafhedr xdbchedr; /**/
-    typewid dbcwid;
-    typedsp dbcdsp;
-    type2dbottomcruminfo d2dinfo;
-} type2ddbc;
-
-/* type2ddbcloaf */ /* disk upper loaf */
-typedef struct struct2ddbcloaf {
-    typediskloafhedr x2ddbcloafhedr;
-    type2ddbc d2dbcarray[MAX2DBCINLOAF];
-} type2ddbcloaf;
-
-/* typeducloaf */ /* disk upper loaf */
-typedef struct structducloaf {
-    typediskloafhedr xducloafhedr;
-    typeduc ducarray[MAXUCINLOAF];
-} typeducloaf;
-
-/* typediskloaf */
+/*
+ * typediskloaf: room for one packed loaf (varpackloafinto(), corediskout.c;
+ * varunpackloaf(), corediskin.c).  A loaf is a sequence of humbers and
+ * packed tumblers, not a C structure, and readloaf() copies at most a block
+ * into it.  (It used to be a union of structures with arrays of
+ * MAXUCINLOAF upper and MAX2DBCINLOAF bottom crums, describing a loaf
+ * format that no code used; the fan-out is now by bytes, TODO 36a.)
+ */
 typedef union uniondiskloaf {
-    typeducloaf xducloaf;
-    typedbcloaf xdbcloaf;
-    type2ddbcloaf x2ddbcloaf;
+    char bytes[NUMBYTESINLOAF];
+    max_align_t align;
 } typediskloaf;
 
 /*
@@ -94,16 +54,6 @@ typedef struct structuberdiskloaffake {
     SINT yetanotherallignmentdummy;
     INT fakepartialuberloaf;
 } typeuberdiskloaffake;
-
-/* typediskcrum */
-typedef union uniondiskcrum {
-    typeduc xduc;
-    typedbc xdbc;
-    type2ddbc x2ddbc;
-    typeducloaf xducloaf;
-    typedbcloaf xdbcloaf;
-    type2ddbcloaf x2ddbcloaf;
-} typediskcrum;
 
 /* typefreediskloaf inverse crum for disk freeing */
 typedef struct structfreediskloaf {

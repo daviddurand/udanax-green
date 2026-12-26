@@ -181,18 +181,20 @@ fi
 # --- backend: the benchmark settings (stats.file, disk.unsafe_nosync) ---------
 # The same session with per-request counters: a configuration line, a
 # header, one line per request but the last (QUIT exits inside its
-# request) and a summary at exit; the replies are unchanged.
+# request), and at exit a summary and the shape of the trees; the replies
+# are unchanged.
 mkdir "$TMP/backend-stats" && cd "$TMP/backend-stats" || exit 1
 out=$( (printf '\nP1~'
     fr 11~; fr "35~${d}2~1~"; fr "0~${d}0.1.1~1~t11~hello world"
     fr "5~1~v~${d}1~0.1.3~1.4~"; fr "5~1~v~${d}1~0.1.20~1.3~"; fr "5~1~v~${d}1~0.1.1~1.30~"
     fr 5~1~v~0~1~0.1.1~1.13~; fr 16~) |
     with_timeout 10 "$BUILD_DIR/backend" -o stats.file=stats.tsv -o disk.unsafe_nosync=true 2>&1)
-if [ "$out" = "$expect" ] && [ "$(wc -l <stats.tsv)" -eq 10 ] &&
+if [ "$out" = "$expect" ] && [ "$(wc -l <stats.tsv)" -eq 11 ] &&
     head -1 stats.tsv | grep -q '^# xanadu stats: .*unsafe_nosync=1' &&
     sed -n 2p stats.tsv | grep -q '^seq	req	run_us' &&
     sed -n 5p stats.tsv | grep -q '^3	0	' &&
-    tail -1 stats.tsv | grep -q '^# summary requests=7 '; then
+    sed -n 10p stats.tsv | grep -q '^# summary requests=7 ' &&
+    tail -1 stats.tsv | grep -q '^# trees gran_height=[0-9]* .* poom_leaf_sons=[1-9]'; then
     pass "backend writes per-request counters to stats.file"
 else
     fail "backend stats.file (got: $(printf '%s' "$out" | od -c | head -5))"

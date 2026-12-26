@@ -43,8 +43,8 @@ read back as needed), then a restart.''',[
  ('flush',),('rearrange',[1,3,16]),('flush',),('insert',20,'(x) '),('flush',),('delete',5,5),('flush',),('restart',),
 ])
 out.extend('''
-# The reaper increments the age of every crum it cannot reap; an age of
-# 0xff used to mean RESERVED, so after enough fruitless runs crums became
+# The reaper used to increment the age of every crum it could not reap; an
+# age of 0xff meant RESERVED, so after enough fruitless runs crums became
 # RESERVED for good and writing them out aborted ("freecrum called with
 # RESERVED crum").  Reserved is now a separate flag.
 scenario reaper-ages-into-reserved
@@ -53,6 +53,66 @@ scenario reaper-ages-into-reserved
     reap 1000
     flush
     febe 11~ 11~0.1.1.0.1.0.2~
+end'''.split('\n'))
+out.extend('''
+# The reaper's unit is a node (the sons of a crum, or a POOM's whole orgl),
+# and a node is freed only once nothing below its sons is in memory
+# (TODO 35, docs/storage.md 2.8): reaping long enough frees every tree
+# from the bottom up, all but the granfilade's and spanfilade's apexes,
+# and everything reads back.  (A POOM a few levels deep: 40 inserts at
+# random places.)
+scenario reaper-frees-whole-trees
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.4~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.19~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.18~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.9~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.24~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.59~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.61~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.81~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.75~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.9~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.78~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.2~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.121~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.67~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.142~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.60~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.50~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.121~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.139~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.141~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.122~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.102~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.164~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.221~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.39~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.119~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.78~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.268~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.200~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.8~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.33~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.82~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.303~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.22~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.155~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.16~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.138~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.243~1~t10~abcdefghij~ 0~
+    febe 0~0.1.1.0.1.0.1~0.1.305~1~t10~abcdefghij~ 0~
+    checktrees
+    reap 100000
+    w32 crummemory 1024              # the two apexes
+    w64 crummemory 1536
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.400~ 5~1~t400~aabcdefabcdefghabcdefghijijghijabcdefghijbcabcdeabcdabcdefghijefghijabcdefghijabcdefghijfghijabcdefababcdefghijcdefghijghijdefgabcdefghijabcdefghijababcdefghijcdefghiabcdefghabcdefghijijjhabcabcdefgabcdefghijhijdefghijababcdefgabcaabcdefghijbabcdefghijcdefghijdefghijhababcabcdefabcdefghijghijdefghijcdefabcdefghijghijijcdefabcdefghijghijijabcdefghijabcdefghijaaabcdefghijbcdefabcdefghijghijbcdefghij
+    checktrees
+    reap 100000
+    w32 crummemory 1024
+    w64 crummemory 1536
 end'''.split('\n'))
 out.extend('''
 # Deleting all of a document's text leaves an empty document, which survives
@@ -86,13 +146,16 @@ def rearrs(n, k0=0):
 scen('disk-space-is-reused','''
 Rewriting a modified document must free the blocks of its old copy:
 rearrangements (swapped and swapped back, so no content is added), each
-written out, must not make enf.enf grow.  The first 10 leave 2 blocks of
+written out, must not make enf.enf grow.  At most 4 sons per crum
+(test.max_sons), so that the document's POOM takes several loaves, as it
+did before the fan-out by bytes (TODO 36a), which puts it in one.  The first 10 leave 2 blocks of
 dead space in partly live blocks (not reclaimed until compaction,
 docs/TODO.md item 28); after that it settles: 20 more and a restart and 10 more use no more
 blocks.  Five owners hold blocks: the granfilade, the spanfilade, the
 account 1.1.0.1 (its orgl), the document and its version.  (Old loaves were never freed before the space accounting of
 docs/storage.md.)''',
- [('flush',),('owners',5),('mark',)]+rearrs(10)+[('grown',0,{'xfail':'NEW-diskspace.c:space-leaks'}),('mark',)]+rearrs(20,10)+[('grown',0),('restart',)]+rearrs(10,30)+[('grown',0),('orphans',0)])
+ [('flush',),('owners',5),('mark',)]+rearrs(10)+[('grown',0,{'xfail':'NEW-diskspace.c:space-leaks'}),('mark',)]+rearrs(20,10)+[('grown',0),('restart',)]+rearrs(10,30)+[('grown',0),('orphans',0)],
+ settings=['test.max_sons=4'])
 X200='x'*200
 def churn(n):
     r=[]
@@ -119,6 +182,7 @@ out.extend('''# With a small crum budget (16 KB) the grim reaper runs during edi
 # small-pool-reap-while-reading).
 scenario large-document-small-pool'''.split('\\n'))
 out.append('    set memory.crum_budget=16384')
+out.append('    set memory.crum_low_water=50')
 out.extend(setup())
 reqs=[]; m={p:(c,p) for p,c in enumerate(P,1)}
 for k in range(30):
@@ -130,7 +194,7 @@ out.append(st[0]); out.append(st[1])
 out.extend(st[2:])
 out.append('end')
 out.append('')
-out.extend('# The grim reaper freed the sons of a crum while inloaf() was reading them:\n# each son varunpackloaf() creates can run the reaper, which aged the sons\n# already read until they could be reaped and freed them with the rest of\n# the family; the father kept only the sons read afterwards.  Here the 29th\n# insert (its own request) fills a text crum and pushes the granfilade a\n# level; later a height-2 granfilade crum was read back with one son instead\n# of two, and the text from I-address 1089 on retrieved as nothing.\nscenario small-pool-reap-while-reading\n    set memory.crum_budget=16384\n    init\n    febe 11~ 11~0.1.1.0.1.0.1~\n    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\\sdisplacement\\ssays\\s"move\\sby\\sN\\sat\\slevel\\sL":\\sits\\sleading\\szeros\\sare\\sthe\\sexponent\\s(the\\slevel),\\snot\\sseparators.\\s\\sWidths\\sof\\sspans\\sand\\sof\\senfilade\\snodes\\s(`cwid`)\\sand\\snode\\soffsets\\srelative\\sto\\stheir\\sparent\\s(`cdsp`)\\sare\\sdisplacements. 35~0.1.1.0.1.0.1~0~\n    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~\n    febe 0~0.1.1.0.1.0.1.1~0.1.1~1~t60~[chunk\\s00:\\slmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvw]|0~0.1.1.0.1.0.1.1~0.1.286~1~t60~[chunk\\s01:\\smnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwx]|0~0.1.1.0.1.0.1.1~0.1.346~1~t60~[chunk\\s02:\\snopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxy]|0~0.1.1.0.1.0.1.1~0.1.61~1~t60~[chunk\\s03:\\sopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz]|0~0.1.1.0.1.0.1.1~0.1.466~1~t60~[chunk\\s04:\\spqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0]|0~0.1.1.0.1.0.1.1~0.1.526~1~t60~[chunk\\s05:\\sqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz01]|0~0.1.1.0.1.0.1.1~0.1.121~1~t60~[chunk\\s06:\\srstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz012]|0~0.1.1.0.1.0.1.1~0.1.646~1~t60~[chunk\\s07:\\sstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123]|0~0.1.1.0.1.0.1.1~0.1.706~1~t60~[chunk\\s08:\\stuvwxyz0123456789abcdefghijklmnopqrstuvwxyz01234]|0~0.1.1.0.1.0.1.1~0.1.181~1~t60~[chunk\\s09:\\suvwxyz0123456789abcdefghijklmnopqrstuvwxyz012345]|0~0.1.1.0.1.0.1.1~0.1.826~1~t60~[chunk\\s10:\\svwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456]|0~0.1.1.0.1.0.1.1~0.1.886~1~t60~[chunk\\s11:\\swxyz0123456789abcdefghijklmnopqrstuvwxyz01234567]|0~0.1.1.0.1.0.1.1~0.1.241~1~t60~[chunk\\s12:\\sxyz0123456789abcdefghijklmnopqrstuvwxyz012345678]|0~0.1.1.0.1.0.1.1~0.1.1006~1~t60~[chunk\\s13:\\syz0123456789abcdefghijklmnopqrstuvwxyz0123456789]|0~0.1.1.0.1.0.1.1~0.1.1066~1~t60~[chunk\\s14:\\sz0123456789abcdefghijklmnopqrstuvwxyz0123456789a]|0~0.1.1.0.1.0.1.1~0.1.301~1~t60~[chunk\\s15:\\s0123456789abcdefghijklmnopqrstuvwxyz0123456789ab]|0~0.1.1.0.1.0.1.1~0.1.1186~1~t60~[chunk\\s16:\\s123456789abcdefghijklmnopqrstuvwxyz0123456789abc]|0~0.1.1.0.1.0.1.1~0.1.1246~1~t60~[chunk\\s17:\\s23456789abcdefghijklmnopqrstuvwxyz0123456789abcd]|0~0.1.1.0.1.0.1.1~0.1.361~1~t60~[chunk\\s18:\\s3456789abcdefghijklmnopqrstuvwxyz0123456789abcde]|0~0.1.1.0.1.0.1.1~0.1.1366~1~t60~[chunk\\s19:\\s456789abcdefghijklmnopqrstuvwxyz0123456789abcdef]|0~0.1.1.0.1.0.1.1~0.1.1426~1~t60~[chunk\\s20:\\s56789abcdefghijklmnopqrstuvwxyz0123456789abcdefg]|0~0.1.1.0.1.0.1.1~0.1.421~1~t60~[chunk\\s21:\\s6789abcdefghijklmnopqrstuvwxyz0123456789abcdefgh]|0~0.1.1.0.1.0.1.1~0.1.1546~1~t60~[chunk\\s22:\\s789abcdefghijklmnopqrstuvwxyz0123456789abcdefghi]|0~0.1.1.0.1.0.1.1~0.1.1606~1~t60~[chunk\\s23:\\s89abcdefghijklmnopqrstuvwxyz0123456789abcdefghij]|0~0.1.1.0.1.0.1.1~0.1.481~1~t60~[chunk\\s24:\\s9abcdefghijklmnopqrstuvwxyz0123456789abcdefghijk]|0~0.1.1.0.1.0.1.1~0.1.1726~1~t60~[chunk\\s25:\\sabcdefghijklmnopqrstuvwxyz0123456789abcdefghijkl]|0~0.1.1.0.1.0.1.1~0.1.1786~1~t60~[chunk\\s26:\\sbcdefghijklmnopqrstuvwxyz0123456789abcdefghijklm]|0~0.1.1.0.1.0.1.1~0.1.541~1~t60~[chunk\\s27:\\scdefghijklmnopqrstuvwxyz0123456789abcdefghijklmn] 0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~\n    checktrees\n    febe 0~0.1.1.0.1.0.1.1~0.1.1906~1~t60~[chunk\\s28:\\sdefghijklmnopqrstuvwxyz0123456789abcdefghijklmno] 0~\n    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~ 5~1~t25~[chunk\\s00:\\slmnopqrstuvwxy\n    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.601~1.25~ 5~1~t25~A\\sdisplacement\\ssays\\s"move\n    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1101~1.25~ 5~1~t25~ghijklmnopqrstuvwxyz0123]\n    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1726~1.25~ 5~1~t25~[chunk\\s23:\\s89abcdefghijkl\n    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1951~1.25~ 5~1~t15~bcdefghijklmno]\nend'.split('\n'))
+out.extend('# The grim reaper freed the sons of a crum while inloaf() was reading them:\n# each son varunpackloaf() creates can run the reaper, which aged the sons\n# already read until they could be reaped and freed them with the rest of\n# the family; the father kept only the sons read afterwards.  Here the 29th\n# insert (its own request) fills a text crum and pushes the granfilade a\n# level; later a height-2 granfilade crum was read back with one son instead\n# of two, and the text from I-address 1089 on retrieved as nothing.\nscenario small-pool-reap-while-reading\n    set memory.crum_budget=16384\n    set memory.crum_low_water=50\n    init\n    febe 11~ 11~0.1.1.0.1.0.1~\n    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t225~A\\sdisplacement\\ssays\\s"move\\sby\\sN\\sat\\slevel\\sL":\\sits\\sleading\\szeros\\sare\\sthe\\sexponent\\s(the\\slevel),\\snot\\sseparators.\\s\\sWidths\\sof\\sspans\\sand\\sof\\senfilade\\snodes\\s(`cwid`)\\sand\\snode\\soffsets\\srelative\\sto\\stheir\\sparent\\s(`cdsp`)\\sare\\sdisplacements. 35~0.1.1.0.1.0.1~0~\n    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~\n    febe 0~0.1.1.0.1.0.1.1~0.1.1~1~t60~[chunk\\s00:\\slmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvw]|0~0.1.1.0.1.0.1.1~0.1.286~1~t60~[chunk\\s01:\\smnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwx]|0~0.1.1.0.1.0.1.1~0.1.346~1~t60~[chunk\\s02:\\snopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxy]|0~0.1.1.0.1.0.1.1~0.1.61~1~t60~[chunk\\s03:\\sopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz]|0~0.1.1.0.1.0.1.1~0.1.466~1~t60~[chunk\\s04:\\spqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0]|0~0.1.1.0.1.0.1.1~0.1.526~1~t60~[chunk\\s05:\\sqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz01]|0~0.1.1.0.1.0.1.1~0.1.121~1~t60~[chunk\\s06:\\srstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz012]|0~0.1.1.0.1.0.1.1~0.1.646~1~t60~[chunk\\s07:\\sstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123]|0~0.1.1.0.1.0.1.1~0.1.706~1~t60~[chunk\\s08:\\stuvwxyz0123456789abcdefghijklmnopqrstuvwxyz01234]|0~0.1.1.0.1.0.1.1~0.1.181~1~t60~[chunk\\s09:\\suvwxyz0123456789abcdefghijklmnopqrstuvwxyz012345]|0~0.1.1.0.1.0.1.1~0.1.826~1~t60~[chunk\\s10:\\svwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456]|0~0.1.1.0.1.0.1.1~0.1.886~1~t60~[chunk\\s11:\\swxyz0123456789abcdefghijklmnopqrstuvwxyz01234567]|0~0.1.1.0.1.0.1.1~0.1.241~1~t60~[chunk\\s12:\\sxyz0123456789abcdefghijklmnopqrstuvwxyz012345678]|0~0.1.1.0.1.0.1.1~0.1.1006~1~t60~[chunk\\s13:\\syz0123456789abcdefghijklmnopqrstuvwxyz0123456789]|0~0.1.1.0.1.0.1.1~0.1.1066~1~t60~[chunk\\s14:\\sz0123456789abcdefghijklmnopqrstuvwxyz0123456789a]|0~0.1.1.0.1.0.1.1~0.1.301~1~t60~[chunk\\s15:\\s0123456789abcdefghijklmnopqrstuvwxyz0123456789ab]|0~0.1.1.0.1.0.1.1~0.1.1186~1~t60~[chunk\\s16:\\s123456789abcdefghijklmnopqrstuvwxyz0123456789abc]|0~0.1.1.0.1.0.1.1~0.1.1246~1~t60~[chunk\\s17:\\s23456789abcdefghijklmnopqrstuvwxyz0123456789abcd]|0~0.1.1.0.1.0.1.1~0.1.361~1~t60~[chunk\\s18:\\s3456789abcdefghijklmnopqrstuvwxyz0123456789abcde]|0~0.1.1.0.1.0.1.1~0.1.1366~1~t60~[chunk\\s19:\\s456789abcdefghijklmnopqrstuvwxyz0123456789abcdef]|0~0.1.1.0.1.0.1.1~0.1.1426~1~t60~[chunk\\s20:\\s56789abcdefghijklmnopqrstuvwxyz0123456789abcdefg]|0~0.1.1.0.1.0.1.1~0.1.421~1~t60~[chunk\\s21:\\s6789abcdefghijklmnopqrstuvwxyz0123456789abcdefgh]|0~0.1.1.0.1.0.1.1~0.1.1546~1~t60~[chunk\\s22:\\s789abcdefghijklmnopqrstuvwxyz0123456789abcdefghi]|0~0.1.1.0.1.0.1.1~0.1.1606~1~t60~[chunk\\s23:\\s89abcdefghijklmnopqrstuvwxyz0123456789abcdefghij]|0~0.1.1.0.1.0.1.1~0.1.481~1~t60~[chunk\\s24:\\s9abcdefghijklmnopqrstuvwxyz0123456789abcdefghijk]|0~0.1.1.0.1.0.1.1~0.1.1726~1~t60~[chunk\\s25:\\sabcdefghijklmnopqrstuvwxyz0123456789abcdefghijkl]|0~0.1.1.0.1.0.1.1~0.1.1786~1~t60~[chunk\\s26:\\sbcdefghijklmnopqrstuvwxyz0123456789abcdefghijklm]|0~0.1.1.0.1.0.1.1~0.1.541~1~t60~[chunk\\s27:\\scdefghijklmnopqrstuvwxyz0123456789abcdefghijklmn] 0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~\n    checktrees\n    febe 0~0.1.1.0.1.0.1.1~0.1.1906~1~t60~[chunk\\s28:\\sdefghijklmnopqrstuvwxyz0123456789abcdefghijklmno] 0~\n    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~ 5~1~t25~[chunk\\s00:\\slmnopqrstuvwxy\n    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.601~1.25~ 5~1~t25~A\\sdisplacement\\ssays\\s"move\n    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1101~1.25~ 5~1~t25~ghijklmnopqrstuvwxyz0123]\n    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1726~1.25~ 5~1~t25~[chunk\\s23:\\s89abcdefghijkl\n    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1951~1.25~ 5~1~t15~bcdefghijklmno]\nend'.split('\n'))
 out.append('')
 out.extend('''# The same 30 inserts with a small crum budget, each its own request: the
 # grim reaper frees the version's POOM between requests and the next
@@ -140,6 +204,7 @@ out.extend('''# The same 30 inserts with a small crum budget, each its own reque
 # the reaper bug of small-pool-reap-while-reading.
 scenario large-document-small-budget-many-requests'''.split('\\n'))
 out.append('    set memory.crum_budget=16384')
+out.append('    set memory.crum_low_water=50')
 out.extend(setup())
 m={p:(c,p) for p,c in enumerate(P,1)}
 for k in range(30):
@@ -160,6 +225,7 @@ out.extend('''# Large deletes, each its own request, with a small crum budget (t
 # left that no tree reaches.
 scenario large-deletes-of-subtrees-on-disk'''.split('\n'))
 out.append('    set memory.crum_budget=16384')
+out.append('    set memory.crum_low_water=50')
 out.extend(setup())
 m={p:(c,p) for p,c in enumerate(P,1)}
 for k in range(30):

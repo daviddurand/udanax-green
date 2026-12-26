@@ -256,6 +256,14 @@ $(UNIT_OBJ_DIR)/%.o: $(UNIT_DIR)/%.c | $(UNIT_OBJ_DIR)
 SMALLPOOL       := memory.crum_budget=16384,memory.crum_low_water=50
 SMALLPOOL_FILES := engine.txt engine-edit.txt engine-disk.txt
 
+# And again with at most 4 sons per crum (test.max_sons; the fan-out is
+# otherwise by bytes, about 40 sons in a 1 KB block, TODO 36a), so that the
+# tests' small documents make trees of several levels, as the fan-out of 4
+# to 6 did before: splitting, cutting, recombining and levelpush are
+# exercised at every height.
+NARROW          := test.max_sons=4
+NARROW_FILES    := engine.txt engine-edit.txt engine-disk.txt engine-crash.txt
+
 # Shell fragment: run every unit-test driver on its data files (GROUP.txt
 # and GROUP-*.txt) and set $status to the worst driver exit status: 0 =
 # every case passed, 1 = the only failures are expected ones (xfail: known
@@ -272,6 +280,12 @@ RUN_UNIT = status=0; \
 	for f in $(SMALLPOOL_FILES); do \
 	    echo "with a small crum budget ($(SMALLPOOL)):"; \
 	    XU_TEST_SETTINGS='$(SMALLPOOL)' ./$(BUILD_DIR)/engine_test "$(UNIT_DIR)/data/$$f"; s=$$?; \
+	    if [ $$s -gt 2 ]; then s=2; fi; \
+	    if [ $$s -gt $$status ]; then status=$$s; fi; \
+	done; \
+	for f in $(NARROW_FILES); do \
+	    echo "with a narrow fan-out ($(NARROW)):"; \
+	    XU_TEST_SETTINGS='$(NARROW)' ./$(BUILD_DIR)/engine_test "$(UNIT_DIR)/data/$$f"; s=$$?; \
 	    if [ $$s -gt 2 ]; then s=2; fi; \
 	    if [ $$s -gt $$status ]; then status=$$s; fi; \
 	done

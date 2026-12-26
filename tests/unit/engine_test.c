@@ -664,6 +664,72 @@ static bool op_crummemory(char **in, char **out) {
     return TRUE;
 }
 
+/* Every node of the tree under c, read in from enf.enf as needed, fits a
+   loaf and has sons, and the sons of a crum of height h have height h - 1.
+   Counts the nodes. */
+static bool treefits(typecuc *c, INT *nodes) {
+    typecorecrum *son;
+
+    if (c->height == 0)
+        return TRUE;
+    ++*nodes;
+    if (!findleftson(c) && !c->isapex) {
+        tl_fail("a %s crum of height %d has no sons", enftypestring(c->cenftype), c->height);
+        return FALSE;
+    }
+    if (toomanysons(c)) {
+        tl_fail("a %s crum of height %d has %" XU_PRId " sons of %" XU_PRId " bytes, more than %d",
+                enftypestring(c->cenftype), c->height, c->numberofsons, sonsbytes(c),
+                (int)SONSPAYLOAD);
+        return FALSE;
+    }
+    for (son = findleftson(c); son; son = son->rightbro) {
+        if (son->height != c->height - 1) {
+            tl_fail("a son of height %d under a crum of height %d", son->height, c->height);
+            return FALSE;
+        }
+        if (!treefits((typecuc *)son, nodes))
+            return FALSE;
+    }
+    return TRUE;
+}
+
+/* height WHICH MAX: the granfilade (granf), the spanfilade (spanf) or the
+   POOM of a document (its address) is at most MAX high, and every node of
+   it fits a loaf (the fan-out by bytes, TODO 36a). */
+static bool op_height(char **in, char **out) {
+    typecuc *apex;
+    tumbler doc;
+    INT max, nodes = 0;
+
+    if (!engineup) {
+        tl_fail("height before init");
+        return FALSE;
+    }
+    if (!tl_parse_int(in[1], &max))
+        return FALSE;
+    if (!strcmp(in[0], "granf"))
+        apex = (typecuc *)granf;
+    else if (!strcmp(in[0], "spanf"))
+        apex = (typecuc *)spanf;
+    else {
+        if (!tl_parse_tumbler(in[0], &doc))
+            return FALSE;
+        if (!(apex = (typecuc *)fetchorglgr(&task, granf, &doc))) {
+            tl_fail("no orgl at %s", in[0]);
+            return FALSE;
+        }
+    }
+    if (!treefits(apex, &nodes))
+        return FALSE;
+    if (apex->height > max) {
+        tl_fail("%s is %d high (%" XU_PRId " nodes), more than %" XU_PRId, in[0], apex->height,
+                nodes, max);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 /* A request that writes to enf.enf (as the reaper used to, mid-request). */
 static void wr_request(typetask *taskptr) {
     (void)taskptr;
@@ -788,6 +854,7 @@ static const tl_op ops[] = {
     {"xufail", 2, 1, op_xufail},
     {"checkpoints", 1, 0, op_checkpoints},
     {"crummemory", 1, 0, op_crummemory},
+    {"height", 2, 0, op_height},
     {"writeinrequest", 0, 0, op_writeinrequest},
     {NULL, 0, 0, NULL},
 };

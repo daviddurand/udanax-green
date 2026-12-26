@@ -488,6 +488,11 @@ static bool vartumbler(char **in, const char *expect) {
         tl_fail("length field %" XU_PRIu " != returned length %" XU_PRId, (UINT)intof(buf), n);
         return FALSE;
     }
+    if (tumblerpackedsize(&a) != (UINT)n) {
+        tl_fail("tumblerpackedsize = %" XU_PRIu ", encoded %" XU_PRId, (UINT)tumblerpackedsize(&a),
+                n);
+        return FALSE;
+    }
     m = tumblerptrtofixed(buf, &back);
     if (m != n) {
         tl_fail("tumblerptrtofixed returned length %" XU_PRId ", encoded %" XU_PRId, m, n);
@@ -499,6 +504,13 @@ static bool vartumbler(char **in, const char *expect) {
         return FALSE;
     }
     return TRUE;
+}
+
+/* tumblerpackedsize alone: also for tumblers that packing refuses (a digit
+   of 2^31 or more counts as the longest humber). */
+static bool op_packedsize(char **in, char **out) {
+    T(a, in[0]);
+    return want_int("tumblerpackedsize", (INT)tumblerpackedsize(&a), out[0]);
 }
 
 static bool op_vartumbler(char **in, char **out) {
@@ -545,6 +557,7 @@ static const tl_op ops[] = {
     {"totallength", 1, 1, op_totallength},
     {"humber", 1, 0, op_humber},
     {"vartumbler", 1, 1, op_vartumbler},
+    {"packedsize", 1, 1, op_packedsize},
     {"vtround", 1, 0, op_vtround},
     {NULL, 0, 0, NULL},
 };

@@ -59,18 +59,38 @@
    disk pointer; the loaf count in the block header is 16 bits). */
 #define MAXLOAVESPERBLOCK 100
 
-/* Fan-out of the enfilades: the most sons a crum may have, so that its loaf
-   fits in a block -- upper crums, sequential (granfilade) bottom crums
-   (one, so that a text crum of GRANTEXTLENGTH bytes fits), and 2D (POOM,
-   spanfilade) bottom crums. */
-#define MAXUCINLOAF 6
-#define MAXBCINLOAF 1
-#define MAX2DBCINLOAF 4
+/*
+ * Fan-out of the enfilades, by bytes (docs/storage.md 2.4, TODO 36a): a
+ * crum has too many sons when their packed size (sonsbytes(), genf.c)
+ * exceeds SONSPAYLOAD, the largest loaf less its header -- the length
+ * (LOAFLENGTHBYTES), then isapex, height, enftype and the son count, each a
+ * humber: one byte for isapex and enftype, at most three for the height and
+ * the son count (both below 65536).  A son whose disk pointer is not known until it is written (an
+ * upper crum's sonorigin, an orgl crum's diskorglptr) is counted at
+ * SONPTRBYTES, the most its block number and inside number can take.
+ */
+#define LOAFHEADERBYTES (LOAFLENGTHBYTES + 1 + 3 + 1 + 3)
+#define SONSPAYLOAD (MAXUNTERLOAFSPACE - LOAFHEADERBYTES)
+#define SONPTRBYTES (MAXPACKEDHUMBER + 1) /* the inside number is < 128 */
+/* Two brothers are merged (recombine.c) only if their sons together take at
+   most this share of SONSPAYLOAD, so that a merged crum has room to grow
+   before it splits again, and the halves of a split (about 50% each) are
+   not merged back at once. */
+#define MERGEFILLPERCENT 75
+#define MERGEPAYLOAD (SONSPAYLOAD * MERGEFILLPERCENT / 100)
+/* The smallest packed son: a granfilade bottom crum with no info (a zero
+   wid and dsp, three bytes each, and its infotype); every other son is
+   larger.  So no loaf has more sons than MAXSONSINLOAF, a bound for
+   checking what is read from enf.enf. */
+#define MINPACKEDSON 7
+#define MAXSONSINLOAF (SONSPAYLOAD / MINPACKEDSON)
 
 _Static_assert(MAXUNTERLOAFSPACE < 0x10000,
                "a loaf's length must fit humber3put() (LOAFLENGTHBYTES = 3): blocks of "
                "64 KB or more need a longer length field");
 _Static_assert(MAXLOAVESPERBLOCK <= 0xFFFF, "the loaf count in a block header is 16 bits");
+_Static_assert(MAXLOAVESPERBLOCK < 128, "SONPTRBYTES counts one byte for an inside number");
+_Static_assert(MAXSONSINLOAF < 0x10000, "LOAFHEADERBYTES counts three bytes for the son count");
 _Static_assert(XU_BLOCKSIZE >= 512 && (XU_BLOCKSIZE & (XU_BLOCKSIZE - 1)) == 0,
                "XU_BLOCKSIZE must be a power of two, at least 512");
 

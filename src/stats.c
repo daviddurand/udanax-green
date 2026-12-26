@@ -26,7 +26,11 @@
  *   crum_peak  the most bytes of crums in memory during the request
  *   crum_after bytes of crums in memory at its end
  * At exit, a comment line "# summary" with the totals, the longest reap
- * and request, peak crum memory, the process's peak RSS and its CPU time.
+ * and request, peak crum memory, the process's peak RSS and its CPU time,
+ * and a line "# trees" with the shape of the trees in memory then: the
+ * heights of the granfilade, the spanfilade and the tallest POOM, and for
+ * each enfilade the nodes whose sons are in memory and their sons, apart
+ * for nodes of height 1 (leaves: their sons are bottom crums) and above.
  */
 /* ru_maxrss (getrusage()) is a Darwin extension there, hidden by the
    Makefile's _XOPEN_SOURCE unless _DARWIN_C_SOURCE is set. */
@@ -66,6 +70,38 @@ static double tvsec(struct timeval tv) {
     return (double)tv.tv_sec + (double)tv.tv_usec / 1e6;
 }
 
+/* The shape of the trees in memory (see the comment at the top). */
+static void statstrees(void) {
+    static const char *const names[] = {"", "gran", "poom", "span"};
+    long long nodes[4][2] = {{0}}, sons[4][2] = {{0}};
+    INT poomheight = 0;
+    typecorecrum *ptr;
+    int e, up;
+
+    if ((ptr = allcrums)) {
+        do {
+            if (ptr->height > 0 && ((typecuc *)ptr)->leftson && ptr->cenftype >= GRAN &&
+                ptr->cenftype <= SPAN) {
+                up = ptr->height > 1;
+                ++nodes[ptr->cenftype][up];
+                sons[ptr->cenftype][up] += ((typecuc *)ptr)->numberofsons;
+            }
+            if (ptr->isapex && ptr->cenftype == POOM && ptr->height > poomheight)
+                poomheight = ptr->height;
+            ptr = ptr->nextcrum;
+        }
+        while (ptr != allcrums);
+    }
+    fprintf(statsfp, "# trees gran_height=%d span_height=%d poom_height_max=%" XU_PRId,
+            granf ? ((typecuc *)granf)->height : 0, spanf ? ((typecuc *)spanf)->height : 0,
+            poomheight);
+    for (e = GRAN; e <= SPAN; ++e)
+        for (up = 0; up < 2; ++up)
+            fprintf(statsfp, " %s_%s_nodes=%lld %s_%s_sons=%lld", names[e], up ? "upper" : "leaf",
+                    nodes[e][up], names[e], up ? "upper" : "leaf", sons[e][up]);
+    fprintf(statsfp, "\n");
+}
+
 static void statssummary(void) {
     struct rusage ru;
     long long rss;
@@ -88,6 +124,7 @@ static void statssummary(void) {
             (unsigned long long)xustats.syncs, (unsigned long long)xustats.reapvisits,
             (unsigned long long)xustats.reaps, maxcrum, rss, tvsec(ru.ru_utime),
             tvsec(ru.ru_stime));
+    statstrees();
     fclose(statsfp);
     statsfp = NULL;
 }

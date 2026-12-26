@@ -74,6 +74,11 @@ scenario.  A driver prints one line per case that did not simply pass:
   The engine tests can change settings before `init` (`set
   memory.crum_budget=16384`), e.g. to run a scenario with a tiny crum
   budget; `XU_TEST_SETTINGS=KEY=VALUE,...` applies settings to a whole file.
+  `make check` runs the engine tests a second time with a small crum
+  budget and a third time with `test.max_sons=4`, which splits crums of
+  more than 4 sons so that the tests' small documents build trees of
+  several levels (the fan-out is otherwise by bytes, about 40 sons per
+  1 KB block).
 * `XFAIL` -- an *expected* failure: an `xfail` case failed, i.e. the known
   bug it names is still there.
 * `XPASS` -- an `xfail` case passed: the bug seems to have been fixed, so

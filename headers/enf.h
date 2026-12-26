@@ -79,7 +79,7 @@ typedef struct disktypeloafstruct {
 
 #define DISKPTRNULL -1 /* invalid disk pointer */
 
-/* MAXUCINLOAF, MAXBCINLOAF, MAX2DBCINLOAF: diskformat.h */
+/* The fan-out (SONSPAYLOAD, by bytes): diskformat.h */
 
 #define GRANNULL 0
 #define GRANTEXT 1
