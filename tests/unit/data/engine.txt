@@ -75,6 +75,12 @@
 #                            children (a reopened file keeps its own)
 #   maplevel N               the space map's root is at level N (0: a leaf)
 #   mapwrites N              the last checkpoint wrote N space-map blocks
+#   orphans N                N node blocks are reached by no tree on disk
+#   owners N                 the node blocks have N different owners (the
+#                            granfilade, the spanfilade, each document)
+#   pooms INLINE BLOCK       of the POOMs on disk, INLINE have their apex
+#                            node inline in their orgl crum, BLOCK in a
+#                            block of its own (TODO 41)
 #   crummemory MAX           at most MAX bytes of crums in memory
 #   height WHICH MAX         the granfilade (granf), the spanfilade (spanf)
 #                            or a document's POOM (its address, 1.1.0.1.0.1

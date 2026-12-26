@@ -79,6 +79,9 @@ typedef struct disktypeloafstruct {
 } typediskloafptr;
 
 #define DISKPTRNULL -1 /* invalid disk pointer */
+/* The sons of a POOM apex are not in a block but inline in the apex record
+   in its orgl crum (typeapexrecord; TODO 41, docs/storage.md 2.4). */
+#define DISKPTRINLINE -2
 
 /* The fan-out (SONSPAYLOAD, by bytes): diskformat.h */
 
@@ -107,6 +110,11 @@ typedef struct structgrantext {
  * (DISKPTRNULL: never written).  An apex has no block of its own.  On disk
  * it is packed as the height, the dsp and wid tumblers and the son block
  * (hputapex(), corediskout.c); the enftype is the father's to know.
+ * A small POOM's apex node is inline instead (TODO 41): sonorigin is
+ * DISKPTRINLINE and inlinenode holds the node's inlinebytes bytes as
+ * packnode() packs a node, without the block owner -- the orgl crum's own
+ * allocation or part of its node's slab (crumapexsetinline(), credel.c).
+ * Otherwise inlinenode is NULL and inlinebytes 0.
  */
 typedef struct structapexrecord {
     INT height;
@@ -114,6 +122,8 @@ typedef struct structapexrecord {
     typewid cwid;
     typedsp cdsp;
     typediskloafptr sonorigin;
+    char *inlinenode;
+    unsigned inlinebytes;
 } typeapexrecord;
 
 /* typegranorgl: an orgl crum of the granfilade.  apex is its POOM's apex

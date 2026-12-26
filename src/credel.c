@@ -343,9 +343,46 @@ typeapexrecord *crumapexrecord(typecbc *ptr) {
     return o->apex;
 }
 
+/* Release the inline node of ptr's apex record (not if it is in ptr's
+   slab). */
+static void crumapexinlinerelease(typecbc *ptr) {
+    typeapexrecord *a = ptr->cinfo.granstuff.orglstuff.apex;
+
+    if (!a)
+        return;
+    if (a->inlinenode && !inslab(ptr, a->inlinenode)) {
+        crumbytesinuse -= a->inlinebytes;
+        free(a->inlinenode);
+    }
+    a->inlinenode = NULL;
+    a->inlinebytes = 0;
+}
+
+/* The inline node of ptr's apex record (TODO 41) becomes the n bytes at
+   node (copied), or none if n is 0: into the open slab if there is room
+   (a node being read), else its own allocation.  Only the node changes;
+   the caller sets sonorigin. */
+void crumapexsetinline(typecbc *ptr, const char *node, unsigned n) {
+    typeapexrecord *a = crumapexrecord(ptr);
+    char *p;
+
+    crumapexinlinerelease(ptr);
+    if (n == 0)
+        return;
+    if (!(p = slabtakeextra(ptr, n))) {
+        crumaccount(n);
+        if (!(p = malloc(n)))
+            gerror("crumapexsetinline: out of memory\n");
+    }
+    movmem(node, p, n);
+    a->inlinenode = p;
+    a->inlinebytes = n;
+}
+
 static void crumapexrelease(typecbc *ptr) {
     typegranorgl *o = &ptr->cinfo.granstuff.orglstuff;
 
+    crumapexinlinerelease(ptr);
     if (o->apex && !inslab(ptr, o->apex)) {
         crumbytesinuse -= alignup(sizeof(typeapexrecord));
         free(o->apex);

@@ -25,16 +25,21 @@ def apply(m, ops):
         elif op[0]=='delete':
             m=delete(m,op[1],op[2]); lines.append('    febe 12~%s~0.1.%d~1.%d~ 12~'%(V,op[1],op[2]))
     return m, lines
-def scen(name, comment, N, edits, k, xfail='', edits2=None, geometry=None):
+def scen(name, comment, N, edits, k, xfail='', edits2=None, geometry=None, settings=None):
     # edits[:k] are done and checkpointed; edits[k] runs with the writes
-    # cut off after N blocks (a crash in its checkpoint)
+    # cut off after N blocks (a crash in its checkpoint).  settings: KEY=VALUE
+    # set in every process of the scenario (a restart or a crash starts a
+    # new one, with the default settings)
     m0=model0()
+    sets=['    set %s'%settings] if settings else []
     out.append('')
     if comment: out.extend('# '+l for l in comment.split('\n'))
     out.append('scenario %s'%name)
+    out.extend(sets)
     if geometry: out.append('    mapgeometry %d %d'%geometry)
     out.extend(setup())
     out.append('    restart')
+    out.extend(sets)
     out.append('    init')
     out.append('    febe 35~%s~1~1~|35~%s~2~1~ 35~%s~35~%s~'%(A,V,A,V))
     mb,lines=apply(m0, edits[:k])
@@ -42,6 +47,7 @@ def scen(name, comment, N, edits, k, xfail='', edits2=None, geometry=None):
     ma,last=apply(mb, edits[k:k+1])
     req=last[0].split()[1]
     out.append('    crash %d %s'%(N,req))
+    out.extend(sets)
     out.append('    init')
     out.append('    febe 35~%s~1~1~|35~%s~1~1~ 35~%s~35~%s~'%(A,V,A,V))
     r0,_=combined(mb); r1,_=combined(ma)
@@ -54,7 +60,7 @@ def scen(name, comment, N, edits, k, xfail='', edits2=None, geometry=None):
         a0,l0=apply(mb, edits2); a1,l1=apply(ma, edits2)
         assert l0==l1
         out.extend('    %s'%l.strip() for l in l0)
-        out.append('    restart'); out.append('    init')
+        out.append('    restart'); out.extend(sets); out.append('    init')
         out.append('    febe 35~%s~1~1~|35~%s~1~1~ 35~%s~35~%s~'%(A,V,A,V))
         r0,_=combined(a0); r1,_=combined(a1)
         req2 = r0 if max(a0)>=max(a1) else r1

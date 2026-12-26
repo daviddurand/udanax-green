@@ -11,8 +11,10 @@
 
 #include "crum.h"
 #include "coredisk.h"
+#include "settings.h"
 static void uniqueoutloaf(typecuc *father);
 static INT packnode(typecuc *father, typeuberrawdiskloaf *block);
+static INT packsons(typecuc *father, char *scratch);
 static void subtreewriterecurs(typetask *taskptr, typecuc *father);
 static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr);
 static void indiskexit(void);
@@ -127,7 +129,8 @@ static void apexrecordof(typecuc *apex, typeapexrecord *record) {
 
 /* Pack an apex record at *pp (advancing it): the height, the dsp and wid
    tumblers (one each for the granfilade, two otherwise) and the block of
-   the apex's sons. */
+   the apex's sons -- or, for a POOM apex whose node is inline (TODO 41), a
+   0 (no block is 0), the node's length and the node. */
 void hputapex(const typeapexrecord *apex, char **pp) {
     INT i, nstreams = widsize(apex->enftype);
     UINT temp;
@@ -142,14 +145,23 @@ void hputapex(const typeapexrecord *apex, char **pp) {
         t = apex->cwid.dsas[i];
         *pp += tumblerfixedtoptr(&t, (humber)*pp);
     }
+    if (apex->sonorigin.diskblocknumber == DISKPTRINLINE) {
+        if (apex->enftype != POOM || !apex->inlinenode || apex->inlinebytes == 0)
+            gerror("hputapex: an inline apex node that is not a POOM's, or empty\n");
+        hputinloaf(0, *pp, &temp);
+        hputinloaf(apex->inlinebytes, *pp, &temp);
+        movmem(apex->inlinenode, *pp, apex->inlinebytes);
+        *pp += apex->inlinebytes;
+        return;
+    }
     if (apex->sonorigin.diskblocknumber <= 0)
         gerror("hputapex: an apex whose sons were never written\n");
     hputinloaf(apex->sonorigin.diskblocknumber, *pp, &temp);
 }
 
-/* The bytes hputapex() packs apex into; the son block counted at its
-   longest (SONPTRBYTES) unless exact. */
-INT apexpackedsize(const typeapexrecord *apex, bool exact) {
+/* The bytes of an apex record before its son block or inline node: the
+   height and the tumblers. */
+static INT apexheadsize(const typeapexrecord *apex) {
     INT i, size, nstreams = widsize(apex->enftype);
     tumbler t;
 
@@ -160,9 +172,55 @@ INT apexpackedsize(const typeapexrecord *apex, bool exact) {
         t = apex->cwid.dsas[i];
         size += (INT)tumblerpackedsize(&t);
     }
+    return size;
+}
+
+/* The bytes of an inline node of nodebytes in an apex record: the 0 in
+   place of a block, its length and the node. */
+static INT inlinepackedsize(INT nodebytes) {
+    return (1 + (INT)intlengthoflength((UINT)nodebytes) + nodebytes);
+}
+
+/* The bytes hputapex() packs apex into; the son block counted at its
+   longest (SONPTRBYTES) unless exact; an inline node as it is. */
+INT apexpackedsize(const typeapexrecord *apex, bool exact) {
+    INT size = apexheadsize(apex);
+
+    if (apex->sonorigin.diskblocknumber == DISKPTRINLINE)
+        return (size + inlinepackedsize((INT)apex->inlinebytes));
     if (!exact || apex->sonorigin.diskblocknumber < 0)
         return (size + SONPTRBYTES);
     return (size + (INT)intlengthoflength((UINT)apex->sonorigin.diskblocknumber));
+}
+
+/*
+ * inlinenodesize(apex) -- if the POOM apex apex is to keep its node inline
+ * in its orgl crum's apex record when the node is next written (TODO 41,
+ * INLINEAPEXBYTES in diskformat.h, or the setting test.inline_bytes), the
+ * bytes of the node; else -1.  The node is counted as the fan-out counts
+ * its sons (sonsbytes(): each disk pointer at its longest) plus its
+ * header, so the decision is the same before the sons are written
+ * (packedsonsize(), for the granfilade leaf's size) and after
+ * (uniqueoutloaf(), which packs it); what is packed is no larger.  The
+ * sons are read in if they are not in memory.
+ */
+static INT inlinenodesize(typecuc *apex) {
+    typeapexrecord now;
+    INT sons, node, limit = testinlinebytes ? testinlinebytes : INLINEAPEXBYTES;
+
+    if (!apex->isapex || apex->cenftype != POOM)
+        return (-1);
+    sons = sonsbytes(apex); /* reads the sons in if need be */
+    if (sons > limit)
+        return (-1);
+    node = (INT)(intlengthoflength((UINT)(apex->height - 1)) +
+                 intlengthoflength((UINT)apex->cenftype) +
+                 intlengthoflength((UINT)apex->numberofsons)) +
+           sons;
+    apexrecordof(apex, &now);
+    if (apexheadsize(&now) + inlinepackedsize(node) > limit)
+        return (-1);
+    return (node);
 }
 
 /*
@@ -208,18 +266,24 @@ INT packedsonsize(typecorecrum *son, bool exact) {
             return (size + 1 + (INT)intlengthoflength(b->cinfo.granstuff.textstuff.textlength) +
                     (INT)b->cinfo.granstuff.textstuff.textlength);
         case GRANORGL: {
-            /* its POOM's apex record: as it is in memory if the POOM is
-               (it may have changed since it was written) */
+            /* its POOM's apex record: if the apex has changed since the
+               record was written, as the next write will make it -- its
+               node inline or in a block (inlinenodesize()); otherwise as
+               it is */
             typeapexrecord now;
             typegranorgl *o = &b->cinfo.granstuff.orglstuff;
+            INT node;
 
-            if (o->orglincore && o->orglptr)
+            if (o->orglincore && o->orglptr && (o->orglptr->modified || !o->apex)) {
                 apexrecordof(o->orglptr, &now);
-            else if (o->apex)
-                now = *o->apex;
-            else
+                if ((node = inlinenodesize(o->orglptr)) >= 0)
+                    return (size + 1 + apexheadsize(&now) + inlinepackedsize(node));
+                now.sonorigin.diskblocknumber = DISKPTRNULL; /* a new block */
+                return (size + 1 + apexpackedsize(&now, exact));
+            }
+            if (!o->apex)
                 gerror("packedsonsize: an orgl crum without its POOM\n");
-            return (size + 1 + apexpackedsize(&now, exact));
+            return (size + 1 + apexpackedsize(o->apex, exact));
         }
         case GRANNULL:
             return (size + 1);
@@ -271,18 +335,38 @@ static void checksonsbytes(typecuc *father, INT packed) {
 static INT packnode(typecuc *father, typeuberrawdiskloaf *block) {
     _Alignas(max_align_t) char scratch[NUMBYTESINLOAF + MAXPACKEDSON];
     typeblockowner owner;
+    INT size;
+
+    if (!father || father->height == 0)
+        gerror("bad packnode call\n");
+    crumowner((typecorecrum *)father, &owner); /* the document (or granf/spanf) */
+    size = (INT)ownerpack(&owner, scratch);
+    size += packsons(father, scratch + size);
+    if (size > NUMBYTESINLOAF) {
+#if DEBUG_DISK
+        fprintf(stderr, "packnode: %s node of height %d needs more than %" XU_PRId " bytes\n",
+                enftypestring(father->cenftype), father->height, size);
+#endif
+        gerror("packnode: node does not fit in a disk block\n");
+    }
+    memset(block, 0, sizeof(*block));
+    movmem(scratch, block->rawdiskloaf, size);
+    return size;
+}
+
+/* Pack father's node -- its height, enftype and son count, then its sons
+   -- at scratch, which has room for NUMBYTESINLOAF + MAXPACKEDSON bytes;
+   returns the bytes used, more than NUMBYTESINLOAF if it does not fit a
+   block (packing stops then).  packnode() puts it in a block after the
+   owner; an inline apex node is just this (uniqueoutloaf()). */
+static INT packsons(typecuc *father, char *scratch) {
     typecorecrum *ptr;
     char *loafptr = scratch;
 #if CHECK_DISK
     char *sonsstart = NULL; /* where the sons start, for checksonsbytes() */
 #endif
     UINT temp;
-    INT size;
 
-    if (!father || father->height == 0)
-        gerror("bad packnode call\n");
-    crumowner((typecorecrum *)father, &owner); /* the document (or granf/spanf) */
-    loafptr += ownerpack(&owner, loafptr);
 #if CHECK_DISK
     if (father->leftson && toomanysons(father)) {
 #if DEBUG_DISK
@@ -301,7 +385,7 @@ static INT packnode(typecuc *father, typeuberrawdiskloaf *block) {
 #endif
     for (ptr = (typecorecrum *)findleftson(father); ptr; ptr = ptr->rightbro) {
         if (loafptr - scratch > NUMBYTESINLOAF)
-            break; /* too big already */
+            return ((INT)(loafptr - scratch)); /* too big already */
         hputwiddsp((typecuc *)ptr, (char **)&loafptr);
         if (ptr->height != 0) {
             if (((typecuc *)ptr)->sonorigin.diskblocknumber == 0) {
@@ -310,7 +394,7 @@ static INT packnode(typecuc *father, typeuberrawdiskloaf *block) {
 #endif
                 gerror("trying to write 0 block\n");
             }
-            if (((typecuc *)ptr)->sonorigin.diskblocknumber == DISKPTRNULL) {
+            if (((typecuc *)ptr)->sonorigin.diskblocknumber < 0) {
 #if DEBUG_DISK
                 dump(ptr);
 #endif
@@ -322,20 +406,11 @@ static INT packnode(typecuc *father, typeuberrawdiskloaf *block) {
             hputinfo((typecbc *)ptr, &loafptr);
         }
     }
-    size = (INT)(loafptr - scratch);
-    if (size > NUMBYTESINLOAF) {
-#if DEBUG_DISK
-        fprintf(stderr, "packnode: %s node of height %d needs more than %" XU_PRId " bytes\n",
-                enftypestring(father->cenftype), father->height, size);
-#endif
-        gerror("packnode: node does not fit in a disk block\n");
-    }
 #if CHECK_DISK
-    checksonsbytes(father, (INT)(loafptr - sonsstart));
+    if (loafptr - scratch <= NUMBYTESINLOAF)
+        checksonsbytes(father, (INT)(loafptr - sonsstart));
 #endif
-    memset(block, 0, sizeof(*block));
-    movmem(scratch, block->rawdiskloaf, size);
-    return size;
+    return ((INT)(loafptr - scratch));
 }
 
 void hputinfo(typecbc *ptr, char **loafptrptr) {
@@ -617,18 +692,38 @@ void checkmodifiednotthere(typecuc *father, char *string) {
     }
 }
 /* Write father's sons, all written already, to a new block (copy on
-   write); its old block is dead. */
+   write); its old block is dead.  A small POOM's apex node goes inline in
+   its orgl crum's apex record instead (TODO 41: inlinenodesize()), and its
+   sonorigin is DISKPTRINLINE; writeapex() records the rest, and the
+   granfilade leaf holding the orgl crum is rewritten by the same
+   checkpoint.  Each write decides afresh, so a POOM moves into a block of
+   its own when it grows and back when it shrinks, at no extra cost. */
 static void uniqueoutloaf(typecuc *father) {
     typeuberrawdiskloaf block;
     typediskloafptr old;
+    INT estimate;
 
     if (!father->modified)
         gerror("uniqueoutloaf called with not modified\n");
     if (!father->leftson && father->sonorigin.diskblocknumber != DISKPTRNULL)
         (void)findleftson(father); /* the sons are packed from memory */
-    (void)packnode(father, &block);
     old = father->sonorigin;
-    father->sonorigin = writenewnode(&block);
-    spacekillblock(old); /* the old copy of the sons is dead */
+    if ((estimate = inlinenodesize(father)) >= 0) {
+        _Alignas(max_align_t) char scratch[NUMBYTESINLOAF + MAXPACKEDSON];
+        INT size = packsons(father, scratch);
+
+        if (size > estimate)
+            gerror("uniqueoutloaf: an inline node larger than counted\n");
+        crumapexsetinline((typecbc *)father->leftbroorfather, scratch, (unsigned)size);
+        father->sonorigin.diskblocknumber = DISKPTRINLINE;
+    }
+    else {
+        (void)packnode(father, &block);
+        father->sonorigin = writenewnode(&block);
+        if (father->isapex && father->cenftype == POOM) /* no longer inline */
+            crumapexsetinline((typecbc *)father->leftbroorfather, NULL, 0);
+    }
+    if (old.diskblocknumber != DISKPTRINLINE)
+        spacekillblock(old); /* the old copy of the sons is dead */
     father->modified = FALSE;
 }

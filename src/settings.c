@@ -26,6 +26,7 @@ int portname = PORT;
 bool unsafenosync = FALSE;
 char statsfilename[STATSFILENAMEMAX];
 int testmaxsons = 0;
+int testinlinebytes = 0;
 
 typedef enum { S_INT, S_BOOL, S_STRING } settingtype;
 
@@ -63,6 +64,8 @@ static const setting settings[] = {
      "TCP port backenddaemon listens on"},
     {"test.max_sons", S_INT, &testmaxsons, sizeof(testmaxsons), 0, 65535,
      "for tests only: a crum with more sons than this is split, as one whose sons do not fit a loaf is, so that small documents make deep trees (0: no limit; else at least 3)"},
+    {"test.inline_bytes", S_INT, &testinlinebytes, sizeof(testinlinebytes), 0, INLINEAPEXBYTES,
+     "for tests only: a POOM's apex node is kept inline in its orgl crum when the record takes at most this many bytes, instead of the built-in limit (0: the built-in limit; 1: never inline)"},
 };
 #define NSETTINGS ((int)(sizeof(settings) / sizeof(settings[0])))
 

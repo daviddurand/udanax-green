@@ -28,7 +28,8 @@
 #include "coredisk.h"
 
 static INT nreached;
-static bool descendorgls; /* follow orgl crums into their POOMs */
+static bool descendorgls;             /* follow orgl crums into their POOMs */
+static INT ninlinepooms, nblockpooms; /* POOM apex nodes inline / in blocks */
 
 /* Read a humber at *pp, before end; damaged enf.enf if it does not fit. */
 static INT sweephumber(char **pp, const char *end) {
@@ -67,17 +68,30 @@ static char *sweepblock(typeuberrawdiskloaf *block, typediskloafptr p, char **en
 }
 
 /* Skip an apex record packed at *lp (hputapex(), corediskout.c) of an
-   enfilade of nstreams dimensions; its son block. */
-static typediskloafptr sweepapex(char **lp, const char *end, INT nstreams) {
+   enfilade of nstreams dimensions; its son block -- or, for an inline
+   node (TODO 41), DISKPTRINLINE, with *node and *nodeend the node. */
+static typediskloafptr sweepapex(char **lp, const char *end, INT nstreams, char **node,
+                                 char **nodeend) {
     typediskloafptr son;
-    INT k;
+    INT k, length;
 
     (void)sweephumber(lp, end);        /* height */
     for (k = 0; k < 2 * nstreams; ++k) /* dsp and wid */
         sweeptumbler(lp, end, NULL);
     son.diskblocknumber = sweephumber(lp, end);
+    if (son.diskblocknumber == 0) {
+        length = sweephumber(lp, end);
+        if (length < 1 || length > INLINEAPEXBYTES || length > end - *lp)
+            gerror("sweep: a damaged inline apex node\n");
+        *node = *lp;
+        *nodeend = *lp + length;
+        *lp += length;
+        son.diskblocknumber = DISKPTRINLINE;
+    }
     return son;
 }
+
+static void sweepnode(char *lp, char *end, const typeblockowner *owner, const tumbler *offset);
 
 /*
  * Walk the node at p of owner's tree; offset is where the crum whose node
@@ -88,14 +102,23 @@ static typediskloafptr sweepapex(char **lp, const char *end, INT nstreams) {
 static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumbler *offset) {
     typeuberrawdiskloaf block;
     char *lp, *end;
-    INT height, enftype, nsons, i, k, nstreams, info;
-    tumbler dsp, wid, here, pos;
-    typediskloafptr son;
-    typeblockowner docowner;
 
     spacereach(p, owner);
     ++nreached;
     lp = sweepblock(&block, p, &end);
+    sweepnode(lp, end, owner, offset);
+}
+
+/* Walk the node at lp, ending before end: in a block (sweeploaf()), or a
+   POOM apex's node inline in its orgl crum's apex record (TODO 41), which
+   has no block to reach. */
+static void sweepnode(char *lp, char *end, const typeblockowner *owner, const tumbler *offset) {
+    INT height, enftype, nsons, i, k, nstreams, info;
+    tumbler dsp, wid, here, pos;
+    typediskloafptr son;
+    typeblockowner docowner;
+    char *node = NULL, *nodeend = NULL;
+
     height = sweephumber(&lp, end);
     enftype = sweephumber(&lp, end);
     nsons = sweephumber(&lp, end);
@@ -126,11 +149,17 @@ static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumb
                 lp += len;
             }
             else if (info == GRANORGL) {
-                son = sweepapex(&lp, end, widsize(POOM)); /* its POOM's apex */
+                son = sweepapex(&lp, end, widsize(POOM), &node, &nodeend); /* its POOM's apex */
                 memset(&docowner, 0, sizeof(docowner));
                 docowner.kind = OWNERDOCUMENT;
                 docowner.doc = here;
-                if (descendorgls)
+                if (son.diskblocknumber == DISKPTRINLINE)
+                    ++ninlinepooms;
+                else
+                    ++nblockpooms;
+                if (descendorgls && son.diskblocknumber == DISKPTRINLINE)
+                    sweepnode(node, nodeend, &docowner, &here);
+                else if (descendorgls)
                     sweeploaf(son, &docowner, &here);
             }
             else if (info != GRANNULL) {
@@ -154,6 +183,7 @@ INT sweepdisk(INT *unreached) {
     tumbler zero;
 
     nreached = 0;
+    ninlinepooms = nblockpooms = 0;
     descendorgls = TRUE;
     spacesweepstart();
     tumblerclear(&zero);
@@ -168,6 +198,13 @@ INT sweepdisk(INT *unreached) {
     }
     *unreached = spacesweepunreached();
     return nreached;
+}
+
+/* The POOMs the last sweepdisk() met whose apex node is inline in its
+   orgl crum (TODO 41), and those whose apex node is in a block. */
+void sweeppooms(INT *inlinepooms, INT *blockpooms) {
+    *inlinepooms = ninlinepooms;
+    *blockpooms = nblockpooms;
 }
 
 /* ------------------------------------------------- releasing orphans */

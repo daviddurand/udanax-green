@@ -231,6 +231,11 @@ void levelpush(typecuc *fullcrumptr) {
     fullcrumptr->sonorigin.diskblocknumber = DISKPTRNULL;
     fullcrumptr->height++;
     adopt((typecorecrum *)new, SON, (typecorecrum *)fullcrumptr); /* adopt new under fullcurm*/
+    /* An inline apex node (TODO 41) is in the apex record, not in a block
+       new could name: new's sons are in memory, and it is written as a
+       node of its own at the next checkpoint. */
+    if (temploafptr.diskblocknumber == DISKPTRINLINE)
+        temploafptr.diskblocknumber = DISKPTRNULL;
     new->sonorigin = temploafptr;
     setwispupwards(new, 1);
     ivemodified((typecorecrum *)new);

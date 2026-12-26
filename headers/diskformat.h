@@ -72,6 +72,21 @@
    not merged back at once. */
 #define MERGEFILLPERCENT 75
 #define MERGEPAYLOAD (SONSPAYLOAD * MERGEFILLPERCENT / 100)
+/*
+ * A POOM's apex node is kept inline in its orgl crum's apex record, in the
+ * granfilade leaf, instead of in a block of its own, when the record with
+ * the node in it takes at most INLINEAPEXBYTES (TODO 41, docs/storage.md
+ * 2.4): so a small document or link costs no block, and a granfilade leaf
+ * still holds a few orgl crums.  The node is rewritten whenever it changes
+ * (copy on write), and each time it goes inline or into a new block by this
+ * rule; it is counted like the fan-out (sonsbytes()), so the granfilade
+ * leaf's size is known before it is written.  An orgl crum with its POOM
+ * inline must fit a node whatever its address.
+ */
+#ifndef XU_INLINEAPEXDIVISOR
+#define XU_INLINEAPEXDIVISOR 4
+#endif
+#define INLINEAPEXBYTES (SONSPAYLOAD / XU_INLINEAPEXDIVISOR)
 /* The smallest packed son: a granfilade bottom crum with no info (a zero
    wid and dsp, three bytes each, and its infotype); every other son is
    larger.  So no node has more sons than MAXSONSINLOAF, a bound for
@@ -83,5 +98,7 @@ _Static_assert(MAXSONSINLOAF < 0x10000, "NODEHEADERBYTES counts three bytes for 
 _Static_assert(XU_BLOCKSIZE >= 512 && (XU_BLOCKSIZE & (XU_BLOCKSIZE - 1)) == 0,
                "XU_BLOCKSIZE must be a power of two, at least 512");
 _Static_assert(GRANTEXTLENGTH > 0, "a block must hold a text crum");
+_Static_assert(2 * MAXPACKEDTUMBLER + 1 + INLINEAPEXBYTES <= SONSPAYLOAD,
+               "an orgl crum with its POOM inline must fit a node");
 
 #endif /* XU_DISKFORMAT_H */

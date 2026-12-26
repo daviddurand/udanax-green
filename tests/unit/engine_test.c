@@ -512,6 +512,29 @@ static bool op_orphans(char **in, char **out) {
     return TRUE;
 }
 
+/* pooms INLINE BLOCK: of the POOMs on disk (documents, links, accounts),
+   INLINE have their apex node inline in their orgl crum and BLOCK in a
+   block of its own (TODO 41; sweepdisk()). */
+static bool op_pooms(char **in, char **out) {
+    INT inl, blk, orphans, nin, nblk;
+
+    if (!engineup) {
+        tl_fail("pooms before init");
+        return FALSE;
+    }
+    if (!tl_parse_int(in[0], &inl) || !tl_parse_int(in[1], &blk))
+        return FALSE;
+    (void)sweepdisk(&orphans);
+    sweeppooms(&nin, &nblk);
+    if (nin != inl || nblk != blk) {
+        tl_fail("%" XU_PRId " POOMs inline and %" XU_PRId " in blocks, expected %" XU_PRId
+                " and %" XU_PRId,
+                nin, nblk, inl, blk);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 /* The node blocks have N different owners (the granfilade, the
    spanfilade and each document with nodes on disk). */
 /* spacemapgeometry(): the space map of a new enf.enf gets leaves of L
@@ -881,6 +904,7 @@ static const tl_op ops[] = {
     {"blocksgrown", 1, 0, op_blocksgrown},
     {"orphans", 1, 0, op_orphans},
     {"owners", 1, 0, op_owners},
+    {"pooms", 2, 0, op_pooms},
     {"mapgeometry", 2, 0, op_mapgeometry},
     {"maplevel", 1, 0, op_maplevel},
     {"mapwrites", 1, 0, op_mapwrites},
