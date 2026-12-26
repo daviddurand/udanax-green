@@ -75,14 +75,14 @@ void splitcrumseq(typecuc *father) {
     new = createcrum((INT)father->height, (INT)father->cenftype);
     reserve(new);
     adopt(new, RIGHTBRO, (typecorecrum *)father);
-    rejuvinate(new);
+    unreserve(new);
     ivemodified(new);
     halfsons = father->numberofsons / 2;
     for (i = 0, ptr = findrightmostson(father); i < halfsons && ptr; ++i, ptr = next) {
         next = findleftbro(ptr);
         disown(ptr);
         adopt(ptr, LEFTMOSTSON, new);
-        rejuvinate(ptr);
+        unreserve(ptr);
         ivemodified(ptr); /*  zzz */
     }
 
@@ -131,8 +131,6 @@ void peelcrumoffnd(typecorecrum *ptr) {
     optrreserved = ptr->reserved;
     father->reserved = FALSE;
     ptr->reserved = FALSE;
-    father->age = NEW;
-    ptr->age = NEW;
     reserve((typecorecrum *)father);
     father->modified = TRUE; /*an uncle will get ivemodified shortly in 10 lines */
     reserve(ptr);
@@ -141,9 +139,9 @@ void peelcrumoffnd(typecorecrum *ptr) {
     adopt(new, RIGHTBRO, (typecorecrum *)father);
     movewisp(&father->cdsp, &new->cdsp);
     adopt(ptr, LEFTMOSTSON, new);
-    rejuvinate(new);
-    rejuvinate(ptr);
-    rejuvinate((typecorecrum *)father);
+    unreserve(new);
+    unreserve(ptr);
+    unreserve((typecorecrum *)father);
     if (ofatherreserved) {
         father->reserved = TRUE;
     }

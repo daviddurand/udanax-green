@@ -11,7 +11,6 @@
 #include "xanadu.h"
 #include "settings.h"
 #include "enf.h"
-#include "reap.h"
 #include "alloc.h"
 #include "stats.h"
 
@@ -402,16 +401,8 @@ void checkreapernodes(void) {
         gerror("checkreapernodes: the candidate list has the wrong length\n");
 }
 
-void testforrejuvinate(register typecorecrum *ptr) {
-    if (ptr->reserved) {
-        if (!reservnumber)
-            gerror("There shouldn't be any more reserved.\n");
-        --reservnumber;
-    }
-}
-
-void funcrejuvinate(/* inner if is testing very useful test */
-                    register typecorecrum *ptr) {
+/* Release a reserve()d crum (unreserve()). */
+void unreservecrum(typecorecrum *ptr) {
     if (ptr->reserved) {
         if (!reservnumber) {
 #if DEBUG_ALLOC
@@ -422,7 +413,6 @@ void funcrejuvinate(/* inner if is testing very useful test */
         --reservnumber;
     }
     ptr->reserved = FALSE;
-    ptr->age = NEW;
 }
 
 /* protect a crum and its ancestors from being grimly reaped */
@@ -619,7 +609,6 @@ typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allo
     ptr->cenftype = enftype;
     ptr->modified = TRUE /*FALSE*/;
     ptr->isleftmost = FALSE;
-    ptr->age = NEW;
     ptr->reserved = FALSE;
     ptr->leftbroorfather = NULL;
     ptr->rightbro = NULL;

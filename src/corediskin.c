@@ -199,7 +199,7 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
 #if CHECK_DISK
     checkloafowner(granorglptr->cinfo.granstuff.orglstuff.diskorglptr, (typecorecrum *)ptr);
 #endif
-    rejuvinate((typecorecrum *)ptr);
+    unreserve((typecorecrum *)ptr);
 
     /*checknumofsons(ptr);*/
     /*dump(ptr);*/

@@ -620,7 +620,7 @@ static bool op_reservedleftson(char **in, char **out) {
         tl_fail("findleftson() released a crum reserved by its caller");
         return FALSE;
     }
-    rejuvinate((typecorecrum *)apex);
+    unreserve((typecorecrum *)apex);
     if (!son) {
         tl_fail("findleftson() returned NULL");
         return FALSE;

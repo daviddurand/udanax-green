@@ -70,7 +70,7 @@ void crumcontextfree(typecrumcontext *context) {
     typecrumcontext *c;
 
     for (; c = context; context = context->nextcrumcontext, efree((char *)c)) {
-        rejuvinate((typecorecrum *)c->corecrum);
+        unreserve((typecorecrum *)c->corecrum);
         --crumcontextnum;
     }
 }
@@ -178,7 +178,7 @@ typecontext *makecontextfromcbc(typecbc *crumptr, typewid *offsetptr) {
         dspadd(&context->totaloffset, &crumptr->cdsp, &context->totaloffset,
                (INT)crumptr->cenftype);
     context->nextcontext = NULL;
-    rejuvinate((typecorecrum *)crumptr);
+    unreserve((typecorecrum *)crumptr);
 #if DEBUG_ENF
     if (debug) {
         dumpcontext(context);

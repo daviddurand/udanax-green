@@ -213,9 +213,9 @@ INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin, typewid *width
     setwispupwards((typecuc *)new /*father*/, 0);
     setwispupwards(father, 1);
     splitsomething = splitcrumupwards(father);
-    rejuvinate(new);
+    unreserve(new);
     if (!fatherwasreserved)
-        rejuvinate((typecorecrum *)father);
+        unreserve((typecorecrum *)father);
     return (splitsomething);
 }
 

@@ -19,7 +19,6 @@
 #include "config.h"
 #include "tags.h"
 #include "defs.h"
-#include "reap.h"
 #ifndef max
 #define max(a, b) (((a) > (b)) ? (a) : (b))
 #endif
@@ -157,26 +156,13 @@ typedef unsigned tagtype; /* for tagging allocated things -- see credel.d*/
 
 extern long ntaskorcommand; /* defined in init.c */
 
-/*
- * The original first arm was "(int)(x)" -- a pointer-to-int cast that
- * truncates on 64-bit targets.  The value of this macro is never used (it is
- * only evaluated for its side effect), so the arm is now just 0.
- */
-#define rejuvinateifnotRESERVED(x) (((x)->reserved) ? 0 : ((x)->age = NEW))
-
-#define rejuvinate(x)                                                                              \
-    ((x)->reserved) ? (reservnumber ? --reservnumber : testforrejuvinate((typecorecrum *)(x)))     \
-                    : 0,                                                                           \
-        (x)->reserved = FALSE, (x)->age = NEW
-/*not needed #define rejuvinate(x) funcrejuvinate(x)*/
+/* Release a reserve()d crum (any crum type).  Fixed: this was
+   rejuvinate(), which also made the crum young (age = NEW) for the grim
+   reaper; recency now belongs to nodes (the reference bit, credel.c), and
+   the per-crum age, with rejuvinateifnotRESERVED(), is gone. */
+#define unreserve(x) unreservecrum((typecorecrum *)(x))
 
 #define getrightbro(x) routinegetrightbro((typecorecrum *)(x))
-
-#define macrogetrightbro(x)                                                                        \
-    ((rejuvinateifnotRESERVED(x)), (x) = (x)->rightbro, ((x) ? (rejuvinateifnotRESERVED(x)) : 0),  \
-     (x))
-
-/*not needed#define macrogetrightbro(x) getrightbro()*/
 
 #define macrotumblermax(a, b, c)                                                                   \
     ((*(tumbler *)(c)) =                                                                           \

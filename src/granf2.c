@@ -68,7 +68,7 @@ typeorgl fetchorglgr(typetask *taskptr, typegranf fullcrumptr, typeisa *address)
         return (NULL);
     }
     crumcontextfree(context);
-    rejuvinate((typecorecrum *)ret);
+    unreserve((typecorecrum *)ret);
     return ((typeorgl)ret);
 }
 
@@ -116,7 +116,7 @@ bool createorglgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     locinfo.granstuff.orglstuff.diskorglptr.diskblocknumber = DISKPTRNULL;
     locinfo.granstuff.orglstuff.diskorglptr.insidediskblocknumber = 0;
     insertseq((typecuc *)fullcrumptr, isaptr, &locinfo);
-    rejuvinate((typecorecrum *)locinfo.granstuff.orglstuff.orglptr);
+    unreserve((typecorecrum *)locinfo.granstuff.orglstuff.orglptr);
     return (TRUE);
 }
 

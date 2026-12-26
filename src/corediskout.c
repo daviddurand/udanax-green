@@ -319,7 +319,7 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
         subtreewriterecurs(taskptr, orglptr);
         writeapex(orglptr, &infoptr->granstuff.orglstuff.diskorglptr);
         /* NULL EFFECT HERE */
-        rejuvinate((typecorecrum *)orglcbcptr);
+        unreserve((typecorecrum *)orglcbcptr);
         orglfree(orglptr);
     }
     else {

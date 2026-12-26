@@ -15,22 +15,12 @@ bool is2dcrum(typecorecrum *ptr) {
 }
 
 typecorecrum *getleftson(typecuc *ptr) {
-    rejuvinateifnotRESERVED((typecorecrum *)ptr);
     ptr->referenced = TRUE; /* the reaper's clock (credel.c) */
-    ptr = (typecuc *)ptr->leftson;
-    if (ptr) {
-        rejuvinateifnotRESERVED((typecorecrum *)ptr);
-    }
-    return ((typecorecrum *)ptr);
+    return (ptr->leftson);
 }
 
 typecorecrum *routinegetrightbro(typecorecrum *ptr) {
-    rejuvinateifnotRESERVED((typecorecrum *)ptr);
-    ptr = ptr->rightbro;
-    if (ptr) {
-        rejuvinateifnotRESERVED((typecorecrum *)ptr);
-    }
-    return (ptr);
+    return (ptr->rightbro);
 }
 
 typecorecrum *getrightmostbro(typecorecrum *ptr) {
@@ -42,14 +32,9 @@ typecorecrum *getrightmostbro(typecorecrum *ptr) {
 }
 
 typecorecrum *getleftbro(typecorecrum *ptr) {
-    rejuvinateifnotRESERVED(ptr);
     if (ptr->isleftmost)
         return (NULL);
-    ptr = ptr->leftbroorfather;
-    if (ptr) {
-        rejuvinateifnotRESERVED((typecorecrum *)ptr);
-    }
-    return (ptr);
+    return (ptr->leftbroorfather);
 }
 
 typecorecrum *getleftmostbro(typecorecrum *ptr) {
@@ -63,10 +48,7 @@ typecorecrum *getleftmostbro(typecorecrum *ptr) {
 }
 
 typecuc *getfather(typecorecrum *ptr) {
-    ptr = getleftmostbro(ptr)->leftbroorfather;
-    if (ptr)
-        rejuvinateifnotRESERVED(ptr);
-    return ((typecuc *)ptr);
+    return ((typecuc *)getleftmostbro(ptr)->leftbroorfather);
 }
 
 typecuc *findfullcrum(typecorecrum *descendant) {
@@ -110,28 +92,18 @@ typecuc *functionweakfindfather(typecorecrum *ptr) {
     }
 }
 typecuc *findfather(typecorecrum *son) {
-    typecuc *ptr = weakfindfather(son);
-
-    if (ptr)
-        rejuvinateifnotRESERVED((typecorecrum *)ptr);
-    return (ptr);
+    return (weakfindfather(son));
 }
 
 typecorecrum *findleftbro(typecorecrum *ptr) {
-    if (ptr->isleftmost) {
-        rejuvinateifnotRESERVED(ptr);
+    if (ptr->isleftmost)
         return (NULL);
-    }
-    ptr = ptr->leftbroorfather;
-    rejuvinateifnotRESERVED(ptr);
-    return (/*checkenftypes(*/ ptr /*,"")*/);
+    return (/*checkenftypes(*/ ptr->leftbroorfather /*,"")*/);
 }
 
 typecorecrum *findleftmostbro(typecorecrum *ptr) {
-    while (!ptr->isleftmost) {
+    while (!ptr->isleftmost)
         ptr = ptr->leftbroorfather;
-        rejuvinateifnotRESERVED(ptr);
-    }
     return (/*checkenftypes(*/ ptr /*,"")*/);
 }
 
@@ -142,24 +114,16 @@ typecorecrum *weakfindleftmostbro(typecorecrum *ptr) {
 }
 
 typecorecrum *funcfindrightbro(register typecorecrum *ptr) {
-    if (!ptr->rightbro) {
-        rejuvinateifnotRESERVED(ptr);
-        return (NULL);
-    }
-    ptr = ptr->rightbro;
-    rejuvinateifnotRESERVED(ptr);
-    return (ptr);
+    return (ptr->rightbro);
 }
 
 typecorecrum *findrightmostbro(typecorecrum *leftbro) {
     typecorecrum *temp;
 
+    /* Fixed: the loop tolerates leftbro == NULL (a father with no sons), but
+       the code after it dereferenced it. */
     for (; leftbro && (temp = findrightbro(leftbro)); leftbro = temp)
         ;
-    /* Fixed: the loop tolerates leftbro == NULL (a father with no sons), but
-       this macro then dereferenced it. */
-    if (leftbro)
-        rejuvinateifnotRESERVED(leftbro);
     return (/*checkenftypes(*/ leftbro /*,"")*/);
 }
 
@@ -187,12 +151,10 @@ typecorecrum *findleftson(register typecuc *ptr) {
             gerror("trying to read 0 block\n");
         }
         inloaf(ptr);
-        /* THIS IS A REAL REJUVINATE FOR A RESERVE*/
-        if (!oldreserved) /* zzz experimental zz */
-            rejuvinate((typecorecrum *)ptr);
+        if (!oldreserved)
+            unreserve(ptr);
     }
     ptr->referenced = TRUE; /* the reaper's clock (credel.c) */
-    rejuvinateifnotRESERVED(ptr->leftson);
     return (ptr->leftson);
 }
 
@@ -440,14 +402,10 @@ void ivemodified(typecorecrum *ptr) {
 
     if (!ptr)
         return;
-    rejuvinateifnotRESERVED(ptr);
 
     fatherflag = TRUE; /* not really, but the incoming ptr wants to get
      modified */
     while (ptr) {
-        /*      if (ptr->height == 0)*/ /* 10-2-84 what was this for bug*/
-
-        rejuvinateifnotRESERVED(ptr);
         if (fatherflag) {
             /*if (ptr->modified)
              return;*//* this optimization commented out because createcrum sets flag TRUE to fix this makesure that all created crums get ivemodified then change createcrum then fix here*/

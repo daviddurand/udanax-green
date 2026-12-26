@@ -141,8 +141,7 @@ struct structcorecrumhedr {
     struct structcorecrumhedr *nextcrum, *prevcrum;
     /* doubly linked circular list of */
     /*   all corecrums for grim reaping */
-    /*SINT*/ unsigned char age; /* for deciding to grimly reap: NEW .. AGEMAX */
-    bool reserved;              /* protected from the grim reaper (reserve()) */
+    bool reserved; /* protected from the grim reaper (reserve()) */
     struct structcorecrumhedr *leftbroorfather;
     /* if it is NULL then this is fullcrum */
     /* father if leftmost, else leftbro */
@@ -165,8 +164,7 @@ struct structcuc {
     typecorecrum *nextcrum, *prevcrum;
     /* doubly linked circular list of */
     /*   all corecrums for grim reaping */
-    /*SINT*/ unsigned char age; /* for deciding to grimly reap: NEW .. AGEMAX */
-    bool reserved;              /* protected from the grim reaper (reserve()) */
+    bool reserved; /* protected from the grim reaper (reserve()) */
     typecorecrum *leftbroorfather;
     /* if it is NULL then this is fullcrum */
     /* father if leftmost, else leftbro */
@@ -205,8 +203,7 @@ struct structcbc {
     typecorecrum *nextcrum, *prevcrum;
     /* doubly linked circular list of */
     /*   all corecrums for grim reaping */
-    /*SINT*/ unsigned char age; /* for deciding to grimly reap: NEW .. AGEMAX */
-    bool reserved;              /* protected from the grim reaper (reserve()) */
+    bool reserved; /* protected from the grim reaper (reserve()) */
     typecorecrum *leftbroorfather;
     /* if it is NULL then this is fullcrum */
     /* father if leftmost, else leftbro */
@@ -229,8 +226,7 @@ struct struct2dcbc {
     typecorecrum *nextcrum, *prevcrum;
     /* doubly linked circular list of */
     /*   all corecrums for grim reaping */
-    /*SINT*/ unsigned char age; /* for deciding to grimly reap: NEW .. AGEMAX */
-    bool reserved;              /* protected from the grim reaper (reserve()) */
+    bool reserved; /* protected from the grim reaper (reserve()) */
     typecorecrum *leftbroorfather;
     /* if it is NULL then this is fullcrum */
     /* father if leftmost, else leftbro */
