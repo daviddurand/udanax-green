@@ -25,17 +25,17 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Logic errors | 11 |
-| Server robustness / security | 12 |
+| Server robustness / security | 13 |
 | Error handling / crash consistency | 4 |
 | Informational (not bugs) | 1 |
-| **Total** | **28** |
+| **Total** | **29** |
 
 ## Logic errors (11)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
-- `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
+- `src/correspond.c:295` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
 - `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
 - `src/init.c:86` -- every front end (be.c, bed.c, and engine_test) calls init(1), which also turns FINDNUMOFLINKSFROMTOTHREE and FINDNEXTNLINKSFROMTOTHREE off (as in the original): they always reply "?", although they are only FINDLINKSF...
 - `src/spanf1.c:153` -- the count is tested only after the first link is taken, so asking for N <= 0 links returns one.
@@ -46,7 +46,7 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 - `src/sporgl.c:103` -- every sporgl of the set is converted through the POOM of `homedoc` and labelled with it, because the per-sporgl address is commented out here and in linksporglset2vspec() and sporglset2vspanset().  dofollowlink() pass...
 - `src/sporgl.c:219` -- the home set is ignored: `TRUE ||` makes every call search the default range (span keys from `spantype` to `spantype + 0.100`), and findlinksfromtothree() in fns.c does not even pass the request's home set (it passes ...
 
-## Server robustness / security (12)
+## Server robustness / security (13)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
@@ -54,6 +54,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/bed.c:153` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
 - `src/bed.c:179` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
 - `src/bed.c:247` -- this handler calls stdio, close() and exit(), which (apart from close()) are not async-signal-safe; it can corrupt state if the signal arrives in the middle of a malloc.
+- `src/correspond.c:53` -- ispan2vspanset() returns its list pointer, never NULL, so a spec is made even when the document has none of the common content; removespansnotinoriginal() then passes its NULL vspanset to intersectspansets(), which ab...
 - `src/do1.c:236` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
 - `src/get2fe.c:40` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
 - `src/socketbe.c:141` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.

@@ -117,6 +117,7 @@
   "table is set to the whole key (\"memory.crum_budget\"), so strlen(table)": "Logic errors",
   "an end with no pieces (e.g. a link made without a three-end) is report": "Logic errors",
   "every front end (be.c, bed.c, and engine_test) calls init(1), which al": "Logic errors",
-  "the count is tested only after the first link is taken, so asking for ": "Logic errors"
+  "the count is tested only after the first link is taken, so asking for ": "Logic errors",
+  "ispan2vspanset() returns its list pointer, never NULL, so a spec is ma": "Server robustness / security"
  }
 }

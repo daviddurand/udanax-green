@@ -50,6 +50,12 @@ void restrictvspecsetovercommonispans(typetask *taskptr, typeispanset ispanset, 
             if (!findorgl(taskptr, granf, &((typevspec *)specset)->docisa, &versionorgl, READBERT))
                 gerror("restrictvspecset\n");
             docvspanset = NULL;
+            /* REVIEW(c17): ispan2vspanset() returns its list pointer, never
+             * NULL, so a spec is made even when the document has none of
+             * the common content; removespansnotinoriginal() then passes its
+             * NULL vspanset to intersectspansets(), which aborts ("Bad
+             * intersectspansets call").  SHOWRELATIONOF2VERSIONS with a
+             * specset naming such a document kills the backend. */
             if (ispan2vspanset(taskptr, versionorgl, ispanset, &docvspanset)) {
                 s1 = (typevspec *)taskalloc(taskptr, sizeof(typevspec));
                 s1->itemid = VSPECID;
