@@ -189,19 +189,10 @@ in the middle of a request (item 2), are done: see docs/storage.md
     and places; many documents, with a working set larger than the budget;
     read-heavy sessions that hit the cache; report time spent reaping per
     request, the longest pause, block writes per request, `enf.enf` size
-    and RSS.  These are the baselines for items 35 and 36 (after item 34, so that
-    they do not measure the redundant writes); the production
+    and RSS.  These are the baselines for items 35 and 36 (TODO 34, done, removed
+    the redundant writes from them); the production
     defaults for the crum budget and block size (items 14, 29) are chosen
     from them, with the user.
-34. **Write each fresh block once per checkpoint.**  `writeloaf()`
-    (`src/disk.c`) writes the whole fresh block again for every loaf
-    packed into it (about 50 block writes per insert, 229 per checkpoint
-    late in a long session).  Keep fresh blocks in the block cache (they
-    already pass through `writethruhash()`) and write each dirty one once
-    before the checkpoint's first `fsync()`.  No format change; crash
-    injection then crashes at each block flush.  Before item 33; measure
-    with the existing `tools/bench-inserts.py` (block writes per request,
-    the session timings of docs/storage.md section 2.10).
 35. **Reap by node** (docs/storage.md section 3.2).  `grimlyreap()` is a
     clock over every crum and `isreapable()` climbs to the apex and scans
     all brothers at each one: a cost per family of the square of the

@@ -198,6 +198,21 @@ original kept were removed in format 3; they tracked the sharing of sons
 between the old and new copy of a father, and both their bookkeeping and
 their freeing were buggy.)
 
+A loaf is not written to the file when it is packed: `writeloaf()`
+(`src/disk.c`) only updates the block's copy in memory, in a table of
+**unwritten blocks** beside the block cache (`writedirtyblock()` in
+`src/cashedisk.c`).  The next checkpoint writes each of them once, in the
+order of the block numbers, before anything else (`flushdirtyblocks()`,
+section 2.7).  Reads look in that table before the cache, so a loaf just
+written can be read back (the next loaf packed into the block, the
+`CHECK_DISK` sweep).  Only fresh blocks are there, and only a checkpoint
+writes loaves, so the table holds what one checkpoint writes; if the
+process dies first, they are lost with no harm, being free in the last
+checkpoint's map.  A fresh block freed before the flush (all its loaves
+dead, section 2.7) is dropped unwritten (`diskfree()` ->
+`forgetdirtyblock()`).  (Until TODO 34 `writeloaf()` wrote the whole
+block again for every loaf packed into it.)
+
 `writeenfilades()` frees every crum it writes (`loaffree()`,
 `orglfree()`); it is used where everything is to be read back from disk
 (`diskflush()`, a test operation).  The checkpoint at the end of a request
@@ -248,7 +263,8 @@ bytes and the owner.
 The rule that makes a crash harmless is: **a committed block is never
 written.**  `partialdiskalloc()` registers each new loaf with
 `spacenewloaf()`, which refuses to pack into a block that is not fresh,
-and `writeloaf()` (`src/disk.c`) aborts on a block that is not fresh.
+and `writeloaf()` (`src/disk.c`) aborts on a block that is not fresh
+(the block itself is written at the next checkpoint, section 2.5).
 
 When a crum is rewritten, `spacekillloaf()` marks its old loaf dead.  A
 block whose loaves are all dead is freed:
@@ -302,15 +318,18 @@ reopened file keeps the geometry its slot records.
 
 A checkpoint is now:
 
-1. `checkpointenfilades()` (or `writeenfilades()`): write every modified
-   crum to fresh blocks; the new roots are in `granfroot` and `spanfroot`;
-2. write the changed map blocks into newly allocated blocks (the lowest
+1. `checkpointenfilades()` (or `writeenfilades()`): pack every modified
+   crum into fresh blocks, in memory; the new roots are in `granfroot` and
+   `spanfroot`;
+2. `writecheckpoint()`: write each of those blocks once, in the order of
+   their numbers (`flushdirtyblocks()`, section 2.5);
+3. write the changed map blocks into newly allocated blocks (the lowest
    free ones; `spacemapwrite()`);
-3. `fsync()`;
-4. write the other checkpoint slot: the roots, the high-water mark, and
+4. `fsync()`;
+5. write the other checkpoint slot: the roots, the high-water mark, and
    the map's root, level and geometry;
-5. `fsync()` (`F_FULLFSYNC` on macOS: `syncenffile()`);
-6. `spacecheckpointed()`: free the map blocks replaced and the dirty
+6. `fsync()` (`F_FULLFSYNC` on macOS: `syncenffile()`);
+7. `spacecheckpointed()`: free the map blocks replaced and the dirty
    blocks whose loaves are all dead, and commit the fresh ones.
 
 Nothing the last checkpoint uses is written, and nothing it uses is freed
@@ -542,10 +561,25 @@ What remains:
 * **The loaf writes**: 1.84 million block writes for the 8,000 inserts,
   229 per checkpoint -- a fresh block is written again each time a loaf
   is packed into it, so a block of a dozen small loaves is written a
-  dozen times in one checkpoint.
+  dozen times in one checkpoint.  Done by TODO 34 (below).
 * **The reaper's scans** (`isreapable()`, about 9% of the samples).
 * **The file** still grows faster than the text (TODO 28), and the
   syncs dominate the wall time (TODO 4).
+
+**Each fresh block written once** (TODO 34, 2026-12-25; same sessions and
+machine, `tools/bench-inserts.py`, block writes counted by ad-hoc
+instrumentation; section 2.5):
+
+| N | before: time (CPU) | block writes (per checkpoint) | after: time (CPU) | block writes (per checkpoint) |
+|---|---|---|---|---|
+| 2,000 | 22.1 s (3.7 s) | 107,452 (54) | 24.2 s (2.8 s) | 10,087 (5.0) |
+| 5,000 | 66.2 s (19.0 s) | 609,796 (122) | 60.9 s (12.7 s) | 33,831 (6.8) |
+| 8,000 | 119 s (42 s) | 1,836,937 (230) | 120 s (31 s) | 77,262 (9.7) |
+
+The writes of a checkpoint are now the blocks it changed (loaves and
+space map) and the slot: 24 times fewer at 8,000 inserts, and a quarter
+of the CPU time.  The wall time does not change: it is the two full syncs
+per request (TODO 4); and `enf.enf` is the same size (TODO 28, 36).
 
 ## 3. The design we are moving to
 
@@ -634,9 +668,10 @@ updates:
   are dead, so one live loaf keeps a block of dead ones
   (`NEW-diskspace.c:space-leaks`).  `enf.enf` reached 24 MB for 320 KB of
   text (section 2.10).
-* **Writes are amplified.**  `writeloaf()` writes the whole fresh block
+* **Writes were amplified.**  `writeloaf()` wrote the whole fresh block
   again for every loaf packed into it: about 50 block writes per insert,
-  229 per checkpoint late in a long session.
+  229 per checkpoint late in a long session (fixed by TODO 34: each
+  block is now written once per checkpoint, section 2.5).
 * **Bookkeeping is per loaf.**  Loaf counts, dead-loaf masks, live bytes,
   inside numbers and the partial allocator (`src/multiloaf.c`) are what
   made the space map large (TODO 32) and compaction necessary (TODO 28).
@@ -720,7 +755,7 @@ give the baselines, and the production defaults of the crum budget and
 the block size are chosen from them (TODO 14, 29).
 
 **Stages** (TODO 33 to 36, in the order of `docs/PLAN.md`): each fresh block
-written once per checkpoint; production-size benchmarks; the reaper by
+written once per checkpoint (done); production-size benchmarks; the reaper by
 node, before the fan-out grows; fan-out by bytes with loaves kept; then,
 in one step and one format change (format 7), the apex in its father's
 record and one node per block, with the slab per node and
@@ -776,7 +811,8 @@ Then TODO 2, a checkpoint per request (done, section 2.10), and TODO 3
 ## 5. How each step is verified: crash injection
 
 `diskwritehook()` (`src/disk.c`) is called before every write to
-`enf.enf` -- loaves, the space map's blocks and the slot.  When `diskwritelimit` is
+`enf.enf` -- the fresh blocks of loaves (each once, at the start of the
+checkpoint: section 2.5), the space map's blocks and the slot.  When `diskwritelimit` is
 0 or more, that many more writes are done and the next one ends the
 process at once with `_exit(diskcrashstatus)`, as a crash would: nothing
 is flushed, no exit handlers run.
@@ -788,10 +824,13 @@ of that request -- and then ends the process (as `restart` does, if the
 crash did not come).  The scenario then goes on in a new process that
 opens the file again.  `tests/unit/data/engine-crash.txt` (since TODO 2)
 runs one scenario for each of three editing requests and every N from 0
-to 15 (their checkpoints take 7, 12 and 8 writes), and again, with a
-space map of tiny pages (`mapgeometry 2 2`: its root at level 4, 10 to 13
-map blocks per checkpoint), for every N from 0 to 23 (19, 21 and 17
-writes), so that crashes cut the writing of every level of the map:
+to 7 (their checkpoints take 4, 5 and 4 writes), and again, with a
+space map of tiny pages (`mapgeometry 2 2`: its root at level 4, about
+10 map blocks per checkpoint), for every N from 0 to 17 (16, 14 and 13
+writes), so that crashes cut the writing of every level of the map.
+(Until TODO 34 a block was written again for each loaf packed into it,
+and the checkpoints took 7, 12 and 8 writes, 19, 21 and 17 with the tiny
+map.)  The steps:
 
 1. write a document and a version of it, and reopen the file;
 2. edit the version (a rearrangement, an insert, a delete, each a request
@@ -807,7 +846,8 @@ writes), so that crashes cut the writing of every level of the map:
 
 `engine.txt` checks the rest of TODO 2: the number of checkpoints each
 request makes (`checkpoints N`: one per changing request, none for one
-that changes nothing), that an edit survives a crash in the next
+that changes nothing), that a checkpoint writes no block twice
+(`blockwrites`, TODO 34), that an edit survives a crash in the next
 request's checkpoint without any restart, that a write during a request
 aborts (`writeinrequest`), and that crum memory is trimmed to the budget
 between requests (`crummemory`).
