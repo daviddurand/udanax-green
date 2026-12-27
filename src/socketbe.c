@@ -273,6 +273,11 @@ int open_sock(void) /* Open the main socket. */
         perror("socket()");
         exit(1);
     }
+    /* REVIEW(c17): the daemon listens on every interface (INADDR_ANY) and
+       has no authentication: the account a client names in its login
+       (XACCOUNT, new_players()) is taken as is, so anyone who can reach
+       the port can act as any account -- open, edit and create documents
+       in it. */
     sockaddr.sin_family = AF_INET;
     sockaddr.sin_port = htons(portname);
     sockaddr.sin_addr.s_addr = /*inetaddr*/ INADDR_ANY;

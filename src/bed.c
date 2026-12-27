@@ -223,6 +223,11 @@ void xanadu(typetask *taskptr) {
         frontendeofjmp = &frontendeof;
         if (getrequest(taskptr, &request)) {
             dorequest(taskptr, request);
+            /* REVIEW(c17): the reply is written with blocking stdio (here,
+               and whenever the BUFSIZ buffer fills while the handler writes
+               it): a client that stops reading its replies hangs the whole
+               daemon, for every user, once its socket's send buffer is
+               full. */
             sendresultoutput(taskptr);
             if (request == QUIT) {
                 player[user].wantsout = TRUE;

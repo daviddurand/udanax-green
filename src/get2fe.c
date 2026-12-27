@@ -169,6 +169,11 @@ bool getnum(typetask *taskptr, INT *numptr) {
     /* fprintf(taskptr->errp,"X getnum\n"); */
     num = 0;
     flag = FALSE;
+    /* REVIEW(c17): no overflow check, here or in getnumber() and
+       getrequest(): a client that sends more digits than an INT holds
+       causes signed overflow (undefined behaviour; in practice the number
+       wraps, so a huge tumbler digit, count or text length silently becomes
+       a different, possibly negative, one). */
     while ((c = pullc(taskptr)) /* && putc (c,taskptr->errp) */ && isdigit(c)) {
         num = num * 10 + c - '0';
         flag = TRUE;
@@ -361,6 +366,11 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
         flag = TRUE;
     }
     *requestptr = num;
+    /* REVIEW(c17): when this fails (a request number out of range or not a
+       number) no front end replies at all (be.c, bed.c and engine_test only
+       run and answer a request getrequest() accepts), so the client waits
+       forever for the answer to a well-framed request.  It should get the
+       failure reply like any other failed request. */
     return (flag && (c == WORDELIM || c == '\n') && validrequest(taskptr, *requestptr));
 }
 

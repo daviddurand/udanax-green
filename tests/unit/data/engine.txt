@@ -367,6 +367,25 @@ scenario framing-too-long
     feberaw 99999999:11~ abort
 end
 
+# Every request gets exactly one reply (TODO 25).
+scenario one-reply-per-request
+    init
+    xfail src/get2fe.c:369 febe 99~ ?          # no such request: no reply at all
+    xfail src/init.c:53 febe 25~ ?             # IOINFO: no reply
+    xfail src/init.c:53 febe 15~0~ ?           # SETDEBUG: no reply
+    febe 11~ 11~0.1.1.0.1.0.1~
+    # insert and delete into a document that does not exist report success
+    xfail src/fns.c:64 febe 0~0.1.1.0.1.0.9~0.1.1~1~t5~hello~ ?
+    xfail src/fns.c:267 febe 12~0.1.1.0.1.0.9~0.1.1~0.1~ ?
+    febe 11~ 11~0.1.1.0.1.0.2~
+end
+# SHOWENFILADES reads its answer from the raw stream, past the framing: it
+# eats the next request's length prefix and the connection is dropped.
+scenario debug-request-reads-past-the-framing
+    init
+    xfail src/init.c:53 febe 17~g~|11~ ?11~0.1.1.0.1.0.1~
+end
+
 # ------------------------------------------------- the fan-out by bytes
 
 # TODO 36a: a crum has as many sons as fit in a node (about 40 in a 1 KB
