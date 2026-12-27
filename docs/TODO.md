@@ -62,7 +62,8 @@ in the middle of a request (item 2), are done: see docs/storage.md
    crash on them again; read-only requests are not logged.  Checkpoints
    become rare: every N requests, log bytes, idle seconds, a clean
    shutdown, and when modified crums near the crum budget (the reaper
-   cannot free them unwritten); defaults from `tools/bench.py`, whose
+   cannot free them unwritten).  Open question: the triggers' defaults,
+   to be proposed to the user from `tools/bench.py` measurements, whose
    wall time is today the two full syncs per changing request (since TODO
    34), a quarter as many syncs is the target.  Both front ends (backend and
    daemon), one sync per request; group commit is item 51.  Needs
@@ -226,7 +227,9 @@ in place to protocol 2 (a new protocol was considered and not chosen).
     DUMPGRANFWIDS, IOINFO, SETMAXIMUMSETUPSIZE) leave the FEBE request
     table and stay in xumain's.  Fixes the `fns.c` (insert, delete),
     `get2fe.c` (no reply) and `init.c` (debugging requests) notes.  The
-    reply format is still protocol 1 (`?`).  Tests: the xfail cases of
+    reply format is still protocol 1 (`?`).  Open question (ask the
+    user): does an empty request (`0:`) get a failure reply, or none as
+    today (`engine.txt`'s `framing-raw` checks that it gets none)?  Tests: the xfail cases of
     `one-reply-per-request` and `debug-request-reads-past-the-framing`
     in `engine.txt` pass; a failing case of each request kind gives
     exactly one reply; the address-overflow test in `tests/smoke.sh`
