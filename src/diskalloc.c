@@ -109,6 +109,22 @@ INT diskblocksinuse(void) {
     return count;
 }
 
+/* Call fn(length, arg) for each maximal stretch of free blocks below the
+   high-water mark, lowest first (stats.c: the layout of the file). */
+void diskfreeextents(void (*fn)(INT length, void *arg), void *arg) {
+    INT n = FIRSTDATABLOCK, start;
+
+    while (n < highwater) {
+        if (isinuse(n)) {
+            ++n;
+            continue;
+        }
+        for (start = n; n < highwater && !isinuse(n); ++n)
+            ;
+        fn(n - start, arg);
+    }
+}
+
 /*
  * diskalloc() -- a free block: the lowest one, or a new one at the end of
  * the file.
