@@ -1294,7 +1294,8 @@ cannot express "free only after the next checkpoint"; the space map can.
   compile-time setting until the arrays sized by `NUMBYTESINLOAF` go; the
   static assertions in `headers/diskformat.h` already tie the derived
   sizes to `XU_BLOCKSIZE`.
-* **A request log with replay** (TODO 4): append each successful
+* **A request log with replay** (TODO 4; design in `docs/protocol.md`
+  4.4): append each successful
   changing request to a log and `fsync()` before replying; recovery is the
   last checkpoint plus replay.  Then checkpoints can be rare again, and
   the reaper may write modified crums at any time (to fresh blocks).

@@ -120,6 +120,14 @@
   "ispan2vspanset() returns its list pointer, never NULL, so a spec is ma": "Server robustness / security",
   "every item is taken for a V-spec: an I-span item of the client's specs": "Server robustness / security",
   "ISPAN items from the caller's specset are linked into the result in pl": "Logic errors",
-  "vspanset2ispanset() (permute()) converts the V-span it is given and ev": "Logic errors"
+  "vspanset2ispanset() (permute()) converts the V-span it is given and ev": "Logic errors",
+  "the reply is written with blocking stdio (here, and whenever the BUFSI": "Server robustness / security",
+  "the success reply is written before doinsert() runs, so an insert that": "Error handling / crash consistency",
+  "the success reply is written before dodeletevspan() runs, so a deletio": "Error handling / crash consistency",
+  "no overflow check, here or in getnumber() and getrequest(): a client t": "Undefined arithmetic",
+  "when this fails (a request number out of range or not a number) no fro": "Server robustness / security",
+  "the debugging requests below are enabled in every front end, including": "Server robustness / security",
+  "the daemon listens on every interface (INADDR_ANY) and has no authenti": "Server robustness / security",
+  "in intof/lengthof the leading \"(UINT)\" cast applies only to the compar": "Informational (not bugs)"
  }
 }

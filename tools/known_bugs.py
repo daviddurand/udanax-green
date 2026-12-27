@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate docs/KNOWN_BUGS.md from the REVIEW(c17) notes in src/.
+"""Generate docs/KNOWN_BUGS.md from the REVIEW(c17) notes in src/ and headers/.
 
 Every suspected bug is marked in the source with a comment containing
 "REVIEW(c17): <explanation>".  This script collects them, classifies each one
@@ -54,9 +54,12 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 
 def collect_notes():
-    """Return [(path, line, text)] for every REVIEW(c17) note in src/."""
+    """Return [(path, line, text)] for every REVIEW(c17) note in src/ and
+    headers/."""
     notes = []
-    for path in sorted(glob.glob(os.path.join(ROOT, 'src', '*.c'))):
+    paths = sorted(glob.glob(os.path.join(ROOT, 'src', '*.c')))
+    paths += sorted(glob.glob(os.path.join(ROOT, 'headers', '*.h')))
+    for path in paths:
         text = open(path, encoding='utf-8').read()
         for m in re.finditer(r'REVIEW\(c17\):(.*?)\*/', text, re.S):
             line = text.count('\n', 0, m.start()) + 1

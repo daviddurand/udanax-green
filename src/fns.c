@@ -61,6 +61,11 @@ void insert(/* cheating version for unix zzz */
         putrequestfailed(taskptr);
         return;
     }
+    /* REVIEW(c17): the success reply is written before doinsert() runs, so
+       an insert that fails (no such document, not open for writing) is
+       reported as done ("0~") -- the client believes text is there that is
+       not.  As rearrange() was before it was fixed (docs/TODO.md item 25).
+       deletevspan() below has the same problem. */
     putinsert(taskptr);
     if (!doinsert(taskptr, &docisa, &vsa, textset)) {
 #if DEBUG_FEBE
@@ -259,6 +264,9 @@ void deletevspan(/* kluged unix version for speed */
         putrequestfailed(taskptr);
         return;
     }
+    /* REVIEW(c17): the success reply is written before dodeletevspan()
+       runs, so a deletion that fails (no such document, not open for
+       writing) is reported as done ("12~"). */
     putdeletevspan(taskptr);
     if (!dodeletevspan(taskptr, &docisa, &vspan)) {
 #if DEBUG_FEBE

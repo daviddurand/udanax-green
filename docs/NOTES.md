@@ -188,6 +188,36 @@ remove it here.
     - TODO 31 (the spanfilade only grows, so FINDDOCSCONTAINING and the
       link searches also see content that has been deleted) is unchanged.
 
+## Protocol and server bugs: where the plan fixes them, 2026-12-27
+
+The `REVIEW(c17)` notes in the protocol, front-end and daemon code, and the
+step of the protocol/server plan (`docs/PLAN.md`, `docs/protocol.md`) that
+is to fix each (line numbers as in `docs/KNOWN_BUGS.md` on that date):
+
+| Note | Fixed by |
+|---|---|
+| `fns.c:64`, `fns.c:267` (insert, delete answer first) | TODO 25 |
+| `get2fe.c:369` (rejected request, no reply) | TODO 25 |
+| `init.c:53` (debugging requests over FEBE) | TODO 25 |
+| `get2fe.c:40` (bit 7 stripped) | TODO 50 |
+| `get2fe.c:172` (number overflow) | TODO 50 |
+| `get1fe.c:209` (OPEN's arguments) | TODO 50 |
+| `socketbe.c:154` (login's unchecked `getrequest()`) | TODO 50 |
+| `do1.c:236`, `tumble.c:681` (`gerror()` / abort reachable from clients) | TODO 3 |
+| `do1.c:250` (`docopyinternal()` result ignored) | TODO 3 |
+| `bed.c:115` (edit log's unchecked `fopen()`) | TODO 4 (the edit log goes) |
+| `socketbe.c:255` (bert keyed by player slot) | TODO 52 |
+| `bed.c:252`, `socketbe.c:303` (signal handlers) | TODO 52 |
+| `bed.c:153`, `bed.c:179`, `bed.c:226`, `socketbe.c:141` (blocking I/O) | TODO 15 |
+| `socketbe.c:276` (all interfaces, trusted account) | narrowed by TODO 53; closed by TODO 54 (not scheduled) |
+
+Not in any step: the xumain-only notes `get2.c:126` (EOF loop),
+`put.c:127` (`write()` past the stdio buffer) and `xumain.c:94`
+(`sourceunixcommand()`'s uninitialized file name; the request is off in
+safe mode, which every front end uses), since xumain is a debugging tool
+and not part of the protocol; and the informational `get1fe.c:120` and
+`headers/common.h:197`.
+
 ## Open questions
 
 Decisions still to be made, raised by the notes above (numbers 1 to 6
