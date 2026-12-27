@@ -249,3 +249,8 @@ crash-and-recover tests of the request log.  `make check` runs it.
 * The checkpoint triggers' defaults (TODO 4), from the benchmarks.
 * Whether an empty request (`0:`) gets a failure reply or none (TODO 25;
   today none, as `engine.txt`'s `framing-raw` checks).
+* Large content (`docs/large-data.md` section 4, TODO 43 and 45): a
+  request runs only when its whole frame is there (4.5) and the log keeps
+  the raw request bytes (4.4), so a large import would be held in memory
+  whole and written twice.  The body of a large frame should be streamed
+  into a segment file as it arrives, and logged by stream address.

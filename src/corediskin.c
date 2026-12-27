@@ -54,6 +54,13 @@ static size_t slabextra(INT nsons) {
 }
 
 /* Read father's sons from node, the node in its block (readnodeblock()). */
+/* REVIEW(c17): nothing on this read path knows where the node ends: no
+   field read here, in hgetwiddsp(), hgetapex() or hgetinfo() is checked
+   against the end of the block (a text length only against
+   GRANTEXTLENGTH), so a corrupt node or a corrupt length makes the reads
+   run past the block buffer instead of failing with gerror().  Only the
+   CHECK_DISK sweep (sweephumber(), sweeptumbler() in disksweep.c) bounds
+   them, and a CHECK_ switch must not be what validates enf.enf. */
 static void varunpackloaf(char *node, typecuc *father) {
     typecuc *ptr;
     char *loafp = node;
@@ -84,6 +91,13 @@ static void varunpackloaf(char *node, typecuc *father) {
         gerror("enftype mismatch in varunpackloaf\n");
     }
     hgetfromloaf(&numberofsonstoread, loafp);
+    /* REVIEW(c17): a negative son count from a corrupt enf.enf passes this
+       check: functionintof() decodes five-byte humbers up to 2^32 - 2, which
+       humberput() never writes (it stops at 2^31 - 1), and with 32-bit INT
+       a value of 2^31 or more becomes negative here.  slabopen() then makes
+       no slab and the loop below runs about 2^31 times, reading sons far
+       past the end of the block (out-of-bounds reads, then a crash) instead
+       of reporting the corruption with gerror(). */
     /* No node that fits a block has more sons (diskformat.h). */
     if (numberofsonstoread > MAXSONSINLOAF)
         gerror("varunpackloaf: more sons than a loaf can hold\n");

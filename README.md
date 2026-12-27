@@ -223,8 +223,10 @@ instead of a block (1: never).
                        of three engine-test data files)
     docs/              tumblers.md (tumbler model), algorithms.md (enfilades
                        and operations), storage.md (disk store, crum memory,
-                       migration plan), KNOWN_BUGS.md (generated),
-                       TODO.md (planned work), PLAN.md (the order)
+                       migration plan), large-data.md (64-bit humbers,
+                       content outside the trees: design), KNOWN_BUGS.md
+                       (generated), TODO.md (planned work), PLAN.md
+                       (the order)
     CLAUDE.md          working methods for Claude Code sessions
 
 ## Tested configurations

@@ -38,6 +38,15 @@
  * number of bytes it occupies.  Any kind (the kind follows from where the
  * tumbler was stored).
  */
+/* REVIEW(c17): nothing read here is range-checked, and callers on the
+   normal read path (hgetwiddsp(), hgetapex() in corediskin.c) do not check
+   either: a corrupt length (below 1, above MAXPACKEDTUMBLER, or 2^31 or
+   more, which is negative in temp with 32-bit INT) is returned and moves
+   the caller's read pointer anywhere, even backwards; an exponent above
+   32767 is truncated into the short exp; a digit of 2^31 or more, which
+   humberput() never writes, is accepted, and only fails when the crum is
+   next written (xu_fail(XU_ELIMIT) in humberput(), during a checkpoint, so
+   an abort reported as a limit rather than as corruption). */
 INT tumblerptrtofixed(humber p, tumbler *tptr) {
     INT i;
     INT temp;
