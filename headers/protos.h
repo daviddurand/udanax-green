@@ -561,8 +561,6 @@ bool findnextnlinksfromtothreesp(typetask *taskptr, typespecset fromvspecset,
 bool finddocscontainingsp(typetask *taskptr, typespanset ispanset, typelinkset *addresssetptr);
 bool retrieveendsetsfromspanf(typetask *taskptr, typespecset specset, typespecset *fromsetptr,
                               typespecset *tosetptr, typespecset *threesetptr);
-bool retrievesporglsetinrange(typetask *taskptr, typesporglset sporglptr, typespan *whichspace,
-                              typesporglset *sporglsetptr);
 
 /* spanf2.c */
 bool isinlinklist(typelinkset linkset, typeisa *linkisaptr);

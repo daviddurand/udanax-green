@@ -200,80 +200,160 @@ bool finddocscontainingsp(typetask *taskptr, typespanset ispanset, typelinkset *
     return (TRUE);
 }
 
+/* A copy of *span with item id `itemid`, alone. */
+static typespan *copyspan(typetask *taskptr, typespan *span, INT itemid) {
+    typespan *new;
+
+    new = (typespan *)taskalloc(taskptr, sizeof(typespan));
+    movetumbler(&span->stream, &new->stream);
+    movetumbler(&span->width, &new->width);
+    new->itemid = itemid;
+    new->next = NULL;
+    return (new);
+}
+
+/* Add a copy of *span to a span set kept sorted by start, in which spans
+   that overlap or touch are merged. */
+static void addtospanset(typetask *taskptr, typespanset *setptr, typespan *span, INT itemid) {
+    typespanset *p;
+    typespan *new, *a, *b;
+    tumbler aend, bend;
+
+    for (p = setptr; *p && tumblercmp(&(*p)->stream, &span->stream) != GREATER; p = &(*p)->next)
+        ;
+    new = copyspan(taskptr, span, itemid);
+    new->next = *p;
+    *p = new;
+    for (a = *setptr; a && (b = a->next);) {
+        tumbleradd(&a->stream, &a->width, &aend);
+        if (tumblercmp(&b->stream, &aend) == GREATER) {
+            a = b;
+            continue;
+        }
+        tumbleradd(&b->stream, &b->width, &bend);
+        tumblermax(&aend, &bend, &aend);
+        tumblersub(&aend, &a->stream, &a->width);
+        a->next = b->next;
+    }
+}
+
+/* The parts of the I-span *q that are in an end of type `spantype` of some
+   link: each spanfilade entry of that type overlapping *q, clipped to it. */
+static typespanset endhits(typetask *taskptr, typespan *q, INT spantype) {
+    typespan space, hit, part;
+    typecontext *context, *c;
+    typespanset hits = NULL, *tail = &hits;
+
+    clear(&space, sizeof(typespan));
+    space.stream.mantissa[0] = spantype;
+    space.width.mantissa[0] = 1;
+    context =
+        retrieverestricted((typecuc *)spanf, q, SPANRANGE, &space, ORGLRANGE, (typeisa *)NULL);
+    for (c = context; c; c = c->nextcontext) {
+        movetumbler(&c->totaloffset.dsas[SPANRANGE], &hit.stream);
+        movetumbler(&c->contextwid.dsas[SPANRANGE], &hit.width);
+        if (spanintersection(q, &hit, &part)) {
+            *tail = copyspan(taskptr, &part, ISPANID);
+            tail = &(*tail)->next;
+        }
+    }
+    contextfree(context);
+    return (hits);
+}
+
+/* The end set of type `spantype` of the content of `specset`: the parts of
+   that content that are in such an end of some link.  Each part is clipped
+   to the I-spans asked about; for a V-spec it is given as V-spans of its
+   document, within the V-spans asked about (the content may be at other
+   places in the document too), and for an I-span item as I-spans.  One
+   V-spec per document, in the order the documents first appear, then the
+   I-spans; spans sorted and merged. */
+static bool endsetofspecset(typetask *taskptr, typespecset specset, INT spantype,
+                            typespecset *resultptr) {
+    typevspec *vspecs = NULL, *spec, **specptr;
+    typespanset ispans = NULL;
+    typespanset qs, hits, ws;
+    typespan *v, *q, *h, *w, vone, qone, hone, part;
+    typeorgl orgl;
+
+    for (; specset; specset = (typespecset)((typeitemheader *)specset)->next) {
+        if (((typeitemheader *)specset)->itemid == ISPANID) {
+            qone = *(typespan *)specset;
+            qone.next = NULL;
+            for (h = endhits(taskptr, &qone, spantype); h; h = h->next)
+                addtospanset(taskptr, &ispans, h, ISPANID);
+            continue;
+        }
+        if (((typeitemheader *)specset)->itemid != VSPECID)
+            continue;
+        if (iszerotumbler(&((typevspec *)specset)->docisa) ||
+            !findorgl(taskptr, granf, &((typevspec *)specset)->docisa, &orgl, NOBERTREQUIRED))
+            return (FALSE);
+        for (specptr = &vspecs; *specptr; specptr = &(*specptr)->next) {
+            if (tumblereq(&(*specptr)->docisa, &((typevspec *)specset)->docisa))
+                break;
+        }
+        if (!*specptr) {
+            spec = (typevspec *)taskalloc(taskptr, sizeof(typevspec));
+            spec->itemid = VSPECID;
+            spec->next = NULL;
+            movetumbler(&((typevspec *)specset)->docisa, &spec->docisa);
+            spec->vspanset = NULL;
+            *specptr = spec;
+        }
+        spec = *specptr;
+        /* One span at a time: the conversions follow ->next. */
+        for (v = ((typevspec *)specset)->vspanset; v; v = v->next) {
+            vone = *v;
+            vone.next = NULL;
+            qs = NULL;
+            (void)vspanset2ispanset(taskptr, orgl, &vone, &qs);
+            for (q = qs; q; q = q->next) {
+                qone = *q;
+                qone.next = NULL;
+                hits = endhits(taskptr, &qone, spantype);
+                for (h = hits; h; h = h->next) {
+                    hone = *h;
+                    hone.next = NULL;
+                    ws = NULL;
+                    (void)ispan2vspanset(taskptr, orgl, &hone, &ws);
+                    for (w = ws; w; w = w->next) {
+                        if (spanintersection(w, &vone, &part))
+                            addtospanset(taskptr, &spec->vspanset, &part, VSPANID);
+                    }
+                }
+            }
+        }
+    }
+    for (specptr = &vspecs; *specptr;) { /* drop documents with no part */
+        if ((*specptr)->vspanset)
+            specptr = &(*specptr)->next;
+        else
+            *specptr = (*specptr)->next;
+    }
+    *specptr = (typevspec *)ispans;
+    *resultptr = (typespecset)vspecs;
+    return (TRUE);
+}
+
+/* RETRIEVEENDSETS: the from-, to- and three-sets of the content of
+   `specset` (endsetofspecset()).
+   Fixed: every result was converted through, and labelled with, the FIRST
+   spec's document (and an I-span item's stream was read as that document
+   through the union), so the parts in other documents came out empty or
+   in the wrong document; the parts were the whole spanfilade entries, so
+   one per link, repeated and not clipped to what was asked about.  Now
+   each part is clipped to the content asked about and reported in the
+   query's own documents, one V-spec per document (behaviour change). */
 bool retrieveendsetsfromspanf(typetask *taskptr, typespecset specset, typespecset *fromsetptr,
                               typespecset *tosetptr, typespecset *threesetptr) {
-    typespan fromspace, tospace, threespace;
-    typesporglset sporglset;
-    typesporglset fromsporglset;
-    typesporglset tosporglset;
-    typesporglset threesporglset;
-    bool temp;
 #if DEBUG_SPANF
     if (debug) {
         fprintf(stderr, "retrieveendsetsfromspanf\n");
         fooitemset("", (typeitemset)specset);
     }
 #endif
-
-    clear(&fromspace, sizeof(typespan));
-    clear(&tospace, sizeof(typespan));
-    clear(&threespace, sizeof(typespan));
-
-    fromspace.stream.mantissa[0] = LINKFROMSPAN;
-    fromspace.width.mantissa[0] = 1;
-
-    tospace.stream.mantissa[0] = LINKTOSPAN;
-    tospace.width.mantissa[0] = 1;
-
-    threespace.stream.mantissa[0] = LINKTHREESPAN;
-    threespace.width.mantissa[0] = 1;
-
-    fromsporglset = tosporglset = threesporglset = NULL;
-
-    /* REVIEW(c17): possible: only the FIRST spec's docisa is used as homedoc for every
-     * result below, so a multi-document specset reports wrong docs; and if the first
-     * item is an ISPANID typespan, "docisa" is read from the span's stream field via
-     * the typespec union pun. */
-    if (!(specset2sporglset(taskptr, specset, &sporglset, NOBERTREQUIRED) &&
-          retrievesporglsetinrange(taskptr, sporglset, &fromspace, &fromsporglset) &&
-          linksporglset2specset(taskptr, &((typevspec *)specset)->docisa, fromsporglset, fromsetptr,
-                                NOBERTREQUIRED) &&
-          retrievesporglsetinrange(taskptr, sporglset, &tospace, &tosporglset) &&
-          linksporglset2specset(taskptr, &((typevspec *)specset)->docisa, tosporglset, tosetptr,
-                                NOBERTREQUIRED))) {
-        return (FALSE);
-    }
-    if (threesetptr) {
-        temp = (retrievesporglsetinrange(taskptr, sporglset, &threespace, &threesporglset) &&
-                linksporglset2specset(taskptr, &((typevspec *)specset)->docisa, threesporglset,
-                                      threesetptr, NOBERTREQUIRED));
-        return (temp);
-    }
-    return (TRUE);
-}
-
-bool retrievesporglsetinrange(typetask *taskptr, typesporglset sporglptr, typespan *whichspace,
-                              typesporglset *sporglsetptr) {
-    typecontext *context, *c, *tmp;
-    typesporgl *sporglset;
-
-    for (; sporglptr; sporglptr = (typesporglset)sporglptr->xxxxsporgl.next) {
-        context = retrieverestricted(
-            (typecuc *)spanf, (typespan *)sporglptr, SPANRANGE, whichspace, ORGLRANGE,
-            (typeisa *)NULL /*kluge to make links show thru to version &sporglptr->sporgladdress*/);
-
-        /*dumpcontextlist(context);*/
-        for (c = context; c;) {
-            sporglset = (typesporgl *)taskalloc(taskptr, sizeof(typesporgl));
-            contextintosporgl((type2dcontext *)c, (tumbler *)NULL, sporglset, SPANRANGE);
-            *sporglsetptr = (typesporglset)sporglset;
-            sporglsetptr = (typesporglset *)&sporglset->next;
-
-            tmp = c->nextcontext;
-
-            c = tmp;
-        }
-        contextfree(context);
-    }
-    return (TRUE);
+    return (endsetofspecset(taskptr, specset, LINKFROMSPAN, fromsetptr) &&
+            endsetofspecset(taskptr, specset, LINKTOSPAN, tosetptr) &&
+            (!threesetptr || endsetofspecset(taskptr, specset, LINKTHREESPAN, threesetptr)));
 }
