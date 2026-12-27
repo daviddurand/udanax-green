@@ -214,7 +214,7 @@ static typespan *copyspan(typetask *taskptr, typespan *span, INT itemid) {
 
 /* Add a copy of *span to a span set kept sorted by start, in which spans
    that overlap or touch are merged. */
-static void addtospanset(typetask *taskptr, typespanset *setptr, typespan *span, INT itemid) {
+void addtospanset(typetask *taskptr, typespanset *setptr, typespan *span, INT itemid) {
     typespanset *p;
     typespan *new, *a, *b;
     tumbler aend, bend;

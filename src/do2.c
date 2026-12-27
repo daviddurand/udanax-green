@@ -180,29 +180,3 @@ bool setlinkvsas(tumbler *fromvsaptr, tumbler *tovsaptr, tumbler *threevsaptr) {
     }
     return (TRUE);
 }
-
-bool ispansetandspecsets2spanpairset(typetask *taskptr, typeispanset ispanset, typespecset specset1,
-                                     typespecset specset2, typespanpairset *pairsetptr) {
-#if DEBUG_FEBE
-    fprintf(stderr, "entering ispansetandspecsets2spanpairset\n");
-#endif
-    if (ispanset == NULL) {
-        *pairsetptr = NULL;
-#if DEBUG_FEBE
-        fprintf(stderr, "ispanset NULL, no relation\n");
-#endif
-    }
-    else {
-        restrictspecsetsaccordingtoispans(taskptr, ispanset, &specset1, &specset2);
-        makespanpairset(taskptr, ispanset, specset1, specset2, pairsetptr);
-#if DEBUG_FEBE
-        foo("after makespanpairset\n");
-        if (debug)
-            dumpspanpairset(*pairsetptr);
-#endif
-    }
-#if DEBUG_FEBE
-    fprintf(stderr, "leaving ispansetandspecsets2spanpairset\n");
-#endif
-    return (TRUE);
-}
