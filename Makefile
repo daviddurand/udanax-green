@@ -54,6 +54,9 @@
 #                  check); needs Docker.  KNOWN_BUGS_OK is passed through.
 #   check32        the same with 32-bit addresses, in an i386 container:
 #                  emulated on other hosts, so slow; needs Docker.
+#   check-be       the same on a big-endian host, in an s390x container:
+#                  emulated, slow; needs Docker.  Run it when the disk
+#                  format changes (enf.enf is little-endian everywhere).
 #   compdb         write compile_commands.json (the flags of every source
 #                  and unit-test file, for clangd and other clang tools);
 #                  needs clang.  Honours WORD_BITS etc.; default 32-bit words.
@@ -218,7 +221,7 @@ UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o
 # Rules
 # ---------------------------------------------------------------------------
 
-.PHONY: all check unit sanitize check-linux check32 compdb known-bugs format clean-config clean distclean
+.PHONY: all check unit sanitize check-linux check32 check-be compdb known-bugs format clean-config clean distclean
 .DELETE_ON_ERROR:
 
 all: $(PROGRAMS)
@@ -337,10 +340,13 @@ sanitize:
 # (tests/Dockerfile.i386), which other hosts emulate -- slow, so it is run
 # once per branch rather than per commit.  Both build the current working
 # tree (copied, read-only mount) for WORD_BITS=32 and WORD_BITS=64; the
-# images are built once and cached by Docker.
+# images are built once and cached by Docker.  check-be does the same in a
+# big-endian s390x container (tests/Dockerfile.s390x), also emulated, for
+# the byte order of enf.enf's fixed-width fields (TODO 16).
 DOCKER      ?= docker
 I386_IMAGE  ?= xanadu-green-i386
 LINUX_IMAGE ?= xanadu-green-linux
+S390X_IMAGE ?= xanadu-green-s390x
 
 # $(call docker-check,IMAGE,PLATFORM-FLAG,ADDRESS_BITS,LABEL)
 define docker-check
@@ -361,6 +367,10 @@ check-linux:
 check32:
 	$(DOCKER) build -q --platform linux/386 -t $(I386_IMAGE) -f tests/Dockerfile.i386 tests
 	$(call docker-check,$(I386_IMAGE),--platform linux/386,32,i386 ADDRESS_BITS=32)
+
+check-be:
+	$(DOCKER) build -q --platform linux/s390x -t $(S390X_IMAGE) -f tests/Dockerfile.s390x tests
+	$(call docker-check,$(S390X_IMAGE),--platform linux/s390x,,s390x big-endian)
 
 # compile_commands.json: clang's -MJ writes one database entry per
 # compilation; each file is compiled once with -fsyntax-only and the same
