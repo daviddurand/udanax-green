@@ -410,6 +410,15 @@ scenario createlink-overflowing-endset-aborts
     febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
     xfail src/do1.c:164 febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~16.1~0~0~ ?
 end
+# CLOSE and CREATENODE_OR_ACCOUNT ignore a missing or malformed tumbler:
+# "36~" closes document 0 and "38~" creates the node 0.0.  OPEN does not
+# check that the document exists.
+scenario close-and-createnode-without-a-tumbler
+    init
+    xfail src/get1fe.c:194 febe 36~ ?
+    xfail src/get1fe.c:175 febe 38~ ?
+    xfail src/bert.c:290 febe 35~0.1.1.0.1.0.5~2~1~ ?
+end
 # SHOWENFILADES read its answer from the raw stream, past the framing: it
 # ate the next request's length prefix and the connection was dropped.
 # Over FEBE it is now an unknown request.

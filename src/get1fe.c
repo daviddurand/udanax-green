@@ -172,6 +172,10 @@ bool getcreatenode_or_account(typetask *taskptr, tumbler *tp) {
     logstuff = TRUE;
     if (interfaceinput)
         fprintf(interfaceinput, "%d~", CREATENODE_OR_ACCOUNT);
+    /* REVIEW(c17): the gettumbler() result is ignored, so a request
+       without (or with a malformed) tumbler is carried out on what was
+       parsed of it: "38~" alone creates the node 0.0 and answers
+       "38~0.0~" instead of failing. */
     gettumbler(taskptr, tp);
     return (TRUE);
 }
@@ -187,6 +191,9 @@ int getclose(typetask *taskptr, tumbler *tp) {
     logstuff = TRUE;
     if (interfaceinput)
         fprintf(interfaceinput, "%d~", CLOSE);
+    /* REVIEW(c17): as in getcreatenode_or_account(): the gettumbler() result
+       is ignored, so "36~" alone is a CLOSE of document 0, answered "36~"
+       (doclose() succeeds for a document that is not open, too). */
     gettumbler(taskptr, tp);
     return (TRUE);
 }
