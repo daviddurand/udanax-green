@@ -1,7 +1,7 @@
 # Design: FEBE protocol 2, the request log and the daemon
 
 The changes to the protocol and the server agreed on 2026-12-27, not yet
-built (TODO 25, 26, 50, 3, 4, 51, 52, 15, 53, 54, 19; their order is in
+built (TODO 26, 50, 3, 4, 51, 52, 15, 53, 54, 19; their order is in
 `docs/PLAN.md`).  How things work today is in `docs/protocol.md`.  As
 each part is built, its description moves into `docs/protocol.md` and the
 part is removed here (`docs/design/README.md`).
@@ -11,20 +11,9 @@ protocol; a single-threaded `poll()` event loop for the daemon; the request
 log early, group commit after the event loop; a failure answers a code and a
 message; protocol tests driven by a C client and data files; the daemon
 listens on the loopback interface (and optionally a Unix-domain socket) now,
-authentication later; the debugging requests only in xumain.
-
-## 1. The dispatcher owns the reply (TODO 25)
-
-A handler no longer writes to the client.  It writes its reply into a
-per-request buffer; `dorequest()` sends exactly one reply: the buffer if the
-request succeeded, or one failure reply (discarding the buffer) if the
-handler failed, `xu_fail()` was called in its read phase, or `getrequest()`
-rejected the request.  So a read-phase failure stops aborting the process:
-before that switch, every read phase is checked to leave nothing behind
-when jumped out of (reserved crums, saved globals such as `debug` or the
-reap level, the orgls it pinned).  INSERT and DELETEVSPAN answer after the
-work.  The debugging requests leave the FEBE request table (they stay in
-xumain).  The reply is still the old format here; section 2 changes it.
+authentication later.  (Section 1, the dispatcher owning the reply, is
+built: `docs/protocol.md` sections 2 and 3; the section numbers below are
+kept.)
 
 ## 2. FEBE protocol 2 (TODO 26, 50)
 
@@ -143,8 +132,6 @@ crash-and-recover tests of the request log.  `make check` runs it.
 * Whether the daemon keeps the device line before the handshake (`SOCKET`
   or the `-d DEVICE` tty) or drops talking over a device (TODO 50).
 * The checkpoint triggers' defaults (TODO 4), from the benchmarks.
-* Whether an empty request (`0:`) gets a failure reply or none (TODO 25;
-  today none, as `engine.txt`'s `framing-raw` checks).
 * Large content (`docs/design/large-data.md` section 4, TODO 43 and 45): a
   request runs only when its whole frame is there (section 5) and the log keeps
   the raw request bytes (section 4), so a large import would be held in memory

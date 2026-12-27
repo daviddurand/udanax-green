@@ -24,7 +24,7 @@ FEBE ("front end / back end") is a 1980s text protocol.  Its syntax:
 * **Request**: the request number, then its arguments, in the order given by
   the `get*()` functions of `src/get1fe.c`.
 * **Reply**: the request number again, then the results (`src/putfe.c`), or
-  `?` alone for any failure.
+  `?` alone for any failure.  Every request gets exactly one reply.
 
 **Handshake.**  The front end sends a line (ignored), newlines, and
 `P1~`; the backend answers `\nP1~` (or `\nP?~` and gives up).
@@ -49,11 +49,12 @@ DELETEVSPAN 12, CREATENEWVERSION 13, RETRIEVEDOCVSPAN 14, QUIT 16,
 FOLLOWLINK 18, FINDDOCSCONTAINING 22, CREATELINK 27, RETRIEVEENDSETS 28,
 FINDNUMOFLINKSFROMTOTHREE 29, FINDLINKSFROMTOTHREE 30,
 FINDNEXTNLINKSFROMTOTHREE 31, XACCOUNT 34, OPEN 35, CLOSE 36,
-CREATENODE_OR_ACCOUNT 38); the debugging requests (SETDEBUG 15,
-SHOWENFILADES 17, EXAMINE 20, DUMPGRANFWIDS 23, IOINFO 25,
-SETMAXIMUMSETUPSIZE 32), written for xumain's terminal, which over FEBE send
-no reply and read past the framing (`src/init.c` note); every other number
-answers `?`.
+CREATENODE_OR_ACCOUNT 38).  Every other number, a request that is not a
+number and the empty request `0:` answer `?`.  The debugging requests
+(SETDEBUG 15, SHOWENFILADES 17, EXAMINE 20, DUMPGRANFWIDS 23, IOINFO 25,
+SETMAXIMUMSETUPSIZE 32) prompt for and read their answers on xumain's
+terminal, so only xumain has them (`src/xumain.c`); over FEBE they are
+unknown requests.
 
 ## 2. The front ends and the request cycle
 
@@ -64,17 +65,33 @@ answers `?`.
 | `xumain` | `xumain.c` | a terminal, prompts (`get1.c`, `get2.c`, `put.c`) | the default account |
 | `engine_test` | `tests/unit/engine_test.c` | a temporary file (the `febe` cases) | the default account |
 
-All of them run a request the same way: `getrequest()` reads it,
-`dorequest()` (`src/xuerror.c`) runs it, and the front end flushes the
-reply.  `dorequest()`:
+All of them run a request the same way: `dorequest()` (`src/xuerror.c`)
+reads it, runs it and answers it, and the front end flushes the reply.
+`dorequest()` is the one place a reply leaves, and it sends exactly one per
+request:
 
-1. runs the handler under `xu_runrequest()`, which forbids disk writes; the
-   handler parses its arguments from the request buffer, does the work and
-   writes its reply into the output stream's stdio buffer;
-2. if the request changed anything, checkpoints (two full syncs;
-   `docs/storage.md` 2.10), so a reply means the change is durable;
-3. releases the orgls the request pinned and reaps crum memory to the
-   budget.
+1. `getrequest()` reads the request (a framed one: `readrequest()`) and
+   checks its number; a request it rejects is answered `?`;
+2. the handler runs under `xu_runrequest()`, which forbids disk writes; it
+   parses its arguments from the request buffer, does the work and writes
+   its reply -- the results, or `?` when a `do*()` function failed -- to
+   `taskptr->outp`, which for the length of the request is an in-memory
+   stream (`open_memstream()`), not the client;
+3. if the request changed anything, it is checkpointed (two full syncs;
+   `docs/storage.md` 2.10);
+4. the reply is written to the client stream: the handler's, or `?`
+   instead when `xu_fail()` was called in the read phase (section 3).  So a
+   reply means the change is durable, and a request that failed leaves no
+   partial reply.  The `-l` transcript records the replies sent;
+5. the orgls the request pinned are released and crum memory is reaped
+   to the budget.  Under `CHECK_ALLOC` it then checks that no crum is left
+   reserved and no context alive.
+
+QUIT is answered like any request; the front end then closes `enf.enf` and
+exits (`backend`, xumain) or drops the client (the daemon).  xumain's
+handlers prompt for their arguments on its terminal, so in xumain
+(`task.interactive`) they write to it as they run, and a failure prints `?`
+after whatever they printed.
 
 **The daemon** (`bed.c`, `socketbe.c`).  Login: the client sends a line
 naming the device to talk over (`SOCKET`, or the one `-d DEVICE`), then a
@@ -100,11 +117,28 @@ descriptors below `FD_SETSIZE`.
 
 ## 3. Errors
 
-* A handler whose `do*()` returns FALSE answers `?`.
-* `xu_fail(code, ...)` (`headers/xuerror.h`) in a request's read phase
-  returns the code to `dorequest()`, which still **aborts**; in the change
-  phase, and `gerror()` or `assert()` anywhere, abort too.  In the daemon an
-  abort ends every client's session; the restart opens the last checkpoint.
-* A request `getrequest()` rejects (an unknown number) gets no reply at
-  all; INSERT and DELETEVSPAN answer success before doing the work, so a
-  failed one is reported as done (notes in `get2fe.c` and `fns.c`).
+A request either runs to its end or fails in its read phase; an internal
+error aborts the process.
+
+* A handler whose `do*()` returns FALSE answers `?` itself.
+* `xu_fail(code, ...)` (`headers/xuerror.h`) in a request's read phase --
+  a tumbler overflow in address arithmetic on the client's tumblers,
+  `memory.crum_max` reached while a retrieval reads nodes from disk --
+  jumps back to `dorequest()`, which logs the code and message to stderr,
+  drops the handler's reply and answers `?`.  The backend goes on.  Before
+  that, `dorequest()` frees what the request was using when it was jumped
+  out of: the crums it had reserved (`unreserveall()`: none is reserved
+  between requests), its contexts (`contextfreeall()`: every context is on
+  a live list in `src/context.c`), a node's slab (`slabclose()`); the read
+  phase changes nothing persistent, which `dorequest()` checks
+  (`enfiladesmodified()`, an internal error if not).  A node is read from
+  disk whole or not at all: `slabopen()` checks `memory.crum_max` once for
+  all of it.
+* `xu_fail()` in the change phase -- in a request that does not mark its
+  phases (INSERT, COPY, REARRANGE, DELETEVSPAN, XACCOUNT, OPEN, CLOSE,
+  QUIT) that is all of it -- and `gerror()` or `assert()` anywhere abort.
+  In the daemon an abort ends every client's session; the restart opens
+  the last checkpoint.  Some aborts can be caused by a client (the
+  "Error handling" notes of `docs/KNOWN_BUGS.md`, such as a COPY of a span
+  whose arithmetic overflows); TODO 3 moves each failure condition into
+  the read phase or makes it an internal error.
