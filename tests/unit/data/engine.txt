@@ -374,8 +374,13 @@ scenario one-reply-per-request
     febe x~ ?                                  # not a number
     febe 40~ ?                                 # NREQUESTS
     febe 4~ ?                                  # in the table, no handler
-    xfail src/init.c:53 febe 25~ ?             # IOINFO: no reply
-    xfail src/init.c:53 febe 15~0~ ?           # SETDEBUG: no reply
+    # the debugging requests are xumain's only: unknown over FEBE
+    febe 15~0~ ?                               # SETDEBUG
+    febe 17~ ?                                 # SHOWENFILADES
+    febe 20~ ?                                 # EXAMINE
+    febe 23~ ?                                 # DUMPGRANFWIDS
+    febe 25~ ?                                 # IOINFO
+    febe 32~ ?                                 # SETMAXIMUMSETUPSIZE
     febe 11~ 11~0.1.1.0.1.0.1~
     # insert and delete into a document that does not exist, or one that
     # is not open for writing, fail (they used to report success)
@@ -405,11 +410,13 @@ scenario createlink-overflowing-endset-aborts
     febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
     xfail src/do1.c:164 febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~16.1~0~0~ ?
 end
-# SHOWENFILADES reads its answer from the raw stream, past the framing: it
-# eats the next request's length prefix and the connection is dropped.
+# SHOWENFILADES read its answer from the raw stream, past the framing: it
+# ate the next request's length prefix and the connection was dropped.
+# Over FEBE it is now an unknown request.
 scenario debug-request-reads-past-the-framing
     init
-    xfail src/init.c:53 febe 17~g~|11~ ?11~0.1.1.0.1.0.1~
+    febe 17~g~|11~ ?11~0.1.1.0.1.0.1~
+    febe 23~|20~|11~ ??11~0.1.1.0.1.0.2~
 end
 
 # ------------------------------------------------- the fan-out by bytes

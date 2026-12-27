@@ -50,23 +50,16 @@ void init(bool safe) {
     for (i = 0; i < NREQUESTS; ++i)
         requestfns[i] = nullfun;
 
-    /* REVIEW(c17): the debugging requests below are enabled in every front
-       end, including the FEBE ones (backend, backenddaemon), where any
-       client can send them: none sends a FEBE reply (the client waits
-       forever; SETMAXIMUMSETUPSIZE and IOINFO too); SHOWENFILADES, EXAMINE
-       and DUMPGRANFWIDS read their answers with getc() from the raw stream,
-       past the request's framing, so they eat the next request's bytes (the
-       connection is then dropped as a protocol violation) or, in the
-       daemon, block every user until the client sends more; they write
-       their prompts into the reply stream; and DUMPGRANFWIDS abort()s the
-       server if the client's next byte is 'a' after a width mismatch.
-       SETDEBUG lets any client turn the debugging output on. */
-    requestfns[SETDEBUG] = setdebug;
-    requestfns[SHOWENFILADES] = showenfilades;
-    requestfns[EXAMINE] = examine;
-    requestfns[DUMPGRANFWIDS] = dumpgranfwids;
-    requestfns[IOINFO] = ioinfo;
-    requestfns[SETMAXIMUMSETUPSIZE] = setmaximumsetupsize;
+    /* Fixed: the debugging requests (SETDEBUG, SHOWENFILADES, EXAMINE,
+       DUMPGRANFWIDS, IOINFO, SETMAXIMUMSETUPSIZE) were enabled in every
+       front end, including the FEBE ones (backend, backenddaemon), where
+       any client could send them: none sent a FEBE reply; SHOWENFILADES,
+       EXAMINE and DUMPGRANFWIDS read their answers with getc() from the raw
+       stream, past the request's framing, eating the next request (or, in
+       the daemon, blocking every user); they wrote their prompts into the
+       reply; DUMPGRANFWIDS abort()ed on a client's 'a'; and SETDEBUG let any
+       client turn the debugging output on.  They are xumain's only now
+       (xumain.c); over FEBE they are unknown requests ('?'). */
     requestfns[INSERT] = insert;
     /* Fixed: COPY was missing (in the original too), so copy() was never
        called and a COPY request got nullfun()'s "?". */

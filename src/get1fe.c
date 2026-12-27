@@ -116,12 +116,6 @@ bool getretrievedocvspan(typetask *taskptr, typeisa *docisaptr) {
     return (gettumbler(taskptr, docisaptr));
 }
 
-void setdebug(typetask *taskptr) {
-    /* REVIEW(c17): was "return (getnumber(...))" from a function used as a
-       void request handler; the result is now discarded. */
-    getnumber(taskptr, &debug);
-}
-
 /* disk exit */
 
 /* show enfilades */

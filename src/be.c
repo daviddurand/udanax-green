@@ -170,9 +170,6 @@ void frontenddied(void) {
 }
 
 /* for  linker until we get this cleaned up */
-void setmaximumsetupsize(typetask *taskptr) {
-}
-
 void sourceunixcommand(typetask *taskptr) {
 }
 

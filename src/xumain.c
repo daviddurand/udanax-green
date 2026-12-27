@@ -34,6 +34,14 @@ int main(void) /* inside temporary */
     debug = FALSE;
     settingsload(NULL, NULL, 0); /* ./xanadu.toml, if any */
     init(0);
+    /* The debugging requests, for the terminal only: they prompt for and
+       read their answers there (not in the FEBE front ends' table). */
+    requestfns[SETDEBUG] = setdebug;
+    requestfns[SHOWENFILADES] = showenfilades;
+    requestfns[EXAMINE] = examine;
+    requestfns[DUMPGRANFWIDS] = dumpgranfwids;
+    requestfns[IOINFO] = ioinfo;
+    requestfns[SETMAXIMUMSETUPSIZE] = setmaximumsetupsize;
     inittask(&task);
     task.interactive = TRUE; /* prompts and answers go to the terminal */
     initmagicktricks();

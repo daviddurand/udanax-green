@@ -16,9 +16,6 @@ void frontenddied(void) {
     gerror("frontenddied() called in a unit test");
 }
 
-void setmaximumsetupsize(typetask *taskptr) {
-}
-
 void sourceunixcommand(typetask *taskptr) {
 }
 
