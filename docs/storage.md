@@ -1302,6 +1302,10 @@ cannot express "free only after the next checkpoint"; the space map can.
   Replay must be deterministic, so it also needs the consistency checks
   kept on.
 
+* **Large data** (TODO 42-49, `docs/large-data.md`): 64-bit humbers, and
+  all content moved out of the granfilade into append-only segment files
+  that the granfilade's bottom crums point into by stream address.
+
 ### 3.2 One node per block, and reaping by node
 
 Decided with the user on 2026-12-25, after TODO 2 and TODO 32 had

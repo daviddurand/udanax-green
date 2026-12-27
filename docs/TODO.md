@@ -79,7 +79,11 @@ in the middle of a request (item 2), are done: see docs/storage.md
    retrievals; the kill-at-random-points test with item 19's client; the
    benchmarks before and after.  Later, not scheduled: let the reaper
    write modified crums to fresh blocks between checkpoints, so that memory
-   no longer forces checkpoints.
+   no longer forces checkpoints.  With content outside the trees
+   (item 43), a request that carries large content (an import or upload)
+   should be logged with its content named by stream address rather than
+   as raw bytes, so that it is not written twice; the segment is synced
+   before the log record (`docs/large-data.md` section 4).
 51. **Group commit** (after items 4 and 15): one log sync for several
    requests.  Each sync forces the drive to flush its cache, so grouping is
    the main lever for both speed and SSD wear (docs/storage.md section
@@ -112,7 +116,11 @@ in the middle of a request (item 2), are done: see docs/storage.md
 9. **Variable-length tumblers** (long term; the original struct's unused
    `xvartumbler` / `varandnotfixed` fields suggest this was planned).  Best
    combined with 7.  In memory only: on disk tumblers are already packed
-   as humbers of variable length.
+   as humbers of variable length.  One option to explore: keep tumblers
+   packed in memory too (humbers, as on disk), with arithmetic on the
+   packed form or unpacked on demand.  Item 42 (64-bit digits) roughly
+   doubles the size of a fixed tumbler in memory, which makes this more
+   attractive (`docs/large-data.md` section 3.1).
 10. **Settle the open questions** in `docs/tumblers.md` section 8: whether
    V-positions are always two digits; how an account's `node.0.account`
    separator is created (nodes and accounts are both allocated with depth
@@ -174,7 +182,10 @@ the engine's global state serializes requests anyway, and one process owns
    (readiness on the raw fd, blocking reads, blocking writes) and the
    `socketbe.c` login note.  Tests: item 19's xfail cases for each of those
    hangs pass; many clients (more than 25); a client that sends a request a
-   byte at a time.
+   byte at a time.  Large uploads (items 43, 45): a request runs only
+   when its whole frame is there, so a large import would be held in
+   memory whole; the body of a large frame should instead be streamed into
+   a fresh segment file as it arrives (`docs/large-data.md` section 4).
 53. **Daemon access** (after item 15): listen on the loopback interface by
    default (`daemon.bind`), and optionally on a Unix-domain socket
    (`daemon.socket`) whose permissions say who may connect.  Narrows the
@@ -184,6 +195,69 @@ the engine's global state serializes requests anyway, and one process owns
 54. **Authentication** (not scheduled; when there are remote users): a
    login that proves the account, e.g. challenge-response with a
    per-account secret, in the protocol 2 handshake.
+
+## Large data (`docs/large-data.md`)
+
+Decided 2026-12-27 (`docs/large-data.md` section 2): 64-bit humbers; all
+content out of the trees into an append-only byte stream kept in external
+segment files; the byte as the atom; imported content cloned or copied
+into Xanadu's directory, never referenced in place.
+
+42. **64-bit humbers and tumbler digits.**  `humberput()` and
+    `functionintof()` (`src/tumbleari.c`) accept values up to 2^64 - 1 (the
+    tag 128 + k with k up to 9; smaller values keep their encoding);
+    `MAXPACKEDHUMBER` 9, with the bounds derived from it
+    (`headers/diskformat.h`); `tdigit` 64 bits in every build, so the
+    format no longer depends on `WORD_BITS`; 64-bit overflow checks in the
+    FEBE readers.  Decide whether the block-number fields of the slot and
+    the space map (signed 32-bit, little-endian, `headers/coredisk.h`) become
+    64-bit or `enf.enf` keeps 2^31 blocks.  Measure the cost in crum
+    memory (a tumbler grows from about 76 to 140 bytes) and in node
+    sizes.  Keep `docs/tumblers.md` and the contracts in `src/tumble.c` and
+    `src/tumbleari.c` in sync.  Changes the format.
+43. **Content outside the trees** (after 42 and protocol 2, items 26 and 50):
+    granfilade text crums become extent crums holding a stream address
+    instead of the bytes; a segment table (a copy-on-write structure in
+    `enf.enf`, committed by the checkpoint) maps stream addresses to
+    segment files; one active segment takes appends, its committed length
+    recorded by the checkpoint, which syncs the segment before the slot;
+    orphan segment files are removed at opening; crash injection
+    (`docs/storage.md` section 5) for each step.  `GRANTEXTLENGTH` and the
+    per-element text limit go; contiguous inserts widen one crum; retrieval
+    reads segments (page cache or `mmap`).  Re-run the production-size
+    benchmarks (`docs/storage.md` 2.11).  Changes the format.
+44. **Segment rewrites**: sealing the active segment (by size or age);
+    compression of sealed segments in independent frames with a seek table
+    (e.g. zstd's seekable format), only where a sample compresses, the
+    codec recorded in the segment table, with a cache of decompressed
+    frames; merging small segments; moving a segment to another device;
+    verification against per-frame or per-segment checksums.  One
+    mechanism for all: write the new file, sync it and its directory,
+    switch the table entry at the next checkpoint, delete the old file
+    after that checkpoint commits.  Deduplication by content hash is
+    possible later.
+45. **Imports**: a local file becomes a sealed segment by `clonefile()`
+    (APFS) or `FICLONE` (Linux), or a copy, in Xanadu's own directory; a
+    remote upload is streamed into a fresh segment (item 15's note).  Then one
+    granfilade leaf, one POOM leaf and one spanfilade entry for the whole
+    file.
+46. **8-bit content**: bytes as atoms for UTF-8 text and binary data
+    alike.  The protocol side, 8-bit clean text (the `REVIEW` note at
+    `src/get2fe.c:40`), is item 50.  Open: an
+    optional per-document "this is UTF-8" flag, or no type information in
+    the backend (clients must not cut a UTF-8 sequence).
+47. **Deleting content from a permanent store** (legal takedowns, privacy
+    requests): decide the policy.  With segments, bytes can be blanked by a
+    segment rewrite (item 44), leaving I-space, POOMs and links intact;
+    retrieving them then fails with a specific error.
+48. **Backup and copying a live store**: a consistent copy is a slot, the
+    blocks it names, the sealed segments and the active segment up to its
+    committed length; sealed segments never change, so incremental backup
+    is simple.  A tool or a request to make one.
+49. **Large-scale tests**: synthetic imports of several gigabytes on
+    sparse files (`tools/bench.py`), widths and digits above 2^32 in the
+    unit tests (after 42), memory and checkpoint cost with many documents
+    and versions.
 
 ## Tests
 
@@ -255,6 +329,12 @@ in place to protocol 2 (a new protocol was considered and not chosen).
     `docs/protocol.md` section 1.  Tests: 8-bit text round trip; overflowed
     numbers, counts and text lengths fail with code 1; the login
     sequence in the daemon tests; OPEN with NOBERTREQUIRED.
+    The large-data work (`docs/large-data.md`, items 42-49) needs from
+    protocol 2: 64-bit numbers (item 42: the overflow check is then at
+    2^64); no per-element text limit once text is out of the granfilade
+    (item 43; today `GRANTEXTLENGTH`); uploads streamed into a segment
+    (item 15's note) and streamed replies for large retrievals.  The
+    8-bit clean text here is item 46's protocol side.
 
 ## Storage management
 
@@ -277,7 +357,10 @@ in place to protocol 2 (a new protocol was considered and not chosen).
     setting like `PLACES`, recorded in the header and checked at open; a
     runtime value would need the arrays sized by `NUMBYTESINLOAF` to go).
     Larger blocks suit SSDs, which care more about write size than
-    locality, and raise the largest node.  With a checkpoint per editing
+    locality, and raise the largest node.  Once content is out of the
+    trees (item 43), the block size no longer bounds a text chunk
+    (`GRANTEXTLENGTH`) and matters only for the fan-out and the longest
+    tumblers.  With a checkpoint per editing
     request (item 2, done), a checkpoint writes its new blocks as one
     sequential batch.  Overlaps item 14.
     (The fan-out follows the block size since item 36a: it is by bytes;
@@ -310,7 +393,9 @@ in place to protocol 2 (a new protocol was considered and not chosen).
     empty regions (rewriting them, and their path, at the next
     checkpoint), or with hole punching for free stretches
     (`F_PUNCHHOLE`, `fallocate()`) so that the space is given back to the
-    drive.
+    drive.  With content outside the trees (item 43) `enf.enf` holds only
+    trees and is much smaller, so the cost in file size matters less:
+    re-measure then.
 
 ## Editing semantics
 
