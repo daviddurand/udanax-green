@@ -85,7 +85,7 @@ every changing request, with no disk writes in the middle of a request
    (item 43), a request that carries large content (an import or upload)
    should be logged with its content named by stream address rather than
    as raw bytes, so that it is not written twice; the segment is synced
-   before the log record (`docs/large-data.md` section 4).
+   before the log record (`docs/design/large-data.md` section 4).
 51. **Group commit** (after items 4 and 15): one log sync for several
    requests.  Each sync forces the drive to flush its cache, so grouping is
    the main lever for both speed and SSD wear (`docs/storage.md` section
@@ -122,7 +122,7 @@ every changing request, with no disk writes in the middle of a request
    packed in memory too (humbers, as on disk), with arithmetic on the
    packed form or unpacked on demand.  Item 42 (64-bit digits) takes a
    fixed tumbler from 80 to 144 bytes and crum memory up by 26 to 64%
-   (measured, `docs/large-data.md` 3.1.1), while a typical packed tumbler
+   (measured, `docs/design/large-data.md` 3.1.1), while a typical packed tumbler
    takes 5 to 15 bytes, which makes this more attractive.
 10. **Settle the open questions** in `docs/tumblers.md` section 8: whether
    V-positions are always two digits; how an account's `node.0.account`
@@ -183,7 +183,7 @@ the engine's global state serializes requests anyway, and one process owns
    byte at a time.  Large uploads (items 43, 45): a request runs only
    when its whole frame is there, so a large import would be held in
    memory whole; the body of a large frame should instead be streamed into
-   a fresh segment file as it arrives (`docs/large-data.md` section 4).
+   a fresh segment file as it arrives (`docs/design/large-data.md` section 4).
 53. **Daemon access** (after item 15): listen on the loopback interface by
    default (`daemon.bind`), and optionally on a Unix-domain socket
    (`daemon.socket`) whose permissions say who may connect.  Narrows the
@@ -194,9 +194,9 @@ the engine's global state serializes requests anyway, and one process owns
    login that proves the account, e.g. challenge-response with a
    per-account secret, in the protocol 2 handshake.
 
-## Large data (`docs/large-data.md`)
+## Large data (`docs/design/large-data.md`)
 
-Decided 2026-12-27 (`docs/large-data.md` section 2): 64-bit humbers; all
+Decided 2026-12-27 (`docs/design/large-data.md` section 2): 64-bit humbers; all
 content out of the trees into an append-only byte stream kept in external
 segment files; the byte as the atom; imported content cloned or copied
 into Xanadu's directory, never referenced in place.
@@ -211,13 +211,13 @@ into Xanadu's directory, never referenced in place.
     map's fields (signed 32-bit, little-endian, `headers/coredisk.h`).
     Bound unassigned disk pointers in the fan-out (`SONPTRBYTES`) by the
     high-water mark, not the format, or checkpoints write about 15% more
-    blocks.  Measured (`docs/large-data.md` 3.1.1): 26 to 64% more crum
+    blocks.  Measured (`docs/design/large-data.md` 3.1.1): 26 to 64% more crum
     memory, no change in file size or CPU; a one-dimensional crum type
     (granfilade crums carry two unused tumblers) would win some of it
     back.  Fix the unbounded reads of corrupt nodes noted in
     `corediskin.c` and `tumblerptrtofixed()` with it.  Agreed: a small
     build with 32-bit `INT`, addresses and digits, its digit width
-    recorded in the slot (`docs/large-data.md` section 2, decision 9).
+    recorded in the slot (`docs/design/large-data.md` section 2, decision 9).
     Keep `docs/tumblers.md` and the contracts in `src/tumble.c` and
     `src/tumbleari.c` in sync.  Changes the format.
 43. **Content outside the trees** (after 42 and protocol 2, items 26 and 50):
@@ -334,7 +334,7 @@ in place to protocol 2 (a new protocol was considered and not chosen).
     `docs/protocol.md` section 1.  Tests: 8-bit text round trip; overflowed
     numbers, counts and text lengths fail with code 1; the login
     sequence in the daemon tests; OPEN with NOBERTREQUIRED.
-    The large-data work (`docs/large-data.md`, items 42-49) needs from
+    The large-data work (`docs/design/large-data.md`, items 42-49) needs from
     protocol 2: 64-bit numbers (item 42: the overflow check is then at
     2^64); no per-element text limit once text is out of the granfilade
     (item 43; today `GRANTEXTLENGTH`); uploads streamed into a segment

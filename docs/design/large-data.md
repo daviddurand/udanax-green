@@ -1,6 +1,6 @@
 # Large data: 64-bit humbers and content outside the trees
 
-A design discussion (2026-12-27), not yet scheduled: what limits the size
+A design (2026-12-27), not yet scheduled: what limits the size
 of what `enf.enf` can hold, and the two architectural changes that would
 lift those limits -- 64-bit humbers, and moving all content (text and,
 later, binary data) out of the granfilade into an append-only byte stream
@@ -290,7 +290,7 @@ once.
 2. **The segment table's structure** (section 3.2): which tree, how it
    is found from the slot, how it is checked.
 3. **Orphans and crash windows**: the sweep at opening, and crash
-   injection (`docs/storage.md` section 5) for every step of an import
+   injection (`docs/storage.md` section 4) for every step of an import
    and of a segment rewrite.
 4. **Integrity**: checksums per frame or per segment (zstd frames carry
    them); verification as a segment rewrite.  Deduplication by content
