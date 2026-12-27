@@ -122,10 +122,6 @@ in the middle of a request (item 2), are done: see docs/storage.md
    (`ln<month>.<day>.<hour>:<minute>` in the current directory) becomes the
    request log of item 4.
 
-## Disk store (`enf.enf`)
-
-16. **Explicit byte order** for the raw structures (the checkpoint slots
-    and the space-map blocks), which are now in host byte order.
 ## Tests
 
 18. **Engine-level tests** for the code that is still untested: many

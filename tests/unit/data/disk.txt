@@ -77,6 +77,8 @@
 #                           byte OFFSET (the length of the owner: 1 for
 #                           granf and spanf)
 #   truncate BLOCKS BYTES   cut enf.enf to BLOCKS blocks and BYTES bytes
+#   bytes B OFFSET HEX      enf.enf holds the bytes HEX (two hex digits
+#                           each, in file order) at byte OFFSET of block B
 #   checkpoint              writecheckpoint(): the fresh blocks become
 #                           committed, the dead committed blocks are freed
 #   kill NAME               spacekillblock(): NAME's node is dead (a fresh
@@ -340,6 +342,42 @@ scenario map-tree-survives-reopen
     good 20 false
     space 9 committed
     get A
+    get H
+end
+
+# The fixed-width fields of the slot and the map blocks are little-endian
+# on every host (TODO 16; headers/coredisk.h): the same tree as above.  The
+# second checkpoint goes to slot 0.  Slot: magic "XUG1" (0x31475558), format,
+# sequence 2, places (16), then from byte 24 the high-water mark 20, the
+# map's root 19, its level 3, the leaf span 2 and the fan-out 2.  A leaf
+# (block 10, leaf 1: blocks 2 and 3): level 0, first block 2, bits 0 and 1.
+# An index block at level 1 (block 14, blocks 0 to 3): leaf 0 lists nothing
+# (DISKPTRNULL, -1), leaf 1 is block 10.  The root (19): level 3, first 0,
+# children 17 and 18.
+scenario map-byte-order
+    mapgeometry 2 2
+    open new
+    bytes 1 0 5855473108000000              # slot 1 of a new file: format 8, sequence 1
+    bytes 1 8 0100000000000000
+    bytes 1 28 ffffffff00000000             # no map yet: root DISKPTRNULL, level 0
+    put A 600 2
+    put B 600 3
+    put C 600 4
+    put D 600 5
+    put E 600 6
+    put F 600 7
+    put G 600 8
+    put H 600 9
+    checkpoint
+    bytes 0 0 58554731080000000200000000000000
+    p16 bytes 0 20 10000000
+    bytes 0 24 14000000130000000300000002000200
+    bytes 0 42 0000                         # unused
+    bytes 10 4 000000000200000003           # leaf: level, first, bits
+    bytes 14 4 0100000000000000ffffffff0a000000
+    bytes 19 4 03000000000000001100000012000000
+    reopen existing
+    maplevel 3
     get H
 end
 

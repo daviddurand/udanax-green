@@ -339,8 +339,8 @@ static bool packnode(typespacemapblock *mb, int k, INT i) {
     bool any = FALSE;
 
     memset(mb, 0, sizeof(*mb));
-    mb->level = (uint32_t)k;
-    mb->first = (int32_t)first;
+    diskput32(mb->level, (uint32_t)k);
+    diskputi32(mb->first, (int32_t)first);
     if (k == 0) {
         for (j = 0; j < leafspan && (b = first + j) <= INT32_MAX; ++j) {
             if (!bitget(&listed, (INT)b))
@@ -351,15 +351,18 @@ static bool packnode(typespacemapblock *mb, int k, INT i) {
     }
     else {
         for (j = 0; j < fanout; ++j) {
-            int32_t c;
-
             child = nodeget(k - 1, (int64_t)i * fanout + j);
-            c = (int32_t)child;
-            memcpy(mb->data + 4 * j, &c, sizeof(c));
+            diskputi32(mb->data + 4 * j, (int32_t)child);
             any |= child != DISKPTRNULL;
         }
     }
     return any;
+}
+
+/* The checksum of a map block: of the bytes after its checksum field. */
+static uint32_t mapchecksum(const typespacemapblock *mb) {
+    return enfchecksum((const unsigned char *)mb + sizeof(mb->checksum),
+                       sizeof(*mb) - sizeof(mb->checksum));
 }
 
 /* Rewrite node i of level k into a new block (or none, if it would list
@@ -370,8 +373,7 @@ static void writenode(int fd, int k, INT i) {
 
     if (packnode(&mb, k, i)) {
         block = diskalloc().diskblocknumber;
-        mb.checksum =
-            enfchecksum((char *)&mb + sizeof(mb.checksum), sizeof(mb) - sizeof(mb.checksum));
+        diskput32(mb.checksum, mapchecksum(&mb));
         diskwritehook(block);
         if (!writefully(fd, (off_t)block * NUMBYTESINLOAF, &mb, sizeof(mb))) {
             fprintf(stderr, "cannot write the space map (%s)\n", strerror(errno));
@@ -404,7 +406,7 @@ static int cmpblock(const void *a, const void *b) {
  * root, new levels are added above the old root.  Nothing of the last checkpoint's map is
  * written; the blocks replaced are freed by spacecheckpointed().
  */
-void spacemapwrite(int fd, typecheckpointslot *slot) {
+void spacemapwrite(int fd, typecheckpoint *slot) {
     INT *nodes, n = 0, m, i, b, highest = 0;
     int k, level = maplevel;
 
@@ -460,23 +462,21 @@ static void mapdamaged(INT block, const char *what) {
 static void readnode(int fd, int k, int64_t i, INT block) {
     typespacemapblock mb;
     int64_t first = i * spanof(k);
-    INT j;
-    int32_t child;
+    INT j, child;
 
     if (first >= diskhighwater())
         mapdamaged(block, "covers no block of the file");
     if (!diskmarkinuse(block))
         mapdamaged(block, "not a block of the file, or used twice");
     if (!readfully(fd, (off_t)block * NUMBYTESINLOAF, &mb, sizeof(mb)) ||
-        mb.checksum !=
-            enfchecksum((char *)&mb + sizeof(mb.checksum), sizeof(mb) - sizeof(mb.checksum)))
+        diskget32(mb.checksum) != mapchecksum(&mb))
         mapdamaged(block, "short, or bad checksum");
-    if (mb.level != (uint32_t)k || mb.first != first)
+    if (diskget32(mb.level) != (uint32_t)k || diskgeti32(mb.first) != first)
         mapdamaged(block, "not the node expected here");
     nodeset(k, (INT)i, block);
     if (k > 0) {
         for (j = 0; j < fanout; ++j) {
-            memcpy(&child, mb.data + 4 * j, sizeof(child));
+            child = diskgeti32(mb.data + 4 * j);
             if (child != DISKPTRNULL)
                 readnode(fd, k - 1, i * fanout + j, child);
         }
@@ -500,7 +500,7 @@ static void readnode(int fd, int k, int64_t i, INT block) {
  * must know the high-water mark).  A map that does not parse means enf.enf
  * is damaged: stop.
  */
-void spacemapread(int fd, const typecheckpointslot *slot) {
+void spacemapread(int fd, const typecheckpoint *slot) {
     spacereset();
     spacemapclear();
     if (slot->mapleafspan < 1 || slot->mapleafspan > SPACEMAXLEAFSPAN || slot->mapfanout < 2 ||
@@ -518,8 +518,7 @@ void spacemapread(int fd, const typecheckpointslot *slot) {
    and the tree in memory the one on disk. */
 static INT checknode(int fd, int k, int64_t i, INT block, INT *nodes) {
     typespacemapblock mb, want;
-    INT j, b, listedhere = 0;
-    int32_t child;
+    INT j, b, child, listedhere = 0;
 
     ++*nodes;
     if (nodeget(k, i) != block)
@@ -527,11 +526,12 @@ static INT checknode(int fd, int k, int64_t i, INT block, INT *nodes) {
     if (!goodblock(block) || bitget(&listed, block))
         gerror("checkspacemap: a map block not in use, or holding a node\n");
     if (!readfully(fd, (off_t)block * NUMBYTESINLOAF, &mb, sizeof(mb)) ||
-        mb.checksum !=
-            enfchecksum((char *)&mb + sizeof(mb.checksum), sizeof(mb) - sizeof(mb.checksum)))
+        diskget32(mb.checksum) != mapchecksum(&mb))
         gerror("checkspacemap: a map block is unreadable\n");
-    if (!packnode(&want, k, (INT)i) || memcmp(mb.data, want.data, sizeof(mb.data)) != 0 ||
-        mb.level != want.level || mb.first != want.first)
+    /* level, first and data: everything after the checksum */
+    if (!packnode(&want, k, (INT)i) || memcmp((unsigned char *)&mb + sizeof(mb.checksum),
+                                              (unsigned char *)&want + sizeof(want.checksum),
+                                              sizeof(mb) - sizeof(mb.checksum)) != 0)
         gerror("checkspacemap: a map block disagrees with the bits\n");
     if (k == 0) {
         for (j = 0; j < leafspan; ++j) {
@@ -545,7 +545,7 @@ static INT checknode(int fd, int k, int64_t i, INT block, INT *nodes) {
         return listedhere;
     }
     for (j = 0; j < fanout; ++j) {
-        memcpy(&child, mb.data + 4 * j, sizeof(child));
+        child = diskgeti32(mb.data + 4 * j);
         if (child != DISKPTRNULL)
             listedhere += checknode(fd, k - 1, i * fanout + j, child, nodes);
     }

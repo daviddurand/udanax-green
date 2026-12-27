@@ -458,6 +458,44 @@ static bool op_truncate(char **in, char **out) {
     return TRUE;
 }
 
+/* The bytes of enf.enf at byte OFFSET of block B are HEX (two hex digits
+   per byte, in file order): the layout of the fixed-width fields is
+   checked on disk, whatever the host's byte order (TODO 16). */
+static bool op_bytes(char **in, char **out) {
+    INT block, offset;
+    unsigned char want[64], have[64];
+    size_t n = strlen(in[2]) / 2, i;
+    unsigned v;
+    int fd;
+    bool ok;
+
+    if (!parse_block(in[0], &block) || !tl_parse_int(in[1], &offset) || offset < 0 ||
+        strlen(in[2]) % 2 != 0 || n == 0 || n > sizeof(want))
+        return FALSE;
+    for (i = 0; i < n; ++i) {
+        if (sscanf(in[2] + 2 * i, "%2x", &v) != 1)
+            return FALSE;
+        want[i] = (unsigned char)v;
+    }
+    fd = open("enf.enf", O_RDONLY);
+    ok = fd >= 0 && pread(fd, have, n, (off_t)block * NUMBYTESINLOAF + offset) == (ssize_t)n;
+    if (fd >= 0)
+        close(fd);
+    if (!ok) {
+        tl_fail("cannot read %zu bytes of block %" XU_PRId " at %" XU_PRId, n, block, offset);
+        return FALSE;
+    }
+    if (memcmp(have, want, n) != 0) {
+        char got[2 * sizeof(have) + 1];
+
+        for (i = 0; i < n; ++i)
+            snprintf(got + 2 * i, 3, "%02x", have[i]);
+        tl_fail("block %" XU_PRId " at %" XU_PRId ": %s, expected %s", block, offset, got, in[2]);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 /* writecheckpoint(): commit; the fresh blocks become committed. */
 static bool op_checkpoint(char **in, char **out) {
     writecheckpoint(enffiledes);
@@ -531,6 +569,7 @@ static const tl_op ops[] = {
     {"get", 1, 0, op_get},
     {"readat", 1, 0, op_readat},
     {"truncate", 2, 0, op_truncate},
+    {"bytes", 3, 0, op_bytes},
     {"owner", 1, 0, op_owner},
     {"blockowner", 1, 2, op_blockowner},
     {"checkpoint", 0, 0, op_checkpoint},
