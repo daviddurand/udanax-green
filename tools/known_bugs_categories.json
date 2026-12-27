@@ -128,6 +128,9 @@
   "when this fails (a request number out of range or not a number) no fro": "Server robustness / security",
   "the debugging requests below are enabled in every front end, including": "Server robustness / security",
   "the daemon listens on every interface (INADDR_ANY) and has no authenti": "Server robustness / security",
-  "in intof/lengthof the leading \"(UINT)\" cast applies only to the compar": "Informational (not bugs)"
+  "in intof/lengthof the leading \"(UINT)\" cast applies only to the compar": "Informational (not bugs)",
+  "nothing on this read path knows where the node ends: no field read her": "Error handling / crash consistency",
+  "a negative son count from a corrupt enf.enf passes this check: functio": "Error handling / crash consistency",
+  "nothing read here is range-checked, and callers on the normal read pat": "Error handling / crash consistency"
  }
 }
