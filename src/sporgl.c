@@ -90,23 +90,19 @@ bool link2sporglset(typetask *taskptr, typeisa *linkisa, typesporglset *sporglse
     tumblerclear(&zero);
     tumblerincrement(&zero, 0, whichend, &vspan.stream);
     tumblerincrement(&zero, 0 /*1*/, 1, &vspan.width);
-    if (context =
-            retrieverestricted((typecuc *)orgl, &vspan, V, (typespan *)NULL, I, (typeisa *)NULL)) {
-        for (c = context; c; c = c->nextcontext) {
-            sporglptr = (typesporgl *)taskalloc(taskptr, sizeof(typesporgl));
-            contextintosporgl((type2dcontext *)c, (tumbler *)NULL, sporglptr, I);
-            *sporglsetptr = (typesporglset)sporglptr;
-            sporglsetptr = (typesporglset *)&sporglptr->next;
-        }
-        contextfree(context);
-        return (TRUE);
+    /* Fixed: an end with no pieces (e.g. a link made without a three-end)
+     * was a failure, the same as a link that does not exist, so FOLLOWLINK
+     * of it replied "?"; it is now an empty set (behaviour change). */
+    *sporglsetptr = NULL;
+    context = retrieverestricted((typecuc *)orgl, &vspan, V, (typespan *)NULL, I, (typeisa *)NULL);
+    for (c = context; c; c = c->nextcontext) {
+        sporglptr = (typesporgl *)taskalloc(taskptr, sizeof(typesporgl));
+        contextintosporgl((type2dcontext *)c, (tumbler *)NULL, sporglptr, I);
+        *sporglsetptr = (typesporglset)sporglptr;
+        sporglsetptr = (typesporglset *)&sporglptr->next;
     }
-    else {
-        /* REVIEW(c17): an end with no pieces (e.g. a link made without a
-         * three-end) is reported as a failure, the same as a link that does
-         * not exist: FOLLOWLINK of it replies "?" instead of an empty set. */
-        return (FALSE);
-    }
+    contextfree(context);
+    return (TRUE);
 }
 
 /* The specset of a link end's sporgls: each piece as a V-spec of the document
