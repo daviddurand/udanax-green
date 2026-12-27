@@ -13,7 +13,8 @@ it does.  The model is meant to be the specification for
 and it is the basis for the expectations in `tests/unit/data/tumbler.txt`.
 
 Function and file names refer to the sources at the time of writing;
-section 8 lists what is inferred rather than certain.
+section 8 lists what is inferred rather than certain.  Bugs in the
+arithmetic that have been fixed are in `docs/history/tumblers.md`.
 
 ## 1. Representation
 
@@ -183,8 +184,6 @@ digit at or beyond `a`'s last place, or its lower digits running past it),
 or a digit that does not fit in a `tdigit`, is an **overflow**:
 `xu_fail(XU_EOVERFLOW)` (`headers/xuerror.h`).  The same holds for
 `tumblerincrement()`, `prefixtumbler()` and `docidandvstream2tumbler()`.
-(These used to truncate silently, so different results could compare
-equal.)
 
 Subtraction `tumblersub(a, b)` is the displacement `d` with `b + d = a`
 (`strongsub()`): `1.14 - 1.1 = 0.13`, `2.1 - 1.5 = 1.1`, and
@@ -204,8 +203,6 @@ negative one; the result has the sign of the larger:
 -- `a`'s lower digits differ from `d`'s (`1.5 + -1.2`: every `x + 1.2`
 ends in `.2`), or `a`'s digit at `L` is smaller than `d`'s
 (`1.2 + -0.5`) -- the addition fails with `xu_fail(XU_EINPUT)`.
-(Until the fix, `a + -d` was the difference `a - d` when `|a| > |d|`:
-`1.5 + -0.3` gave `1.5`.)
 
 Kind rules (P = point, D = displacement of the same space):
 
@@ -233,8 +230,7 @@ but `1.5 + -0.3 = 1.2`, and `1.7 - 2.3 = -1.3` but `2.3 + -1.3 = 1`.
 Displacements at one level (plain counts, such as rearrangement offsets
 within a document's text) and V-positions within one subspace always
 qualify.  `tumbleradd(&x, &d, &x)` (result aliased to the first operand)
-is common, e.g. applying rearrangement offsets; the sign bug it used to
-have is fixed.
+is common, e.g. applying rearrangement offsets.
 
 ## 5. Operations by kind
 
