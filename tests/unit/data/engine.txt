@@ -355,7 +355,7 @@ end
 scenario framing-raw
     init
     feberaw 3:11~\n\n3:11~ 11~0.1.1.0.1.0.1~11~0.1.1.0.1.0.2~   # newlines between
-    feberaw 0:3:11~ 11~0.1.1.0.1.0.3~          # an empty request: no reply
+    feberaw 0:3:11~ ?11~0.1.1.0.1.0.3~         # an empty request fails
 end
 # A stream that cannot be followed ends the connection (frontenddied()).
 scenario framing-no-length
@@ -370,7 +370,10 @@ end
 # Every request gets exactly one reply (TODO 25).
 scenario one-reply-per-request
     init
-    xfail src/get2fe.c:369 febe 99~ ?          # no such request: no reply at all
+    febe 99~ ?                                 # no such request
+    febe x~ ?                                  # not a number
+    febe 40~ ?                                 # NREQUESTS
+    febe 4~ ?                                  # in the table, no handler
     xfail src/init.c:53 febe 25~ ?             # IOINFO: no reply
     xfail src/init.c:53 febe 15~0~ ?           # SETDEBUG: no reply
     febe 11~ 11~0.1.1.0.1.0.1~

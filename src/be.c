@@ -94,11 +94,6 @@ int main(int argc, char *argv[]) {
     for (;;) {
         ntaskorcommand++;
         xanadu(&task);
-        /* A walk over every crum in memory: a consistency check, so under
-           CHECK_ALLOC (it ran after every request unconditionally). */
-#if CHECK_ALLOC
-        testforreservedness("main");
-#endif
         logfile = nulllog;
     }
     /*lookatalloc();*/
@@ -109,20 +104,19 @@ void xanadu(typetask *taskptr) {
 
     if (febelog && febelog != nulllog)
         fprintf(febelog, "\nfe:\n");
-    firstputforrequest = TRUE;
     logstuff = FALSE;
-    if (getrequest(taskptr, &request)) {
-        dorequest(taskptr, request);
-        sendresultoutput(taskptr);
-        if (ferror(taskptr->outp)) { /* the front end is gone (e.g. EPIPE) */
-            perror("output to the front end");
-            frontenddied();
-        }
-    }
-    else {
-        taskptr->inp = stdin;
+    request = dorequest(taskptr);
+    sendresultoutput(taskptr);
+    if (ferror(taskptr->outp)) { /* the front end is gone (e.g. EPIPE) */
+        perror("output to the front end");
+        frontenddied();
     }
     tfree(taskptr);
+    /* QUIT ends the session once its reply is out: everything was
+       checkpointed at the end of its request.  (quitxanadu() exited inside
+       the request, before its reply could be sent.) */
+    if (request == QUIT)
+        diskexit();
     /*lookatalloc();*/
     if (interfaceinput && interfaceinput != nulllog)
         fflush(interfaceinput);
@@ -135,7 +129,6 @@ bool establishprotocol(FILE *inp, FILE *outp) {
 
     if (febelog && febelog != nulllog)
         fprintf(febelog, "fe:\n");
-    firstputforrequest = TRUE;
 
     /* This is the metaprotocol for the time being */
 

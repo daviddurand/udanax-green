@@ -334,16 +334,12 @@ void myclose(typetask *taskptr) {
     }
 }
 
+/* The front end ends the session once the reply is out (be.c, bed.c,
+   xumain.c).  (backend exited here, through diskexit(), so the reply left
+   only because exit() flushed stdout, and never once it was buffered.) */
 void quitxanadu(typetask *taskptr) {
 
     putquitxanadu(taskptr);
-    if (!backenddaemon) {
-        if (interfaceinput) {
-            fprintf(interfaceinput, "%d~\n", QUIT);
-            fclose(interfaceinput);
-        }
-        diskexit();
-    }
-    else
+    if (backenddaemon)
         dobertexit(user); /* Close all of the user's outstanding opens */
 }

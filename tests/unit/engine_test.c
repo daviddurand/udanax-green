@@ -293,7 +293,6 @@ static bool runfebe(char **in, char **out, bool raw) {
     char req[16384], expect[16384], *got = NULL;
     size_t reqlen, gotlen = 0;
     FILE *inp, *outp;
-    INT request;
     int c;
     bool ok;
 
@@ -316,10 +315,8 @@ static bool runfebe(char **in, char **out, bool raw) {
         if (c == EOF)
             break;
         ungetc(c, inp);
-        if (getrequest(&task, &request)) {
-            dorequest(&task, request);
-            sendresultoutput(&task);
-        }
+        (void)dorequest(&task);
+        sendresultoutput(&task);
         tfree(&task);
     }
     fflush(outp);

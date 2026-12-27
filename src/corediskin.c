@@ -101,11 +101,12 @@ static void varunpackloaf(char *node, typecuc *father) {
     /* No node that fits a block has more sons (diskformat.h). */
     if (numberofsonstoread > MAXSONSINLOAF)
         gerror("varunpackloaf: more sons than a loaf can hold\n");
-    father->numberofsons = 0;
     /* The sons in one slab (credel.c), with room for their text, which is
-       shorter than the block. */
+       shorter than the block.  slabopen() is where memory.crum_max can stop
+       the read (xu_fail()), before father has changed. */
     slabopen(numberofsonstoread, crumsize(height, enftype),
              height == 0 && enftype == GRAN ? slabextra(numberofsonstoread) : 0);
+    father->numberofsons = 0;
     while (numberofsonstoread--) {
         ptr = (typecuc *)createcrum(height, enftype);
         adopt((typecorecrum *)ptr, RIGHTMOSTSON, (typecorecrum *)father);

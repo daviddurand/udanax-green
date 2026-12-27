@@ -54,9 +54,6 @@ extern INT maximumsetupsize;
 /* granf1.c: TRUE in the multi-user daemon */
 extern int backenddaemon;
 
-/* putfe.c */
-extern bool firstputforrequest;
-
 /* settings.c: daemon.port (settings.h) */
 extern int portname;
 

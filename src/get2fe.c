@@ -366,11 +366,10 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
         flag = TRUE;
     }
     *requestptr = num;
-    /* REVIEW(c17): when this fails (a request number out of range or not a
-       number) no front end replies at all (be.c, bed.c and engine_test only
-       run and answer a request getrequest() accepts), so the client waits
-       forever for the answer to a well-framed request.  It should get the
-       failure reply like any other failed request. */
+    /* Fixed: when this failed (a request number out of range or not a
+       number, or an empty request) no front end replied at all, so the
+       client waited forever for the answer to a well-framed request.
+       dorequest(), which calls this, now sends the failure reply. */
     return (flag && (c == WORDELIM || c == '\n') && validrequest(taskptr, *requestptr));
 }
 

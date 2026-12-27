@@ -145,18 +145,21 @@ fi
 
 # --- backend: an address overflow reaches the request dispatcher ------------
 # Versions of versions of 1.1.0.1.0.1 (the first document) until the next
-# one would need PLACES + 1 digits.  The overflow is detected in the request's read phase
-# and reported by dorequest() (which still aborts, for now).
+# one would need PLACES + 1 digits.  The overflow is detected in the
+# request's read phase: dorequest() answers '?' and the backend goes on (a
+# document is still made, then QUIT is answered).
 mkdir "$TMP/backend3" && cd "$TMP/backend3" || exit 1
 d=0.1.1.0.1.0.1
 req="$(fr 11~)"
 k=0
 while [ $k -lt $((PLACES - 5)) ]; do req="$req$(fr "13~$d~")"; d="$d.1"; k=$((k + 1)); done
-printf '\nP1~%s%s' "$req" "$(fr 16~)" | with_timeout 10 "$BUILD_DIR/backend" >/dev/null 2>&1
-if grep -q 'request 13 failed (tumbler overflow)' backenderror 2>/dev/null; then
-    pass "backend reports an address overflow at the request level"
+out=$(printf '\nP1~%s%s%s' "$req" "$(fr 11~)" "$(fr 16~)" |
+    with_timeout 10 "$BUILD_DIR/backend" 2>/dev/null)
+if grep -q 'request 13 failed (tumbler overflow)' backenderror 2>/dev/null &&
+    [ "${out%\?11~0.1.1.0.1.0.2~16~}" != "$out" ]; then
+    pass "backend answers an address overflow with '?' and goes on"
 else
-    fail "backend overflow (backenderror: $(tail -2 backenderror 2>&1))"
+    fail "backend overflow (got: ...$(printf '%s' "$out" | tail -c 40); backenderror: $(tail -2 backenderror 2>&1))"
 fi
 
 # --- backend: insert and retrieve, and a retrieve with document 0 -----------
@@ -180,8 +183,7 @@ fi
 
 # --- backend: the benchmark settings (stats.file, disk.unsafe_nosync) ---------
 # The same session with per-request counters: a configuration line, a
-# header, one line per request but the last (QUIT exits inside its
-# request), and at exit a summary, the layout of the blocks written and of
+# header, one line per request, and at exit a summary, the layout of the blocks written and of
 # the free space, and the shape of the trees; the replies
 # are unchanged.
 mkdir "$TMP/backend-stats" && cd "$TMP/backend-stats" || exit 1
@@ -190,12 +192,13 @@ out=$( (printf '\nP1~'
     fr "5~1~v~${d}1~0.1.3~1.4~"; fr "5~1~v~${d}1~0.1.20~1.3~"; fr "5~1~v~${d}1~0.1.1~1.30~"
     fr 5~1~v~0~1~0.1.1~1.13~; fr 16~) |
     with_timeout 10 "$BUILD_DIR/backend" -o stats.file=stats.tsv -o disk.unsafe_nosync=true 2>&1)
-if [ "$out" = "$expect" ] && [ "$(wc -l <stats.tsv)" -eq 12 ] &&
+if [ "$out" = "$expect" ] && [ "$(wc -l <stats.tsv)" -eq 13 ] &&
     head -1 stats.tsv | grep -q '^# xanadu stats: .*unsafe_nosync=1' &&
     sed -n 2p stats.tsv | grep -q '^seq	req	run_us' &&
     sed -n 5p stats.tsv | grep -q '^3	0	' &&
-    sed -n 10p stats.tsv | grep -q '^# summary requests=7 ' &&
-    sed -n 11p stats.tsv | grep -q '^# layout highwater=[0-9]* .* wrun_1=[1-9]' &&
+    sed -n 10p stats.tsv | grep -q '^8	16	' &&
+    sed -n 11p stats.tsv | grep -q '^# summary requests=8 ' &&
+    sed -n 12p stats.tsv | grep -q '^# layout highwater=[0-9]* .* wrun_1=[1-9]' &&
     tail -1 stats.tsv | grep -q '^# trees gran_height=[0-9]* .* poom_leaf_sons=[1-9]'; then
     pass "backend writes per-request counters to stats.file"
 else

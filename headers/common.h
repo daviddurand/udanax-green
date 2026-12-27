@@ -118,6 +118,9 @@ typedef struct structtask {
        leaves them alone until the request ends (findorgl(), tfree()). */
     struct structcorecrumhedr *pinned[32];
     int npinned;
+    /* xumain: a handler writes to outp (its terminal) as it runs, rather
+       than into the reply buffer dorequest() sends at the end. */
+    bool interactive;
 } typetask;
 
 /* Largest FEBE request accepted (its length prefix). */

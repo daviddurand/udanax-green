@@ -5,6 +5,7 @@
 #include <stdarg.h>
 #include "xanadu.h"
 #include "stats.h"
+#include "alloc.h"
 
 /* The request being run by xu_runrequest(), if any.  The backend is single
    threaded and runs one request at a time. */
@@ -82,29 +83,130 @@ xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr) {
     return XU_OK;
 }
 
-/* Run request number 'request' (already read by getrequest()).  A request
-   that fails in its read phase still aborts the process for now; later it
-   will answer "request failed" (see headers/xuerror.h).
-   Then the end of the request (docs/storage.md, TODO 2): if it changed
-   anything, a checkpoint -- before the caller sends the reply, so that a
-   reply means the change is durable; then the orgls it pinned are released
-   and the reaper frees crum memory down to memory.crum_budget (only
-   freeing: everything is unmodified now).  Nothing is written to enf.enf
-   while the request runs. */
-void dorequest(typetask *taskptr, typerequest request) {
+/*
+ * A reply goes to the front end only from here, and only once the request
+ * is over: a handler writes it (putfe.c) into a buffer, an in-memory stream
+ * that stands in for taskptr->outp while it runs, and the buffer is sent
+ * when the request has succeeded and its change is durable -- or dropped,
+ * and a failure reply sent instead, when it failed.  The FEBE transcript
+ * (-l) records what was sent.  xumain (taskptr->interactive) writes to its
+ * terminal as it goes: its handlers prompt for their arguments.
+ */
+typedef struct {
+    FILE *client; /* where the reply goes */
+    char *bytes;  /* open_memstream()'s buffer */
+    size_t len;
+} typereply;
+
+static void replybegin(typetask *taskptr, typereply *reply) {
+    reply->client = taskptr->outp;
+    reply->bytes = NULL;
+    reply->len = 0;
+    if (taskptr->interactive)
+        return;
+    if (!(taskptr->outp = open_memstream(&reply->bytes, &reply->len)))
+        gerror("no memory for a reply\n");
+}
+
+/* Stop collecting the reply; the client stream is taskptr->outp again. */
+static void replyend(typetask *taskptr, typereply *reply) {
+    if (taskptr->interactive)
+        return;
+    if (fclose(taskptr->outp) != 0)
+        gerror("no memory for a reply\n");
+    taskptr->outp = reply->client;
+}
+
+static void replysend(typetask *taskptr, typereply *reply) {
+    if (taskptr->interactive)
+        return;
+    fwrite(reply->bytes, 1, reply->len, reply->client);
+    if (febelog && febelog != nulllog) {
+        fputs("\nbe:\n", febelog);
+        fwrite(reply->bytes, 1, reply->len, febelog);
+    }
+    free(reply->bytes);
+    reply->bytes = NULL;
+}
+
+/* The failure reply, instead of whatever the handler wrote (after
+   replyend(), or with reply->bytes NULL when no handler ran). */
+static void replyfailed(typetask *taskptr, typereply *reply) {
+    if (taskptr->interactive) {
+        putrequestfailed(taskptr);
+        return;
+    }
+    free(reply->bytes);
+    replybegin(taskptr, reply);
+    putrequestfailed(taskptr);
+    replyend(taskptr, reply);
+    replysend(taskptr, reply);
+}
+
+/* After xu_fail() in a request's read phase: free what the request was
+   using when it was jumped out of.  Nothing persistent has changed (that is
+   what the read phase means); in memory, crums may be left reserved,
+   contexts allocated, a node's slab open.  None of these outlives a request
+   otherwise, so all of them go.  Pinned orgls and task memory are released
+   for every request (unpinorgls(), tfree()). */
+static void readphasecleanup(void) {
+    slabclose();
+    contextfreeall();
+    (void)unreserveall();
+    if (enfiladesmodified())
+        gerror("a request changed the enfilades in its read phase\n");
+}
+
+/*
+ * Read the next request (getrequest()), run it and answer it: exactly one
+ * reply per request.  The reply is the handler's when it ran to its end
+ * (which may be its own failure reply, when a do*() function returned
+ * FALSE); the failure reply when getrequest() rejected the request or
+ * xu_fail() was called in its read phase.  An xu_fail() in the change
+ * phase, gerror() or a failed assert() aborts.  A request that changed
+ * anything is checkpointed before its reply is sent (docs/storage.md
+ * 2.10), so that a reply means the change is durable; then the orgls it
+ * pinned are released and the reaper frees crum memory down to
+ * memory.crum_budget (only freeing: everything is unmodified now).  Nothing
+ * is written to enf.enf while the request runs.  Returns the request
+ * number, or -1 if the request was rejected.  The caller flushes the
+ * client stream (sendresultoutput()).
+ */
+typerequest dorequest(typetask *taskptr) {
+    typerequest request;
+    typereply reply;
     xu_status code;
 
+    if (!getrequest(taskptr, &request)) {
+        reply.bytes = NULL;
+        replyfailed(taskptr, &reply);
+        return -1;
+    }
     statsrequeststart();
+    replybegin(taskptr, &reply);
     code = xu_runrequest(requestfns[request], taskptr);
+    replyend(taskptr, &reply);
     if (code != XU_OK) {
-        fprintf(stderr, "Error: request %" XU_PRId " failed (%s): %s\n", (INT)request,
-                xu_statusname(code), xu_failmessage());
-        abort();
+        fprintf(stderr, "request %" XU_PRId " failed (%s): %s\n", (INT)request, xu_statusname(code),
+                xu_failmessage());
+        readphasecleanup();
     }
     statsranrequest();
     requestcheckpoint();
     statscheckpointed();
+    if (code == XU_OK)
+        replysend(taskptr, &reply);
+    else
+        replyfailed(taskptr, &reply);
     unpinorgls(taskptr);
     reaptobudget();
+    /* Nothing a request uses outlives it (readphasecleanup()); a walk over
+       every crum in memory, so under CHECK_ALLOC. */
+#if CHECK_ALLOC
+    testforreservedness("dorequest");
+    if (contextsalive())
+        gerror("dorequest: a context outlived its request\n");
+#endif
     statsrequestend((INT)request);
+    return request;
 }

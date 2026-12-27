@@ -24,24 +24,23 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Server robustness / security | 16 |
+| Server robustness / security | 15 |
 | Error handling / crash consistency | 9 |
 | Undefined arithmetic | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **28** |
+| **Total** | **27** |
 
-## Server robustness / security (16)
+## Server robustness / security (15)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
 - `src/bed.c:115` -- unchecked -- if the log cannot be created (e.g. an unwritable current directory) interfaceinput is NULL, and the unguarded fprintf(interfaceinput, ...) calls in get1fe.c crash the daemon on the first editing request.
 - `src/bed.c:153` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
 - `src/bed.c:179` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
-- `src/bed.c:226` -- the reply is written with blocking stdio (here, and whenever the BUFSIZ buffer fills while the handler writes it): a client that stops reading its replies hangs the whole daemon, for every user, once its socket's send...
-- `src/bed.c:252` -- this handler calls stdio, close() and exit(), which (apart from close()) are not async-signal-safe; it can corrupt state if the signal arrives in the middle of a malloc.
+- `src/bed.c:224` -- the reply is written with blocking stdio (here, and whenever the BUFSIZ buffer fills as dorequest() writes it): a client that stops reading its replies hangs the whole daemon, for every user, once its socket's send bu...
+- `src/bed.c:248` -- this handler calls stdio, close() and exit(), which (apart from close()) are not async-signal-safe; it can corrupt state if the signal arrives in the middle of a malloc.
 - `src/do1.c:236` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
 - `src/get2fe.c:40` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
-- `src/get2fe.c:369` -- when this fails (a request number out of range or not a number) no front end replies at all (be.c, bed.c and engine_test only run and answer a request getrequest() accepts), so the client waits forever for the answer ...
 - `src/init.c:53` -- the debugging requests below are enabled in every front end, including the FEBE ones (backend, backenddaemon), where any client can send them: none sends a FEBE reply (the client waits forever; SETMAXIMUMSETUPSIZE and...
 - `src/socketbe.c:141` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
 - `src/socketbe.c:154` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
@@ -49,7 +48,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/socketbe.c:276` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (XACCOUNT, new_players()) is taken as is, so anyone who can reach the port can act as any account -...
 - `src/socketbe.c:303` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
 - `src/tumble.c:681` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
-- `src/xumain.c:94` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
+- `src/xumain.c:91` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
 ## Error handling / crash consistency (9)
 
@@ -75,5 +74,5 @@ Signed overflow or invalid shifts.
 
 Notes recording a porting decision.
 
-- `headers/common.h:197` -- in intof/lengthof the leading "(UINT)" cast applies only to the comparison result (casts bind tighter than ?:), not to the value of the whole expression as was presumably intended.
+- `headers/common.h:200` -- in intof/lengthof the leading "(UINT)" cast applies only to the comparison result (casts bind tighter than ?:), not to the value of the whole expression as was presumably intended.
 - `src/get1fe.c:120` -- was "return (getnumber(...))" from a function used as a void request handler; the result is now discarded.

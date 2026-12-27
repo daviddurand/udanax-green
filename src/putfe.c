@@ -13,8 +13,6 @@
 #include "xanadu.h"
 #include "requests.h"
 
-bool firstputforrequest;
-
 #define WORDELIM '~'
 #define TUMDELIM '.'
 #define SPANFLAG 's'
@@ -22,22 +20,12 @@ bool firstputforrequest;
 #define TEXTFLAG 't'
 #define FAILFLAG '?'
 
-/* An output error is not acted on here: it stays recorded in the stream
-   (ferror()), the request runs to its end -- and its checkpoint -- and the
-   front end checks ferror() afterwards and drops the client.  (This called
-   frontenddied(), which longjmp()ed out of the request handler in the
-   daemon, after the change had been made, or exited in the backend,
-   bypassing the request's checkpoint.) */
+/* Write c of a reply: into the request's reply buffer (dorequest(),
+   xuerror.c), which also records it in the FEBE transcript (-l) when it is
+   sent.  Only the handshake writes to the front end directly; an output
+   error there stays recorded in the stream (ferror()). */
 void xuputc(int c, FILE *fd) {
-    if (putc(c, fd) == EOF) {
-        return;
-    }
-    else if (febelog && febelog != nulllog) {
-        if (firstputforrequest)
-            fprintf(febelog, "\nbe:\n");
-        firstputforrequest = FALSE;
-        putc(c, febelog);
-    }
+    putc(c, fd);
 }
 
 void xuputstring(char *string, FILE *fd) {
