@@ -27,9 +27,10 @@
  *   crum_after bytes of crums in memory at its end
  *   wblocks    blocks it wrote: nodes and pages of the space map (not the
  *              checkpoint slot)
- *   wruns      runs of consecutive block numbers among the blocks it wrote
- *              among them
+ *   wruns      runs of consecutive block numbers among them
  *   wspan      the last block it wrote minus the first, plus 1 (0: none)
+ *   w4k, w16k  the 4 KB and 16 KB pages of enf.enf they fall in (file-system
+ *              pages and flash pages: what a scattered small block costs)
  *   free_ext   stretches of free blocks in enf.enf at its end (below the
  *              high-water mark)
  *   free_blocks  free blocks in them
@@ -139,6 +140,22 @@ static int cmpint(const void *a, const void *b) {
     return x < y ? -1 : x > y;
 }
 
+/* The pages of pagesize bytes the blocks written touch (after
+   writtenruns() has sorted them). */
+static INT writtenpages(INT pagesize) {
+    size_t i;
+    INT n = 0;
+    long long page, last = -1;
+
+    for (i = 0; i < nwritten; ++i) {
+        page = (long long)written[i] * XU_BLOCKSIZE / pagesize;
+        if (page != last)
+            ++n;
+        last = page;
+    }
+    return n;
+}
+
 /* Sort the blocks this request wrote; count their runs and record the runs
    and the gaps between them.  *span: the last minus the first, plus 1. */
 static INT writtenruns(INT *span) {
@@ -159,7 +176,6 @@ static INT writtenruns(INT *span) {
             histadd(&hwgap, written[i] - written[i - 1] - 1);
         start = i;
     }
-    nwritten = 0;
     return runs;
 }
 
@@ -267,10 +283,11 @@ static bool statsenabled(void) {
             " crum_low_water=%d crum_max=%lld unsafe_nosync=%d\n",
             (int)XU_BLOCKSIZE, (int)NPLACES, (int)XU_WORD_BITS, crumbudget, crumlowwater,
             crummaxbytes, (int)unsafenosync);
-    fprintf(statsfp,
-            "seq\treq\trun_us\tckpt_us\treap_us\treads\twrites\tsyncs\tvisits\treaps"
-            "\tcrum_peak\tcrum_after\twblocks\twruns\twspan\tfree_ext\tfree_blocks\tfree_max"
-            "\thighwater\n");
+    fprintf(
+        statsfp,
+        "seq\treq\trun_us\tckpt_us\treap_us\treads\twrites\tsyncs\tvisits\treaps"
+        "\tcrum_peak\tcrum_after\twblocks\twruns\twspan\tw4k\tw16k\tfree_ext\tfree_blocks\tfree_max"
+        "\thighwater\n");
     atexit(statssummary);
     return TRUE;
 }
@@ -299,7 +316,7 @@ void statscheckpointed(void) {
 void statsrequestend(INT request) {
     uint64_t t1, reap;
     size_t peak;
-    INT runs, span, blocks = (INT)nwritten;
+    INT runs, span, pages4k, pages16k, blocks = (INT)nwritten;
     freeextents f = {0, 0, 0, NULL};
 
     if (!statsfp)
@@ -318,18 +335,21 @@ void statsrequestend(INT request) {
     if (peak > maxcrum)
         maxcrum = peak;
     runs = writtenruns(&span);
+    pages4k = writtenpages(4096);
+    pages16k = writtenpages(16384);
+    nwritten = 0;
     if (runs > 0)
         f.h = &hfreeckpt; /* after a checkpoint */
     diskfreeextents(addfreeextent, &f);
-    fprintf(statsfp,
-            "%llu\t%lld\t%llu\t%llu\t%llu\t%lld\t%lld\t%llu\t%llu\t%llu\t%zu\t%zu"
-            "\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\n",
-            (unsigned long long)nrequests, (long long)request, (unsigned long long)(tran - t0),
-            (unsigned long long)(tckpt - tran), (unsigned long long)reap,
-            (long long)(nolread - reads0), (long long)(nolwrote - writes0),
-            (unsigned long long)(xustats.syncs - c0.syncs),
-            (unsigned long long)(xustats.reapvisits - c0.reapvisits),
-            (unsigned long long)(xustats.reaps - c0.reaps), peak, crummemoryinuse(),
-            (long long)blocks, (long long)runs, (long long)span, (long long)f.count,
-            (long long)f.blocks, (long long)f.longest, (long long)diskhighwater());
+    fprintf(
+        statsfp,
+        "%llu\t%lld\t%llu\t%llu\t%llu\t%lld\t%lld\t%llu\t%llu\t%llu\t%zu\t%zu"
+        "\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\n",
+        (unsigned long long)nrequests, (long long)request, (unsigned long long)(tran - t0),
+        (unsigned long long)(tckpt - tran), (unsigned long long)reap, (long long)(nolread - reads0),
+        (long long)(nolwrote - writes0), (unsigned long long)(xustats.syncs - c0.syncs),
+        (unsigned long long)(xustats.reapvisits - c0.reapvisits),
+        (unsigned long long)(xustats.reaps - c0.reaps), peak, crummemoryinuse(), (long long)blocks,
+        (long long)runs, (long long)span, (long long)pages4k, (long long)pages16k,
+        (long long)f.count, (long long)f.blocks, (long long)f.longest, (long long)diskhighwater());
 }

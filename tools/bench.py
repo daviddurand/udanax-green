@@ -293,6 +293,8 @@ def parse_stats(path):
                 summary.update(kv.split("=") for kv in line.split()[2:])
             elif line.startswith("# xanadu stats:"):
                 config = dict(kv.split("=") for kv in line.split()[3:])
+            elif line.startswith("#"):
+                continue
             elif header is None:
                 header = line.split("\t")
             else:
@@ -328,7 +330,7 @@ def run_backend(backend, data, cwd, budget, sync, extra):
                 enf=os.path.getsize(os.path.join(cwd, "enf.enf")))
 
 
-def layout(rows, sm):
+def layout(rows, sm, cfg):
     """Where the checkpoints' blocks went (stats.c: wruns, wspan, free_*,
     "# layout"): runs of consecutive blocks per checkpoint, the gaps
     between them, and the free stretches of enf.enf."""
@@ -345,6 +347,9 @@ def layout(rows, sm):
     return dict(
         ckpts=len(ckpts), blocks_per_ckpt=blocks / len(ckpts), runs_per_ckpt=runs / len(ckpts),
         blocks_per_run=blocks / runs,
+        kb_per_ckpt=blocks * int(cfg.get("blocksize", 1024)) / 1024 / len(ckpts),
+        pages4k_per_ckpt=sum(x.get("w4k", 0) for x in ckpts) / len(ckpts),
+        pages16k_per_ckpt=sum(x.get("w16k", 0) for x in ckpts) / len(ckpts),
         one_run_pct=100.0 * sum(1 for x in ckpts if x["wruns"] == 1) / len(ckpts),
         span_per_ckpt=sum(x["wspan"] for x in ckpts) / len(ckpts),
         free_ext_mean=sum(x["free_ext"] for x in ckpts) / len(ckpts),
@@ -385,7 +390,7 @@ def summarize(r):
         crum_end_mb=(rows[-1]["crum_after"] / 1e6) if rows else 0,
         rss_mb=int(sm.get("max_rss", 0)) / 1e6, enf_mb=r["enf"] / 1e6,
         byreq={k: dict(n=v[0], mean_us=v[1] / v[0], reads=v[2]) for k, v in byreq.items()},
-        layout=layout(rows, sm),
+        layout=layout(rows, sm, r["config"]),
         trees={k: int(v) for k, v in sm.items()
                if k.endswith("_height") or k.endswith("_height_max") or k.endswith("_nodes")
                or k.endswith("_sons")},
@@ -513,26 +518,28 @@ def report_layout(results):
         return
     print("\nWhere each checkpoint's blocks go (nodes and space map; runs of consecutive "
           "block numbers):\n")
-    print("| size | phase | sync | block | budget MB | checkpoints | blocks/ckpt | runs/ckpt "
-          "| blocks/run | one run % | span/ckpt | free stretches (mean) | free % (mean) "
+    print("| size | phase | settings | sync | block | budget MB | checkpoints | blocks/ckpt | runs/ckpt "
+          "| blocks/run | one run % | KB/ckpt | 4K pages/ckpt | 16K pages/ckpt | span/ckpt | free stretches (mean) | free % (mean) "
           "| blocks at end | free at end | longest free |")
-    print("|" + "---|" * 16)
+    print("|" + "---|" * 20)
     for x in laid:
         l = x["layout"]
-        print("| %s | %s | %s | %d | %d | %d | %.1f | %.1f | %.2f | %.1f | %.0f | %.1f | %.1f "
+        print("| %s | %s | %s | %s | %d | %d | %d | %.1f | %.1f | %.2f | %.1f | %.1f | %.1f | %.1f | %.0f | %.1f | %.1f "
               "| %d | %d | %d |" % (
-                  x["size"], x["phase"], "yes" if x["sync"] else "no", x["block"],
+                  x["size"], x["phase"], x["settings"], "yes" if x["sync"] else "no", x["block"],
                   x["budget_mb"], l["ckpts"], l["blocks_per_ckpt"], l["runs_per_ckpt"],
-                  l["blocks_per_run"], l["one_run_pct"], l["span_per_ckpt"], l["free_ext_mean"],
+                  l["blocks_per_run"], l["one_run_pct"], l.get("kb_per_ckpt", 0),
+                  l.get("pages4k_per_ckpt", 0), l.get("pages16k_per_ckpt", 0), l["span_per_ckpt"], l["free_ext_mean"],
                   l["free_pct_mean"], l["highwater"], l["free_blocks"], l["free_max"]))
     print("\nHistograms (K:N = N sizes from K to 2K-1 blocks): runs written, gaps between "
           "the runs of a checkpoint, free stretches after each checkpoint and at the end:\n")
-    print("| size | phase | block | budget MB | runs | gaps | free (each ckpt) | free (end) |")
-    print("|" + "---|" * 8)
+    print("| size | phase | settings | block | budget MB | runs | gaps | free (each ckpt) "
+          "| free (end) |")
+    print("|" + "---|" * 9)
     for x in laid:
         h = x["layout"]["hist"]
-        print("| %s | %s | %d | %d | %s | %s | %s | %s |" % (
-            x["size"], x["phase"], x["block"], x["budget_mb"], histtext(h.get("wrun")),
+        print("| %s | %s | %s | %d | %d | %s | %s | %s | %s |" % (
+            x["size"], x["phase"], x["settings"], x["block"], x["budget_mb"], histtext(h.get("wrun")),
             histtext(h.get("wgap")), histtext(h.get("freeckpt")), histtext(h.get("freeend"))))
 
 
