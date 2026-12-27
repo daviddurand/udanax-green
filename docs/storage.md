@@ -589,7 +589,9 @@ block from it.
    `checkpointenfilades()`), before the front end sends the reply, so a
    reply means the change is durable;
 2. releases the orgls the request pinned;
-3. frees crum memory down to the budget (`reaptobudget()`, section 2.8).
+3. frees crum memory down to the budget (`reaptobudget()`, section 2.8),
+   still before the reply: the reaps are too short to be worth moving
+   (section 2.11).
 
 A request that changes nothing writes nothing.  Nothing is written while
 a request runs: `xu_runrequest()` sets `diskwritesforbidden`, and
@@ -780,7 +782,15 @@ these benchmarks; CPU seconds, the longest reap, peak RSS):
   | 256 MB | 0.2 s, 220 ms | 0.1 s, 122 ms | 0.1 s, 82 ms |
 
 * A reap runs before the reply is sent (`dorequest()`), so its pause
-  delays the reply of the request that crossed the budget (TODO 38).
+  delays the reply of the request that crossed the budget.  Moving it
+  after the reply (TODO 38) was measured on 2026-12-26, after TODO 35 and
+  36b, and dropped as not worth it (1 KB blocks, low-water 98, medium and
+  long): at the default 64 MB no workload reaps at all (the medium
+  database now takes 27 to 48 MB of crums); at 16 MB a request that reaps
+  spends 50 to 80 microseconds on it on average, at most 0.83 ms (the
+  load); at 3 MB 4 to 6 microseconds, at most 74.  About 1% of the
+  requests reap, against 10 to 12 ms for the syncs of a changing request.
+  TODO 4 reworks the end of a request anyway.
 
 **The block size** (medium, 64 MB; 4 KB against 1 KB): the load reads
 37,452 blocks instead of 55,811 and writes 3.4 blocks per checkpoint

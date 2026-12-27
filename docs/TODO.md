@@ -202,18 +202,6 @@ in the middle of a request (item 2), are done: see docs/storage.md
     levels, rewritten by nearly every checkpoint) from cold ones (leaves).
     Every node is a block from `diskalloc()` since item 36b; re-run the
     size benchmarks after it.
-38. **Reap after the reply.**  `dorequest()` (`src/xuerror.c`) runs the
-    reaper (`reaptobudget()`) before the front end sends the reply, so the
-    request that takes crum memory over the budget waits for the whole
-    reap: before item 35, up to 0.6 s at 64 MB with a low-water mark of 50,
-    40-50 ms at the default 98 (docs/storage.md section 2.11).  Nothing in the reply
-    depends on it: everything is checkpointed and the reaper only frees.
-    Send the reply first and reap afterwards (all front ends: `be.c`,
-    `bed.c`, `xumain.c`, `engine_test`), or between reading requests when
-    no input is waiting; the daemon would still make the next client wait.
-    Item 35 (done) shortened the reaps themselves: at most 0.7 ms at 64 MB
-    in the benchmarks, so this matters less now.
-
 ## Editing semantics
 
 27. **Rearrange cuts past the end of the text** are accepted: the text
