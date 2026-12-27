@@ -556,7 +556,8 @@ granfilade height-1 crum has a single bottom crum (REVIEW note in
 3. turn the from, to and three specs into sporgls;
 4. insert them into the link's own POOM at `1.1`, `2.1` and `3.1`
    (`insertendsetsinorgl()`), each piece with its source document as
-   `homedoc`;
+   `homedoc`, and each piece once (an end given as a V-spec of several
+   spans is stored once per span);
 5. record each end in the spanfilade under the link's address, with span
    type 1, 2 or 3 (`insertendsetsinspanf()`).
 
@@ -581,7 +582,9 @@ are in such an end of some link.  Each V-spec is converted to I-spans one
 V-span at a time; each I-span is looked up in the spanfilade in that end
 type's range (`endhits()`), and each hit is clipped to the I-span asked
 about, converted back to V in the *query's* document and clipped to the
-V-span asked about (the content may be elsewhere in the document too).  A
+V-span asked about (the content may be elsewhere in the document too;
+the most specific answer, since a query can always be broadened to the
+whole document).  A
 hit found from an I-span item stays an I-span.  Each set is one V-spec per
 document, in the order the documents first appear, then the I-spans, with
 spans sorted and merged (`addtospanset()`): a part in several links is

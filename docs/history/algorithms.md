@@ -71,3 +71,25 @@ session's POOM (8,000 inserts at random places) was 23 levels high with
 about 2 bottom crums per leaf; recombining after every insert, before the
 cuts were batched, made it 3 levels high but took 22 s of CPU instead of
 1.3.
+
+## 3. The link and version-comparison semantics (TODO 40, 2026-12-26)
+
+Settled with the user when the bugs in links and SHOWRELATIONOF2VERSIONS
+were fixed; `docs/algorithms.md` 5.8 and 5.9 describe the result, and
+`tests/unit/data/engine-links.txt` checks it.  The decisions taken without
+the user are still open (`docs/NOTES.md` note 15).
+
+- RETRIEVEENDSETS: each spanfilade hit is clipped to the I-spans asked
+  about, converted to V in each *query* document that holds it, and
+  clipped to the V-spans asked about ("most specific: a query can always
+  be broadened to a whole document"); one V-spec per document, spans
+  sorted and merged.
+- FINDLINKSFROMTOTHREE: the home set restricts the links' addresses; no
+  home set means all links; results sorted by address, no duplicates.
+- FINDNUMOFLINKSFROMTOTHREE and FINDNEXTNLINKSFROMTOTHREE were enabled
+  (they were off in every front end); "after LASTLINK" means a greater
+  address, whether or not LASTLINK is in the result; N <= 0 gives none.
+- SHOWRELATIONOF2VERSIONS ignores I-span items in its specsets.
+- FOLLOWLINK of an empty end is an empty set; a link end of several spans
+  is stored once per span (fixed at the user's request: it used to be
+  stored with repeated pieces).

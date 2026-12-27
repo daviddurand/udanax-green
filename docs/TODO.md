@@ -6,7 +6,10 @@ by topic.  The order in which we intend to do them is in `docs/PLAN.md`.
 
 Item numbers are permanent (`PLAN.md` and commit messages refer to them):
 a new item gets the next unused number, wherever it is placed, and a done
-item is deleted, leaving a gap.  The git history keeps the record.
+item is deleted, leaving a gap; what it built is described in the current
+docs, and anything worth keeping about how (designs replaced,
+measurements) goes to `docs/history/`.  The git history keeps the item's
+text.  Designs for items not yet done are in `docs/design/`.
 
 ## Error handling, durability and recovery
 
@@ -15,14 +18,13 @@ aborts the process -- but make an abort cheap and safe, so that it loses at
 most the request in progress, instead of trying to unwind a half-done
 request (setjmp/longjmp with undo was considered and rejected: every state
 change would need an undo, and an undo bug is silent corruption).  The
-first steps, a copy-on-write disk store with atomic checkpoints (item 1)
-and a checkpoint at the end of every editing request, with no disk writes
-in the middle of a request (item 2), are done: see docs/storage.md
-(sections 2.7 and 2.10).  In order:
+disk store is copy-on-write with atomic checkpoints, one at the end of
+every changing request, with no disk writes in the middle of a request
+(`docs/storage.md` sections 2.7 and 2.10).  What remains, in order:
 
 3. **Stop and audit error statuses** (after items 25 and 26, so that a
    read-phase failure already reaches the client as a failure reply with a
-   code; design in `docs/protocol.md` 4.3): every operation
+   code; design in `docs/design/protocol-2.md`): every operation
    -- above all the known bugs and the overflow conditions (results
    needing more than `NPLACES` digits are silently truncated in several
    places and abort in another; see "Overflow / silent truncation" in
@@ -48,7 +50,7 @@ in the middle of a request (item 2), are done: see docs/storage.md
    are part of it.  Tests: a `febe` case per condition, expecting its
    failure code; the xfail cases of the notes it fixes.
 4. **A request log with replay**, so that requests stay durable without a
-   checkpoint each (design in `docs/protocol.md` 4.4): after a request
+   checkpoint each (design in `docs/design/protocol-2.md`): after a request
    completes successfully and changed something, `dorequest()` appends a
    record -- sequence number, account, connection, the raw framed request
    bytes (already in the task's request buffer), a checksum -- to a log
@@ -64,8 +66,8 @@ in the middle of a request (item 2), are done: see docs/storage.md
    shutdown, and when modified crums near the crum budget (the reaper
    cannot free them unwritten).  Open question: the triggers' defaults,
    to be proposed to the user from `tools/bench.py` measurements, whose
-   wall time is today the two full syncs per changing request (since TODO
-   34), a quarter as many syncs is the target.  Both front ends (backend and
+   wall time is today the two full syncs per changing request, a quarter
+   as many syncs is the target.  Both front ends (backend and
    daemon), one sync per request; group commit is item 51.  Needs
    deterministic replay (no dependence on pointer values, uninitialized
    memory or reaper timing -- keep the checks on), and a checkpoint before
@@ -86,8 +88,8 @@ in the middle of a request (item 2), are done: see docs/storage.md
    before the log record (`docs/large-data.md` section 4).
 51. **Group commit** (after items 4 and 15): one log sync for several
    requests.  Each sync forces the drive to flush its cache, so grouping is
-   the main lever for both speed and SSD wear (docs/storage.md section
-   3.2, "SSDs").  In the event loop: run the whole requests that are ready
+   the main lever for both speed and SSD wear (`docs/storage.md` section
+   3, "SSDs").  In the event loop: run the whole requests that are ready
    (one per connection per round), append each changing one to the log,
    sync once, then release all the round's replies (no reply may show state
    a crash could still lose).  Tests: protocol tests with several clients
@@ -143,18 +145,13 @@ in the middle of a request (item 2), are done: see docs/storage.md
 ## Resources
 
 14. **Raise the default sizes** chosen for 1980s machines.  The crum
-    budget is done (64 MB and a low-water mark of 98%, from the
-    production-size benchmarks, `docs/storage.md` section 2.11).  Left:
-    the disk block size is done (`XU_BLOCKSIZE`, 2 KB since 2026-12-26,
-    after measuring item 37: a third fewer 4 KB pages written per
-    checkpoint than 1 KB; `docs/storage.md` 2.11); the
-    daemon's client limit (`MAX_PLAYERS`, 25 in `socketbe.c`) becomes a
-    setting with item 15.  Changing the block size changes
-    the `enf.enf` format (allowed: there are no other clients).
+    budget and the block size have been raised (`docs/storage.md` section
+    3); left: the daemon's client limit (`MAX_PLAYERS`, 25 in
+    `socketbe.c`) becomes a setting with item 15.
 
 ## Daemon
 
-The daemon's design is in `docs/protocol.md` 4.5 and 4.6: one thread, a
+The daemon's design is in `docs/design/protocol-2.md`: one thread, a
 `poll()` event loop (threads and a process per client were considered:
 the engine's global state serializes requests anyway, and one process owns
 `enf.enf`).
@@ -230,7 +227,7 @@ into Xanadu's directory, never referenced in place.
     segment files; one active segment takes appends, its committed length
     recorded by the checkpoint, which syncs the segment before the slot;
     orphan segment files are removed at opening; crash injection
-    (`docs/storage.md` section 5) for each step.  `GRANTEXTLENGTH` and the
+    (`docs/storage.md` section 4) for each step.  `GRANTEXTLENGTH` and the
     per-element text limit go; contiguous inserts widen one crum; retrieval
     reads segments (page cache or `mmap`).  Re-run the production-size
     benchmarks (`docs/storage.md` 2.11).  Changes the format.
@@ -277,7 +274,7 @@ into Xanadu's directory, never referenced in place.
     covered by `tests/unit/data/engine-edit.txt` and `engine-disk.txt`;
     links and the spanfilade (CREATELINK, FOLLOWLINK, FINDLINKS...,
     FINDDOCSCONTAINING, RETRIEVEENDSETS) by `engine-links.txt`.
-19. **Protocol-level tests** (`docs/protocol.md` 4.7): a small C client
+19. **Protocol-level tests** (`docs/design/protocol-2.md`): a small C client
     in `tests/protocol/` (no engine code linked, so it builds wherever
     `make check` runs, Docker included) and data files of sessions, one or
     more clients each: send a request (framed by the client) and expect
@@ -293,7 +290,7 @@ into Xanadu's directory, never referenced in place.
 
 ## Protocol
 
-The protocol's design is in `docs/protocol.md` 4.1 and 4.2: FEBE evolves
+The protocol's design is in `docs/design/protocol-2.md`: FEBE evolves
 in place to protocol 2 (a new protocol was considered and not chosen).
 
 25. **The dispatcher owns the reply: exactly one reply per request.**  A
@@ -320,7 +317,7 @@ in place to protocol 2 (a new protocol was considered and not chosen).
 26. **Protocol 2, replies** (after item 25): handshake `P2~`, protocol 1
     dropped; replies framed like requests (`LENGTH:` and the reply); a
     failure reply is `?CODE~MESSAGE` (the code table in
-    `docs/protocol.md` 4.2; `xu_status` extended; FALSE returns of the
+    `docs/design/protocol-2.md`; `xu_status` extended; FALSE returns of the
     `do*` functions answer code 7, "failed, not classified", until item
     3).  `engine_test` frames and unframes for the data files, so their
     cases change only where they expect a failure (with an operation
@@ -346,21 +343,6 @@ in place to protocol 2 (a new protocol was considered and not chosen).
 
 ## Storage management
 
-28. **Storage management, stage 2** (after items 2-4): incremental
-    compaction.  *Superseded by item 36* (one node per block, done): dead
-    space goes away with its node's block, and underfilled nodes are
-    recombine's job; what may remain is clustering a document's blocks.
-    Kept as the record of the loaf design.  Propagate storage use up the trees like widths -- for
-    each node, its subtree's live bytes and the bytes of the blocks they
-    occupy -- so that waste is known per document, per subtree and for the
-    global trees; repack the subtrees with the most waste into fresh
-    blocks (descending from the root), triggered by a waste threshold so
-    that the cost is amortized over the edits that caused it, at times
-    chosen to bound delays.  Repacking clusters by document, then
-    account, lays a subtree out in tree order (locality in memory) and may
-    leave slack (a fill factor) so later inserts write fewer blocks.
-    Attributing a shared block's dead space to its subtrees needs
-    measuring first.
 29. **Block size per file**, chosen when `enf.enf` is made (a compile-time
     setting like `PLACES`, recorded in the header and checked at open; a
     runtime value would need the arrays sized by `NUMBYTESINLOAF` to go).
@@ -368,11 +350,7 @@ in place to protocol 2 (a new protocol was considered and not chosen).
     locality, and raise the largest node.  Once content is out of the
     trees (item 43), the block size no longer bounds a text chunk
     (`GRANTEXTLENGTH`) and matters only for the fan-out and the longest
-    tumblers.  With a checkpoint per editing
-    request (item 2, done), a checkpoint writes its new blocks as one
-    sequential batch.  Overlaps item 14.
-    (The fan-out follows the block size since item 36a: it is by bytes;
-    since item 36b a block holds one node.)
+    tumblers.  Overlaps item 14.
     Testing: small blocks stress the disk code as a small crum budget
     stresses the reaper (more block boundaries, frees and crash points;
     deeper trees and more splits), so `make check` should also run a
@@ -381,8 +359,7 @@ in place to protocol 2 (a new protocol was considered and not chosen).
     default) and 4 KB.  At 512 the smoke tests pass, but `disk.txt`'s
     test nodes of 600 bytes do not fit a block, and some bounds of
     `engine.txt` (tree heights and blocks written per checkpoint in
-    `a-checkpoint-writes-each-block-once` and `fanout-fragmented-poom`, as
-    before item 36b) and three cases of `engine-disk.txt` fail.  With `PLACES=32`, the
+    `a-checkpoint-writes-each-block-once` and `fanout-fragmented-poom`) and three cases of `engine-disk.txt` fail.  With `PLACES=32`, the
     `crummemory` bounds of `engine-disk.txt` (the two apexes, 1024 bytes)
     are too small: larger crums; and `fanout-fragmented-poom` writes 9
     blocks per checkpoint where it allows 8.
@@ -390,7 +367,7 @@ in place to protocol 2 (a new protocol was considered and not chosen).
     `diskalloc()` takes the lowest free blocks, so a checkpoint's blocks
     are scattered over the file (1.1 to 1.9 blocks per run at every block
     size) and each lands in its own file-system page.  *Measured and
-    deferred* (2026-12-26; `docs/storage.md` 2.11, "Where each
+    deferred* (2026-12-26; `docs/history/storage.md` section 7, "Where each
     checkpoint's blocks go"; prototype on the unmerged branch
     `todo-37-run-allocator-prototype`): a run per checkpoint, in the first
     free stretch of at least G blocks, halves the 4 KB pages a checkpoint
@@ -418,7 +395,7 @@ in place to protocol 2 (a new protocol was considered and not chosen).
     that is the intended semantics (Xanadu's "permanent" history may
     want it) and, if not, whether entries should be removed or the
     answers filtered against the current POOMs.  Independent of the
-    storage work: copy-on-write handles spanfilade loaves like any
+    storage work: copy-on-write handles spanfilade nodes like any
     other.
 
 ## Tooling and strictness
@@ -435,6 +412,5 @@ in place to protocol 2 (a new protocol was considered and not chosen).
 
 22. **Revisit decisions** made while fixing crashes: corrupt or
     inconsistent `enf.enf` data aborts rather than being reported; the
-    daemon drops a client when writing to it fails; free-table entries
-    larger than a block are dropped with a warning.  Some become request
+    daemon drops a client when writing to it fails.  Some become request
     failures with item 3.

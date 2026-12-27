@@ -996,3 +996,37 @@ back still described the block without it, so the next allocation in
 that block found less room than the table promised and aborted
 ("expression negative in findandallocateinsidediskblocknumber").  With
 increment 3 all crash points pass.
+
+## 9. Settled since: compaction, and notes
+
+**Compaction (TODO 28, superseded by one node per block).**  The item as
+it stood, kept as the record of the loaf design:
+
+> Storage management, stage 2 (after items 2-4): incremental compaction.
+> Propagate storage use up the trees like widths -- for each node, its
+> subtree's live bytes and the bytes of the blocks they occupy -- so that
+> waste is known per document, per subtree and for the global trees;
+> repack the subtrees with the most waste into fresh blocks (descending
+> from the root), triggered by a waste threshold so that the cost is
+> amortized over the edits that caused it, at times chosen to bound
+> delays.  Repacking clusters by document, then account, lays a subtree
+> out in tree order (locality in memory) and may leave slack (a fill
+> factor) so later inserts write fewer blocks.  Attributing a shared
+> block's dead space to its subtrees needs measuring first.
+
+With one node per block (TODO 36b) dead space goes away with its node's
+block, and underfilled nodes are recombine's job; what may remain is
+clustering a document's blocks.
+
+**Folding the size check into packing** (`docs/NOTES.md` open question 2,
+from TODO 39): settled with TODO 36b -- no, not now.  Measured after it,
+`fitsubtree()` took 0.05 to 0.14 s of a session (3 to 7% of the CPU),
+while the checkpoint's time is nearly all the writing of its blocks
+(`docs/NOTES.md` note 7).  Worth revisiting if the fan-out grows a lot
+(larger blocks) and the writes get cheaper (TODO 37).
+
+**Reads with a small budget after TODO 36b** (`docs/NOTES.md` note 9):
+the long session with a 3 MB budget read 25% more blocks after TODO 36b
+(38,412 instead of 30,764): the reaper frees nodes whose sons are read
+back a block each, where several small loaves used to share a block.  At
+64 MB it reads none.

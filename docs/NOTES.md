@@ -3,7 +3,9 @@
 Observations and open questions that are not (yet) TODO items or known
 bugs: things noticed while working, with what was measured, for a later
 decision.  When one is acted on, move it to `docs/TODO.md` (or fix it) and
-remove it here.
+remove it here; when one is settled, record the decision where it belongs
+(the current doc, or `docs/history/`) and remove it.  Numbers are
+permanent: a removed note or question leaves a gap.
 
 ## From TODO 39 (cut in bulk, recombine by V), 2026-12-26
 
@@ -56,7 +58,8 @@ remove it here.
    so a POOM's crums can overlap widely in I, and lookups by I-span
    (`ispan2vspanset()`: links, FINDDOCSCONTAINING, comparing versions)
    may visit more crums than with the diagonal order.  The links benchmark
-   did not change (`docs/storage.md` section 2.11), but its documents are
+   did not change when POOMs began to be grouped by V
+   (`docs/history/storage.md` section 7), but its documents are
    barely edited; a workload with heavily edited, transcluded documents
    followed by I-lookups would show it.
 
@@ -80,7 +83,7 @@ remove it here.
    about half as many blocks again per checkpoint as loaves did (small
    nodes no longer share a block).  TODO 37 (a contiguous run per
    checkpoint) would allow one `pwritev()` per checkpoint; measured and
-   deferred (`docs/storage.md` 2.11).
+   deferred (`docs/history/storage.md` section 7).
 
 8. **RSS with small budgets.**  With slabs (TODO 36b) the peak RSS of the
    long session with a 3 MB budget is 13 MB instead of 8 (crum memory
@@ -89,11 +92,6 @@ remove it here.
    blocks of one size.  Rounding slab sizes to powers of two gave 12.5 MB
    and more block reads, so it was not kept.  At the default 64 MB the
    RSS is lower than before.  Only small budgets are affected.
-
-9. **Reads with a small budget.**  The long session with a 3 MB budget
-   reads 25% more blocks after TODO 36b (38,412 instead of 30,764): the
-   reaper frees nodes whose sons are read back a block each, where
-   several small loaves used to share a block.  At 64 MB it reads none.
 
 10. **Size-dependent test bounds.**  `engine.txt`'s tree heights and
     blocks per checkpoint (`a-checkpoint-writes-each-block-once`,
@@ -115,8 +113,8 @@ remove it here.
 
 12. **What is left of the file's overhead.**  After the medium load the
     file is 1.31 times the text at 1 KB blocks, 1.29 at 2 KB, 1.54 at 4 KB
-    and 2.04 at 8 KB (1.57, 1.82, 2.59 and 4.14 before; `docs/storage.md`
-    section 2.11).  What fills the rest at large blocks was not measured;
+    and 2.04 at 8 KB (1.57, 1.82, 2.59 and 4.14 before TODO 41;
+    `docs/history/storage.md` section 7).  What fills the rest at large blocks was not measured;
     candidates are the granfilade's text leaves (68% full at 4 KB after
     TODO 36b), the spanfilade's leaves and the POOMs still in blocks.  A
     fill report by kind of node (the sweep could count bytes per kind)
@@ -133,23 +131,6 @@ remove it here.
     the slab.
 
 ## From TODO 40 (links and version comparison), 2026-12-26
-
-14. **Semantics settled with the user.**  What `tests/unit/data/engine-links.txt`
-    checks and `docs/algorithms.md` 5.8 and 5.9 describe:
-    - RETRIEVEENDSETS: each spanfilade hit is clipped to the I-spans asked
-      about, converted to V in each *query* document that holds it, and
-      clipped to the V-spans asked about ("most specific: a query can
-      always be broadened to a whole document"); one V-spec per document,
-      spans sorted and merged.
-    - FINDLINKSFROMTOTHREE: the home set restricts the links' addresses;
-      no home set means all links; results sorted by address, no
-      duplicates.
-    - FINDNUMOFLINKSFROMTOTHREE and FINDNEXTNLINKSFROMTOTHREE are enabled
-      (they were off in every front end); "after LASTLINK" means a greater
-      address, whether or not LASTLINK is in the result; N <= 0 gives none.
-    - SHOWRELATIONOF2VERSIONS ignores I-span items in its specsets.
-    - FOLLOWLINK of an empty end is an empty set; a link end of several
-      spans is stored once per span (fixed at the user's request).
 
 15. **Decisions taken without the user, to review.**
     - A link records content (I-spans), not V-positions, so FOLLOWLINK and
@@ -220,18 +201,12 @@ and not part of the protocol; and the informational `get1fe.c:120` and
 
 ## Open questions
 
-Decisions still to be made, raised by the notes above (numbers 1 to 6
-refer to the TODO 39 section, 7 to 9 to the TODO 40 section).
+Decisions still to be made, raised by the notes above (questions 1 to 6
+come from the TODO 39 section, 7 to 9 from the TODO 40 section).
 
 1. **Should recombine read reaped sons in to merge fragments?**  The
    costs and savings are in note 1.  Always, never, or only when the
    fragment is small (say under a quarter of a loaf)?
-2. **Fold the size check into packing?**  Settled with TODO 36b: no, not
-   now.  Measured after it (`docs/storage.md` section 2.11),
-   `fitsubtree()` takes 0.05 to 0.14 s of a session (3 to 7% of the CPU),
-   while the checkpoint's time is nearly all the writing of its blocks
-   (note 7).  Worth revisiting if the fan-out grows a lot (larger blocks)
-   and the writes get cheaper (TODO 37).
 3. **Replace the one-son-at-a-time relief of over-full crums during a
    cut?**  Leave it (note 3), or replace it with one split by V
    (`splitcrumnd()`) followed by another pass of the cuts?
