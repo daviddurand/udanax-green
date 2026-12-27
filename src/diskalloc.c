@@ -50,7 +50,7 @@ static INT highwater = FIRSTDATABLOCK;
 static INT lowestfree = FIRSTDATABLOCK; /* no free block below this */
 
 /* The slot readcheckpoint() chose, for readallocinfo(). */
-static typecheckpointslot slotread;
+static typecheckpoint slotread;
 
 static bool isinuse(INT n) {
     return n >= FIRSTDATABLOCK && n < highwater && (inuse[n / 8] >> (n % 8)) & 1;
@@ -209,11 +209,12 @@ bool readallocinfo(int fd) {
     return (TRUE);
 }
 
-/* The checksum of slot: its fixed fields and the apex records. */
+/* The checksum of slot: its fixed fields and the apex records (as on
+   disk: little-endian). */
 static uint32_t slotchecksum(const typecheckpointslot *slot) {
     uint32_t h = enfchecksum(slot, offsetof(typecheckpointslot, checksum));
     const unsigned char *b = slot->roots;
-    size_t n = slot->rootbytes;
+    size_t n = diskget16(slot->rootbytes);
 
     while (n--) { /* FNV-1a, continued over the records */
         h ^= *b++;
@@ -222,12 +223,43 @@ static uint32_t slotchecksum(const typecheckpointslot *slot) {
     return h;
 }
 
-/* Read checkpoint slot 0 or 1; TRUE if it is valid for this build. */
-static bool readslot(int fd, int which, typecheckpointslot *slot) {
+/* Pack the fixed fields cp, the apex records already in slot->roots
+   (rootbytes of them), the magic number, the format and the checksum into
+   slot, little-endian (TODO 16). */
+static void slotpack(const typecheckpoint *cp, size_t rootbytes, typecheckpointslot *slot) {
+    diskput32(slot->magic, ENFMAGIC);
+    diskput32(slot->format, ENFFORMAT);
+    diskput64(slot->sequence, cp->sequence);
+    diskput32(slot->blocksize, cp->blocksize);
+    diskput32(slot->places, cp->places);
+    diskputi32(slot->highwater, cp->highwater);
+    diskputi32(slot->maproot, cp->maproot);
+    diskput32(slot->maplevel, cp->maplevel);
+    diskput16(slot->mapleafspan, cp->mapleafspan);
+    diskput16(slot->mapfanout, cp->mapfanout);
+    diskput16(slot->rootbytes, (uint16_t)rootbytes);
+    diskput16(slot->unused, 0);
+    diskput32(slot->checksum, slotchecksum(slot));
+}
+
+/* Read checkpoint slot 0 or 1 into slot, its fixed fields decoded into cp;
+   TRUE if it is valid for this build. */
+static bool readslot(int fd, int which, typecheckpointslot *slot, typecheckpoint *cp) {
     if (!readfully(fd, (off_t)which * NUMBYTESINLOAF, slot, sizeof(*slot)))
         return (FALSE);
-    return (slot->magic == ENFMAGIC && slot->format == ENFFORMAT &&
-            slot->rootbytes <= sizeof(slot->roots) && slot->checksum == slotchecksum(slot));
+    if (diskget32(slot->magic) != ENFMAGIC || diskget32(slot->format) != ENFFORMAT ||
+        diskget16(slot->rootbytes) > sizeof(slot->roots) ||
+        diskget32(slot->checksum) != slotchecksum(slot))
+        return (FALSE);
+    cp->sequence = diskget64(slot->sequence);
+    cp->blocksize = diskget32(slot->blocksize);
+    cp->places = diskget32(slot->places);
+    cp->highwater = diskgeti32(slot->highwater);
+    cp->maproot = diskgeti32(slot->maproot);
+    cp->maplevel = diskget32(slot->maplevel);
+    cp->mapleafspan = diskget16(slot->mapleafspan);
+    cp->mapfanout = diskget16(slot->mapfanout);
+    return (TRUE);
 }
 
 /* Pack root, the apex record of the granfilade or the spanfilade, at *pp
@@ -275,8 +307,10 @@ static void unpackroot(typeapexrecord *root, char **pp, const char *end) {
    crash before the header was written, or a short read) was silently
    re-initialized, discarding everything in it. */
 bool readcheckpoint(int fd) {
-    typecheckpointslot slot[2], *use;
-    bool ok0 = readslot(fd, 0, &slot[0]), ok1 = readslot(fd, 1, &slot[1]);
+    typecheckpointslot slot[2];
+    typecheckpoint cp[2], *use;
+    bool ok0 = readslot(fd, 0, &slot[0], &cp[0]), ok1 = readslot(fd, 1, &slot[1], &cp[1]);
+    int which;
 
     if (!ok0 && !ok1) {
         fprintf(stderr,
@@ -285,7 +319,8 @@ bool readcheckpoint(int fd) {
                 ENFFORMAT);
         gerror("enf.enf has no valid checkpoint\n");
     }
-    use = !ok1 || (ok0 && slot[0].sequence > slot[1].sequence) ? &slot[0] : &slot[1];
+    which = !ok1 || (ok0 && cp[0].sequence > cp[1].sequence) ? 0 : 1;
+    use = &cp[which];
     if (use->blocksize != NUMBYTESINLOAF || use->places != NPLACES) {
         fprintf(stderr,
                 "enf.enf was made with %u-byte blocks and %u-place tumblers; this "
@@ -299,7 +334,7 @@ bool readcheckpoint(int fd) {
         gerror("enf.enf: bad checkpoint slot\n");
     checkpointsequence = use->sequence;
     {
-        char *p = (char *)use->roots, *end = p + use->rootbytes;
+        char *p = (char *)slot[which].roots, *end = p + diskget16(slot[which].rootbytes);
 
         granfroot.enftype = GRAN;
         spanfroot.enftype = SPAN;
@@ -381,8 +416,11 @@ static void syncenffile(int fd) {
    inserts, 1.27 GB over the session. */
 void writecheckpoint(int fd) {
     typecheckpointslot slot;
+    typecheckpoint cp;
+    size_t rootbytes;
 
     memset(&slot, 0, sizeof(slot));
+    memset(&cp, 0, sizeof(cp));
     {
         char *p = (char *)slot.roots, *end = p + sizeof(slot.roots);
 
@@ -394,25 +432,23 @@ void writecheckpoint(int fd) {
         if (!packroot(&granfroot, &p, end) || !packroot(&spanfroot, &p, end))
             xu_fail(XU_ELIMIT, "the apexes of the granfilade and the spanfilade do not fit a "
                                "checkpoint slot");
-        slot.rootbytes = (uint16_t)(p - (char *)slot.roots);
+        rootbytes = (size_t)(p - (char *)slot.roots);
     }
     flushdirtyblocks(); /* the nodes written since the last checkpoint */
-    spacemapwrite(fd, &slot);
+    spacemapwrite(fd, &cp);
     syncenffile(fd);
-    slot.magic = ENFMAGIC;
-    slot.format = ENFFORMAT;
-    slot.sequence = checkpointsequence + 1;
-    slot.blocksize = NUMBYTESINLOAF;
-    slot.places = NPLACES;
-    slot.highwater = (int32_t)highwater;
-    slot.checksum = slotchecksum(&slot);
-    diskwritehook((INT)(slot.sequence & 1));
-    if (!writefully(fd, (off_t)(slot.sequence & 1) * NUMBYTESINLOAF, &slot, sizeof(slot))) {
+    cp.sequence = checkpointsequence + 1;
+    cp.blocksize = NUMBYTESINLOAF;
+    cp.places = NPLACES;
+    cp.highwater = (int32_t)highwater;
+    slotpack(&cp, rootbytes, &slot);
+    diskwritehook((INT)(cp.sequence & 1));
+    if (!writefully(fd, (off_t)(cp.sequence & 1) * NUMBYTESINLOAF, &slot, sizeof(slot))) {
         fprintf(stderr, "cannot write the checkpoint slot (%s)\n", strerror(errno));
         gerror("enf.enf: write failed\n");
     }
     syncenffile(fd);
-    checkpointsequence = slot.sequence;
+    checkpointsequence = cp.sequence;
     spacecheckpointed();
     trimfile(fd);
 #if CHECK_DISK
