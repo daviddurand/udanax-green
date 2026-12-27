@@ -219,7 +219,11 @@ static bool op_filesize(char **in, char **out) {
         tl_fail("cannot stat enf.enf");
         return FALSE;
     }
-    return want_int("size of enf.enf", (long long)st.st_size, out[0]);
+    if (st.st_size % NUMBYTESINLOAF != 0) {
+        tl_fail("enf.enf is not a whole number of blocks");
+        return FALSE;
+    }
+    return want_int("blocks of enf.enf", (long long)(st.st_size / NUMBYTESINLOAF), out[0]);
 }
 
 /* ---------------- bitmap ---------------- */
@@ -443,11 +447,11 @@ static bool op_blockowner(char **in, char **out) {
 
 /* Cut enf.enf to BYTES bytes (as a crash or a full disk might). */
 static bool op_truncate(char **in, char **out) {
-    INT n;
+    INT blocks, bytes;
 
-    if (!tl_parse_int(in[0], &n))
+    if (!tl_parse_int(in[0], &blocks) || !tl_parse_int(in[1], &bytes))
         return FALSE;
-    if (truncate("enf.enf", (off_t)n) != 0) {
+    if (truncate("enf.enf", (off_t)blocks * NUMBYTESINLOAF + bytes) != 0) {
         tl_fail("cannot truncate enf.enf");
         return FALSE;
     }
@@ -526,7 +530,7 @@ static const tl_op ops[] = {
     {"putmany", 2, 1, op_putmany},
     {"get", 1, 0, op_get},
     {"readat", 1, 0, op_readat},
-    {"truncate", 1, 0, op_truncate},
+    {"truncate", 2, 0, op_truncate},
     {"owner", 1, 0, op_owner},
     {"blockowner", 1, 2, op_blockowner},
     {"checkpoint", 0, 0, op_checkpoint},

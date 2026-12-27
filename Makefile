@@ -11,12 +11,12 @@
 #                        gets -p<N> otherwise).  enf.enf files are not
 #                        portable between values.
 #   BLOCKSIZE=512|1024|...  bytes in a disk block, XU_BLOCKSIZE (a power of
-#                        two, at least 512; default 1024, build dir gets
+#                        two, at least 512; default 2048, build dir gets
 #                        -b<N> otherwise).  Also sets the longest text crum
 #                        (GRANTEXTLENGTH), so every text crum in memory
 #                        grows with it.  enf.enf files are not portable
-#                        between values.  disk.txt's expected values
-#                        assume 1024 (docs/TODO.md item 29).
+#                        between values.  Some bounds of engine.txt
+#                        assume 2048 or less (docs/TODO.md item 29).
 #   ADDRESS_BITS=32|64   add -m32 / -m64; empty (default) = compiler's native
 #                        target.  Note: current macOS SDKs cannot link 32-bit
 #                        programs; ADDRESS_BITS=32 needs a platform that can.
@@ -92,12 +92,12 @@ else
 PLACES_TAG := -p$(PLACES)
 endif
 
-BLOCKSIZE    ?= 1024
+BLOCKSIZE    ?= 2048
 ifneq ($(shell [ "$(BLOCKSIZE)" -ge 512 ] 2>/dev/null && \
                [ $$(( $(BLOCKSIZE) & ($(BLOCKSIZE) - 1) )) -eq 0 ] && echo ok),ok)
 $(error BLOCKSIZE must be a power of two, at least 512)
 endif
-ifeq ($(BLOCKSIZE),1024)
+ifeq ($(BLOCKSIZE),2048)
 BLOCK_TAG :=
 else
 BLOCK_TAG := -b$(BLOCKSIZE)
@@ -257,7 +257,7 @@ SMALLPOOL       := memory.crum_budget=16384,memory.crum_low_water=50
 SMALLPOOL_FILES := engine.txt engine-edit.txt engine-disk.txt engine-links.txt
 
 # And again with at most 4 sons per crum (test.max_sons; the fan-out is
-# otherwise by bytes, about 40 sons in a 1 KB block, TODO 36a), so that the
+# otherwise by bytes, about 80 sons in a 2 KB block, TODO 36a), so that the
 # tests' small documents make trees of several levels, as the fan-out of 4
 # to 6 did before: splitting, cutting, recombining and levelpush are
 # exercised at every height.

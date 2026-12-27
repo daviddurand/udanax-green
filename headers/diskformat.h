@@ -20,7 +20,7 @@
 
 /* Bytes in a disk block (the unit of I/O and of allocation in enf.enf). */
 #ifndef XU_BLOCKSIZE
-#define XU_BLOCKSIZE 1024
+#define XU_BLOCKSIZE 2048
 #endif
 #define XUBUFSIZ XU_BLOCKSIZE /* the historical name */
 

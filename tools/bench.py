@@ -38,7 +38,7 @@ node; src/stats.c, "# trees").
 
 Options for run:
   --sizes small,medium,long   --budgets 3,16,64,256 (MB)
-  --blocks 1024,4096          --long-n 8000   --seed 1
+  --blocks 1024,2048          --long-n 8000   --seed 1
   --sync                      keep the syncs (wall time then includes them)
   --out FILE                  results (JSON, default bench-results.json);
                               appended to, so runs can be split up
@@ -272,7 +272,7 @@ def long_session(n, rnd):
 # ---------------------------------------------------------------------------
 
 def backend_for(block):
-    tag = "" if block == 1024 else "-b%d" % block
+    tag = "" if block == 2048 else "-b%d" % block
     path = os.path.join(ROOT, "build", "w32-anative%s-dnone-cnone" % tag, "backend")
     subprocess.run(["make", "-s", "-C", ROOT, "-j8", "DEBUG=none", "CHECK=none",
                     "BLOCKSIZE=%d" % block], check=True, stdout=subprocess.DEVNULL)
@@ -549,7 +549,7 @@ def main():
     ap.add_argument("results", nargs="?")
     ap.add_argument("--sizes", default="small,medium,long")
     ap.add_argument("--budgets", default="3,16,64,256")
-    ap.add_argument("--blocks", default="1024,4096")
+    ap.add_argument("--blocks", default="1024,2048")
     ap.add_argument("--long-n", type=int, default=8000)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--sync", action="store_true")
