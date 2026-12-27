@@ -97,21 +97,9 @@ void orglwrite(typecbc *orglcbcptr);
 void checkmodifiednotthere(typecuc *father, char *string);
 
 /* correspond.c */
-void restrictspecsetsaccordingtoispans(typetask *taskptr, typeispanset ispanset,
-                                       typespecset *specset1, typespecset *specset2);
-void restrictvspecsetovercommonispans(typetask *taskptr, typeispanset ispanset, typespecset specset,
-                                      typespecset *newspecsetptr);
-void removespansnotinoriginal(typetask *taskptr, typespecset original, typespecset *newptr);
-bool intersectspansets(typetask *taskptr, typespanset set1, typespanset set2, typespanset *set3,
-                       INT spantype);
-bool comparespans(typetask *taskptr, typespan *span1, typespan *span2, typespan **span3,
-                  INT spantype);
 bool spanintersection(typespan *aptr, typespan *bptr, typespan *cptr);
-void makespanpairset(typetask *taskptr, typeispanset ispanset, typespecset specset1,
-                     typespecset specset2, typespanpairset *pairsetptr);
-struct spanpairlist;
-void makespanpairsforispan(typetask *taskptr, tumbler *iwidth, typespecset *specset1ptr,
-                           typespecset *specset2ptr, struct spanpairlist *list);
+bool showrelationof2specsets(typetask *taskptr, typespecset version1, typespecset version2,
+                             typespanpairset *relation);
 typespanpair *makespanpair(typetask *taskptr, tumbler *doc1, tumbler *start1, tumbler *doc2,
                            tumbler *start2, tumbler *width);
 
@@ -208,8 +196,6 @@ bool insertendsetsinorgl(typetask *taskptr, tumbler *linkisaptr, INT *link, tumb
                          tumbler *threevsa, typesporglset threesporglset);
 bool findnextlinkvsa(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr);
 bool setlinkvsas(tumbler *fromvsaptr, tumbler *tovsaptr, tumbler *threevsaptr);
-bool ispansetandspecsets2spanpairset(typetask *taskptr, typeispanset ispanset, typespecset specset1,
-                                     typespecset specset2, typespanpairset *pairsetptr);
 
 /* edit.c */
 void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index);
@@ -559,10 +545,9 @@ bool findnextnlinksfromtothreesp(typetask *taskptr, typespecset fromvspecset,
                                  typeispan *orglrangeptr, typeisa *lastlinkisaptr,
                                  typelinkset *nextlinksetptr, INT *nptr);
 bool finddocscontainingsp(typetask *taskptr, typespanset ispanset, typelinkset *addresssetptr);
+void addtospanset(typetask *taskptr, typespanset *setptr, typespan *span, INT itemid);
 bool retrieveendsetsfromspanf(typetask *taskptr, typespecset specset, typespecset *fromsetptr,
                               typespecset *tosetptr, typespecset *threesetptr);
-bool retrievesporglsetinrange(typetask *taskptr, typesporglset sporglptr, typespan *whichspace,
-                              typesporglset *sporglsetptr);
 
 /* spanf2.c */
 bool isinlinklist(typelinkset linkset, typeisa *linkisaptr);
@@ -587,19 +572,19 @@ typesporglset *vspanset2sporglset(typetask *taskptr, typeisa *docisa, typevspans
                                   typesporglset *sporglsetptr, int type);
 bool link2sporglset(typetask *taskptr, typeisa *linkisa, typesporglset *sporglsetptr, INT whichend,
                     int type);
-bool linksporglset2specset(typetask *taskptr, typeisa *homedoc, typesporglset sporglset,
-                           typespecset *specsetptr, int type);
-void linksporglset2vspec(typetask *taskptr, typeisa *homedoc, typesporglset *sporglsetptr,
-                         typevspec *specptr, int type);
-void sporglset2vspanset(typetask *taskptr, typeisa *homedoc, typesporglset *sporglsetptr,
-                        typevspanset *vspansetptr, int type);
+bool linksporglset2specset(typetask *taskptr, typesporglset sporglset, typespecset *specsetptr,
+                           int type);
+void linksporglset2vspec(typetask *taskptr, typesporglset *sporglsetptr, typevspec *specptr,
+                         int type);
+void sporglset2vspanset(typetask *taskptr, typesporglset *sporglsetptr, typevspanset *vspansetptr,
+                        int type);
 void unpacksporgl(typesporglset sporglptr, tumbler *streamptr, tumbler *widthptr,
                   type2dbottomcruminfo *infoptr);
 void contextintosporgl(type2dcontext *context, tumbler *linkid, typesporgl *sporglptr, INT index);
 void sporglset2linkset(typetask *taskptr, typecuc *spanfptr, typesporglset sporglset,
                        typelinkset *linksetptr, typeispan *homeset, INT spantype);
 void sporglset2linksetinrange(typetask *taskptr, typecuc *spanfptr, typesporglset sporglset,
-                              typelinkset *linksetptr, typeispan *orglrange, INT spantype);
+                              typelinkset *linksetptr, typespan *range);
 
 /* task.c */
 void inittask(typetask *taskptr);

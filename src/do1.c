@@ -173,8 +173,8 @@ bool dofollowlink(typetask *taskptr, typeisa *linkisaptr, typespecset *specsetpt
     typesporglset sporglset;
 
     return (link2sporglset(taskptr, linkisaptr, &sporglset, whichend, NOBERTREQUIRED) &&
-            linksporglset2specset(taskptr, &((typesporgl *)sporglset)->sporgladdress, sporglset,
-                                  specsetptr, /* ECH 6-29 READBERT */ NOBERTREQUIRED));
+            linksporglset2specset(taskptr, sporglset, specsetptr,
+                                  /* ECH 6-29 READBERT */ NOBERTREQUIRED));
 }
 
 bool docreatenewdocument(typetask *taskptr, typeisa *isaptr) {
@@ -329,14 +329,8 @@ bool doretrieveendsets(typetask *taskptr, typespecset specset, typespecset *from
 
 bool doshowrelationof2versions(typetask *taskptr, typespecset version1, typespecset version2,
                                typespanpairset *relation) {
-    typeispanset version1ispans = NULL;
-    typeispanset version2ispans = NULL;
-    typeispanset commonispans = NULL;
 
-    return specset2ispanset(taskptr, version1, &version1ispans, READBERT) &&
-           specset2ispanset(taskptr, version2, &version2ispans, READBERT) &&
-           intersectspansets(taskptr, version1ispans, version2ispans, &commonispans, ISPANID) &&
-           ispansetandspecsets2spanpairset(taskptr, commonispans, version1, version2, relation);
+    return showrelationof2specsets(taskptr, version1, version2, relation);
 }
 
 /* --------------- punt line ----------------- */

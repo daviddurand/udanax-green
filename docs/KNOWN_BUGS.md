@@ -18,30 +18,16 @@ bug turns its xfail cases into XPASS errors until the prefix is removed.
 Most of what remains needs tests before it is changed: the disk
 refcount/packing code (`disk.c`, `multiloaf.c`, `corediskout.c`), the
 enfilade algorithms (`ndcuts.c`, `split.c`, `recombine.c`, `edit.c`,
-`retrie.c`, `correspond.c`) and the daemon's single-threaded, blocking I/O
+`retrie.c`) and the daemon's single-threaded, blocking I/O
 design (`bed.c`, `socketbe.c`), which needs restructuring rather than spot
 fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 8 |
 | Server robustness / security | 12 |
 | Error handling / crash consistency | 4 |
 | Informational (not bugs) | 1 |
-| **Total** | **25** |
-
-## Logic errors (8)
-
-Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
-
-- `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
-- `src/correspond.c:289` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
-- `src/do2.c:22` -- ISPAN items from the caller's specset are linked into the result in place, so a following VSPEC's ispans are written into that item's ->next, mutating the caller's list (doshowrelationof2versions reuses version1/versi...
-- `src/spanf1.c:234` -- only the FIRST spec's docisa is used as homedoc for every result below, so a multi-document specset reports wrong docs; and if the first item is an ISPANID typespan, "docisa" is read from the span's stream field via t...
-- `src/spanf2.c:33` -- the loop stops before testing the LAST element (it only compares nodes that have a successor), so a link equal to the tail -- including the only element of a one-item list -- is appended again as a duplicate.
-- `src/sporgl.c:20` -- the caller's ISPANID item is spliced into the result list in place, so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL) overwrites that item's ->next and corrupts/truncates the caller's spe...
-- `src/sporgl.c:100` -- every sporgl of the set is converted through the POOM of `homedoc` and labelled with it, because the per-sporgl address is commented out here and in linksporglset2vspec() and sporglset2vspanset().  dofollowlink() pass...
-- `src/sporgl.c:216` -- the home set is ignored: `TRUE ||` makes every call search the default range (span keys from `spantype` to `spantype + 0.100`), and findlinksfromtothree() in fns.c does not even pass the request's home set (it passes ...
+| **Total** | **17** |
 
 ## Server robustness / security (12)
 

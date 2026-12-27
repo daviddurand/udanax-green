@@ -14,14 +14,21 @@
 bool specset2sporglset(typetask *taskptr, typespecset specset, typesporglset *sporglsetptr,
                        int type) {
 
+    typeispan *ispan;
+
     *sporglsetptr = NULL;
     for (; specset; specset = (typespecset)((typeitemheader *)specset)->next) {
         if (((typeitemheader *)specset)->itemid == ISPANID) {
-            /* REVIEW(c17): the caller's ISPANID item is spliced into the result list in place,
-             * so the next "*sporglsetptr = ..." (from a following VSPECID, or the final NULL)
-             * overwrites that item's ->next and corrupts/truncates the caller's specset. */
-            *sporglsetptr = (typesporglset)specset;
-            sporglsetptr = (typesporglset *)&((typeitemheader *)specset)->next;
+            /* Fixed: the caller's I-span item was spliced into the result in
+             * place, so a following V-spec's sporgls (or the final NULL)
+             * overwrote its ->next and changed the caller's specset.  It is
+             * copied now.  (No caller reads its specset again, so nothing
+             * showed.) */
+            ispan = (typeispan *)taskalloc(taskptr, sizeof(typesporglitem));
+            movmem(specset, ispan, sizeof(typeispan));
+            ispan->next = NULL;
+            *sporglsetptr = (typesporglset)ispan;
+            sporglsetptr = (typesporglset *)&ispan->next;
         }
         else if (((typeitemheader *)specset)->itemid == VSPECID) {
 
@@ -47,18 +54,20 @@ typesporglset *vspanset2sporglset(typetask *taskptr, typeisa *docisa, typevspans
     if (!findorgl(taskptr, granf, docisa, &orgl, type)) {
         return (NULL);
     }
-    for (; vspanset; vspanset = vspanset->next) {
-        (void)vspanset2ispanset(taskptr, orgl, vspanset, &ispanset);
-        for (; ispanset; ispanset = ispanset->next) {
-            sporglset = (typesporgl *)taskalloc(taskptr, sizeof(typesporgl));
-            sporglset->itemid = SPORGLID;
-            sporglset->next = NULL;
-            movetumbler(docisa, &sporglset->sporgladdress);
-            movetumbler(&ispanset->stream, &sporglset->sporglorigin);
-            movetumbler(&ispanset->width, &sporglset->sporglwidth);
-            *sporglsetptr = (typesporglset)sporglset;
-            sporglsetptr = (typesporglset *)&sporglset->next;
-        }
+    /* Fixed: vspanset2ispanset() (permute()) converts the V-span it is given
+     * and every one after it in the chain, and it was called for each V-span,
+     * so the k-th V-span was converted k times: a V-spec of 3 spans in
+     * CREATELINK made an end of 6 pieces.  The set is converted once. */
+    (void)vspanset2ispanset(taskptr, orgl, vspanset, &ispanset);
+    for (; ispanset; ispanset = ispanset->next) {
+        sporglset = (typesporgl *)taskalloc(taskptr, sizeof(typesporgl));
+        sporglset->itemid = SPORGLID;
+        sporglset->next = NULL;
+        movetumbler(docisa, &sporglset->sporgladdress);
+        movetumbler(&ispanset->stream, &sporglset->sporglorigin);
+        movetumbler(&ispanset->width, &sporglset->sporglwidth);
+        *sporglsetptr = (typesporglset)sporglset;
+        sporglsetptr = (typesporglset *)&sporglset->next;
     }
     /* note that this returns the LAST sporgl alloced this is ok
      the returned value gets passed back to here to be used
@@ -81,31 +90,33 @@ bool link2sporglset(typetask *taskptr, typeisa *linkisa, typesporglset *sporglse
     tumblerclear(&zero);
     tumblerincrement(&zero, 0, whichend, &vspan.stream);
     tumblerincrement(&zero, 0 /*1*/, 1, &vspan.width);
-    if (context =
-            retrieverestricted((typecuc *)orgl, &vspan, V, (typespan *)NULL, I, (typeisa *)NULL)) {
-        for (c = context; c; c = c->nextcontext) {
-            sporglptr = (typesporgl *)taskalloc(taskptr, sizeof(typesporgl));
-            contextintosporgl((type2dcontext *)c, (tumbler *)NULL, sporglptr, I);
-            *sporglsetptr = (typesporglset)sporglptr;
-            sporglsetptr = (typesporglset *)&sporglptr->next;
-        }
-        contextfree(context);
-        return (TRUE);
+    /* Fixed: an end with no pieces (e.g. a link made without a three-end)
+     * was a failure, the same as a link that does not exist, so FOLLOWLINK
+     * of it replied "?"; it is now an empty set (behaviour change). */
+    *sporglsetptr = NULL;
+    context = retrieverestricted((typecuc *)orgl, &vspan, V, (typespan *)NULL, I, (typeisa *)NULL);
+    for (c = context; c; c = c->nextcontext) {
+        sporglptr = (typesporgl *)taskalloc(taskptr, sizeof(typesporgl));
+        contextintosporgl((type2dcontext *)c, (tumbler *)NULL, sporglptr, I);
+        *sporglsetptr = (typesporglset)sporglptr;
+        sporglsetptr = (typesporglset *)&sporglptr->next;
     }
-    else {
-        return (FALSE);
-    }
+    contextfree(context);
+    return (TRUE);
 }
 
-/* REVIEW(c17): every sporgl of the set is converted through the POOM of
- * `homedoc` and labelled with it, because the per-sporgl address is commented
- * out here and in linksporglset2vspec() and sporglset2vspanset().  dofollowlink()
- * passes the FIRST sporgl's document, so FOLLOWLINK of an end that spans two
- * documents (doc1 1.1+5 and doc2 1.1+3) returns doc1 twice: 1.1+5, then 1.1+3
- * looked up in doc1 -- wrong spans, or none -- and doc2 is never named.
- * (Cf. the note in spanf1.c for RETRIEVEENDSETS.) */
-bool linksporglset2specset(typetask *taskptr, typeisa *homedoc, typesporglset sporglset,
-                           typespecset *specsetptr, int type) {
+/* The specset of a link end's sporgls: each piece as a V-spec of the document
+   it was made in (consecutive pieces of one document make one V-spec), or
+   as an I-span if it was given as one.
+   Fixed: every piece was converted through the POOM of a `homedoc`
+   argument and labelled with it (the per-sporgl address was commented out
+   here and in linksporglset2vspec() and sporglset2vspanset()), and
+   dofollowlink() passed the FIRST piece's document: FOLLOWLINK of an end
+   in two documents (doc1 1.1+5, doc2 1.1+3) returned doc1 twice, the
+   second time with no spans, and never named doc2.  Each piece now goes
+   through its own document (behaviour change). */
+bool linksporglset2specset(typetask *taskptr, typesporglset sporglset, typespecset *specsetptr,
+                           int type) {
     typespecset specset;
 
     *specsetptr = NULL;
@@ -121,7 +132,7 @@ bool linksporglset2specset(typetask *taskptr, typeisa *homedoc, typesporglset sp
             movetumbler(&((typesporgl *)sporglset)->sporglwidth, &((typeispan *)specset)->width);
         }
         else {
-            linksporglset2vspec(taskptr, homedoc, &sporglset, (typevspec *)specset, type);
+            linksporglset2vspec(taskptr, &sporglset, (typevspec *)specset, type);
         }
         ((typeitemheader *)specset)->next = NULL;
         *specsetptr = specset;
@@ -132,19 +143,19 @@ bool linksporglset2specset(typetask *taskptr, typeisa *homedoc, typesporglset sp
 
 /* leaves sporglsetptr on last sporgl processed, NOT next to be processed */
 
-void linksporglset2vspec(typetask *taskptr, typeisa *homedoc, typesporglset *sporglsetptr,
-                         typevspec *specptr, int type) {
+void linksporglset2vspec(typetask *taskptr, typesporglset *sporglsetptr, typevspec *specptr,
+                         int type) {
     specptr->itemid = VSPECID;
     specptr->next = NULL;
-    movetumbler(homedoc /*&sporglset->sporgladdress*/, &specptr->docisa);
+    movetumbler(&((typesporgl *)*sporglsetptr)->sporgladdress, &specptr->docisa);
     specptr->vspanset = NULL;
-    sporglset2vspanset(taskptr, homedoc, sporglsetptr, &specptr->vspanset, type);
+    sporglset2vspanset(taskptr, sporglsetptr, &specptr->vspanset, type);
 }
 
 /* leaves sporglsetptr on last sporgl processed, NOT next to be processed */
 
-void sporglset2vspanset(typetask *taskptr, typeisa *homedoc, typesporglset *sporglsetptr,
-                        typevspanset *vspansetptr, int type) {
+void sporglset2vspanset(typetask *taskptr, typesporglset *sporglsetptr, typevspanset *vspansetptr,
+                        int type) {
     typeorgl orgl;
     typeispan ispan;
     typesporgl *sporglptr;
@@ -152,7 +163,7 @@ void sporglset2vspanset(typetask *taskptr, typeisa *homedoc, typesporglset *spor
     sporglptr = (typesporgl *)*sporglsetptr;
     /* Fixed: findorgl's result was ignored, so on failure ispan2vspanset ran on
      * an uninitialized orgl pointer.  Now nothing is added to the vspanset. */
-    if (!findorgl(taskptr, granf, homedoc /*&sporglptr->sporgladdress*/, &orgl, type))
+    if (!findorgl(taskptr, granf, &sporglptr->sporgladdress, &orgl, type))
         return;
     ispan.itemid = ISPANID;
     ispan.next = NULL;
@@ -213,47 +224,48 @@ void contextintosporgl(type2dcontext *context, tumbler *linkid, typesporgl *spor
     movetumbler(&context->contextwid.dsas[index], &sporglptr->sporglwidth);
 }
 
-/* REVIEW(c17): the home set is ignored: `TRUE ||` makes every call search the
- * default range (span keys from `spantype` to `spantype + 0.100`), and
- * findlinksfromtothree() in fns.c does not even pass the request's home set
- * (it passes NULL).  So FINDLINKSFROMTOTHREE (and the count and NEXTN
- * variants) return links whose home document is outside the home set the
- * client asked for.  The default range also leaves out links whose address
- * starts with a digit of 100 or more. */
+/* The links with an end of type `spantype` overlapping the sporgls, whose
+   address lies in one of the I-spans of `homeset`; all of them if there is
+   no home set.
+   Fixed: the home set was ignored (`TRUE ||` made every call search the
+   default range, span keys from `spantype` to `spantype + 0.100`, and
+   findlinksfromtothree() passed NULL), so FINDLINKSFROMTOTHREE and its
+   count and next-N variants returned links outside the home set; and the
+   default range left out links whose address starts with a digit of 100
+   or more.  Without a home set the whole range of `spantype` is searched
+   now (behaviour change). */
 void sporglset2linkset(typetask *taskptr, typecuc *spanfptr, typesporglset sporglset,
                        typelinkset *linksetptr, typeispan *homeset, INT spantype) {
-    typeispan nullhomeset;
+    typespan range;
 
     *linksetptr = NULL;
-    if (TRUE || !homeset) {
-        tumblerclear(&nullhomeset.stream);
-        tumblerclear(&nullhomeset.width);
-        nullhomeset.width.mantissa[0] = 100;
-        nullhomeset.next = NULL;
-        homeset = &nullhomeset;
+    if (!homeset) {
+        tumblerclear(&range.stream);
+        tumblerclear(&range.width);
+        range.stream.mantissa[0] = spantype;
+        range.width.mantissa[0] = 1;
+        range.next = NULL;
+        sporglset2linksetinrange(taskptr, spanfptr, sporglset, linksetptr, &range);
+        return;
     }
     for (; homeset; homeset = homeset->next) {
-        sporglset2linksetinrange(taskptr, spanfptr, sporglset, linksetptr, homeset, spantype);
+        prefixtumbler(&homeset->stream, spantype, &range.stream);
+        prefixtumbler(&homeset->width, 0, &range.width);
+        range.next = NULL;
+        sporglset2linksetinrange(taskptr, spanfptr, sporglset, linksetptr, &range);
     }
 }
 
+/* Add to the link set the links whose span key (span type, then link
+   address) lies in `range` and that have an end overlapping the sporgls. */
 void sporglset2linksetinrange(typetask *taskptr, typecuc *spanfptr, typesporglset sporglset,
-                              typelinkset *linksetptr, typeispan *orglrange, INT spantype) {
-    typespan range;
+                              typelinkset *linksetptr, typespan *range) {
     typecontext *context, *c;
     typeisa linksa;
 
     for (; sporglset; sporglset = (typesporglset)((typeitemheader *)sporglset)->next) {
-        if (orglrange) {
-            prefixtumbler(&orglrange->stream, spantype, &range.stream);
-            prefixtumbler(&orglrange->width, 0, &range.width);
-            context = retrieverestricted(spanfptr, (typespan *)sporglset, SPANRANGE, &range,
-                                         ORGLRANGE, (typeisa *)NULL);
-        }
-        else {
-            context = retrieverestricted(spanfptr, (typespan *)sporglset, SPANRANGE,
-                                         (typespan *)NULL, ORGLRANGE, (typeisa *)NULL);
-        }
+        context = retrieverestricted(spanfptr, (typespan *)sporglset, SPANRANGE, range, ORGLRANGE,
+                                     (typeisa *)NULL);
         for (c = context; c; c = c->nextcontext) {
             beheadtumbler(&c->totaloffset.dsas[ORGLRANGE], &linksa);
             onlinklist(taskptr, linksetptr, &linksa);

@@ -83,11 +83,13 @@ void init(bool safe) {
     requestfns[CLOSE] = myclose;
     requestfns[XACCOUNT] = xaccount;
 
+    /* Fixed: the safe mode, which every front end uses, also turned
+     * FINDNUMOFLINKSFROMTOTHREE and FINDNEXTNLINKSFROMTOTHREE off (as in the
+     * original), so they always replied "?", although they are only
+     * FINDLINKSFROMTOTHREE counted or paged.  They are on now. */
     if (safe) {
         requestfns[SOURCEUNIXCOMMAND] = nullfun;
         requestfns[NAVIGATEONHT] = nullfun;
-        requestfns[FINDNUMOFLINKSFROMTOTHREE] = nullfun;
-        requestfns[FINDNEXTNLINKSFROMTOTHREE] = nullfun;
     }
 
     ntaskorcommand = 0;

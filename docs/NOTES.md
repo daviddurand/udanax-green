@@ -131,10 +131,66 @@ remove it here.
     parsing the node, or counting the orgl crums first, would put them in
     the slab.
 
+## From TODO 40 (links and version comparison), 2026-12-26
+
+14. **Semantics settled with the user.**  What `tests/unit/data/engine-links.txt`
+    checks and `docs/algorithms.md` 5.8 and 5.9 describe:
+    - RETRIEVEENDSETS: each spanfilade hit is clipped to the I-spans asked
+      about, converted to V in each *query* document that holds it, and
+      clipped to the V-spans asked about ("most specific: a query can
+      always be broadened to a whole document"); one V-spec per document,
+      spans sorted and merged.
+    - FINDLINKSFROMTOTHREE: the home set restricts the links' addresses;
+      no home set means all links; results sorted by address, no
+      duplicates.
+    - FINDNUMOFLINKSFROMTOTHREE and FINDNEXTNLINKSFROMTOTHREE are enabled
+      (they were off in every front end); "after LASTLINK" means a greater
+      address, whether or not LASTLINK is in the result; N <= 0 gives none.
+    - SHOWRELATIONOF2VERSIONS ignores I-span items in its specsets.
+    - FOLLOWLINK of an empty end is an empty set; a link end of several
+      spans is stored once per span (fixed at the user's request).
+
+15. **Decisions taken without the user, to review.**
+    - A link records content (I-spans), not V-positions, so FOLLOWLINK and
+      RETRIEVEENDSETS report *every* place the content has in the
+      document concerned: L3's from-end, made on the first copy of
+      "world" in D3, comes back as both copies.  Inherent in the I-based
+      design rather than chosen, but it is what the tests now expect.
+    - RETRIEVEENDSETS: a hit found from an I-span item is reported as an
+      I-span, clipped to it; the I-spans follow the V-specs in the result.
+    - SHOWRELATIONOF2VERSIONS orders its pairs by the second position
+      (document, then V-position), then the first, and merges a pair into
+      *any* earlier pair it continues in both documents (not only the one
+      just before it in that order).
+    - The expected value of `relation-with-repeated-piece`
+      (`tests/unit/data/engine-edit.txt`, via
+      `tools/testgen/edit_extra.txt`) was changed: "abc" at 1.8 and "def"
+      at 1.11 of the version are the original's "abcdef" in sequence, so
+      they are one triple, 1.1 <-> 1.8 width 6, by the file's own rule.
+    - SHOWRELATIONOF2VERSIONS now costs the product of the numbers of
+      pieces (POOM crums within the V-spans asked about) of the two
+      specsets: fine for versions of a document, slow for large,
+      fragmented ones.
+    - FINDDOCSCONTAINING keeps the order in which the I-spans are
+      searched (not sorted).
+
+16. **Not done.**
+    - FOLLOWLINK's result is not sorted or merged per document as
+      RETRIEVEENDSETS's is: consecutive pieces of one document make one
+      V-spec, but a document whose pieces are not consecutive appears more
+      than once, and its V-spans are in I order.
+    - No test has a link whose address starts with a digit of 100 or more
+      (the range the old default home set left out); such addresses are
+      hard to make.
+    - Links already in an `enf.enf` whose ends were V-specs of several
+      spans keep their repeated pieces.
+    - TODO 31 (the spanfilade only grows, so FINDDOCSCONTAINING and the
+      link searches also see content that has been deleted) is unchanged.
+
 ## Open questions
 
 Decisions still to be made, raised by the notes above (numbers 1 to 6
-refer to the TODO 39 section).
+refer to the TODO 39 section, 7 to 9 to the TODO 40 section).
 
 1. **Should recombine read reaped sons in to merge fragments?**  The
    costs and savings are in note 1.  Always, never, or only when the
@@ -158,3 +214,13 @@ refer to the TODO 39 section).
    editing documents that have links (note 6); if crums holding both text
    and links keep being split and merged again, keep `recombinepm()` from
    merging across the subspace boundary.
+7. **Are the decisions of note 15 right?**  In particular: report every
+   place linked content has in a document (FOLLOWLINK, RETRIEVEENDSETS),
+   or only the places that were linked -- which the I-based link store
+   cannot tell apart today; and the order and merging of
+   SHOWRELATIONOF2VERSIONS's pairs.
+8. **Should FOLLOWLINK sort and merge its result per document**, as
+   RETRIEVEENDSETS does (note 16)?
+9. **Is SHOWRELATIONOF2VERSIONS's cost acceptable** (note 15), or should
+   it look up one version's pieces in the other's POOM by I-span instead
+   of comparing every pair of pieces?

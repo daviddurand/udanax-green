@@ -254,7 +254,7 @@ $(UNIT_OBJ_DIR)/%.o: $(UNIT_DIR)/%.c | $(UNIT_OBJ_DIR)
 # left out too: its large-document scenarios lost text under a small budget,
 # fixed since -- the note at subtreewriterecurs().)
 SMALLPOOL       := memory.crum_budget=16384,memory.crum_low_water=50
-SMALLPOOL_FILES := engine.txt engine-edit.txt engine-disk.txt
+SMALLPOOL_FILES := engine.txt engine-edit.txt engine-disk.txt engine-links.txt
 
 # And again with at most 4 sons per crum (test.max_sons; the fan-out is
 # otherwise by bytes, about 40 sons in a 1 KB block, TODO 36a), so that the
@@ -262,7 +262,7 @@ SMALLPOOL_FILES := engine.txt engine-edit.txt engine-disk.txt
 # to 6 did before: splitting, cutting, recombining and levelpush are
 # exercised at every height.
 NARROW          := test.max_sons=4
-NARROW_FILES    := engine.txt engine-edit.txt engine-disk.txt engine-crash.txt
+NARROW_FILES    := engine.txt engine-edit.txt engine-disk.txt engine-crash.txt engine-links.txt
 
 # Shell fragment: run every unit-test driver on its data files (GROUP.txt
 # and GROUP-*.txt) and set $status to the worst driver exit status: 0 =

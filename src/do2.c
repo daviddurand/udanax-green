@@ -11,23 +11,29 @@
 
 #include "xanadu.h"
 
+/* The I-spans of a specset, in its order: I-span items as they are (copied),
+   V-specs converted through their documents.  The caller's specset is not
+   changed.
+   Fixed: I-span items were linked into the result in place, and
+   vspanset2ispanset() returns the pointer it was given, not the end of
+   what it added; so a V-spec followed by an I-span item lost its I-spans
+   (RETRIEVEV of "hello" (v) then "abc" (s) returned only "abc", and
+   FINDDOCSCONTAINING missed documents), an I-span item followed by a V-spec
+   read the V-spec as an I-span, and the caller's list was changed. */
 bool specset2ispanset(typetask *taskptr, typespec *specset, typeispanset *ispansetptr, int type) {
     typeorgl docorgl;
+    typeispan *ispan;
 #if DEBUG_FEBE
     typeispanset *save = ispansetptr;
 #endif
 
     *ispansetptr = NULL;
     for (; specset; specset = (typespec *)((typeitemheader *)specset)->next) {
-        /* REVIEW(c17): possible: ISPAN items from the caller's specset are
-           linked into the result in place, so a following VSPEC's ispans
-           are written into that item's ->next, mutating the caller's list
-           (doshowrelationof2versions reuses version1/version2 afterwards);
-           and if a trailing VSPEC yields no ispans, ->next still points at
-           the VSPEC, which then is treated as an ispan. */
         if (((typeitemheader *)specset)->itemid == ISPANID) {
-            *ispansetptr = (typeispanset)specset;
-            ispansetptr = (typeispanset *)&((typeitemheader *)specset)->next;
+            ispan = (typeispan *)taskalloc(taskptr, sizeof(typeispan));
+            movmem(specset, ispan, sizeof(typeispan));
+            ispan->next = NULL;
+            *ispansetptr = ispan;
         }
         else if (((typeitemheader *)specset)->itemid == VSPECID) {
             /* Fixed: a client-supplied zero docisa reached qerror(), which
@@ -39,12 +45,14 @@ bool specset2ispanset(typetask *taskptr, typespec *specset, typeispanset *ispans
 #endif
                 return (FALSE);
             }
-            if (!(findorgl(taskptr, granf, &((typevspec *)specset)->docisa, &docorgl, type) /*BERT*/
-                  && (ispansetptr = vspanset2ispanset(
-                          taskptr, docorgl, ((typevspec *)specset)->vspanset, ispansetptr)))) {
+            if (!findorgl(taskptr, granf, &((typevspec *)specset)->docisa, &docorgl, type) /*BERT*/
+                || !vspanset2ispanset(taskptr, docorgl, ((typevspec *)specset)->vspanset,
+                                      ispansetptr)) {
                 return (FALSE); /*zzzz*/
             }
         }
+        while (*ispansetptr)
+            ispansetptr = &(*ispansetptr)->next;
     }
 #if DEBUG_FEBE
     fooitemset("specset2ispanset\nISPANSET\n", (typeitemset)(*save));
@@ -170,31 +178,5 @@ bool setlinkvsas(tumbler *fromvsaptr, tumbler *tovsaptr, tumbler *threevsaptr) {
         tumblerincrement(threevsaptr, 0, 3, threevsaptr);
         tumblerincrement(threevsaptr, 1, 1, threevsaptr);
     }
-    return (TRUE);
-}
-
-bool ispansetandspecsets2spanpairset(typetask *taskptr, typeispanset ispanset, typespecset specset1,
-                                     typespecset specset2, typespanpairset *pairsetptr) {
-#if DEBUG_FEBE
-    fprintf(stderr, "entering ispansetandspecsets2spanpairset\n");
-#endif
-    if (ispanset == NULL) {
-        *pairsetptr = NULL;
-#if DEBUG_FEBE
-        fprintf(stderr, "ispanset NULL, no relation\n");
-#endif
-    }
-    else {
-        restrictspecsetsaccordingtoispans(taskptr, ispanset, &specset1, &specset2);
-        makespanpairset(taskptr, ispanset, specset1, specset2, pairsetptr);
-#if DEBUG_FEBE
-        foo("after makespanpairset\n");
-        if (debug)
-            dumpspanpairset(*pairsetptr);
-#endif
-    }
-#if DEBUG_FEBE
-    fprintf(stderr, "leaving ispansetandspecsets2spanpairset\n");
-#endif
     return (TRUE);
 }
