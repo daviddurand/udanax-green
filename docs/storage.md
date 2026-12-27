@@ -35,7 +35,8 @@ so.
   its sons' node itself, **inline** (TODO 41).  An apex has no block of
   its own.
 * **Block** -- the unit of I/O and allocation in `enf.enf`,
-  `XU_BLOCKSIZE` bytes (1024; `headers/diskformat.h`).
+  `XU_BLOCKSIZE` bytes (2048 since TODO 37's measurements, 1024 before;
+  `headers/diskformat.h`).
 * **Disk pointer** (`typediskloafptr`) -- a block number.
 * **Humber** -- the variable-length integer encoding used inside nodes
   (`src/tumbleari.c`).  It holds at most 32 bits.
@@ -307,8 +308,12 @@ there is no size limit but the device's (and 2^31 blocks).  Each new node
 takes a block of its own from it (`writenewnode()`).  (Until TODO 36b
 `partialdiskalloc()` packed small loaves into fresh blocks of their owner,
 from in-memory tables of partly filled blocks, bucketed by free space.)
-TODO 37 will take each checkpoint's blocks as one contiguous run instead
-of the lowest free ones.
+So a checkpoint's blocks are scattered over the whole file: in the
+medium edits with 1 KB blocks, 13 blocks in 11 runs spread over 60% of
+it.  Taking them as
+one contiguous run instead (TODO 37) was measured and deferred: without a
+cleaner it costs two to five times the file (section 2.11, "Where each
+checkpoint's blocks go").
 
 ### 2.7 Space accounting and the space map
 
@@ -729,7 +734,12 @@ crums looked at and families freed); peak and
 final crum memory -- and a summary at exit with the totals, the longest
 reap and request, peak crum memory, the peak RSS and the CPU time
 (`src/stats.c`; the counters are always compiled, and with no file cost a
-test per request).  `disk.unsafe_nosync = true` skips the syncs: they take
+test per request).  Since TODO 37 each line also says where the blocks
+the request wrote went -- how many (nodes and space-map pages), in how
+many runs of consecutive numbers, over what span, and in how many 4 KB
+and 16 KB pages of the file -- and how much of the file is free, in how
+many stretches; the summary adds histograms of the runs, of the gaps
+between them and of the free stretches (`# layout`).  `disk.unsafe_nosync = true` skips the syncs: they take
 7 to 11 ms per changing request here, which would make production-size
 runs take hours and hide the engine's own costs.  Unless stated
 otherwise the numbers below are without the syncs.
@@ -1107,7 +1117,92 @@ MB, `enf.enf` MB):
   size, 27% fewer blocks written per checkpoint, fewer reads), but 1 KB
   has the least CPU (long session 1.2 s against 1.9) and the fewest bytes
   written per checkpoint (9 KB against 13); the block size is chosen again
-  after TODO 37, which makes a checkpoint one sequential write.
+  after TODO 37, which makes a checkpoint one sequential write.  (It was,
+  below: 2 KB.)
+
+**Where each checkpoint's blocks go (TODO 37)**, measured on 2026-12-26
+(64 MB budget, without the syncs; the crum budget does not change the
+layout).  `diskalloc()` takes the lowest free block, so every block a
+checkpoint frees is refilled by the next one, wherever it is:
+
+* **Scattered**: a checkpoint writes 1.1 to 1.9 blocks per run of
+  consecutive numbers at every block size; almost none is one run (0 to
+  0.5%; 5.6% in the medium load at 8 KB).  In the medium edits at 1 KB a
+  checkpoint's 12.8 blocks are in 10.7 runs spread over 13,700 of the
+  file's 21,900 blocks, the gaps between them evenly spread from 1 to
+  16,000 blocks: no locality at any scale.
+* **Dense**: after a checkpoint 0.1 to 3% of the file is free (more in the
+  long session, whose file is small), in stretches of 1 to 3 blocks; the
+  longest at the end of any session is 7.
+
+A prototype (kept unmerged on the branch
+`todo-37-run-allocator-prototype`, not run through the tests) took each
+checkpoint's blocks as a run: in the first free stretch of at least G
+blocks, else at the end of the file, continuing in another stretch when
+one ran out, and reusing at once the run's blocks that died before the
+checkpoint.  The medium edits:
+
+| medium edit | KB/ckpt | runs/ckpt | 4 KB pages/ckpt | 16 KB pages/ckpt | `enf.enf` |
+|---|---|---|---|---|---|
+| 1 KB, lowest free | 12.8 | 10.7 | 10.9 | 9.1 | 1.0 |
+| 1 KB, runs, G = 2 | 13.5 | 5.9 | -- | -- | 1.5 |
+| 1 KB, runs, G = 4 | 12.8 | 3.1 | 5.4 | 3.5 | 2.0 |
+| 1 KB, runs, G = 8 | 12.6 | 1.7 | 4.4 | 2.4 | 2.9 |
+| 1 KB, runs, G = 16 | 13.1 | 1.1 | -- | -- | 4.7 |
+| 1 KB, runs, G = most of the last 8 | 12.5 | 1.1 | -- | -- | 5.5 |
+| 1 KB, always at the end | 11.8 | 1.0 | -- | -- | 17.4 |
+| 2 KB, lowest free | 15.3 | 7.1 | 7.4 | 6.7 | 1.0 |
+| 4 KB, lowest free | 29.2 | 6.7 | 7.3 | 6.6 | 1.2 |
+| 4 KB, runs, G = 8 | 29.2 | 1.2 | 7.3 | 2.7 | 3.9 |
+
+(`enf.enf` at the end, as a multiple of 1 KB with the lowest free block,
+21,933 blocks; pages are the distinct 4 KB and 16 KB pages of the file
+among the blocks written.)  The small, medium-load and long sessions have
+the same shape.
+
+* **The file grows**: each halving of the runs per checkpoint costs about
+  half the file again, all of it free -- in stretches shorter than G, so
+  no run starts in them.  Free space that no checkpoint uses is not given
+  back to the drive either (no TRIM), so to an SSD it is live data.
+* **Why**: block lifetimes vary within a checkpoint.  Of the blocks freed
+  in the medium edits, 65% of upper nodes' and space-map blocks but only
+  5% of leaves' die at the next checkpoint or the one after; the rest
+  live on, with a long tail.  So a run never dies whole: what survives
+  breaks it into short holes.  Separating them (leaves in a run of their
+  own, `disk.alloc_split` in the prototype) did not help: the same file
+  for the same G, and two runs per checkpoint -- a third of the upper
+  nodes outlive the next checkpoint too.  Free space could only be kept
+  in long stretches by a **cleaner** that moves the live blocks out of
+  mostly empty regions (the segment cleaning of log-structured file
+  systems), or the file could punch holes for free stretches so the drive
+  learns of them; both are larger changes.
+* **What contiguity buys**: an SSD's translation layer maps pages one by
+  one and writes them in the order they come, so a checkpoint's pages land
+  together in flash whatever their block numbers.  What the numbers decide
+  is how many file-system pages a checkpoint dirties: with 1 KB blocks
+  each scattered block costs a 4 KB page, so runs halve the 4 KB pages
+  written (10.9 to 5.4 at G = 4); with 4 KB blocks, already a page each,
+  runs change nothing there.  2 KB blocks with the lowest free block cut
+  them by a third (7.4) at no cost in size.
+* **Decided with the user**: the allocator stays as it is; TODO 37 stays
+  open, for a cleaner or hole punching.
+
+**The block size, chosen again** (the same runs, lowest free block):
+
+| | 1 KB | 2 KB | 4 KB | 8 KB |
+|---|---|---|---|---|
+| medium edit: 4 KB pages / KB written per checkpoint | 10.9 / 12.8 | 7.4 / 15.3 | 7.3 / 29.2 | 6.5 / 51.7 |
+| medium edit: CPU s, block reads | 1.70, 3,019 | 1.57, 2,442 | 1.89, 2,240 | 2.67, 2,090 |
+| medium load: CPU s | 3.24 | 3.68 | 4.45 | 6.26 |
+| long: CPU s | 1.30 | 1.99 | 2.20 | 3.01 |
+| medium read-cold: block reads | 15,502 | 9,442 | 6,016 | 4,011 |
+| `enf.enf` after the medium edits, MB | 22.5 | 21.9 | 25.8 | 33.9 |
+
+Decided with the user: **2 KB**.  It writes a third fewer 4 KB pages per
+checkpoint than 1 KB, reads 19 to 39% fewer blocks and makes the smallest
+file, for 14% more CPU in the load and 53% in the long single-document
+session (1.3 s against 2.0 for 8,000 inserts); 4 KB writes no fewer
+pages than 2 KB, with a larger file and more CPU.
 
 ## 3. The design we are moving to
 
@@ -1305,10 +1400,11 @@ seconds.  Decided with the user and built:
   the tests for pins and reservations start to matter.
 
 **Sizes.**  Tests keep small sizes, which exercise splitting and reaping
-(a 16 KB crum budget, 1 KB blocks); the production-size benchmarks
+(a 16 KB crum budget, 2 KB blocks); the production-size benchmarks
 (section 2.11) are the baselines.  From them the crum budget became 64 MB
-and the low-water mark 98%; the block size stays 1 KB until this layout
-(TODO 36b) changes what a block holds.  They are re-run after each change
+and the low-water mark 98%, and the block size 2 KB once one node per
+block (TODO 36b) and the measurements of TODO 37 had settled what a
+checkpoint's writes cost.  They are re-run after each change
 to allocation or layout (TODO 35, 36a, 36b, 37), since each moves the
 best sizes.
 
@@ -1321,9 +1417,11 @@ For a copy-on-write tree that means: a block size matching the device's
 write unit (likely 4 KB, perhaps 8 to 16 KB on QLC drives -- smaller
 blocks save no wear, larger ones write more per update, while depth falls
 only logarithmically; measured once (section 2.11), to be measured again
-after TODO 36b); each checkpoint's blocks
-written contiguously, so that they fill pages together and die together
-(TODO 37); and fewer syncs, since each one flushes the drive's cache --
+after TODO 36b); few file-system pages dirtied per checkpoint -- either
+blocks of a page each, or each checkpoint's blocks written contiguously
+(TODO 37; measured in section 2.11: since the translation layer already
+groups a checkpoint's pages by time, contiguity saves partial pages, and
+without a cleaner it costs free space); and fewer syncs, since each one flushes the drive's cache --
 group commit (TODO 4) is the main lever for both wall time and wear.
 Torn writes need nothing new: blocks go to fresh places, and the slot has
 a checksum and is written after a sync.
@@ -1345,7 +1443,7 @@ in one step and one format change (format 7), the apex in its father's
 record and one node per block, with the slab per node and
 variable-length text (done, TODO 36b: section 2 describes it, the
 measurements are in section 2.11); then each checkpoint's blocks allocated
-contiguously (TODO 37).  Fan-out by
+contiguously (TODO 37: measured and deferred, section 2.11).  Fan-out by
 bytes comes before the layout change so that the balancing change -- in
 the code where most of the crashes fixed so far were -- lands while the
 disk layout is unchanged.

@@ -38,7 +38,7 @@ node; src/stats.c, "# trees").
 
 Options for run:
   --sizes small,medium,long   --budgets 3,16,64,256 (MB)
-  --blocks 1024,4096          --long-n 8000   --seed 1
+  --blocks 1024,2048          --long-n 8000   --seed 1
   --sync                      keep the syncs (wall time then includes them)
   --out FILE                  results (JSON, default bench-results.json);
                               appended to, so runs can be split up
@@ -272,7 +272,7 @@ def long_session(n, rnd):
 # ---------------------------------------------------------------------------
 
 def backend_for(block):
-    tag = "" if block == 1024 else "-b%d" % block
+    tag = "" if block == 2048 else "-b%d" % block
     path = os.path.join(ROOT, "build", "w32-anative%s-dnone-cnone" % tag, "backend")
     subprocess.run(["make", "-s", "-C", ROOT, "-j8", "DEBUG=none", "CHECK=none",
                     "BLOCKSIZE=%d" % block], check=True, stdout=subprocess.DEVNULL)
@@ -287,10 +287,14 @@ def parse_stats(path):
             line = line.rstrip("\n")
             if line.startswith("# summary"):
                 summary.update(kv.split("=") for kv in line.split()[2:])
+            elif line.startswith("# layout"):
+                summary.update(kv.split("=") for kv in line.split()[2:])
             elif line.startswith("# trees"):
                 summary.update(kv.split("=") for kv in line.split()[2:])
             elif line.startswith("# xanadu stats:"):
                 config = dict(kv.split("=") for kv in line.split()[3:])
+            elif line.startswith("#"):
+                continue
             elif header is None:
                 header = line.split("\t")
             else:
@@ -326,6 +330,35 @@ def run_backend(backend, data, cwd, budget, sync, extra):
                 enf=os.path.getsize(os.path.join(cwd, "enf.enf")))
 
 
+def layout(rows, sm, cfg):
+    """Where the checkpoints' blocks went (stats.c: wruns, wspan, free_*,
+    "# layout"): runs of consecutive blocks per checkpoint, the gaps
+    between them, and the free stretches of enf.enf."""
+    ckpts = [x for x in rows if x.get("wruns", 0) > 0]
+    if not ckpts:
+        return {}
+    blocks = sum(x["wblocks"] for x in ckpts)
+    runs = sum(x["wruns"] for x in ckpts)
+    hist = {}
+    for k, v in sm.items():
+        name, _, size = k.rpartition("_")
+        if name in ("wrun", "wgap", "freeckpt", "freeend"):
+            hist.setdefault(name, {})[int(size)] = int(v)
+    return dict(
+        ckpts=len(ckpts), blocks_per_ckpt=blocks / len(ckpts), runs_per_ckpt=runs / len(ckpts),
+        blocks_per_run=blocks / runs,
+        kb_per_ckpt=blocks * int(cfg.get("blocksize", 1024)) / 1024 / len(ckpts),
+        pages4k_per_ckpt=sum(x.get("w4k", 0) for x in ckpts) / len(ckpts),
+        pages16k_per_ckpt=sum(x.get("w16k", 0) for x in ckpts) / len(ckpts),
+        one_run_pct=100.0 * sum(1 for x in ckpts if x["wruns"] == 1) / len(ckpts),
+        span_per_ckpt=sum(x["wspan"] for x in ckpts) / len(ckpts),
+        free_ext_mean=sum(x["free_ext"] for x in ckpts) / len(ckpts),
+        free_pct_mean=sum(100.0 * x["free_blocks"] / x["highwater"] for x in ckpts) / len(ckpts),
+        highwater=int(sm.get("highwater", 0)), free_ext=int(sm.get("free_ext", 0)),
+        free_blocks=int(sm.get("free_blocks", 0)), free_max=int(sm.get("free_max", 0)),
+        hist=hist)
+
+
 def summarize(r):
     rows, sm = r["rows"], r["summary"]
     changing = [x for x in rows if x["ckpt_us"] > 0]
@@ -357,6 +390,7 @@ def summarize(r):
         crum_end_mb=(rows[-1]["crum_after"] / 1e6) if rows else 0,
         rss_mb=int(sm.get("max_rss", 0)) / 1e6, enf_mb=r["enf"] / 1e6,
         byreq={k: dict(n=v[0], mean_us=v[1] / v[0], reads=v[2]) for k, v in byreq.items()},
+        layout=layout(rows, sm, r["config"]),
         trees={k: int(v) for k, v in sm.items()
                if k.endswith("_height") or k.endswith("_height_max") or k.endswith("_nodes")
                or k.endswith("_sons")},
@@ -450,6 +484,7 @@ def report(path):
             print("|" + "---|" * len(cols))
         print("| " + " | ".join(fmt % x[k] for (c, fmt), k in zip(cols, keys)) + " |"
               + (" ERROR: %s" % x["error"][:80] if x["error"] else ""))
+    report_layout(results)
     shaped = [x for x in results if x.get("trees")]
     if shaped:
         # The trees in memory at the end of each session (stats.c: "# trees"):
@@ -473,13 +508,48 @@ def report(path):
                   for e in ("gran", "span", "poom"))))
 
 
+def histtext(h):
+    return " ".join("%s:%d" % (k, h[k]) for k in sorted(h, key=int)) if h else "--"
+
+
+def report_layout(results):
+    laid = [x for x in results if x.get("layout")]
+    if not laid:
+        return
+    print("\nWhere each checkpoint's blocks go (nodes and space map; runs of consecutive "
+          "block numbers):\n")
+    print("| size | phase | settings | sync | block | budget MB | checkpoints | blocks/ckpt | runs/ckpt "
+          "| blocks/run | one run % | KB/ckpt | 4K pages/ckpt | 16K pages/ckpt | span/ckpt | free stretches (mean) | free % (mean) "
+          "| blocks at end | free at end | longest free |")
+    print("|" + "---|" * 20)
+    for x in laid:
+        l = x["layout"]
+        print("| %s | %s | %s | %s | %d | %d | %d | %.1f | %.1f | %.2f | %.1f | %.1f | %.1f | %.1f | %.0f | %.1f | %.1f "
+              "| %d | %d | %d |" % (
+                  x["size"], x["phase"], x["settings"], "yes" if x["sync"] else "no", x["block"],
+                  x["budget_mb"], l["ckpts"], l["blocks_per_ckpt"], l["runs_per_ckpt"],
+                  l["blocks_per_run"], l["one_run_pct"], l.get("kb_per_ckpt", 0),
+                  l.get("pages4k_per_ckpt", 0), l.get("pages16k_per_ckpt", 0), l["span_per_ckpt"], l["free_ext_mean"],
+                  l["free_pct_mean"], l["highwater"], l["free_blocks"], l["free_max"]))
+    print("\nHistograms (K:N = N sizes from K to 2K-1 blocks): runs written, gaps between "
+          "the runs of a checkpoint, free stretches after each checkpoint and at the end:\n")
+    print("| size | phase | settings | block | budget MB | runs | gaps | free (each ckpt) "
+          "| free (end) |")
+    print("|" + "---|" * 9)
+    for x in laid:
+        h = x["layout"]["hist"]
+        print("| %s | %s | %s | %d | %d | %s | %s | %s | %s |" % (
+            x["size"], x["phase"], x["settings"], x["block"], x["budget_mb"], histtext(h.get("wrun")),
+            histtext(h.get("wgap")), histtext(h.get("freeckpt")), histtext(h.get("freeend"))))
+
+
 def main():
     ap = argparse.ArgumentParser(usage=__doc__)
     ap.add_argument("cmd", choices=["run", "report"])
     ap.add_argument("results", nargs="?")
     ap.add_argument("--sizes", default="small,medium,long")
     ap.add_argument("--budgets", default="3,16,64,256")
-    ap.add_argument("--blocks", default="1024,4096")
+    ap.add_argument("--blocks", default="1024,2048")
     ap.add_argument("--long-n", type=int, default=8000)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--sync", action="store_true")

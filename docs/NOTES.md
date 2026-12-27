@@ -79,7 +79,8 @@ remove it here.
    0.25 s and `fitsubtree()` 0.05 to 0.14 s.  One node per block writes
    about half as many blocks again per checkpoint as loaves did (small
    nodes no longer share a block).  TODO 37 (a contiguous run per
-   checkpoint) would allow one `pwritev()` per checkpoint.
+   checkpoint) would allow one `pwritev()` per checkpoint; measured and
+   deferred (`docs/storage.md` 2.11).
 
 8. **RSS with small budgets.**  With slabs (TODO 36b) the peak RSS of the
    long session with a 3 MB budget is 13 MB instead of 8 (crum memory

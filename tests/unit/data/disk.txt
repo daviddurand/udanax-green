@@ -20,15 +20,16 @@
 #   step that is expected to abort or crash last in its scenario: the rest
 #   of the scenario cannot run after it.
 #
-# LAYOUT of a new enf.enf (both word sizes; the file assumes 1 KB blocks):
+# LAYOUT of a new enf.enf (both word sizes, any block size: file sizes are
+# in blocks):
 # blocks 0 and 1 are the two checkpoint slots; diskalloc() hands out the
 # lowest free block from 2 up, or grows the file.  Every block that holds a
 # node holds exactly one: the block's owner (1 byte for the granfilade and
 # the spanfilade, an address for a document), then the node.  A disk pointer
 # is the block number.  A node always goes into a NEW block, which is fresh
 # until the next checkpoint; a committed block is never written.  The space
-# map has one bit for each block that holds a node, in leaves of 8096
-# blocks (mapgeometry makes smaller ones).  A checkpoint writes the fresh
+# map has one bit for each block that holds a node, in leaves of 16288
+# blocks with 2 KB blocks, 8096 with 1 KB (mapgeometry makes smaller ones).  A checkpoint writes the fresh
 # node blocks, then the space-map blocks that changed into the lowest free
 # blocks (before freeing the ones they replace), then the slot; a checkpoint
 # that changes nothing writes no map block.  A block below the high-water
@@ -49,7 +50,7 @@
 #   sequence N              the checkpoint sequence number
 #   corruptslot N           overwrite checkpoint slot N (0 or 1) with
 #                           garbage
-#   filesize N              size of enf.enf in bytes
+#   filesize N              size of enf.enf in blocks (a whole number)
 #   alloc N                 diskalloc() returns block N
 #   allocmany COUNT N       COUNT diskalloc()s, the last returns block N
 #   free N                  diskfree(N)
@@ -75,7 +76,7 @@
 #                           block B records OWNER, and its node starts at
 #                           byte OFFSET (the length of the owner: 1 for
 #                           granf and spanf)
-#   truncate BYTES          cut enf.enf to BYTES bytes
+#   truncate BLOCKS BYTES   cut enf.enf to BLOCKS blocks and BYTES bytes
 #   checkpoint              writecheckpoint(): the fresh blocks become
 #                           committed, the dead committed blocks are freed
 #   kill NAME               spacekillblock(): NAME's node is dead (a fresh
@@ -96,7 +97,7 @@
 scenario new-file
     open new
     sequence 1
-    filesize 2048                   # slot 1 (block 1, a whole block) is the last thing written
+    filesize 2                      # slot 1 (block 1, a whole block) is the last thing written
     good 0 false                    # the slots are never "good"
     good 1 false
     good 2 false
@@ -239,7 +240,7 @@ scenario close-writes-a-checkpoint
     put A 100 2
     close
     sequence 2
-    filesize 4096                   # blocks 0 to 3: the map is block 3
+    filesize 4                      # blocks 0 to 3: the map is block 3
 end
 
 # Opening uses the valid slot with the higher sequence number; a damaged
@@ -267,8 +268,8 @@ scenario no-valid-slot
     reopen abort
 end
 
-# With 1 KB blocks a leaf of the space map holds one bit for each of 8096
-# blocks, so 300 nodes need one map block, a leaf that is the root.
+# A leaf of the space map holds one bit for each of 8096 blocks (1 KB
+# blocks) or more, so 300 nodes need one map block, a leaf that is the root.
 scenario many-blocks-survive-reopen
     open new
     putmany 300 600 2
@@ -749,14 +750,14 @@ scenario free-tail-is-cut
     put B 100 3
     put C 100 4
     checkpoint                      # nodes in 2-4, the map in 5
-    filesize 6144
+    filesize 6
     kill C
     kill B
     checkpoint                      # the new map in 6 (3 and 4 are still in use), then 3, 4 and 5 freed
-    filesize 7168                   # 6, the map, is the last block in use: nothing to cut
+    filesize 7                      # 6, the map, is the last block in use: nothing to cut
     put D 100 3
     checkpoint                      # the map in 4, then 6 freed: blocks 5 and 6 cut
-    filesize 5120
+    filesize 5
     good 5 false
     alloc 5                         # the file grows again
     close
@@ -878,7 +879,7 @@ scenario truncated-node-block
     checkpoint                      # map in 5, 3 freed
     kill A
     checkpoint                      # map in 3; 5 and A's block 2 freed
-    truncate 4596                   # part of block 4
+    truncate 4 500                  # part of block 4
     reopen existing
     dropcache
     get B abort
@@ -888,7 +889,7 @@ scenario truncated-space-map
     open new
     put A 100 2
     close                           # map in 3
-    truncate 3172
+    truncate 3 100
     reopen abort
 end
 

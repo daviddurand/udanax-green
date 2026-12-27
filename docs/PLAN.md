@@ -8,7 +8,6 @@ changes how storage is allocated or laid out (TODO 35, 36a, 39, 36b, 41, 37), re
 the production-size benchmarks and revisit the default sizes (TODO 36).
 
 
-1. Allocate each checkpoint's fresh blocks contiguously (TODO 37)
 1.5. evaluate TODO 16 for feasibility.
 2. Stop: audit error statuses so clean failures and aborts can be told apart (TODO 3)
 3. Request log with replay; less frequent checkpoints (TODO 4)

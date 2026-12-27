@@ -12,6 +12,7 @@
 #include <unistd.h>
 #include "crum.h"
 #include "coredisk.h"
+#include "stats.h"
 void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber);
 
 /* Was "extern INT errno;", which declared a separate variable instead of the
@@ -29,6 +30,8 @@ bool diskwritesforbidden = FALSE;
 void (*diskwriteobserver)(INT block) = NULL;
 
 void diskwritehook(INT block) {
+    if (block >= FIRSTDATABLOCK)
+        statsblockwritten(block); /* not the checkpoint slots */
     if (diskwriteobserver)
         diskwriteobserver(block);
     if (diskwritesforbidden)

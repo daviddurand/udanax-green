@@ -22,7 +22,7 @@ Requires GNU Make and a C17 compiler (clang or gcc).
     make sanitize        # 'make check' built with -fsanitize=address,undefined
     make WORD_BITS=64    # 64-bit INT
     make PLACES=11       # tumblers of 11 digits (default 16)
-    make BLOCKSIZE=4096  # 4 KB disk blocks (default 1024)
+    make BLOCKSIZE=4096  # 4 KB disk blocks (default 2048)
     make check-linux     # gcc + all tests in a native Linux container (Docker)
     make check32         # the same with 32-bit addresses (i386, emulated: slow)
     make ADDRESS_BITS=32 # add -m32 (needs a platform that can link 32-bit)
@@ -35,7 +35,7 @@ Requires GNU Make and a C17 compiler (clang or gcc).
 
 Each configuration builds into its own directory,
 `build/w<WORD_BITS>-a<ADDRESS_BITS|native>/` (with `-p<PLACES>` unless
-`PLACES` is 16, `-b<BLOCKSIZE>` unless `BLOCKSIZE` is 1024, a `-san` suffix for `SANITIZE=1`, which `make sanitize` sets, and `-d<DEBUG>-c<CHECK>` unless
+`PLACES` is 16, `-b<BLOCKSIZE>` unless `BLOCKSIZE` is 2048, a `-san` suffix for `SANITIZE=1`, which `make sanitize` sets, and `-d<DEBUG>-c<CHECK>` unless
 both are `all`), so they can coexist.
 
 ### Debugging output and consistency checks
@@ -77,12 +77,12 @@ unexpected results, add `KNOWN_BUGS_OK=1`:
   values.  Unit-test cases for a particular value carry a `pN` prefix
   (`tests/unit/README.md`).
 * **Block size** (`XU_BLOCKSIZE`, `headers/diskformat.h`, set by
-  `BLOCKSIZE=512|1024|...`, a power of two, default 1024): the size of a
+  `BLOCKSIZE=512|1024|...`, a power of two, default 2048): the size of a
   disk block of `enf.enf`, which holds one node of an enfilade, and so
-  also sets the fan-out and the longest text crum (`GRANTEXTLENGTH`, 869
-  bytes with 1 KB blocks; text in memory takes only its length).  Files
-  are not portable between values.  `disk.txt`'s expected values assume
-  1024 (TODO 29).
+  also sets the fan-out and the longest text crum (`GRANTEXTLENGTH`,
+  1,893 bytes with 2 KB blocks, 869 with 1 KB; text in memory takes only
+  its length).  Files are not portable between values.  The tests pass
+  at 1, 2 and 4 KB; at 512 some do not (TODO 29).
 * **Address size** (`XU_ADDRESS_BITS`): detected from the compiler target;
   `ADDRESS_BITS=32|64` adds `-m32`/`-m64`.  Current macOS SDKs cannot link
   32-bit programs, so 32-bit-address builds must be done elsewhere (e.g. an

@@ -105,12 +105,9 @@ in the middle of a request (item 2), are done: see docs/storage.md
 14. **Raise the default sizes** chosen for 1980s machines.  The crum
     budget is done (64 MB and a low-water mark of 98%, from the
     production-size benchmarks, `docs/storage.md` section 2.11).  Left:
-    the disk block size (`XU_BLOCKSIZE`, 1 KB; `make BLOCKSIZE=N`), which
-    also limits crum size (item 29): measured again after item 36b and
-    kept at 1 KB (smallest file, least CPU loading), and again after item
-    41 (small POOMs inline: 2 KB now makes as small a file, with fewer
-    writes but more CPU); to be chosen again after item 37, which changes
-    what a checkpoint's writes cost; the
+    the disk block size is done (`XU_BLOCKSIZE`, 2 KB since 2026-12-26,
+    after measuring item 37: a third fewer 4 KB pages written per
+    checkpoint than 1 KB; `docs/storage.md` 2.11); the
     daemon's client limit (`MAX_PLAYERS`, 25 in `socketbe.c`).  Changing the block size changes
     the `enf.enf` format (allowed: there are no other clients).
 
@@ -183,25 +180,32 @@ in the middle of a request (item 2), are done: see docs/storage.md
     stresses the reaper (more block boundaries, frees and crash points;
     deeper trees and more splits), so `make check` should also run a
     512-byte-block build, and a large-block one.  `make BLOCKSIZE=N`
-    builds them (own build directory); the smoke tests pass at 512 and
-    4096, but `disk.txt`'s expected values (file sizes, block numbers,
-    node sizes) assume 1 KB, and so do some bounds of `engine.txt` (tree
-    heights and blocks written per checkpoint in
-    `a-checkpoint-writes-each-block-once` and `fanout-fragmented-poom`:
-    at 512 they fail, as they did before item 36b).  With `PLACES=32`, the
+    builds them (own build directory); every test passes at 1, 2 (the
+    default) and 4 KB.  At 512 the smoke tests pass, but `disk.txt`'s
+    test nodes of 600 bytes do not fit a block, and some bounds of
+    `engine.txt` (tree heights and blocks written per checkpoint in
+    `a-checkpoint-writes-each-block-once` and `fanout-fragmented-poom`, as
+    before item 36b) and three cases of `engine-disk.txt` fail.  With `PLACES=32`, the
     `crummemory` bounds of `engine-disk.txt` (the two apexes, 1024 bytes)
     are too small: larger crums; and `fanout-fragmented-poom` writes 9
     blocks per checkpoint where it allows 8.
 37. **Allocate each checkpoint's fresh blocks contiguously.**
     `diskalloc()` takes the lowest free blocks, so a checkpoint's blocks
-    are scattered over the file and each lands in its own OS page and its
-    own NAND page.  Take a contiguous run of free blocks per checkpoint (a
-    bump allocator over free extents), so that a checkpoint is one
-    sequential write whose pages die together -- the cheapest case for an
-    SSD's flash translation layer.  Later: separate hot nodes (the upper
-    levels, rewritten by nearly every checkpoint) from cold ones (leaves).
-    Every node is a block from `diskalloc()` since item 36b; re-run the
-    size benchmarks after it.
+    are scattered over the file (1.1 to 1.9 blocks per run at every block
+    size) and each lands in its own file-system page.  *Measured and
+    deferred* (2026-12-26; `docs/storage.md` 2.11, "Where each
+    checkpoint's blocks go"; prototype on the unmerged branch
+    `todo-37-run-allocator-prototype`): a run per checkpoint, in the first
+    free stretch of at least G blocks, halves the 4 KB pages a checkpoint
+    dirties at 1 KB blocks but costs 2 to 5 times the file, because block
+    lifetimes vary within a checkpoint and the survivors break each run
+    into holes shorter than G; leaves in a run of their own did not help.
+    Worth doing only with a cleaner that moves live blocks out of mostly
+    empty regions (rewriting them, and their path, at the next
+    checkpoint), or with hole punching for free stretches
+    (`F_PUNCHHOLE`, `fallocate()`) so that the space is given back to the
+    drive.
+
 ## Editing semantics
 
 27. **Rearrange cuts past the end of the text** are accepted: the text

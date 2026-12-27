@@ -192,6 +192,7 @@ INT spacemapwrites(void);
 INT spacemaplevel(void);
 void checkspacemap(int fd);
 INT diskhighwater(void);
+void diskfreeextents(void (*fn)(INT length, void *arg), void *arg);
 uint32_t enfchecksum(const void *p, size_t n);
 bool readfully(int fd, off_t off, void *buf, size_t n);
 bool writefully(int fd, off_t off, const void *buf, size_t n);

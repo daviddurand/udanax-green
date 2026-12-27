@@ -38,6 +38,9 @@ void statsranrequest(void);
 void statscheckpointed(void);
 void statsrequestend(INT request);
 
+/* disk.c: block n (a node or a page of the space map) is being written. */
+void statsblockwritten(INT n);
+
 /* credel.c: the most bytes of crums in memory since the last reset. */
 size_t crummemorypeak(void);
 void crummemoryresetpeak(void);
