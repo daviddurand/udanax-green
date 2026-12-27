@@ -173,8 +173,8 @@ bool dofollowlink(typetask *taskptr, typeisa *linkisaptr, typespecset *specsetpt
     typesporglset sporglset;
 
     return (link2sporglset(taskptr, linkisaptr, &sporglset, whichend, NOBERTREQUIRED) &&
-            linksporglset2specset(taskptr, &((typesporgl *)sporglset)->sporgladdress, sporglset,
-                                  specsetptr, /* ECH 6-29 READBERT */ NOBERTREQUIRED));
+            linksporglset2specset(taskptr, sporglset, specsetptr,
+                                  /* ECH 6-29 READBERT */ NOBERTREQUIRED));
 }
 
 bool docreatenewdocument(typetask *taskptr, typeisa *isaptr) {

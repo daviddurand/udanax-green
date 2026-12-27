@@ -585,12 +585,12 @@ typesporglset *vspanset2sporglset(typetask *taskptr, typeisa *docisa, typevspans
                                   typesporglset *sporglsetptr, int type);
 bool link2sporglset(typetask *taskptr, typeisa *linkisa, typesporglset *sporglsetptr, INT whichend,
                     int type);
-bool linksporglset2specset(typetask *taskptr, typeisa *homedoc, typesporglset sporglset,
-                           typespecset *specsetptr, int type);
-void linksporglset2vspec(typetask *taskptr, typeisa *homedoc, typesporglset *sporglsetptr,
-                         typevspec *specptr, int type);
-void sporglset2vspanset(typetask *taskptr, typeisa *homedoc, typesporglset *sporglsetptr,
-                        typevspanset *vspansetptr, int type);
+bool linksporglset2specset(typetask *taskptr, typesporglset sporglset, typespecset *specsetptr,
+                           int type);
+void linksporglset2vspec(typetask *taskptr, typesporglset *sporglsetptr, typevspec *specptr,
+                         int type);
+void sporglset2vspanset(typetask *taskptr, typesporglset *sporglsetptr, typevspanset *vspansetptr,
+                        int type);
 void unpacksporgl(typesporglset sporglptr, tumbler *streamptr, tumbler *widthptr,
                   type2dbottomcruminfo *infoptr);
 void contextintosporgl(type2dcontext *context, tumbler *linkid, typesporgl *sporglptr, INT index);

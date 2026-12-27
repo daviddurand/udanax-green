@@ -24,20 +24,19 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 4 |
+| Logic errors | 3 |
 | Server robustness / security | 14 |
 | Error handling / crash consistency | 4 |
 | Informational (not bugs) | 1 |
-| **Total** | **23** |
+| **Total** | **22** |
 
-## Logic errors (4)
+## Logic errors (3)
 
 Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
 
 - `src/correspond.c:46` -- the inner loop advances the 'specset' parameter itself and never resets it, so after the first ispan specset is NULL and every later ispan in ispanset is silently ignored.
 - `src/correspond.c:300` -- the pair widths are not clipped to the remaining iwidth - sum, so the last pair can extend beyond the ispan's width (possible over-reporting).
 - `src/sporgl.c:105` -- an end with no pieces (e.g. a link made without a three-end) is reported as a failure, the same as a link that does not exist: FOLLOWLINK of it replies "?" instead of an empty set.
-- `src/sporgl.c:112` -- every sporgl of the set is converted through the POOM of `homedoc` and labelled with it, because the per-sporgl address is commented out here and in linksporglset2vspec() and sporglset2vspanset().  dofollowlink() pass...
 
 ## Server robustness / security (14)
 
