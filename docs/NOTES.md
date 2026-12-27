@@ -177,15 +177,15 @@ is to fix each (line numbers as in `docs/KNOWN_BUGS.md` on that date):
 
 | Note | Fixed by |
 |---|---|
-| `fns.c:64`, `fns.c:267` (insert, delete answer first) | TODO 25 |
-| `get2fe.c:369` (rejected request, no reply) | TODO 25 |
-| `init.c:53` (debugging requests over FEBE) | TODO 25 |
 | `get2fe.c:40` (bit 7 stripped) | TODO 50 |
 | `get2fe.c:172` (number overflow) | TODO 50 |
 | `get1fe.c:209` (OPEN's arguments) | TODO 50 |
 | `socketbe.c:154` (login's unchecked `getrequest()`) | TODO 50 |
 | `do1.c:236`, `tumble.c:681` (`gerror()` / abort reachable from clients) | TODO 3 |
 | `do1.c:250` (`docopyinternal()` result ignored) | TODO 3 |
+| `do1.c:90`, `do1.c:145`, `do1.c:164` (COPY, DELETEVSPAN, CREATELINK abort on an overflowing span; found with TODO 25) | TODO 3 |
+| `get1fe.c:175`, `get1fe.c:194` (CREATENODE_OR_ACCOUNT, CLOSE ignore a malformed tumbler; found with TODO 25) | TODO 50 |
+| `bert.c:290` (OPEN of a document that does not exist; found with TODO 25) | TODO 50 |
 | `bed.c:115` (edit log's unchecked `fopen()`) | TODO 4 (the edit log goes) |
 | `socketbe.c:255` (bert keyed by player slot) | TODO 52 |
 | `bed.c:252`, `socketbe.c:303` (signal handlers) | TODO 52 |
@@ -196,7 +196,7 @@ Not in any step: the xumain-only notes `get2.c:126` (EOF loop),
 `put.c:127` (`write()` past the stdio buffer) and `xumain.c:94`
 (`sourceunixcommand()`'s uninitialized file name; the request is off in
 safe mode, which every front end uses), since xumain is a debugging tool
-and not part of the protocol; and the informational `get1fe.c:120` and
+and not part of the protocol; and the informational
 `headers/common.h:197`.
 
 ## Open questions

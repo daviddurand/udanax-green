@@ -34,7 +34,16 @@ int main(void) /* inside temporary */
     debug = FALSE;
     settingsload(NULL, NULL, 0); /* ./xanadu.toml, if any */
     init(0);
+    /* The debugging requests, for the terminal only: they prompt for and
+       read their answers there (not in the FEBE front ends' table). */
+    requestfns[SETDEBUG] = setdebug;
+    requestfns[SHOWENFILADES] = showenfilades;
+    requestfns[EXAMINE] = examine;
+    requestfns[DUMPGRANFWIDS] = dumpgranfwids;
+    requestfns[IOINFO] = ioinfo;
+    requestfns[SETMAXIMUMSETUPSIZE] = setmaximumsetupsize;
     inittask(&task);
+    task.interactive = TRUE; /* prompts and answers go to the terminal */
     initmagicktricks();
     taskptrx = &task;
     getaccount(&task, &task.account);
@@ -44,11 +53,6 @@ int main(void) /* inside temporary */
          fprintf(stderr,"%d ",i++);
          */
         xanadu(&task);
-        /* A walk over every crum in memory: a consistency check, so under
-           CHECK_ALLOC (it ran after every request unconditionally). */
-#if CHECK_ALLOC
-        testforreservedness("main");
-#endif
     }
 }
 
@@ -57,10 +61,11 @@ void xanadu(typetask *taskptr) {
     typerequest request;
 
     logstuff = FALSE;
-    if (getrequest(taskptr, &request))
-        dorequest(taskptr, request);
+    request = dorequest(taskptr);
     logstuff = FALSE;
     tfree(taskptr);
+    if (request == QUIT)
+        diskexit(); /* everything was checkpointed at the end of its request */
 }
 
 void setmaximumsetupsize(typetask *taskptr) {

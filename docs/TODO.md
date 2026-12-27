@@ -22,8 +22,8 @@ disk store is copy-on-write with atomic checkpoints, one at the end of
 every changing request, with no disk writes in the middle of a request
 (`docs/storage.md` sections 2.7 and 2.10).  What remains, in order:
 
-3. **Stop and audit error statuses** (after items 25 and 26, so that a
-   read-phase failure already reaches the client as a failure reply with a
+3. **Stop and audit error statuses** (after item 26, so that a
+   read-phase failure reaches the client as a failure reply with a
    code; design in `docs/design/protocol-2.md`): every operation
    -- above all the known bugs and the overflow conditions (results
    needing more than `NPLACES` digits are silently truncated in several
@@ -46,16 +46,18 @@ every changing request, with no disk writes in the middle of a request
    becomes an `xu_fail()` with its proper code (not found, not permitted,
    bad input, ...) in the read phase, or an internal error after it; the
    `gerror()`s clients can reach (`do1.c` createnewversion, the
-   `tumble.c` note) and the ignored `docopyinternal()` result (`do1.c`)
-   are part of it.  Tests: a `febe` case per condition, expecting its
+   `tumble.c` note), the ignored `docopyinternal()` result (`do1.c`)
+   and the aborts on a span whose arithmetic overflows in COPY,
+   DELETEVSPAN and CREATELINK (the `do1.c` notes on `docopy()`,
+   `dodeletevspan()`, `docreatelink()`) are part of it.  Tests: a `febe` case per condition, expecting its
    failure code; the xfail cases of the notes it fixes.
 4. **A request log with replay**, so that requests stay durable without a
    checkpoint each (design in `docs/design/protocol-2.md`): after a request
    completes successfully and changed something, `dorequest()` appends a
    record -- sequence number, account, connection, the raw framed request
    bytes (already in the task's request buffer), a checksum -- to a log
-   next to `enf.enf`, syncs it, then lets the reply go (item 25 makes
-   `dorequest()` the one place a reply leaves).  Recovery: the last
+   next to `enf.enf`, syncs it, then lets the reply go (`dorequest()` is
+   the one place a reply leaves).  Recovery: the last
    checkpoint, whose slot records the sequence number of the last request
    it includes, then replay of the later records in replay mode (no reply,
    no per-request checkpoint, no bert checks: the request was permitted
@@ -293,28 +295,7 @@ into Xanadu's directory, never referenced in place.
 The protocol's design is in `docs/design/protocol-2.md`: FEBE evolves
 in place to protocol 2 (a new protocol was considered and not chosen).
 
-25. **The dispatcher owns the reply: exactly one reply per request.**  A
-    handler writes its reply into a per-request buffer, not to the client;
-    `dorequest()` sends exactly one reply: the buffer on success, one
-    failure reply (dropping the buffer) when the handler fails, when
-    `xu_fail()` is called in its read phase -- which stops aborting the
-    process -- or when `getrequest()` rejects the request.  Before that
-    switch, check that every read phase leaves nothing behind when jumped
-    out of (reserved crums, saved globals such as `debug` or the reap
-    level, pinned orgls).  INSERT and DELETEVSPAN answer after the work.
-    The debugging requests (SETDEBUG, SHOWENFILADES, EXAMINE,
-    DUMPGRANFWIDS, IOINFO, SETMAXIMUMSETUPSIZE) leave the FEBE request
-    table and stay in xumain's.  Fixes the `fns.c` (insert, delete),
-    `get2fe.c` (no reply) and `init.c` (debugging requests) notes.  The
-    reply format is still protocol 1 (`?`).  Open question (ask the
-    user): does an empty request (`0:`) get a failure reply, or none as
-    today (`engine.txt`'s `framing-raw` checks that it gets none)?  Tests: the xfail cases of
-    `one-reply-per-request` and `debug-request-reads-past-the-framing`
-    in `engine.txt` pass; a failing case of each request kind gives
-    exactly one reply; the address-overflow test in `tests/smoke.sh`
-    expects `?` and a backend that goes on; crum memory and reserved crums
-    unchanged after many failed requests (`CHECK_ALLOC`).
-26. **Protocol 2, replies** (after item 25): handshake `P2~`, protocol 1
+26. **Protocol 2, replies**: handshake `P2~`, protocol 1
     dropped; replies framed like requests (`LENGTH:` and the reply); a
     failure reply is `?CODE~MESSAGE` (the code table in
     `docs/design/protocol-2.md`; `xu_status` extended; FALSE returns of the
@@ -329,11 +310,13 @@ in place to protocol 2 (a new protocol was considered and not chosen).
     `get2fe.c` overflow note); the daemon's login after the handshake, as
     an ordinary XACCOUNT request with a reply (the `socketbe.c`
     unchecked-`getrequest()` note), and decide with the user whether the
-    device line (`SOCKET` / `-d DEVICE`) stays; OPEN's argument checks
-    (the `get1fe.c` note).  Updates `README.md`'s protocol summary and
+    device line (`SOCKET` / `-d DEVICE`) stays; the argument checks of
+    OPEN, CLOSE and CREATENODE_OR_ACCOUNT (the `get1fe.c` notes), and
+    whether OPEN checks that the document exists (the `bert.c` note).  Updates `README.md`'s protocol summary and
     `docs/protocol.md` section 1.  Tests: 8-bit text round trip; overflowed
     numbers, counts and text lengths fail with code 1; the login
-    sequence in the daemon tests; OPEN with NOBERTREQUIRED.
+    sequence in the daemon tests; OPEN with NOBERTREQUIRED; CLOSE and
+    CREATENODE_OR_ACCOUNT without a tumbler fail.
     The large-data work (`docs/design/large-data.md`, items 42-49) needs from
     protocol 2: 64-bit numbers (item 42: the overflow check is then at
     2^64); no per-element text limit once text is out of the granfilade

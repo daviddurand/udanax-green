@@ -87,6 +87,13 @@ bool docopy(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset 
     typeispanset ispanset;
     /*  typeisa htisa;      */ typeorgl docorgl;
 
+    /* REVIEW(c17): a client can abort the backend with one COPY: a span
+       whose address arithmetic overflows (e.g. width 16.1~, a displacement
+       beyond NPLACES digits) reaches tumbleradd()'s xu_fail() while the
+       span is inserted, and COPY has no read phase (copy(), fns.c), so the
+       failure aborts instead of being answered '?'.  The checkpoint makes
+       the abort safe, but every daemon client loses its session.  The spans
+       should be checked before anything changes (docs/TODO.md item 3). */
     return (ispanwidthsok(specset) &&
             specset2ispanset(taskptr, specset, &ispanset, NOBERTREQUIRED) &&
             findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
@@ -135,6 +142,9 @@ bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextse
 bool dodeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
     typeorgl docorgl;
 
+    /* REVIEW(c17): as in docopy(): a span whose arithmetic overflows
+       (width 16.1~) aborts the backend from deletevspanpm(); DELETEVSPAN has
+       no read phase (docs/TODO.md item 3). */
     return (findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
             deletevspanpm(taskptr, docisaptr, docorgl, vspanptr)
             /*&& TRUE*/ /* ht stuff */);
@@ -151,6 +161,11 @@ bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset
     typeorgl link;
 
     makehint(DOCUMENT, ATOM, LINKATOM, docisaptr, &hint);
+    /* REVIEW(c17): an endset span whose arithmetic overflows (width 16.1~)
+       is found only by specset2sporglset(), after createorglingranf() has
+       entered the change phase, so the xu_fail() aborts the backend instead
+       of being answered '?' (docs/TODO.md item 3): the endsets should be
+       converted, or at least checked, before the link is made. */
     return (ispanwidthsok(fromspecset) && ispanwidthsok(tospecset) &&
             ispanwidthsok(threespecset) && /* as for docopy(), before any change */
             createorglingranf(taskptr, granf, &hint, linkisaptr) &&

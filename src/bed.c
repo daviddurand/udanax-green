@@ -205,7 +205,6 @@ void xanadu(typetask *taskptr) {
 
     if (febelog && febelog != nulllog)
         fprintf(febelog, "\nfe (user %d):\n", user);
-    firstputforrequest = TRUE;
     logstuff = FALSE;
     if (setjmp(frontendeof)) {
         frontendeofjmp = NULL;
@@ -221,23 +220,20 @@ void xanadu(typetask *taskptr) {
     }
     else {
         frontendeofjmp = &frontendeof;
-        if (getrequest(taskptr, &request)) {
-            dorequest(taskptr, request);
-            /* REVIEW(c17): the reply is written with blocking stdio (here,
-               and whenever the BUFSIZ buffer fills while the handler writes
-               it): a client that stops reading its replies hangs the whole
-               daemon, for every user, once its socket's send buffer is
-               full. */
-            sendresultoutput(taskptr);
-            if (request == QUIT) {
-                player[user].wantsout = TRUE;
-            }
-            else if (ferror(taskptr->outp)) {
-                /* The client is gone (e.g. EPIPE): drop just this one. */
-                fprintf(stderr, "output error for user %d: dropping it\n", user);
-                dobertexit(user);
-                player[user].wantsout = TRUE;
-            }
+        request = dorequest(taskptr);
+        /* REVIEW(c17): the reply is written with blocking stdio (here, and
+           whenever the BUFSIZ buffer fills as dorequest() writes it): a
+           client that stops reading its replies hangs the whole daemon, for
+           every user, once its socket's send buffer is full. */
+        sendresultoutput(taskptr);
+        if (request == QUIT) {
+            player[user].wantsout = TRUE;
+        }
+        else if (ferror(taskptr->outp)) {
+            /* The client is gone (e.g. EPIPE): drop just this one. */
+            fprintf(stderr, "output error for user %d: dropping it\n", user);
+            dobertexit(user);
+            player[user].wantsout = TRUE;
         }
         frontendeofjmp = NULL;
     }
@@ -312,9 +308,6 @@ void frontenddied(void) {
 }
 
 /* for  linker until we get this cleaned up */
-void setmaximumsetupsize(typetask *taskptr) {
-}
-
 void sourceunixcommand(typetask *taskptr) {
 }
 

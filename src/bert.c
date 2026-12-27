@@ -287,6 +287,10 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
         return 1;
     }
 
+    /* REVIEW(c17): possible -- nothing checks that the document exists: an
+       OPEN of any tumbler (a document never made, a node, 0) succeeds and is
+       recorded in bert until CLOSE, so a client can fill bert with entries
+       for nothing.  Requests on such a document then fail in findorgl(). */
     openState = checkforopen(tp, type, connection);
 
     if (openState == 0) {

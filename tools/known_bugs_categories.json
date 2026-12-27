@@ -34,6 +34,12 @@
   }
  ],
  "notes": {
+  "possible -- nothing checks that the document exists: an OPEN of any tu": "Server robustness / security",
+  "the gettumbler() result is ignored, so a request without (or with a ma": "Server robustness / security",
+  "as in getcreatenode_or_account(): the gettumbler() result is ignored, ": "Server robustness / security",
+  "a client can abort the backend with one COPY: a span whose address ari": "Error handling / crash consistency",
+  "as in docopy(): a span whose arithmetic overflows (width 16.1~) aborts": "Error handling / crash consistency",
+  "an endset span whose arithmetic overflows (width 16.1~) is found only ": "Error handling / crash consistency",
   "findfreeenoughloafinbucket() offers a fresh block by its free space al": "Logic errors",
   "disk space leaks: a block is freed only when all its loaves are dead, ": "Use-after-free / leaks / stale data",
   "the home set is ignored: `TRUE ||` makes every call search the default": "Logic errors",

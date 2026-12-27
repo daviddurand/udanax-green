@@ -25,6 +25,7 @@ void inittask(typetask *taskptr) {
     taskptr->charbuff = 0;
     taskptr->framed = FALSE;
     taskptr->npinned = 0;
+    taskptr->interactive = FALSE;
     taskptr->reqbuf = NULL;
     taskptr->reqcap = taskptr->reqlen = taskptr->reqpos = 0;
 }

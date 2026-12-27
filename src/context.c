@@ -13,11 +13,57 @@ INT contextnum = 0;
 INT c2dontextnum = 0;
 static INT crumcontextnum = 0;
 
+/* Every context and crum context alive is on one list, so that a request
+   that fails in its read phase (xu_fail() jumps out of whatever was using
+   them) can free them all: contextfreeall(), called by dorequest().  None
+   is alive between requests. */
+typedef union livecontext {
+    struct {
+        union livecontext *prev, *next;
+    } l;
+    max_align_t align; /* the context follows */
+} livecontext;
+
+static livecontext livecontexts = {{&livecontexts, &livecontexts}};
+
+static void *contextalloc(size_t nbytes) {
+    livecontext *h = malloc(sizeof(livecontext) + nbytes);
+
+    if (!h)
+        gerror("context: out of memory\n");
+    h->l.prev = &livecontexts;
+    h->l.next = livecontexts.l.next;
+    livecontexts.l.next->l.prev = h;
+    livecontexts.l.next = h;
+    return h + 1;
+}
+
+static void contextrelease(void *ptr) {
+    livecontext *h = (livecontext *)ptr - 1;
+
+    h->l.prev->l.next = h->l.next;
+    h->l.next->l.prev = h->l.prev;
+    free(h);
+}
+
+/* Some context or crum context is alive. */
+bool contextsalive(void) {
+    return livecontexts.l.next != &livecontexts;
+}
+
+/* Free every context and crum context (after a read-phase failure; the
+   crums the crum contexts reserved are released by unreserveall()). */
+void contextfreeall(void) {
+    while (contextsalive())
+        contextrelease(livecontexts.l.next + 1);
+    contextnum = c2dontextnum = crumcontextnum = 0;
+}
+
 typecontext *createcontext(SINT type) {
     typecontext *ret;
 
     if (type == GRAN) {
-        ret = (typecontext *)eallocwithtag(sizeof(typecontext), CONTEXTTAG);
+        ret = (typecontext *)contextalloc(sizeof(typecontext));
         clear(ret, sizeof(typecontext));
         ++contextnum;
     }
@@ -29,7 +75,7 @@ typecontext *createcontext(SINT type) {
          * POOM/SPAN context went past the end of the allocation.  Every context
          * now gets a full typecontext; the 2D one is still used through
          * type2dcontext, which is a prefix of it (checked in enf.h). */
-        ret = (typecontext *)eallocwithtag(sizeof(typecontext), CONTEXT2DTAG);
+        ret = (typecontext *)contextalloc(sizeof(typecontext));
         clear(ret, sizeof(typecontext));
         ++c2dontextnum;
     }
@@ -49,8 +95,7 @@ void contextfree(typecontext *context) {
         }
 
         context = context->nextcontext;
-        ;
-        efree((char *)c);
+        contextrelease(c);
     }
 }
 
@@ -58,7 +103,7 @@ typecrumcontext *createcrumcontext(typecorecrum *crumptr, typedsp *offsetptr) {
     typecrumcontext *ret;
 
     reserve(crumptr);
-    ret = (typecrumcontext *)eallocwithtag(sizeof(typecrumcontext), CRUMCONTEXTTAG);
+    ret = (typecrumcontext *)contextalloc(sizeof(typecrumcontext));
     ret->nextcrumcontext = NULL;
     ret->corecrum = (typecbc *)crumptr;
     movewisp(offsetptr, &ret->totaloffset);
@@ -69,7 +114,7 @@ typecrumcontext *createcrumcontext(typecorecrum *crumptr, typedsp *offsetptr) {
 void crumcontextfree(typecrumcontext *context) {
     typecrumcontext *c;
 
-    for (; c = context; context = context->nextcrumcontext, efree((char *)c)) {
+    for (; c = context; context = context->nextcrumcontext, contextrelease(c)) {
         unreserve((typecorecrum *)c->corecrum);
         --crumcontextnum;
     }

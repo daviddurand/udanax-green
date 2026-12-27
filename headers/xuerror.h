@@ -23,11 +23,14 @@
  * one way: after xu_changephase(), xu_readphase() has no effect until the
  * next request.
  *
- * For now the dispatcher (dorequest()) still aborts when a request fails;
- * later, once an abort leaves no partial change behind (docs/TODO.md items
- * 1-3), it will answer "request failed" instead.  Before that switch, check
- * that the read phases leave nothing behind when jumped out of (reserved
- * crums, saved globals such as debug or reaplevel).
+ * The dispatcher (dorequest(), xuerror.c) answers a request that failed in
+ * its read phase with the failure reply, dropping whatever reply the
+ * handler had written, and frees what the request was using when it was
+ * jumped out of: the crums it had reserved, its contexts, a node's slab
+ * (readphasecleanup()).  A read phase may change nothing else that
+ * outlives the request -- no persistent state, no global that is saved and
+ * restored around a call -- and may only read in whole nodes from disk
+ * (slabopen() checks memory.crum_max for all of a node).
  *
  * Internal errors (broken invariants, corrupt enf.enf) still use gerror().
  */

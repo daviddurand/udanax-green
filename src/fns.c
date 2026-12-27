@@ -36,42 +36,20 @@ void copy(typetask *taskptr) {
         putrequestfailed(taskptr);
 }
 
-/*void insert (taskptr)
- typetask *taskptr;
- {
- typeisa docisa, vsa;
- typetextset textset;
-
- if (
- getinsert (taskptr, &docisa, &vsa, &textset)
- && doinsert (taskptr, &docisa, &vsa, textset))
- putinsert (taskptr);
- else
- putrequestfailed (taskptr);
- }*/
-
-void insert(/* cheating version for unix zzz */
-            typetask *taskptr) {
+void insert(typetask *taskptr) {
     typeisa docisa, vsa;
     typetextset textset;
 
     /* Fixed: a getinsert() failure was ignored and the request carried out on
        uninitialized arguments (and reported as successful). */
-    if (!getinsert(taskptr, &docisa, &vsa, &textset)) {
+    /* Fixed: the success reply was written before doinsert() ran, so an
+       insert that failed (no such document, not open for writing) was
+       reported as done ("0~"); with replies collected by dorequest() there
+       is no speed to gain by answering first (docs/TODO.md item 25). */
+    if (getinsert(taskptr, &docisa, &vsa, &textset) && doinsert(taskptr, &docisa, &vsa, textset))
+        putinsert(taskptr);
+    else
         putrequestfailed(taskptr);
-        return;
-    }
-    /* REVIEW(c17): the success reply is written before doinsert() runs, so
-       an insert that fails (no such document, not open for writing) is
-       reported as done ("0~") -- the client believes text is there that is
-       not.  As rearrange() was before it was fixed (docs/TODO.md item 25).
-       deletevspan() below has the same problem. */
-    putinsert(taskptr);
-    if (!doinsert(taskptr, &docisa, &vsa, textset)) {
-#if DEBUG_FEBE
-        fprintf(stderr, "requestfailed in insert\n");
-#endif
-    }
 }
 
 void createlink(typetask *taskptr) {
@@ -253,26 +231,19 @@ void retrievedocvspan(typetask *taskptr) {
         putrequestfailed(taskptr);
 }
 
-void deletevspan(/* kluged unix version for speed */
-                 typetask *taskptr) {
+void deletevspan(typetask *taskptr) {
     typeisa docisa;
     typespan vspan;
 
     /* Fixed: a getdeletevspan() failure was ignored and the request carried out on
        uninitialized arguments (and reported as successful). */
-    if (!getdeletevspan(taskptr, &docisa, &vspan)) {
+    /* Fixed: the success reply was written before dodeletevspan() ran, so a
+       deletion that failed (no such document, not open for writing) was
+       reported as done ("12~"). */
+    if (getdeletevspan(taskptr, &docisa, &vspan) && dodeletevspan(taskptr, &docisa, &vspan))
+        putdeletevspan(taskptr);
+    else
         putrequestfailed(taskptr);
-        return;
-    }
-    /* REVIEW(c17): the success reply is written before dodeletevspan()
-       runs, so a deletion that fails (no such document, not open for
-       writing) is reported as done ("12~"). */
-    putdeletevspan(taskptr);
-    if (!dodeletevspan(taskptr, &docisa, &vspan)) {
-#if DEBUG_FEBE
-        fprintf(stderr, "deletevspan failed \n");
-#endif
-    }
 }
 
 void retrieveendsets(typetask *taskptr) {
@@ -334,16 +305,12 @@ void myclose(typetask *taskptr) {
     }
 }
 
+/* The front end ends the session once the reply is out (be.c, bed.c,
+   xumain.c).  (backend exited here, through diskexit(), so the reply left
+   only because exit() flushed stdout, and never once it was buffered.) */
 void quitxanadu(typetask *taskptr) {
 
     putquitxanadu(taskptr);
-    if (!backenddaemon) {
-        if (interfaceinput) {
-            fprintf(interfaceinput, "%d~\n", QUIT);
-            fclose(interfaceinput);
-        }
-        diskexit();
-    }
-    else
+    if (backenddaemon)
         dobertexit(user); /* Close all of the user's outstanding opens */
 }

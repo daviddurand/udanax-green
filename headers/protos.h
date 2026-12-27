@@ -64,6 +64,8 @@ typecontext *createcontext(unsigned char type);
 void contextfree(typecontext *context);
 typecrumcontext *createcrumcontext(typecorecrum *crumptr, typedsp *offsetptr);
 void crumcontextfree(typecrumcontext *context);
+bool contextsalive(void);
+void contextfreeall(void);
 void incontextlistnd(typecontext **clistptr, typecontext *c, INT index);
 void oncontextlistseq(typecontext **clistptr, typecontext *c);
 INT whereoncontext(typecontext *ptr, tumbler *address, INT index);
@@ -119,6 +121,7 @@ void checkreapernodes(void);
 void unreservecrum(typecorecrum *ptr);
 void reserve(typecorecrum *ptr);
 void testforreservedness(char *msg);
+INT unreserveall(void);
 void subtreefree(typecorecrum *ptr);
 void freecrum(typecorecrum *ptr);
 void crumtextset(typecbc *ptr, const char *text, unsigned length);
@@ -355,7 +358,7 @@ void init(bool safe);
 FILE *openfebelog(const char *path);
 
 /* xuerror.c */
-void dorequest(typetask *taskptr, typerequest request);
+typerequest dorequest(typetask *taskptr);
 
 /* insert.c */
 void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *info);

@@ -536,18 +536,24 @@ block from it.
 ### 2.10 A checkpoint at the end of every changing request
 
 `dorequest()` (`src/xuerror.c`), which every front end calls (`be.c`,
-`bed.c`, `xumain.c`, and `engine_test`), runs a request and then:
+`bed.c`, `xumain.c`, and `engine_test`), reads and runs a request, with
+its reply collected in memory (`docs/protocol.md` section 2), and then:
 
 1. if the request changed something -- the granfilade or spanfilade apex
    is modified (`enfiladesmodified()`): `ivemodified()` marks every crum
    up to its apex, and a POOM apex's father is its orgl crum in the
    granfilade -- makes a checkpoint (`requestcheckpoint()` ->
-   `checkpointenfilades()`), before the front end sends the reply, so a
-   reply means the change is durable;
+   `checkpointenfilades()`); only then does it write the reply to the
+   client stream, so a reply means the change is durable;
 2. releases the orgls the request pinned;
 3. frees crum memory down to the budget (`reaptobudget()`, section 2.8),
-   still before the reply: the reaps are too short to be worth moving
-   (`docs/history/storage.md` section 7, after the crum-budget table).
+   before the front end flushes the reply: the reaps are too short to be
+   worth moving (`docs/history/storage.md` section 7, after the
+   crum-budget table).
+
+A request that fails in its read phase changes nothing on disk; the
+crum memory it read in is reaped like any other (`docs/protocol.md`
+section 3).
 
 A request that changes nothing writes nothing.  Nothing is written while
 a request runs: `xu_runrequest()` sets `diskwritesforbidden`, and

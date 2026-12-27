@@ -84,6 +84,7 @@ typedef union slab {
 static size_t crumbytesinuse;
 static size_t crumbytespeak; /* the most since crummemoryresetpeak() */
 static typeslab *openslab;   /* slabopen(): where crums come from now */
+static bool nodeloading;     /* between slabopen() and slabclose() */
 
 size_t crummemoryinuse(void) {
     return crumbytesinuse;
@@ -107,11 +108,18 @@ static size_t slabunit(size_t nbytes) {
     return sizeof(HEADER) + alignup(TAGSLOTSIZE + nbytes);
 }
 
-/* Count n more bytes of crum memory (fail beyond memory.crum_max). */
-static void crumaccount(size_t n) {
+/* Fail if n more bytes of crum memory would pass memory.crum_max. */
+static void crumlimit(size_t n) {
     if (crummaxbytes > 0 && crumbytesinuse + n > (size_t)crummaxbytes)
         xu_fail(XU_ELIMIT, "crum memory limit (memory.crum_max = %lld bytes) reached",
                 crummaxbytes);
+}
+
+/* Count n more bytes of crum memory (fail beyond memory.crum_max, except
+   while a node is read: slabopen() checked the limit for all of it). */
+static void crumaccount(size_t n) {
+    if (!nodeloading)
+        crumlimit(n);
     crumbytesinuse += n;
     if (crumbytesinuse > crumbytespeak)
         crumbytespeak = crumbytesinuse;
@@ -174,7 +182,12 @@ static char *slabtakeextra(void *ptr, size_t n) {
  * slabclose(), the crums from the front, what they own after them.  A crum
  * that does not fit is on its own, and so is what it owns; text
  * or a record that does not fit gets its own allocation.  (No-op under
- * AddressSanitizer.)
+ * AddressSanitizer.)  memory.crum_max is checked here, for the whole node,
+ * and not again until slabclose(): a node is read whole or not at all.
+ * Fixed: a crum that did not fit the slab could hit the limit in the
+ * middle of the node, and xu_fail() then left the node half read -- its
+ * other sons silently missing from memory -- once a read-phase failure no
+ * longer aborted (docs/TODO.md item 25).
  * Fixed: the crums and what they own came from the same room, so in a
  * granfilade leaf of text and orgl crums whose text and records took more
  * than the extra, a later crum got a slab of its own while its text or
@@ -183,11 +196,16 @@ static char *slabtakeextra(void *ptr, size_t n) {
  * 3 MB budget), and the other slab could be freed under it.
  */
 void slabopen(INT crums, size_t crumbytes, size_t extra) {
-    if (openslab)
+    size_t bytes;
+
+    if (openslab || nodeloading)
         gerror("slabopen: a slab is open already\n");
+    bytes = crums > 0 ? (size_t)crums * slabunit(crumbytes) + alignup(extra) : 0;
+    crumlimit(sizeof(typeslab) + bytes);
+    nodeloading = TRUE;
     if (XU_ASAN || crums <= 0)
         return;
-    openslab = slabnew((size_t)crums * slabunit(crumbytes) + alignup(extra));
+    openslab = slabnew(bytes);
     openslab->s.crumsend = openslab->s.extra =
         (uint32_t)(sizeof(typeslab) + (size_t)crums * slabunit(crumbytes));
 }
@@ -196,6 +214,7 @@ void slabclose(void) {
     if (openslab && openslab->s.live == 0)
         slabfree(openslab); /* nothing came from it */
     openslab = NULL;
+    nodeloading = FALSE;
 }
 
 /* The slab holding the crum at ptr (a pointer ealloc() returned). */
@@ -685,6 +704,28 @@ void reserve(typecorecrum *ptr) {
         gerror("reserve already reserved \n");
     }
     ptr->reserved = TRUE;
+}
+
+/* After a request that failed in its read phase (dorequest()): release
+   every crum it left reserved -- no crum is reserved between requests
+   (testforreservedness()), so all of them.  Returns how many there were. */
+INT unreserveall(void) {
+    typecorecrum *ptr;
+    INT n = 0;
+
+    if (reservnumber == 0 || !allcrums)
+        return 0;
+    ptr = allcrums;
+    do {
+        if (ptr->reserved) {
+            ptr->reserved = FALSE;
+            ++n;
+        }
+        ptr = ptr->nextcrum;
+    }
+    while (ptr != allcrums);
+    reservnumber = 0;
+    return n;
 }
 
 void testforreservedness(char *msg) {

@@ -142,8 +142,11 @@ document.  Newlines between requests are ignored.  The backend reads a whole
 request before parsing it and discards whatever the request's handler does
 not read, so a malformed request (or one with extra arguments) fails without
 affecting the next.  A request without a length prefix, or longer than 1 MB
-(`MAXREQUESTSIZE` in `headers/common.h`), ends the connection.  Replies are
-not framed.  The daemon's login (`XACCOUNT`, `34~`) is a framed request
+(`MAXREQUESTSIZE` in `headers/common.h`), ends the connection.  Every
+request gets exactly one reply, sent once the request is over (and its
+change durable): its results, or `?` if it failed -- an unknown or
+malformed request too.  Replies are not framed.  The debugging requests
+(SETDEBUG, SHOWENFILADES, ...) are xumain's only.  The daemon's login (`XACCOUNT`, `34~`) is a framed request
 too.  `docs/protocol.md` describes the protocol, the request cycle, errors and
 the daemon in full; the planned protocol 2 is in
 `docs/design/protocol-2.md`.
