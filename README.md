@@ -48,8 +48,7 @@ consistency checks.  The Makefile's `DEBUG` and `CHECK` variables (`all`,
 `none` or a comma-separated list of areas) set them; both default to `all`
 for now.  `make check` and `make unit` always test with everything on, and
 `make check` also compiles the `DEBUG=none CHECK=none` configuration.  Cheap
-invariants use plain `assert()`.  (These replace the original
-`#ifndef DISTRIBUTION` blocks.)
+invariants use plain `assert()`.
 
 ### Test results
 
@@ -92,8 +91,8 @@ unexpected results, add `KNOWN_BUGS_OK=1`:
 The disk file (`enf.enf`) has the same format for both word sizes and on
 every host: the checkpoint slots and the space-map blocks use fixed-width
 little-endian fields, and everything else is stored in the "humber"
-variable-length encoding, most significant byte first.  Humbers hold at
-most 32 bits, so with `WORD_BITS=64` values of 2^31 or more cannot be
+variable-length encoding, most significant byte first.  Humbers hold
+values up to 2^31 - 1, so with `WORD_BITS=64` values of 2^31 or more cannot be
 stored (see the REVIEW note in `tumbleari.c`).  A file can be moved between
 big- and little-endian machines (but not between builds with another block
 size or number of tumbler places).
@@ -116,8 +115,7 @@ point loses at most the request in progress, and the file opens to the
 last completed one.  A file without a valid slot -- damaged, of the old
 format, or made with another block size or `PLACES` -- is refused rather
 than re-initialized; a new file is made only when `enf.enf` does not
-exist.  `docs/storage.md` describes the disk store, crum memory and the
-migration plan.
+exist.  `docs/storage.md` describes the disk store and crum memory.
 
 ## Programs
 
@@ -135,8 +133,7 @@ request with its user number).
 `backenddaemon`: a front end's first line names how it wants to
 talk: `SOCKET` (use the TCP connection) or a device such as a tty.  A device
 is accepted only if it is exactly the `-d DEVICE` given at startup; anything
-else is refused and the client disconnected.  (Originally the daemon opened
-whatever path the client sent.)
+else is refused and the client disconnected.
 
 FEBE requests (protocol 1): after the handshake -- the front end sends a
 newline and `P1~`, the backend answers `\nP1~` -- every request is sent as
@@ -148,7 +145,8 @@ affecting the next.  A request without a length prefix, or longer than 1 MB
 (`MAXREQUESTSIZE` in `headers/common.h`), ends the connection.  Replies are
 not framed.  The daemon's login (`XACCOUNT`, `34~`) is a framed request
 too.  `docs/protocol.md` describes the protocol, the request cycle, errors and
-the daemon in full, and the planned protocol 2.
+the daemon in full; the planned protocol 2 is in
+`docs/design/protocol-2.md`.
 
 All other files in `src/` are the engine proper and are linked into every
 program.  Each program reads and writes `enf.enf` (and some log files) in the
@@ -178,16 +176,16 @@ TOML.  The file uses a subset of TOML:
     port = 55146
 
 An unknown setting, a value of the wrong type or out of range, or a bad
-line stops the program with a message (exit status 2).  Each crum is its own
-`malloc()` block (freed crums are kept on per-size queues for reuse).  During
+line stops the program with a message (exit status 2).  Crums are allocated
+in slabs, one per node read from disk, so freeing a node is one `free()`.  During
 a request crum memory grows as needed (up to `crum_max`; a request that
 needs more fails, or aborts once it has changed something); after each
 request, if crum memory exceeds the budget, the grim reaper frees crums --
 all of them written by then -- down to `crum_low_water` percent of it, a
 node (a crum's sons, or a document's whole POOM) at a time, the least
 recently used first (docs/storage.md section 2.8).  Small budgets are for tests that must force crums to be
-freed and read back (`memory.crum_budget = 16384`; `make check` runs some
-engine tests a second time that way, with `crum_low_water = 50`); the
+freed and read back (`memory.crum_budget = 16384`; `make check` runs the
+engine tests again that way, with `crum_low_water = 50`); the
 defaults were chosen from the production-size benchmarks
 (`tools/bench.py`, docs/storage.md section 2.11), and production can use gigabytes (sizes are `size_t`: up to
 1 TB with 64-bit addresses, 2 GB with 32-bit ones).  The size of
@@ -201,10 +199,9 @@ exit (`src/stats.c`), with the shape of the trees in memory.
 `test.max_sons` is for tests: it also splits a crum with more sons than
 that (the fan-out is otherwise by bytes: as many sons as fit in a disk
 block), so that small documents build deep trees; `make check` runs the
-engine tests a third time with 4.  `test.inline_bytes` is for tests too:
+engine tests again with 4.  `test.inline_bytes` is for tests too:
 it lowers the size up to which a POOM is kept in its granfilade entry
 instead of a block (1: never).
-(This replaces `.backendrc`, which is no longer read.)
 
 ## Layout
 
@@ -221,12 +218,16 @@ instead of a block (1: never).
     tools/             known_bugs.py (`make known-bugs`), comments-only.sh
                        (proof of comment-only commits), testgen/ (generators
                        of three engine-test data files)
-    docs/              tumblers.md (tumbler model), algorithms.md (enfilades
-                       and operations), storage.md (disk store, crum memory,
-                       migration plan), large-data.md (64-bit humbers,
-                       content outside the trees: design), KNOWN_BUGS.md
-                       (generated), TODO.md (planned work), PLAN.md
-                       (the order)
+    docs/              what exists: tumblers.md (tumbler model),
+                       algorithms.md (enfilades and operations), storage.md
+                       (disk store, crum memory), protocol.md (FEBE, request
+                       cycle, daemon); KNOWN_BUGS.md (generated), TODO.md
+                       (planned work), PLAN.md (the order), NOTES.md
+                       (observations, open questions)
+    docs/design/       designs for work not yet built (protocol 2, the
+                       daemon, the request log; large data)
+    docs/history/      how it got here: superseded designs, decisions,
+                       earlier measurements, per area
     CLAUDE.md          working methods for Claude Code sessions
 
 ## Tested configurations

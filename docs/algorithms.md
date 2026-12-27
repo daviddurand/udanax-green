@@ -5,7 +5,8 @@ each request works, for a programmer joining the project.  It builds on
 `docs/tumblers.md`, which defines tumblers, I-space and V-space, the kinds
 of tumbler (I-address, V-position, displacement, span key) and their
 arithmetic; read that first.  The disk side (nodes in blocks, checkpoints, the grim
-reaper) is in `docs/storage.md`.
+reaper) is in `docs/storage.md`; how the algorithms came to be as they are
+is in `docs/history/algorithms.md`.
 
 Function and file names refer to the sources at the time of writing.
 Where the code has a known bug, the text describes the intended
@@ -35,7 +36,7 @@ it.  The backend has three kinds (`cenftype`):
 
 * The **granfilade** (`granf`) is the store of everything permanent,
   ordered by I-address.  Its bottom crums hold either text (`GRANTEXT`: up
-  to `GRANTEXTLENGTH` bytes, 869 with 1 KB blocks, at consecutive I-addresses) or an
+  to `GRANTEXTLENGTH` bytes, 1,893 with 2 KB blocks, at consecutive I-addresses) or an
   *orgl* (`GRANORGL`): the POOM of the document, link, account or node at
   that address.  Text is never changed or deleted once it is here.
 * A **POOM** ("permutation matrix") is one document's current
@@ -159,21 +160,18 @@ once TODO 4 lets it).
 
 ### 3.1 Fan-out
 
-A crum's sons are stored on disk as one node, which fills one block
-(TODO 36b), so the fan-out is by bytes (TODO 36a; `headers/diskformat.h`):
+A crum's sons are stored on disk as one node, which fills one block, so
+the fan-out is by bytes (`headers/diskformat.h`):
 a crum has too many sons when their packed size -- what `packnode()` would
 write for them -- exceeds `SONSPAYLOAD`, the largest node less its header
-(926 bytes with 1 KB blocks).  `sonsbytes()` (`src/genf.c`) adds up
+(1,950 bytes with 2 KB blocks).  `sonsbytes()` (`src/genf.c`) adds up
 `packedsonsize()` (`src/corediskout.c`) over the sons: each son's
 displacement and width tumblers, then an upper crum's disk pointer or a
 bottom crum's info (text, an orgl's apex record, a home document).  A
 disk pointer is assigned only when its crum is written, so it counts at
 its longest (`SONPTRBYTES`).  `toomanysons()` and `roomforson()` decide by
-it; typical sons take 20 to 40 bytes, so a 1 KB block holds 25 to 45 of
-them, and a granfilade leaf holds as many text and orgl crums as fit.
-(Until TODO 36a the limits were counts: 6 sons for an upper crum, 4 for a
-POOM or spanfilade leaf, and 1 bottom crum per granfilade leaf, so that a
-text crum of `GRANTEXTLENGTH` bytes would fit.)
+it; typical sons take 15 to 40 bytes, so a 2 KB block holds about 50 to 130
+of them, and a granfilade leaf holds as many text and orgl crums as fit.
 
 The size is computed when it is needed rather than kept in the crum: a
 son's size changes wherever its tumblers do -- a width that gains a digit,
@@ -197,9 +195,9 @@ see `docs/storage.md` for what that means on disk.  For an upper crum,
 modified means that the checkpoint rewrites its sons' node, so a change
 to a crum's displacement or width alone -- recorded in its father's node
 -- marks the father, not the crum (`setwispnd()`, `expandcrumleftward()`,
-`makegappm()`, `rearrangend()`, `fixdspsofbroschildren()`; until TODO 39
-they marked every son they shifted, and a cut, merge or gap rewrote a node
-for each son of the crums it touched).
+`makegappm()`, `rearrangend()`, `fixdspsofbroschildren()`), so that a
+cut, merge or gap does not rewrite a node for each son of the crums it
+touches.
 
 ### 3.2 Splitting and levelpush
 
@@ -217,14 +215,8 @@ father while a crum has too many sons:
   displacement (POOM) or diagonal (spanfilade, `cdsp[0] + cdsp[1]`).  The
   new brother gets the father's displacement, so the moved sons' own
   displacements stay valid, and `setwispupwards()` then fits both to their
-  sons.
-
-(Until TODO 36a the 2D split peeled off one son -- the one with the
-largest key -- into a new brother of its own, `peelcrumoffnd()`.  With
-the count limits that made degenerate trees: the father stayed full and
-split again at the next insert, and the grandfather filled with one-son
-crums; the benchmarks found POOMs 190 levels high after 8,000 inserts, and
-a spanfilade 78 levels high, with 1.0 to 1.4 sons per upper crum.)
+  sons.  Splitting in halves keeps the trees shallow; peeling off one son at a
+time, as the original did, made degenerate trees (`docs/history/algorithms.md`).
 
 ### 3.3 Recombining and levelpull
 
@@ -241,28 +233,26 @@ at once:
   adjacent sons whose sons fit together are merged
   (`eatbrossubtreeseq()`); otherwise, if the left one is less than half
   full, it takes over its brother's leftmost sons up to the target
-  (`takeovernephewsseq()`).  (By count, any crum with room took sons until
-  it was full.)
+  (`takeovernephewsseq()`).
 * spanfilade (`recombinend()`, height 2 or more): the sons are sorted
   diagonally (`getorderedsons()`, a shell sort on `cdsp[0] + cdsp[1]`),
   and every pair whose sons fit together (`ishouldbother()`) is merged
   (`eatbrossubtreend()`), re-expressing the moved grandsons' displacements
   relative to their new father (`fixdspsofbroschildren()`).  The sons'
   sizes are computed for the pairs looked at and updated as they merge.
-* POOM (`recombinepm()`, height 2 or more; TODO 39): the sons are sorted
+* POOM (`recombinepm()`, height 2 or more): the sons are sorted
   by V displacement, and each is merged (as above) only with its
   neighbour in V, which may then take the next one too.  A POOM's bottom
   crums never overlap in V (a document maps each V-address once), and
   splitting (`splitcrumnd()`, by V) and cutting (section 3.4) divide sons
   by V, so merging only neighbours keeps the crums of each level apart in
-  V, and a cut passes through one crum per level.  With the diagonal
-  order and any pair merged, merged POOM crums spanned wide, overlapping V
-  ranges -- in a document edited at random places I grows with time and V
-  does not -- and each insert's cut split several crums per level (3
-  leaves per insert in the long benchmark at 1 KB, 12 at 4 KB), which
-  recombine then merged again.  The price: a POOM's crums are grouped by
-  V only, so a lookup by I may visit more of them (the links benchmark,
-  `docs/storage.md` section 2.11, did not change).
+  V, and a cut passes through one crum per level.  (Merging in the
+  diagonal order, as the spanfilade does, made POOM crums span wide,
+  overlapping V ranges -- in a document edited at random places I grows
+  with time and V does not -- so each cut split several crums per level;
+  `docs/history/algorithms.md`.)  The price: a POOM's crums are grouped
+  by V only, so a lookup by I may visit more of them (`docs/NOTES.md`,
+  note 5).
 
 In all three, a pair of unmodified brothers is skipped: it is as it was
 when it was last looked at, and a size costs the crum's sons.  A POOM is
@@ -283,7 +273,8 @@ The partial takeover in the 2D case (`takeovernephewsnd()` ->
 `takenephewnd()`) is not reached from `recombinend()`: `ishouldbother()`
 only accepts pairs whose sons fit together, and for those
 `takeovernephewsnd()` always merges completely (a trace over all the
-engine tests: 367 merges, no takeovers, with the count limits).  Like
+engine tests: 367 merges, no takeovers, measured when the fan-out was
+still by count).  Like
 `newpeelcrumoffnd()`, it makes room in the new father before adopting the
 nephew.
 
@@ -300,7 +291,7 @@ so that no crum straddles a cut ("knife", `typeknives`: up to
   `0.6`) cut at `1.4` becomes `(0, 0)` width `0.3` and `(0.0.0.0.0.0.0.0.3,
   0.3)` width `0.3`.
 * an upper crum that a cut passes through, once none of its sons is cut
-  (`cutsons()`, recursively), is cut in two (`cutcrumnd()`, TODO 39): the
+  (`cutsons()`, recursively), is cut in two (`cutcrumnd()`): the
   sons beyond the cut move, as one batch, to a new right brother, which
   takes the crum's displacement so that theirs stay valid, and both are
   then fitted to their sons once (`setwispupwards()`).  The move is
@@ -315,16 +306,10 @@ so that no crum straddles a cut ("knife", `typeknives`: up to
   but only while the apex has more sons than there are sections between
   the cuts (at most `MAXCUTS` + 1 = 5), since after the cuts it needs one
   son per section; an apex with fewer is left over-full and split after
-  the edit.  (With the count limits an apex always had room for 5; by
-  bytes it need not, and the cutting pushed a level and cut again for
-  ever.)  Moving sons can lengthen their tumblers, re-expressed for their
+  the edit (otherwise the cutting would push a level and cut again for
+  ever).  Moving sons can lengthen their tumblers, re-expressed for their
   new father, so the crum that takes them can end up too big; it is split
-  before it is written (`fitsubtree()`, section 3.1).  (Until TODO 39 the
-  sons beyond a cut also moved one at a time, each to the first uncle
-  beyond the cut with room or to a new one, each followed by
-  `setwispupwards()`: with the fan-out by bytes, quadratic in the fan-out
-  per level -- 12 s of CPU for the medium edits at 4 KB blocks, 2.0 s
-  now.)
+  before it is written (`fitsubtree()`, section 3.1).
 
 After the cuts, every son of the apex lies entirely between two cuts, so
 the edit can simply classify the apex's sons -- which is why
@@ -571,7 +556,8 @@ granfilade height-1 crum has a single bottom crum (REVIEW note in
 3. turn the from, to and three specs into sporgls;
 4. insert them into the link's own POOM at `1.1`, `2.1` and `3.1`
    (`insertendsetsinorgl()`), each piece with its source document as
-   `homedoc`;
+   `homedoc`, and each piece once (an end given as a V-spec of several
+   spans is stored once per span);
 5. record each end in the spanfilade under the link's address, with span
    type 1, 2 or 3 (`insertendsetsinspanf()`).
 
@@ -579,8 +565,8 @@ A link records content, not positions: its ends are I-spans (with the
 document each piece was given in), so every answer below that is in
 V-positions lists *every* place the content has in the document concerned
 -- an end made on one copy of transcluded text is both copies.  The
-semantics of the requests below were settled when their bugs were fixed,
-and are what `tests/unit/data/engine-links.txt` checks.
+semantics of the requests below are what
+`tests/unit/data/engine-links.txt` checks.
 
 **FOLLOWLINK** (`dofollowlink()`): read the link's POOM in V
 `[end, end + 1)` (`link2sporglset()`) to get the end's I-spans with their
@@ -596,7 +582,9 @@ are in such an end of some link.  Each V-spec is converted to I-spans one
 V-span at a time; each I-span is looked up in the spanfilade in that end
 type's range (`endhits()`), and each hit is clipped to the I-span asked
 about, converted back to V in the *query's* document and clipped to the
-V-span asked about (the content may be elsewhere in the document too).  A
+V-span asked about (the content may be elsewhere in the document too;
+the most specific answer, since a query can always be broadened to the
+whole document).  A
 hit found from an I-span item stays an I-span.  Each set is one V-spec per
 document, in the order the documents first appear, then the I-spans, with
 spans sorted and merged (`addtospanset()`): a part in several links is
