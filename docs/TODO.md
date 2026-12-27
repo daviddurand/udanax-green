@@ -208,9 +208,9 @@ into Xanadu's directory, never referenced in place.
     `functionintof()` (`src/tumbleari.c`) accept values up to 2^64 - 1 (the
     tag 128 + k with k up to 9; smaller values keep their encoding);
     `MAXPACKEDHUMBER` 9, with the bounds derived from it
-    (`headers/diskformat.h`); `tdigit` 64 bits in every build, so the
-    format no longer depends on `WORD_BITS`; 64-bit overflow checks in the
-    FEBE readers.  Block numbers 64-bit too: the slot's and the space
+    (`headers/diskformat.h`); ordinary builds 64-bit everywhere (`INT`,
+    `tdigit`, addresses), the small build 32-bit (decision 9); 64-bit
+    overflow checks in the FEBE readers.  Block numbers 64-bit too: the slot's and the space
     map's fields (signed 32-bit, little-endian, `headers/coredisk.h`).
     Bound unassigned disk pointers in the fan-out (`SONPTRBYTES`) by the
     high-water mark, not the format, or checkpoints write about 15% more
@@ -218,7 +218,7 @@ into Xanadu's directory, never referenced in place.
     memory, no change in file size or CPU; a one-dimensional crum type
     (granfilade crums carry two unused tumblers) would win some of it
     back.  Fix the unbounded reads of corrupt nodes noted in
-    `corediskin.c` and `tumblerptrtofixed()` with it.  Proposed: a small
+    `corediskin.c` and `tumblerptrtofixed()` with it.  Agreed: a small
     build with 32-bit `INT`, addresses and digits, its digit width
     recorded in the slot (`docs/large-data.md` section 2, decision 9).
     Keep `docs/tumblers.md` and the contracts in `src/tumble.c` and

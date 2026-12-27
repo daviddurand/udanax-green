@@ -68,8 +68,8 @@ hole punching).
 ## 2. Decisions (2026-12-27)
 
 1. **Humbers go to 64 bits** -- the practical limit today, as 31 bits was
-   in the 1980s.  Tumbler digits become 64-bit in every build (the format
-   no longer depends on `WORD_BITS`).  Using humbers (packed tumblers)
+   in the 1980s.  Tumbler digits become 64-bit, and ordinary builds 64-bit
+   everywhere; a small build keeps 32 bits (decision 9).  Using humbers (packed tumblers)
    directly in memory is an option to explore later (TODO 9), not part of
    this step.
 2. **All content moves out of the trees** into one conceptual,
@@ -90,7 +90,7 @@ hole punching).
 8. **Set aside for now**: content types (a per-document "this is UTF-8"
    flag or anything like it, TODO 46) and the tools and policies for
    deleting content from the segment store (TODO 47).
-9. **Proposed, to be confirmed: a small build.**  Ordinary builds are
+9. **A small build** (agreed 2026-12-27).  Ordinary builds are
    64-bit everywhere (`INT`, digits, addresses).  A "small" build keeps
    32-bit `INT`, addresses *and* tumbler digits, for its memory (section
    3.1.1: 26 to 64% less crum memory); it is then a format of its own --
