@@ -25,10 +25,10 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Server robustness / security | 15 |
-| Error handling / crash consistency | 12 |
+| Error handling / crash consistency | 10 |
 | Undefined arithmetic | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **30** |
+| **Total** | **28** |
 
 ## Server robustness / security (15)
 
@@ -50,7 +50,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/tumble.c:681` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:91` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (12)
+## Error handling / crash consistency (10)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
@@ -60,8 +60,6 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/do1.c:145` -- as in docopy(): a span whose arithmetic overflows (width 16.1~) aborts the backend from deletevspanpm(); DELETEVSPAN has no read phase (docs/TODO.md item 3).
 - `src/do1.c:164` -- an endset span whose arithmetic overflows (width 16.1~) is found only by specset2sporglset(), after createorglingranf() has entered the change phase, so the xu_fail() aborts the backend instead of being answered '?' (...
 - `src/do1.c:265` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
-- `src/fns.c:64` -- the success reply is written before doinsert() runs, so an insert that fails (no such document, not open for writing) is reported as done ("0~") -- the client believes text is there that is not.
-- `src/fns.c:267` -- the success reply is written before dodeletevspan() runs, so a deletion that fails (no such document, not open for writing) is reported as done ("12~").
 - `src/get1fe.c:209` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:126` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).

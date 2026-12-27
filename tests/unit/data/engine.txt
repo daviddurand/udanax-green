@@ -377,9 +377,14 @@ scenario one-reply-per-request
     xfail src/init.c:53 febe 25~ ?             # IOINFO: no reply
     xfail src/init.c:53 febe 15~0~ ?           # SETDEBUG: no reply
     febe 11~ 11~0.1.1.0.1.0.1~
-    # insert and delete into a document that does not exist report success
-    xfail src/fns.c:64 febe 0~0.1.1.0.1.0.9~0.1.1~1~t5~hello~ ?
-    xfail src/fns.c:267 febe 12~0.1.1.0.1.0.9~0.1.1~0.1~ ?
+    # insert and delete into a document that does not exist, or one that
+    # is not open for writing, fail (they used to report success)
+    febe 0~0.1.1.0.1.0.9~0.1.1~1~t5~hello~ ?
+    febe 12~0.1.1.0.1.0.9~0.1.1~0.1~ ?
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ ?
+    febe 12~0.1.1.0.1.0.1~0.1.1~0.1~ ?
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~|12~0.1.1.0.1.0.1~0.1.2~1.1~ 35~0.1.1.0.1.0.1~0~12~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.4~ 5~1~t4~hllo
     febe 11~ 11~0.1.1.0.1.0.2~
 end
 # A span whose address arithmetic overflows (width 16.1~: a displacement
