@@ -27,8 +27,8 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Server robustness / security | 16 |
 | Error handling / crash consistency | 6 |
 | Undefined arithmetic | 1 |
-| Informational (not bugs) | 1 |
-| **Total** | **24** |
+| Informational (not bugs) | 2 |
+| **Total** | **25** |
 
 ## Server robustness / security (16)
 
@@ -68,8 +68,9 @@ Signed overflow or invalid shifts.
 
 - `src/get2fe.c:172` -- no overflow check, here or in getnumber() and getrequest(): a client that sends more digits than an INT holds causes signed overflow (undefined behaviour; in practice the number wraps, so a huge tumbler digit, count o...
 
-## Informational (not bugs) (1)
+## Informational (not bugs) (2)
 
 Notes recording a porting decision.
 
+- `headers/common.h:197` -- in intof/lengthof the leading "(UINT)" cast applies only to the comparison result (casts bind tighter than ?:), not to the value of the whole expression as was presumably intended.
 - `src/get1fe.c:120` -- was "return (getnumber(...))" from a function used as a void request handler; the result is now discarded.

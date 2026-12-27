@@ -127,6 +127,7 @@
   "no overflow check, here or in getnumber() and getrequest(): a client t": "Undefined arithmetic",
   "when this fails (a request number out of range or not a number) no fro": "Server robustness / security",
   "the debugging requests below are enabled in every front end, including": "Server robustness / security",
-  "the daemon listens on every interface (INADDR_ANY) and has no authenti": "Server robustness / security"
+  "the daemon listens on every interface (INADDR_ANY) and has no authenti": "Server robustness / security",
+  "in intof/lengthof the leading \"(UINT)\" cast applies only to the compar": "Informational (not bugs)"
  }
 }
