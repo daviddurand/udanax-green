@@ -67,10 +67,30 @@ file can never be opened by a build that would misread it:
 (digits per tumbler), `WORD_BITS` and `ADDRESS_BITS` (`headers/config.h`,
 the Makefile).  The block size and the number of tumbler places are
 recorded in every checkpoint slot and checked when the file is opened.
-The word size does not change the format (raw structures use fixed-width
-fields, everything else is humbers), but with `WORD_BITS=64` a value of
-2^31 or more cannot be stored.  The file is in host byte order
-(`diskhtonl()` and friends are identities; TODO 16).
+The word size does not change the format (the slots and the space-map
+blocks use fixed-width fields, everything else is humbers), but with
+`WORD_BITS=64` a value of 2^31 or more cannot be stored.
+
+**Byte order** (TODO 16): the file is the same on every host.  The only
+fixed-width binary fields are the checkpoint slot's header (section 2.3)
+and the space-map block's header and an index block's children (section
+2.7); they are little-endian, and their fields in `headers/coredisk.h` are
+byte arrays, read and written only with `diskget16/32/64()`,
+`diskput16/32/64()` and the signed `diskgeti32()` / `diskputi32()`, byte
+by byte, so a field cannot be used without a conversion.  The slot is
+decoded into a `typecheckpoint` (`readslot()`) and packed from one
+(`slotpack()`, `src/diskalloc.c`).  The checksums are over the bytes as
+they are on disk.  Everything else -- nodes, apex records, packed tumblers
+-- is humbers, most significant byte first, and bytes (text, the leaves'
+bitmaps).  Little-endian was chosen because it is what the file already was
+on every host we use (arm64, x86-64, i386), so format 8 did not change; on
+those hosts the conversions compile to plain loads and stores.  (Until
+TODO 16 the slot and the map blocks were raw structures in host byte order;
+a file from a host of the other order was refused, its magic number not
+matching.)  Tested by the `bytes` operation of the disk unit tests
+(scenario `map-byte-order`: the fields at their offsets) and by
+`make check-be`, the whole suite on a big-endian s390x Linux in Docker,
+emulated (slow; run when the disk format changes).
 
 ### 2.2 Layout of enf.enf
 
@@ -100,7 +120,7 @@ spanfilade; then apex loaves named by the slot, until TODO 36b.)
 
 ### 2.3 Checkpoint slots
 
-A slot is a whole block: a magic number (`ENFMAGIC`, "XUG1"), the format
+A slot is a whole block of little-endian fields (section 2.1): a magic number (`ENFMAGIC`, "XUG1"), the format
 (`ENFFORMAT` = 8), a 64-bit sequence number, the block size, the number of
 tumbler places, the high-water mark, the space map's root block, its level
 and the map's geometry (section 2.7), the number of bytes of root records
@@ -350,7 +370,7 @@ block freed only when all its loaves were dead.)
 blocks (`typespacemapblock`, `headers/coredisk.h`; `spacemapwrite()`,
 `spacemapread()` in `src/diskspace.c`).  A **leaf** covers a fixed range
 of block numbers -- 8096 with 1 KB blocks -- with a bit per block: it holds
-a node of the checkpoint.  An **index block** has up to 253 children, the
+a node of the checkpoint.  An **index block** has up to 253 children (4-byte little-endian block numbers), the
 blocks of the nodes below covering its range in order (or none: nothing
 listed there).  The slot names the root, its level and the geometry
 (blocks per leaf, children per index block); the root's level is the
