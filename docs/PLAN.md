@@ -7,8 +7,15 @@ TODO items not listed here are not scheduled yet.  After each step that
 changes how storage is allocated or laid out (TODO 35, 36a, 39, 36b, 41, 37), re-run
 the production-size benchmarks and revisit the default sizes (TODO 36).
 
+Protocol and server (agreed 2026-12-27; design in `docs/protocol.md`):
 
-2. Stop: audit error statuses so clean failures and aborts can be told apart (TODO 3)
-3. Request log with replay; less frequent checkpoints (TODO 4)
-4. Every request gets exactly one reply (TODO 25)
-5. The other protocol notes in docs/KNOWN_BUGS.md (FEBE readers and writers, handshake)
+2. The dispatcher owns the reply: exactly one reply per request; read-phase failures answered, not aborted (TODO 25)
+3. Protocol 2, replies: framed replies, failure replies with a code and a message (TODO 26)
+4. Protocol 2, requests: 8-bit text, checked numbers, the daemon's login after the handshake (TODO 50)
+5. Stop: audit error statuses so clean failures and aborts can be told apart (TODO 3)
+6. Request log with replay; less frequent checkpoints (TODO 4)
+7. Protocol-level tests: a C FEBE client and session files for backend and backenddaemon (TODO 19)
+8. The daemon: per-connection state, bert by connection, safe signal handlers (TODO 52)
+9. The daemon as a poll() event loop with per-connection buffers (TODO 15)
+10. Group commit: one log sync per round of requests (TODO 51)
+11. Daemon access: loopback by default, optional Unix-domain socket (TODO 53)

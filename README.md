@@ -147,7 +147,8 @@ not read, so a malformed request (or one with extra arguments) fails without
 affecting the next.  A request without a length prefix, or longer than 1 MB
 (`MAXREQUESTSIZE` in `headers/common.h`), ends the connection.  Replies are
 not framed.  The daemon's login (`XACCOUNT`, `34~`) is a framed request
-too.
+too.  `docs/protocol.md` describes the protocol, the request cycle, errors and
+the daemon in full, and the planned protocol 2.
 
 All other files in `src/` are the engine proper and are linked into every
 program.  Each program reads and writes `enf.enf` (and some log files) in the

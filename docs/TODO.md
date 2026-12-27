@@ -20,7 +20,9 @@ and a checkpoint at the end of every editing request, with no disk writes
 in the middle of a request (item 2), are done: see docs/storage.md
 (sections 2.7 and 2.10).  In order:
 
-3. **Stop and audit error statuses** once 2 is in place: every operation
+3. **Stop and audit error statuses** (after items 25 and 26, so that a
+   read-phase failure already reaches the client as a failure reply with a
+   code; design in `docs/protocol.md` 4.3): every operation
    -- above all the known bugs and the overflow conditions (results
    needing more than `NPLACES` digits are silently truncated in several
    places and abort in another; see "Overflow / silent truncation" in
@@ -36,29 +38,57 @@ in the middle of a request (item 2), are done: see docs/storage.md
    checked with `assert()`.  The mechanism exists (`headers/xuerror.h`):
    such errors use `xu_fail(code, ...)`, and a request handler marks its
    phases with `xu_readphase()` / `xu_changephase()`; unmarked requests
-   are entirely "change phase", so `xu_fail()` aborts in them.  The
-   dispatcher (`dorequest()`) still aborts on a failed request; before it
-   answers "request failed" instead, check that the read phases leave
-   nothing behind when jumped out of (reserved crums, saved globals).
+   (INSERT, COPY, REARRANGE, DELETEVSPAN, XACCOUNT, OPEN, CLOSE, QUIT) are
+   entirely "change phase", so `xu_fail()` aborts in them.  Each FALSE
+   return that item 26 answers with code 7 ("failed, not classified")
+   becomes an `xu_fail()` with its proper code (not found, not permitted,
+   bad input, ...) in the read phase, or an internal error after it; the
+   `gerror()`s clients can reach (`do1.c` createnewversion, the
+   `tumble.c` note) and the ignored `docopyinternal()` result (`do1.c`)
+   are part of it.  Tests: a `febe` case per condition, expecting its
+   failure code; the xfail cases of the notes it fixes.
 4. **A request log with replay**, so that requests stay durable without a
-   checkpoint each: after a request completes successfully and changed
-   something, append it (with its account and connection context) to a
-   log, fsync, then reply; recovery = last checkpoint + replay.  Requests
-   that crash are never logged, so replay cannot crash on them again.
-   Then checkpoint only every N requests / log size / when idle, and, with
-   copy-on-write, let the reaper write modified crums to new blocks at any
-   time again.  Group commit (one fsync for several requests): since TODO 34
-   the two full syncs per changing request dominate wall time, and each
-   forces the drive to flush its cache, so grouping requests into one sync
-   is the main lever for both speed and SSD wear (docs/storage.md section
-   3.2, "SSDs").  Needs deterministic replay (no dependence on
-   pointer values, uninitialized memory or reaper timing -- keep the checks
-   on), and a checkpoint before changing the code version.  Start from the
-   daemon's existing edit log (`ln<date>`, `logstuff` / `interfaceinput`
-   in `get1fe.c`, `get2fe.c`), which today logs requests as they are read
-   (failed ones too), without context or fsync.  A replayable log is also a
-   functional test (record, replay from an empty `enf.enf`, compare
-   retrievals) and a crash test (kill at random points, recover, compare).
+   checkpoint each (design in `docs/protocol.md` 4.4): after a request
+   completes successfully and changed something, `dorequest()` appends a
+   record -- sequence number, account, connection, the raw framed request
+   bytes (already in the task's request buffer), a checksum -- to a log
+   next to `enf.enf`, syncs it, then lets the reply go (item 25 makes
+   `dorequest()` the one place a reply leaves).  Recovery: the last
+   checkpoint, whose slot records the sequence number of the last request
+   it includes, then replay of the later records in replay mode (no reply,
+   no per-request checkpoint, no bert checks: the request was permitted
+   when it ran; a replay failure is an internal error; a torn last record is
+   dropped).  Requests that fail or crash are never logged, so replay cannot
+   crash on them again; read-only requests are not logged.  Checkpoints
+   become rare: every N requests, log bytes, idle seconds, a clean
+   shutdown, and when modified crums near the crum budget (the reaper
+   cannot free them unwritten); defaults from `tools/bench.py`, whose
+   wall time is today the two full syncs per changing request (since TODO
+   34), a quarter as many syncs is the target.  Both front ends (backend and
+   daemon), one sync per request; group commit is item 51.  Needs
+   deterministic replay (no dependence on pointer values, uninitialized
+   memory or reaper timing -- keep the checks on), and a checkpoint before
+   changing the code version (the log holds protocol bytes).  The
+   daemon's edit log (`ln<date>`, `logstuff` / `interfaceinput` in
+   `get1fe.c`, `get2fe.c`, the `bed.c` note on its unchecked `fopen()`)
+   goes.  Tests: engine-level scenarios that restart without a checkpoint
+   and check what replay restores; crash cases (as `engine-crash.txt`) cut
+   off in the log append, in the checkpoint, and with a torn last record;
+   record a session, replay it into an empty `enf.enf` and compare
+   retrievals; the kill-at-random-points test with item 19's client; the
+   benchmarks before and after.  Later, not scheduled: let the reaper
+   write modified crums to fresh blocks between checkpoints, so that memory
+   no longer forces checkpoints.
+51. **Group commit** (after items 4 and 15): one log sync for several
+   requests.  Each sync forces the drive to flush its cache, so grouping is
+   the main lever for both speed and SSD wear (docs/storage.md section
+   3.2, "SSDs").  In the event loop: run the whole requests that are ready
+   (one per connection per round), append each changing one to the log,
+   sync once, then release all the round's replies (no reply may show state
+   a crash could still lose).  Tests: protocol tests with several clients
+   (replies arrive, in order per connection); a kill between the appends
+   and the sync loses only unanswered requests; a benchmark with
+   concurrent clients.
 5. **Optional: restart in-process** -- on an internal error, longjmp to the
    request loop, discard the in-core state and reload from the last
    checkpoint (plus log), keeping the client connections.  Needs every
@@ -108,19 +138,51 @@ in the middle of a request (item 2), are done: see docs/storage.md
     the disk block size is done (`XU_BLOCKSIZE`, 2 KB since 2026-12-26,
     after measuring item 37: a third fewer 4 KB pages written per
     checkpoint than 1 KB; `docs/storage.md` 2.11); the
-    daemon's client limit (`MAX_PLAYERS`, 25 in `socketbe.c`).  Changing the block size changes
+    daemon's client limit (`MAX_PLAYERS`, 25 in `socketbe.c`) becomes a
+    setting with item 15.  Changing the block size changes
     the `enf.enf` format (allowed: there are no other clients).
 
 ## Daemon
 
-15. **Restructure the multi-user daemon's I/O** (`bed.c`, `socketbe.c`):
-   non-blocking, per-client input buffering so that one slow or stalled
-   client cannot block the others and pipelined requests are not stranded
-   in a stdio buffer; per-connection state (including the bert open-state,
-   now keyed by player slot).  The REVIEW notes in those files list the
-   symptoms.  The daemon's always-on edit log
-   (`ln<month>.<day>.<hour>:<minute>` in the current directory) becomes the
-   request log of item 4.
+The daemon's design is in `docs/protocol.md` 4.5 and 4.6: one thread, a
+`poll()` event loop (threads and a process per client were considered:
+the engine's global state serializes requests anyway, and one process owns
+`enf.enf`).
+
+52. **Per-connection state and safe signals** (before item 15, behaviour
+   otherwise unchanged, still blocking): a connection structure (streams,
+   account, an id that never moves) replaces the player slots and the
+   copying into the one shared task; bert is keyed by the connection id
+   (the `socketbe.c` note on moved players); the signal handlers only set
+   a flag (or write to a self-pipe) and the loop shuts down cleanly between
+   requests (the `bed.c` and `socketbe.c` signal notes).  Tests: item 19's
+   client -- two clients open documents, the first leaves, the second's
+   opens still hold; SIGINT and SIGHUP while idle and while a client is
+   connected end the daemon cleanly and `enf.enf` reopens.
+15. **The daemon as an event loop** (`bed.c`, `socketbe.c`): one thread,
+   `poll()` over the listening socket and the connections, all
+   non-blocking.  Per connection an input buffer (a request runs only when
+   its whole frame is there, so a partial request or a silent new
+   connection blocks nobody, and requests sent together are not stranded
+   in a stdio buffer) and an output buffer (written when the socket is
+   writable; past a limit of unread replies the client's requests wait).
+   Requests run one at a time, round-robin over connections with a whole
+   request ready.  Login is a connection state, with a timeout, as is a
+   half-sent request.  `daemon.max_clients` replaces `MAX_PLAYERS` (item
+   14); `poll()` lifts the `FD_SETSIZE` limit.  Fixes the `bed.c` notes
+   (readiness on the raw fd, blocking reads, blocking writes) and the
+   `socketbe.c` login note.  Tests: item 19's xfail cases for each of those
+   hangs pass; many clients (more than 25); a client that sends a request a
+   byte at a time.
+53. **Daemon access** (after item 15): listen on the loopback interface by
+   default (`daemon.bind`), and optionally on a Unix-domain socket
+   (`daemon.socket`) whose permissions say who may connect.  Narrows the
+   `socketbe.c` note on `INADDR_ANY` and the trusted account (that note
+   stays until item 54).  Tests: item 19's client over the Unix socket;
+   the settings.
+54. **Authentication** (not scheduled; when there are remote users): a
+   login that proves the account, e.g. challenge-response with a
+   per-account secret, in the protocol 2 handshake.
 
 ## Tests
 
@@ -132,19 +194,64 @@ in the middle of a request (item 2), are done: see docs/storage.md
     covered by `tests/unit/data/engine-edit.txt` and `engine-disk.txt`;
     links and the spanfilade (CREATELINK, FOLLOWLINK, FINDLINKS...,
     FINDDOCSCONTAINING, RETRIEVEENDSETS) by `engine-links.txt`.
-19. **Protocol-level tests**: scripted FEBE sessions (insert, retrieve,
-    rearrange, links, versions) against `backend` and several concurrent
-    clients against `backenddaemon`.
+19. **Protocol-level tests** (`docs/protocol.md` 4.7): a small C client
+    in `tests/protocol/` (no engine code linked, so it builds wherever
+    `make check` runs, Docker included) and data files of sessions, one or
+    more clients each: send a request (framed by the client) and expect
+    its reply, send raw bytes, pause, read with a timeout, close, kill and
+    restart the server, compare.  Against `backend` over pipes and
+    `backenddaemon` over TCP, several clients at once.  Takes over the
+    daemon tests of `tests/smoke.sh` (the perl client); the daemon's hangs
+    (a partial request, a silent connection, requests sent together, a
+    client that does not read) become `xfail` cases naming the `bed.c` and
+    `socketbe.c` notes; scripted sessions of insert, retrieve, rearrange,
+    links and versions.  Run by `make check`.  Item 4's kill-and-recover
+    test uses it.
 
 ## Protocol
 
-25. **Exactly one reply per request.**  Check every request handler: a
-    handler that writes part of a reply and then fails, or answers before
-    doing the work (as rearrange did), leaves the client reading replies out
-    of step or misinformed.
-26. **A better protocol** (long term): FEBE is a 1980s ad-hoc text format
-    -- 7-bit text, no escaping, no request ids, one "?" for every kind of
-    failure.  Length-prefixed requests (PLAN) fix the framing only.
+The protocol's design is in `docs/protocol.md` 4.1 and 4.2: FEBE evolves
+in place to protocol 2 (a new protocol was considered and not chosen).
+
+25. **The dispatcher owns the reply: exactly one reply per request.**  A
+    handler writes its reply into a per-request buffer, not to the client;
+    `dorequest()` sends exactly one reply: the buffer on success, one
+    failure reply (dropping the buffer) when the handler fails, when
+    `xu_fail()` is called in its read phase -- which stops aborting the
+    process -- or when `getrequest()` rejects the request.  Before that
+    switch, check that every read phase leaves nothing behind when jumped
+    out of (reserved crums, saved globals such as `debug` or the reap
+    level, pinned orgls).  INSERT and DELETEVSPAN answer after the work.
+    The debugging requests (SETDEBUG, SHOWENFILADES, EXAMINE,
+    DUMPGRANFWIDS, IOINFO, SETMAXIMUMSETUPSIZE) leave the FEBE request
+    table and stay in xumain's.  Fixes the `fns.c` (insert, delete),
+    `get2fe.c` (no reply) and `init.c` (debugging requests) notes.  The
+    reply format is still protocol 1 (`?`).  Tests: the xfail cases of
+    `one-reply-per-request` and `debug-request-reads-past-the-framing`
+    in `engine.txt` pass; a failing case of each request kind gives
+    exactly one reply; the address-overflow test in `tests/smoke.sh`
+    expects `?` and a backend that goes on; crum memory and reserved crums
+    unchanged after many failed requests (`CHECK_ALLOC`).
+26. **Protocol 2, replies** (after item 25): handshake `P2~`, protocol 1
+    dropped; replies framed like requests (`LENGTH:` and the reply); a
+    failure reply is `?CODE~MESSAGE` (the code table in
+    `docs/protocol.md` 4.2; `xu_status` extended; FALSE returns of the
+    `do*` functions answer code 7, "failed, not classified", until item
+    3).  `engine_test` frames and unframes for the data files, so their
+    cases change only where they expect a failure (with an operation
+    that matches the code, not the message); smoke tests and the perl
+    client follow.  Tests: framing of replies (raw cases), each code that
+    can be produced today.
+50. **Protocol 2, requests** (after item 26): text 8-bit clean (the
+    `get2fe.c` bit-7 note); numbers checked, an overflow is bad input (the
+    `get2fe.c` overflow note); the daemon's login after the handshake, as
+    an ordinary XACCOUNT request with a reply (the `socketbe.c`
+    unchecked-`getrequest()` note), and decide with the user whether the
+    device line (`SOCKET` / `-d DEVICE`) stays; OPEN's argument checks
+    (the `get1fe.c` note).  Updates `README.md`'s protocol summary and
+    `docs/protocol.md` section 1.  Tests: 8-bit text round trip; overflowed
+    numbers, counts and text lengths fail with code 1; the login
+    sequence in the daemon tests; OPEN with NOBERTREQUIRED.
 
 ## Storage management
 
