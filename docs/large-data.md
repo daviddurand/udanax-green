@@ -6,7 +6,8 @@ lift those limits -- 64-bit humbers, and moving all content (text and,
 later, binary data) out of the granfilade into an append-only byte stream
 kept in separate files.  The decisions taken so far are in section 2; the
 work is in `docs/TODO.md` (items 42 to 49, and notes added to items 4,
-9, 15, 26, 29 and 37); `docs/PLAN.md` does not schedule it yet.
+9, 15, 26, 29 and 37); measurements of 64-bit digits are in section
+3.1.1; `docs/PLAN.md` does not schedule it yet.
 
 How storage works today is in `docs/storage.md`, tumblers in
 `docs/tumblers.md`, the enfilades in `docs/algorithms.md`.  File and line
@@ -84,6 +85,24 @@ hole punching).
 6. **Order:** 64-bit humbers, then content outside the trees, then 8-bit
    content -- with the protocol and the other issues of section 4 fitted
    in (section 5).
+7. **Block numbers go to 64 bits** too: in nodes (humbers), in the slot
+   and in the space map.
+8. **Set aside for now**: content types (a per-document "this is UTF-8"
+   flag or anything like it, TODO 46) and the tools and policies for
+   deleting content from the segment store (TODO 47).
+9. **Proposed, to be confirmed: a small build.**  Ordinary builds are
+   64-bit everywhere (`INT`, digits, addresses).  A "small" build keeps
+   32-bit `INT`, addresses *and* tumbler digits, for its memory (section
+   3.1.1: 26 to 64% less crum memory); it is then a format of its own --
+   the digit width recorded in the slot like `PLACES`, a store opened only
+   by a build with the same width -- with today's limits (2^31 blocks and
+   widths, stream addresses of 32 bits: 4 GB of content), a larger value
+   refused as `XU_ELIMIT`.  It needs distinct types for digits, block
+   numbers, stream addresses and counts instead of `INT` everywhere (worth
+   having anyway), and keeps today's test matrix (both word sizes, `make
+   check32`), whose second word size has found real bugs.  A small build
+   with 32-bit `INT` but 64-bit digits would read the same format but
+   save almost nothing (section 3.1.1).
 
 ## 3. The design
 
@@ -101,13 +120,79 @@ nodes do not grow.  What changes:
   overflow checks.
 * `tdigit` becomes 64 bits always: a tumbler grows from about 76 to about
   140 bytes in memory (`headers/config.h`: 12 + 4 * NPLACES with 32-bit
-  digits), and a POOM or spanfilade crum holds four of them, so crum
-  memory per 2D crum grows noticeably -- to be measured.  That makes
+  digits), and every crum holds four of them, so crum memory grows by a
+  quarter to two thirds (measured: section 3.1.1).  That makes
   variable-length tumblers in memory (TODO 9) more attractive.
-* The slot's and the space map's block-number fields become 64-bit (or
-  the 2^31-block limit is kept for `enf.enf` alone, which, without the
-  content, holds only trees -- to decide when it is done).
+* The slot's and the space map's block-number fields become 64-bit
+  (decision 7).
+* `SONPTRBYTES`, the size at which the fan-out counts a disk pointer not
+  yet assigned, should follow the file, not the format: no block number
+  can exceed the high-water mark plus what one checkpoint writes, so the
+  bound is the humber length of that, 5 bytes until the file passes 2^31
+  blocks.  At a fixed 9 bytes a checkpoint writes about 15% more blocks
+  (section 3.1.1).
 * Stream addresses (section 3.2) need the full range from the start.
+
+#### 3.1.1 Measurements (2026-12-27)
+
+Four builds of `master` as of 93fd0c3 (before TODO 16, which does not
+touch these paths) plus the bug notes, patched in a
+scratch copy: **today** (32-bit `INT` and digits, 5-byte humbers);
+**d64** (`tdigit` `uint64_t`, still 32-bit `INT`); **d64h9** (d64 with
+`MAXPACKEDHUMBER` 9, so all the worst-case bounds of section 3.1 apply);
+**w64h9** (`WORD_BITS=64`, so 64-bit `INT` and digits, with
+`MAXPACKEDHUMBER` 9).  `humberput()` still refused values above 2^31 - 1
+in all of them, and the workloads use none, so the encodings themselves
+are unchanged: only memory and the bounds differ.  `tools/bench.py run
+--sizes small,medium,long --budgets 3,64 --blocks 2048` (section 2.11 of
+`docs/storage.md` describes the workloads), without syncs, on the same
+kind of machine as there; every reply was checked.  64-bit digits made
+five compiler warnings (`tumble.c` twice, `put.c`, `test.c` twice): few
+places depend on the digit width.
+
+Sizes in memory (bytes, 16 places, 2 KB blocks):
+
+| build | tumbler | upper crum | GRAN bottom | 2D bottom | apex record | `SONSPAYLOAD` | `GRANTEXTLENGTH` |
+|---|---|---|---|---|---|---|---|
+| today | 80 | 424 | 408 | 456 | 352 | 1950 | 1893 |
+| d64 | 144 | 680 | 664 | 776 | 608 | 1950 | 1893 |
+| d64h9 | 144 | 680 | 664 | 776 | 608 | 1878 | 1821 |
+| w64h9 | 144 | 688 | 664 | 776 | 616 | 1878 | 1821 |
+
+Every crum carries four tumblers, because `typewid` is sized for two
+dimensions; a granfilade crum uses two, so 288 of its 664 bytes would be
+unused.  A one-dimensional crum type would save that whatever the digit
+width -- estimated at about 7 MB of the 52.7 MB of the medium load below
+(some 24,000 of its 41,000 crums are in the granfilade).
+
+Peak crum memory with a 64 MB budget (everything stays in memory):
+
+| workload | today | d64 | d64h9 | w64h9 |
+|---|---|---|---|---|
+| medium load | 38.9 MB | 52.7 (+35%) | 52.7 | 52.9 |
+| medium edit | 24.4 | 36.8 (+51%) | 37.4 | 37.6 |
+| medium read-hot | 21.5 | 28.3 (+32%) | 28.6 | 28.7 |
+| medium read-cold | 32.4 | 40.8 (+26%) | 41.1 | 41.3 |
+| medium links | 24.5 | 35.7 (+46%) | 36.1 | 36.3 |
+| long | 8.1 | 13.3 (+64%) | 13.3 | 13.3 |
+
+The growth is below the 60 to 70% of the crums because crum memory also
+holds the text, which does not grow; with content out of the trees (TODO
+43) the full growth applies to what is left (which is much less).
+
+With a 3 MB budget the larger crums mean more block reads: medium edit
+16,661 (today), 19,395 (d64), 21,371 (d64h9); the long session 42,867,
+71,711, 65,785.
+
+Blocks written per checkpoint: unchanged by d64; with the 9-byte bounds
+medium edit 6.6 -> 7.6 and the long session 7.0 -> 7.5, at both budgets,
+because the fan-out counts every unassigned disk pointer at 9 bytes
+instead of 5 (`SONPTRBYTES`), 10 to 20% of a typical upper son, so upper
+nodes split sooner.  Hence the bound by the high-water mark above.
+
+Unchanged within noise: the size of `enf.enf` (+0.5% at most), CPU time.
+64-bit `INT` on top of 64-bit digits (w64h9 against d64h9) costs nothing
+measurable.
 
 ### 3.2 Content outside the trees
 
@@ -214,15 +299,15 @@ once.
 5. **Deleting content from a permanent store** (legal takedowns, privacy
    requests): with external segments, bytes can be blanked by rewriting a
    segment, leaving I-space, POOMs and links intact; retrieving them then
-   fails.  A policy question.
+   fails.  A policy question, set aside for now (decision 8).
 6. **Backup and copying a live store**: a consistent copy is a slot, the
    blocks it names, the sealed segments and the active segment up to its
    committed length.  Sealed segments never change, so incremental backup
    is simple.
 7. **Bytes put work on clients**: a client must not cut a UTF-8 sequence,
-   and the backend cannot check that for binary content.  Open: an
-   optional per-document "this is UTF-8" flag, or no type information in
-   the backend at all.
+   and the backend cannot check that for binary content.  An optional
+   per-document "this is UTF-8" flag, or any other content type, is set
+   aside for now (decision 8).
 8. **Testing at scale**: sparse segment files, synthetic imports of
    several gigabytes (`tools/bench.py`), widths above 2^32 in the unit
    tests once humbers are 64-bit.

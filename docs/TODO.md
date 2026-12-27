@@ -118,9 +118,10 @@ in the middle of a request (item 2), are done: see docs/storage.md
    combined with 7.  In memory only: on disk tumblers are already packed
    as humbers of variable length.  One option to explore: keep tumblers
    packed in memory too (humbers, as on disk), with arithmetic on the
-   packed form or unpacked on demand.  Item 42 (64-bit digits) roughly
-   doubles the size of a fixed tumbler in memory, which makes this more
-   attractive (`docs/large-data.md` section 3.1).
+   packed form or unpacked on demand.  Item 42 (64-bit digits) takes a
+   fixed tumbler from 80 to 144 bytes and crum memory up by 26 to 64%
+   (measured, `docs/large-data.md` 3.1.1), while a typical packed tumbler
+   takes 5 to 15 bytes, which makes this more attractive.
 10. **Settle the open questions** in `docs/tumblers.md` section 8: whether
    V-positions are always two digits; how an account's `node.0.account`
    separator is created (nodes and accounts are both allocated with depth
@@ -209,11 +210,18 @@ into Xanadu's directory, never referenced in place.
     `MAXPACKEDHUMBER` 9, with the bounds derived from it
     (`headers/diskformat.h`); `tdigit` 64 bits in every build, so the
     format no longer depends on `WORD_BITS`; 64-bit overflow checks in the
-    FEBE readers.  Decide whether the block-number fields of the slot and
-    the space map (signed 32-bit, little-endian, `headers/coredisk.h`) become
-    64-bit or `enf.enf` keeps 2^31 blocks.  Measure the cost in crum
-    memory (a tumbler grows from about 76 to 140 bytes) and in node
-    sizes.  Keep `docs/tumblers.md` and the contracts in `src/tumble.c` and
+    FEBE readers.  Block numbers 64-bit too: the slot's and the space
+    map's fields (signed 32-bit, little-endian, `headers/coredisk.h`).
+    Bound unassigned disk pointers in the fan-out (`SONPTRBYTES`) by the
+    high-water mark, not the format, or checkpoints write about 15% more
+    blocks.  Measured (`docs/large-data.md` 3.1.1): 26 to 64% more crum
+    memory, no change in file size or CPU; a one-dimensional crum type
+    (granfilade crums carry two unused tumblers) would win some of it
+    back.  Fix the unbounded reads of corrupt nodes noted in
+    `corediskin.c` and `tumblerptrtofixed()` with it.  Proposed: a small
+    build with 32-bit `INT`, addresses and digits, its digit width
+    recorded in the slot (`docs/large-data.md` section 2, decision 9).
+    Keep `docs/tumblers.md` and the contracts in `src/tumble.c` and
     `src/tumbleari.c` in sync.  Changes the format.
 43. **Content outside the trees** (after 42 and protocol 2, items 26 and 50):
     granfilade text crums become extent crums holding a stream address
@@ -243,11 +251,11 @@ into Xanadu's directory, never referenced in place.
     file.
 46. **8-bit content**: bytes as atoms for UTF-8 text and binary data
     alike.  The protocol side, 8-bit clean text (the `REVIEW` note at
-    `src/get2fe.c:40`), is item 50.  Open: an
-    optional per-document "this is UTF-8" flag, or no type information in
-    the backend (clients must not cut a UTF-8 sequence).
+    `src/get2fe.c:40`), is item 50.  Content types (an optional
+    per-document "this is UTF-8" flag or the like) are set aside for now
+    (2026-12-27); clients must not cut a UTF-8 sequence.
 47. **Deleting content from a permanent store** (legal takedowns, privacy
-    requests): decide the policy.  With segments, bytes can be blanked by a
+    requests): decide the policy -- set aside for now (2026-12-27).  With segments, bytes can be blanked by a
     segment rewrite (item 44), leaving I-space, POOMs and links intact;
     retrieving them then fails with a specific error.
 48. **Backup and copying a live store**: a consistent copy is a slot, the
