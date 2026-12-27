@@ -131,13 +131,14 @@ in the middle of a request (item 2), are done: see docs/storage.md
     and the space-map blocks), which are now in host byte order.
 ## Tests
 
-18. **Engine-level tests** for the code that is still untested: links and
-    the spanfilade (CREATELINK, FOLLOWLINK, FINDLINKS..., FINDDOCSCONTAINING),
-    many versions of one document, and the 2D enfilade cutting and
-    retrieval paths beyond what editing exercises (`ndcuts.c`, `retrie.c` --
-    two fixes there have no test).  Writing and reading enfilades on disk,
+18. **Engine-level tests** for the code that is still untested: many
+    versions of one document, and the 2D enfilade cutting and retrieval
+    paths beyond what editing exercises (`ndcuts.c`, `retrie.c` -- two
+    fixes there have no test).  Writing and reading enfilades on disk,
     rearrangement, insert, delete, copy and SHOWRELATIONOF2VERSIONS are
-    covered by `tests/unit/data/engine-edit.txt` and `engine-disk.txt`.
+    covered by `tests/unit/data/engine-edit.txt` and `engine-disk.txt`;
+    links and the spanfilade (CREATELINK, FOLLOWLINK, FINDLINKS...,
+    FINDDOCSCONTAINING, RETRIEVEENDSETS) by `engine-links.txt`.
 19. **Protocol-level tests**: scripted FEBE sessions (insert, retrieve,
     rearrange, links, versions) against `backend` and several concurrent
     clients against `backenddaemon`.
@@ -212,24 +213,6 @@ in the middle of a request (item 2), are done: see docs/storage.md
     no input is waiting; the daemon would still make the next client wait.
     Item 35 (done) shortened the reaps themselves: at most 0.7 ms at 64 MB
     in the benchmarks, so this matters less now.
-
-## Links and version comparison
-
-40. **The link and version-comparison bugs** in docs/KNOWN_BUGS.md, the
-    largest group of logic errors left once the storage work is done:
-    specset handling that splices the caller's items into results in place
-    and corrupts the caller's list (`do2.c`, `sporgl.c:20`), conversions
-    that use one home document for every item (`sporgl.c:100`,
-    `spanf1.c:234`), FINDLINKS ignoring the home set (`sporgl.c:216`), a
-    duplicate at the tail of the link list (`spanf2.c:33`), and
-    SHOWRELATIONOF2VERSIONS ignoring every ispan after the first and
-    over-reporting the last pair (`correspond.c:46`, `:289`).  Some
-    interact (the specset bugs feed the others), so fix them as one item:
-    first the engine-level tests of item 18 for links and FINDDOCSCONTAINING
-    where they are missing, with an xfail case per note
-    (`NEW-sporgl.c:followlink-two-documents`, `NEW-sporgl.c:findlinks-home-set`
-    and `correspond.c:46` already exist in engine-edit.txt), then the fixes.
-    Related, not in scope: item 31 (the spanfilade only grows).
 
 ## Editing semantics
 

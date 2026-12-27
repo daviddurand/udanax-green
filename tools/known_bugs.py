@@ -47,7 +47,7 @@ bug turns its xfail cases into XPASS errors until the prefix is removed.
 Most of what remains needs tests before it is changed: the disk
 refcount/packing code (`disk.c`, `multiloaf.c`, `corediskout.c`), the
 enfilade algorithms (`ndcuts.c`, `split.c`, `recombine.c`, `edit.c`,
-`retrie.c`, `correspond.c`) and the daemon's single-threaded, blocking I/O
+`retrie.c`) and the daemon's single-threaded, blocking I/O
 design (`bed.c`, `socketbe.c`), which needs restructuring rather than spot
 fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 """

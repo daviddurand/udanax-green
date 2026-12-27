@@ -575,80 +575,87 @@ granfilade height-1 crum has a single bottom crum (REVIEW note in
 5. record each end in the spanfilade under the link's address, with span
    type 1, 2 or 3 (`insertendsetsinspanf()`).
 
+A link records content, not positions: its ends are I-spans (with the
+document each piece was given in), so every answer below that is in
+V-positions lists *every* place the content has in the document concerned
+-- an end made on one copy of transcluded text is both copies.  The
+semantics of the requests below were settled when their bugs were fixed,
+and are what `tests/unit/data/engine-links.txt` checks.
+
 **FOLLOWLINK** (`dofollowlink()`): read the link's POOM in V
 `[end, end + 1)` (`link2sporglset()`) to get the end's I-spans with their
-`homedoc`s, and turn them back into V-specs in those documents
-(`linksporglset2specset()`).  Deviation: every piece is converted through
-the POOM of the *first* piece's document, and labelled with that
-document (`linksporglset2vspec()` and `sporglset2vspanset()` use the
-`homedoc` argument, not each sporgl's address, which is commented out).
-An end that spans two documents comes back as the first document twice,
-the second time with no spans (seen; not yet noted in the code).
+`homedoc`s, and turn them back into specs (`linksporglset2specset()`):
+each piece as V-spans of its own document (consecutive pieces of one
+document make one V-spec), or as an I-span if it was given as one.  An
+empty end (a link without a three-end) is an empty set; a link that does
+not exist fails.
 
-**RETRIEVEENDSETS** (`retrieveendsetsfromspanf()`): for the given content,
-search the spanfilade in each of the three link-end ranges and convert
-the hits to specs.  Deviation: all of them are labelled with the first
-spec's document (REVIEW note in `spanf1.c`).
+**RETRIEVEENDSETS** (`retrieveendsetsfromspanf()`, `src/spanf1.c`): for
+each of the three end types, the parts of the content asked about that
+are in such an end of some link.  Each V-spec is converted to I-spans one
+V-span at a time; each I-span is looked up in the spanfilade in that end
+type's range (`endhits()`), and each hit is clipped to the I-span asked
+about, converted back to V in the *query's* document and clipped to the
+V-span asked about (the content may be elsewhere in the document too).  A
+hit found from an I-span item stays an I-span.  Each set is one V-spec per
+document, in the order the documents first appear, then the I-spans, with
+spans sorted and merged (`addtospanset()`): a part in several links is
+reported once.  Example (D1 = "hello world"; links from "hello", from
+"world", to "h"): RETRIEVEENDSETS of D1 `1.2`+2 gives the from-set
+`1.2`+2 and empty to- and three-sets.
 
 **FINDLINKSFROMTOTHREE** (`findlinksfromtothreesp()`): for each of the
 from, to and three specs given, turn them into sporgls and search the
-spanfilade for crums whose `SPANRANGE` overlaps them and whose span key
-lies in that end's range (`sporglset2linksetinrange()`); behead the span
-key to get the link's address.  Then intersect the (up to three) link
-sets (`intersectlinksets()`).  The request's "home set" (which links to
-consider) is ignored: the code always searches the span keys from
-`type` to `type + 0.100` ("`TRUE ||`" in `sporglset2linkset()`), which
-also limits the search to links whose address starts with a digit below
-100 (inferred from the code).  Deviation: a link equal to the last entry
-of a list is added again (REVIEW note in `spanf2.c`).
-FINDNUMOFLINKSFROMTOTHREE counts, FINDNEXTNLINKSFROMTOTHREE pages through
-the same result.
+spanfilade for entries whose `SPANRANGE` overlaps them and whose span key
+(span type, then link address) lies in that end's range restricted to the
+home set (`sporglset2linkset()`, `sporglset2linksetinrange()`): each I-span
+of the home set, prefixed with the span type, or the whole span type
+without a home set.  Behead the span key to get the link's address.  The
+link sets are kept sorted by address, without duplicates (`onlinklist()`),
+and intersected (`intersectlinksets()`), so the result is the links that
+match every end given, in address order.
+FINDNUMOFLINKSFROMTOTHREE counts them; FINDNEXTNLINKSFROMTOTHREE returns
+the first N whose address is greater than the last link given (zero: from
+the start), none for N <= 0 -- paging by address goes on even if the last
+link is no longer in the result.
 
 **FINDDOCSCONTAINING** (`finddocscontainingsp()`): search the spanfilade
 for crums in the `DOCISPAN` range (span keys `4` to `5`) whose
 `SPANRANGE` overlaps the given I-spans, and behead the span keys to get
-document addresses, without duplicates.
+document addresses, without duplicates, in the order the I-spans are
+searched.  The specs become I-spans through `specset2ispanset()`, which
+keeps the specset's order (I-span items copied, V-specs converted) and
+leaves the caller's list alone.  The spanfilade only grows (TODO 31), so
+documents that once contained the content are reported too.
 
 ### 5.9 SHOWRELATIONOF2VERSIONS
 
 `doshowrelationof2versions()` answers "which parts of these two
-documents are the same content, and where is each part in each?" as a
-list of span pairs (document 1 position, document 2 position, width):
+specsets are the same content, and where is each part in each?" as a
+list of span pairs (document 1 position, document 2 position, width),
+`showrelationof2specsets()` in `src/correspond.c`:
 
-1. both specs -> I-span sets (`specset2ispanset()`);
-2. their intersection (`intersectspansets()`, `spanintersection()`): one
-   common I-span for every pair of overlapping I-spans;
-3. restrict each spec to the common content (`restrictspecsetsaccordingtoispans()`:
-   the common I-spans back to V-spans in each document, intersected with
-   the V-spans asked about);
-4. walk the two restricted V-span lists in step (`makespanpairset()`,
-   `makespanpairsforispan()`): take the shorter of the two current spans,
-   pair it with the same width of the other, and advance; `addspanpair()`
-   merges a pair that continues the previous one in both documents.
+1. cut each specset into *pieces* (`versionpieces()`): the V-spans asked
+   about are merged per document, and each POOM bottom crum within them
+   gives a piece -- a V-span and the I-span it shows, clipped to the V-span
+   asked about.  I-span items are ignored (there is no V-position to
+   report for them); a document that cannot be read fails the request;
+2. for every piece of the first and every piece of the second, the common
+   part of their I-spans (`spanintersection()`) gives a pair, at the
+   matching offsets into the two V-spans (`pairofpieces()`).  Content that
+   appears twice in a version is paired at both places;
+3. sort the pairs by the second position (document, then V-position), then
+   the first, and merge each pair into an earlier one that it continues
+   in both documents, so that content sequential in both is one pair.
 
 Example: "helloworld" copied into a second document and "-" inserted at
 its `1.6` gives two pairs: `1.1 <-> 1.1` width 5 and `1.6 <-> 1.7` width 5
 (positions written as `doc.0.vposition`, `docidandvstream2tumbler()`).
 The version scenario in `engine-crash.txt` shows four pairs after a
-rearrangement, an insert and a delete.
-
-Deviations and oddities, all in `correspond.c` and `do2.c`:
-
-* `restrictvspecsetovercommonispans()` advances its spec-set parameter in
-  the inner loop, so only the first common I-span would be processed
-  (REVIEW note) -- masked in practice, because `ispan2vspanset()`
-  follows the I-span's `next` chain and so converts all of them at once;
-* the pair widths are not clipped to what remains of the I-span (REVIEW
-  note);
-* the loop in `makespanpairsforispan()` compares the I-span's width with
-  a sum of V widths; those have different exponents (an I width of
-  `0.0.0.0.0.0.0.0.5` is smaller than any V width), so the loop body runs
-  once per common I-span.  The results are still right in the cases
-  tried, because step 2 already produces one common I-span per piece
-  (observation; not a REVIEW note);
-* `specset2ispanset()` links the caller's I-span items into its result
-  in place, mutating the specs that step 3 reads again (REVIEW note in
-  `do2.c`; the same in `specset2sporglset()`, note in `sporgl.c`).
+rearrangement, an insert and a delete; `relation-with-repeated-piece` in
+`engine-edit.txt` a piece at two places.  The cost is the product of the
+numbers of pieces, which is fine for versions of a document (few crums
+each) but would not be for large, fragmented ones.
 
 ## 6. Where to look
 
