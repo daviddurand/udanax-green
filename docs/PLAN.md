@@ -7,7 +7,7 @@ TODO items not listed here are not scheduled yet.  After each step that
 changes how storage is allocated or laid out (TODO 35, 36a, 39, 36b, 41, 37), re-run
 the production-size benchmarks and revisit the default sizes (TODO 36).
 
-Protocol and server (agreed 2026-12-27; design in `docs/protocol.md`):
+Protocol and server (agreed 2026-12-27; design in `docs/design/protocol-2.md`):
 
 2. The dispatcher owns the reply: exactly one reply per request; read-phase failures answered, not aborted (TODO 25)
 3. Protocol 2, replies: framed replies, failure replies with a code and a message (TODO 26)

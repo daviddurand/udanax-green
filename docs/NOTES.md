@@ -172,7 +172,7 @@ permanent: a removed note or question leaves a gap.
 ## Protocol and server bugs: where the plan fixes them, 2026-12-27
 
 The `REVIEW(c17)` notes in the protocol, front-end and daemon code, and the
-step of the protocol/server plan (`docs/PLAN.md`, `docs/protocol.md`) that
+step of the protocol/server plan (`docs/PLAN.md`, `docs/design/protocol-2.md`) that
 is to fix each (line numbers as in `docs/KNOWN_BUGS.md` on that date):
 
 | Note | Fixed by |

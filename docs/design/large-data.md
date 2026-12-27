@@ -59,7 +59,7 @@ Only `insert.c`, `credel.c`, `granf2.c`, `context.c`, `corediskin.c`,
 
 **Content is 7-bit text.**  FEBE strips bit 7 (`REVIEW` note at
 `src/get2fe.c:40`); there is no binary content.  Protocol 2
-(`docs/protocol.md` 4.2, TODO 26 and 50) makes text 8-bit clean.
+(`docs/design/protocol-2.md` section 2, TODO 26 and 50) makes text 8-bit clean.
 
 **One file.**  `enf.enf` cannot be split over files or devices, and free
 blocks inside it are not given back to the file system (TODO 37 mentions
