@@ -16,7 +16,8 @@ Sizes (--sizes):
   medium  2,000 documents of 8 KB, 200 versions, 2,000 links
   long    one document, N inserts of 40 characters at random places, each
           followed by a retrieval (--long-n, default 8000); the session of
-          the old tools/bench-inserts.py and of the tables in storage.md 2.10
+          the old tools/bench-inserts.py and of the tables in
+          docs/history/storage.md section 6
 
 For small and medium, a `load` session creates the documents (text in
 800-character inserts, appended), the versions (each edited a little) and

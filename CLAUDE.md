@@ -2,11 +2,14 @@
 
 C17 port of the 1980s Udanax Green backend.  Read `README.md` first; the
 tumbler model is in `docs/tumblers.md`, the enfilades and the operations
-on them in `docs/algorithms.md`, the disk store, crum memory and the
-storage migration in `docs/storage.md`, the FEBE protocol, the request
-cycle, errors on the wire, the daemon and the request log in
-`docs/protocol.md`, remaining bugs in
-`docs/KNOWN_BUGS.md`, planned work in `docs/TODO.md` (item numbers are
+on them in `docs/algorithms.md`, the disk store and crum memory in
+`docs/storage.md`, the FEBE protocol, the request cycle, errors on the
+wire and the daemon in `docs/protocol.md`; designs for work not yet built
+(protocol 2, the request log, the daemon's event loop, large data) in
+`docs/design/`; how things got this way (superseded designs, decisions,
+earlier measurements) in `docs/history/`; remaining bugs in
+`docs/KNOWN_BUGS.md`, observations and open questions in `docs/NOTES.md`,
+planned work in `docs/TODO.md` (item numbers are
 permanent), and the order we are doing it in `docs/PLAN.md` -- take the
 next step from there, and remove its line (and the TODO item) when done.
 Each PLAN item is done by its own sub-agent, on its own branch, so that
@@ -32,6 +35,19 @@ carries the ground rules below (they apply to the sub-agent too).
   what was wrong; drop the `xfail` prefix of the cases that now pass and add
   new cases; regenerate `docs/KNOWN_BUGS.md`.  Say explicitly when a fix
   changes behaviour.  Ask the user about judgement calls.
+- **Docs describe what is.**  `docs/*.md` (and README) describe the
+  current system, with at most a short note on why it is that way.  When a
+  change makes a description wrong, rewrite it in the present tense --
+  no "until TODO N", "now", "no longer" -- and move what it replaces
+  (the old design, how the decision was reached, superseded
+  measurements) to `docs/history/<area>.md`, dated and with its TODO
+  number.  Keep one current set of figures per measurement (with its date
+  and commit); the series goes to history.  A design for work not yet
+  built lives in `docs/design/`; as each part is built, describe it in
+  the current doc and move the design text to history.  Settled NOTES
+  and done TODO items are removed (their numbers stay unused).  Keep
+  section numbers stable where code comments cite them
+  (`docs/storage.md` 2.x).
 - Commit documentation separately from code changes.  For comment-only
   commits, prove it with `tools/comments-only.sh` (compares the comment-free
   preprocessor output with HEAD).
