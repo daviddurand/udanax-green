@@ -382,6 +382,24 @@ scenario one-reply-per-request
     xfail src/fns.c:267 febe 12~0.1.1.0.1.0.9~0.1.1~0.1~ ?
     febe 11~ 11~0.1.1.0.1.0.2~
 end
+# A span whose address arithmetic overflows (width 16.1~: a displacement
+# beyond NPLACES digits) is found in the change phase of COPY, DELETEVSPAN
+# and CREATELINK, and aborts the backend instead of being answered '?'.
+scenario copy-overflowing-span-aborts
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    xfail src/do1.c:90 febe 2~0.1.1.0.1.0.1~0.1.5~1~v~0.1.1.0.1.0.1~1~0.1.1~16.1~ ?
+end
+scenario deletevspan-overflowing-span-aborts
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    xfail src/do1.c:145 febe 12~0.1.1.0.1.0.1~0.1.1~16.1~ ?
+end
+scenario createlink-overflowing-endset-aborts
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    xfail src/do1.c:164 febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~16.1~0~0~ ?
+end
 # SHOWENFILADES reads its answer from the raw stream, past the framing: it
 # eats the next request's length prefix and the connection is dropped.
 scenario debug-request-reads-past-the-framing

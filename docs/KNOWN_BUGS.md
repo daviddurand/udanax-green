@@ -25,10 +25,10 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Server robustness / security | 15 |
-| Error handling / crash consistency | 9 |
+| Error handling / crash consistency | 12 |
 | Undefined arithmetic | 1 |
 | Informational (not bugs) | 2 |
-| **Total** | **27** |
+| **Total** | **30** |
 
 ## Server robustness / security (15)
 
@@ -39,7 +39,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/bed.c:179` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
 - `src/bed.c:224` -- the reply is written with blocking stdio (here, and whenever the BUFSIZ buffer fills as dorequest() writes it): a client that stops reading its replies hangs the whole daemon, for every user, once its socket's send bu...
 - `src/bed.c:248` -- this handler calls stdio, close() and exit(), which (apart from close()) are not async-signal-safe; it can corrupt state if the signal arrives in the middle of a malloc.
-- `src/do1.c:236` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
+- `src/do1.c:251` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
 - `src/get2fe.c:40` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
 - `src/init.c:53` -- the debugging requests below are enabled in every front end, including the FEBE ones (backend, backenddaemon), where any client can send them: none sends a FEBE reply (the client waits forever; SETMAXIMUMSETUPSIZE and...
 - `src/socketbe.c:141` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
@@ -50,13 +50,16 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/tumble.c:681` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:91` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (9)
+## Error handling / crash consistency (12)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
 - `src/corediskin.c:57` -- nothing on this read path knows where the node ends: no field read here, in hgetwiddsp(), hgetapex() or hgetinfo() is checked against the end of the block (a text length only against GRANTEXTLENGTH), so a corrupt node...
 - `src/corediskin.c:94` -- a negative son count from a corrupt enf.enf passes this check: functionintof() decodes five-byte humbers up to 2^32 - 2, which humberput() never writes (it stops at 2^31 - 1), and with 32-bit INT a value of 2^31 or mo...
-- `src/do1.c:250` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
+- `src/do1.c:90` -- a client can abort the backend with one COPY: a span whose address arithmetic overflows (e.g. width 16.1~, a displacement beyond NPLACES digits) reaches tumbleradd()'s xu_fail() while the span is inserted, and COPY ha...
+- `src/do1.c:145` -- as in docopy(): a span whose arithmetic overflows (width 16.1~) aborts the backend from deletevspanpm(); DELETEVSPAN has no read phase (docs/TODO.md item 3).
+- `src/do1.c:164` -- an endset span whose arithmetic overflows (width 16.1~) is found only by specset2sporglset(), after createorglingranf() has entered the change phase, so the xu_fail() aborts the backend instead of being answered '?' (...
+- `src/do1.c:265` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/fns.c:64` -- the success reply is written before doinsert() runs, so an insert that fails (no such document, not open for writing) is reported as done ("0~") -- the client believes text is there that is not.
 - `src/fns.c:267` -- the success reply is written before dodeletevspan() runs, so a deletion that fails (no such document, not open for writing) is reported as done ("12~").
 - `src/get1fe.c:209` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
