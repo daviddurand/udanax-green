@@ -94,7 +94,7 @@ when the disk format changes).
 | Blocks | Contents |
 |---|---|
 | 0, 1 | checkpoint slots (`typecheckpointslot`, `headers/coredisk.h`) |
-| 2 .. | one node per block, and the blocks of the space map |
+| 2 .. (`FIRSTDATABLOCK`) | one node per block, and the blocks of the space map |
 
 Format 8 has no fixed area besides the slots.  The slot names the root of
 the space map (section 2.7), a tree of map blocks (`typespacemapblock`)
