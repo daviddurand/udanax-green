@@ -23,6 +23,12 @@ Protocol 2 (`docs/protocol.md` section 1), in short:
   further digit, then `~`.  The document 1.1.0.1.0.1 is `0.1.1.0.1.0.1~`,
   the V-address 1.1 is `0.1.1~`, a V-width of 5 characters (0.5) is
   `1.5~`.
+* **Relative address**: where an argument is an I-address (a document, a
+  link, an account, the start of an I-span), it may be `+`, then `.digit`
+  for each digit to append to the session's base address, then `~`.  The
+  base starts as the account, 1.1.0.1, so D1 is `+.0.1~` and D2 `+.0.2~`;
+  BASE (37, below) changes it.  Replies are always in full.  Details in
+  `docs/protocol.md` section 1.
 * **Span**: two tumblers, start and width.  **Span set**: a count, then
   that many spans.
 * **Spec set**: a count, then items, each `v~`, a document and a span set

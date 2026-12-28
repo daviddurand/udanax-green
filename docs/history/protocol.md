@@ -58,3 +58,18 @@ changes in `docs/design/protocol-2.md`.
   compares the framed output as it is; the clients brought along are the
   smoke tests' (including the Perl `febe()` client in `tests/smoke.sh`)
   and `tools/bench.py`.
+* **The session base address** (2026-12-27, TODO 55c).  Every request
+  took full tumblers, which mostly share a long prefix
+  (`0.1.1.0.1.0.1...`).  Decided with the user: a relative address is `+`
+  and the digits to append to the base (prefix concatenation, not
+  `tumbleradd()`, whose displacement would have to match the base's level
+  and reaches siblings rather than descendants); only I-address arguments
+  take it (`+` for a V-address or a width is bad input); replies stay in
+  full, so they mean the same whatever the session's state; one request,
+  BASE 37, sets (full or relative), clears (`0~`) and reports (`+~`) the
+  base and answers the new one; the base starts as the account and
+  XACCOUNT resets it (rather than starting empty); a relative address with
+  no base is bad input (rather than an empty base); all front ends, per
+  connection in the daemon, next to the account until TODO 52; the request
+  log (TODO 4) has to record the base, since BASE changes nothing
+  persistent (`docs/design/protocol-2.md` section 4).
