@@ -251,6 +251,7 @@ static bool op_init(char **in, char **out) {
     inittask(&task);
     initmagicktricks();
     movetumbler(&defaultaccount, &task.account);
+    setbase(&task, &task.account);
     stubuseraccount = &task.account;
     lastcheckpoint = checkpointsequence;
     engineup = TRUE;

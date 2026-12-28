@@ -28,6 +28,41 @@ void inittask(typetask *taskptr) {
     taskptr->interactive = FALSE;
     taskptr->reqbuf = NULL;
     taskptr->reqcap = taskptr->reqlen = taskptr->reqpos = 0;
+    tumblerclear(&taskptr->account);
+    tumblerclear(&taskptr->base);
+    taskptr->hasbase = FALSE;
+}
+
+/*
+ * setbase(taskptr, base) -- set the session's base address (an I-address),
+ * or clear it if base is zero.  The base starts as the session's account
+ * and XACCOUNT resets it to the new account (getxaccount()); BASE sets it.
+ * In the daemon the connection keeps it in PLAYER.base, copied into the
+ * task for each request like the account.
+ */
+void setbase(typetask *taskptr, tumbler *baseptr) {
+    movetumbler(baseptr, &taskptr->base);
+    taskptr->hasbase = !iszerotumbler(baseptr);
+}
+
+/*
+ * resolverelative(taskptr, tail, result) -- the I-address that a relative
+ * address ("+" and the digits of tail, getisa()) stands for: the session's
+ * base address followed by tail's digits (tumblerappend()).  Refuses the
+ * request -- code 1 when there is no base address, code 2 when the result
+ * needs more than NPLACES digits -- and returns FALSE, so that the caller's
+ * get*() function fails.
+ */
+bool resolverelative(typetask *taskptr, tumbler *tailptr, tumbler *resultptr) {
+    if (!taskptr->hasbase) {
+        xu_refuse(XU_EINPUT, "a relative address, but no base address is set");
+        return (FALSE);
+    }
+    if (!tumblerappend(&taskptr->base, tailptr, resultptr)) {
+        xu_refuse(XU_EOVERFLOW, "a relative address longer than %d digits with the base", NPLACES);
+        return (FALSE);
+    }
+    return (TRUE);
 }
 
 bool getaccount(typetask *taskptr, typeisa *accountptr) {

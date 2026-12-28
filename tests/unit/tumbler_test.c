@@ -277,6 +277,28 @@ static bool op_prefix(char **in, char **out) {
     return want_tumbler("prefixtumbler", &c, out[0]);
 }
 
+/* append A B C|none: tumblerappend(A, B), C = A.B; none: it refuses (FALSE) */
+static bool op_append(char **in, char **out) {
+    tumbler c;
+    T(a, in[0]);
+    T(b, in[1]);
+    if (!out[0]) { /* expected to abort */
+        tumblerappend(&a, &b, &c);
+        return TRUE;
+    }
+    if (strcmp(out[0], "none") == 0) {
+        if (!tumblerappend(&a, &b, &c))
+            return TRUE;
+        tl_fail("tumblerappend: succeeded, expected none");
+        return FALSE;
+    }
+    if (!tumblerappend(&a, &b, &c)) {
+        tl_fail("tumblerappend: none, expected %s", out[0]);
+        return FALSE;
+    }
+    return want_tumbler("tumblerappend", &c, out[0]);
+}
+
 static bool op_behead(char **in, char **out) {
     tumbler c;
     T(a, in[0]);
@@ -541,6 +563,7 @@ static const tl_op ops[] = {
     {"partialjustify", 1, 1, op_partialjustify},
     {"truncate", 2, 1, op_truncate},
     {"prefix", 2, 1, op_prefix},
+    {"append", 2, 1, op_append},
     {"behead", 1, 1, op_behead},
     {"docvstream", 2, 1, op_docvstream},
     {"is1story", 1, 1, op_is1story},

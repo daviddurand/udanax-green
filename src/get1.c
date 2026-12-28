@@ -182,16 +182,17 @@ bool getxaccount(typetask *taskptr, typeisa *accountptr) {
     /* Fixed: the parse result was discarded and TRUE returned, so a malformed
        account was installed and reported as success.  The account is now
        only installed if it parsed. */
-    if (!(gettumbler(taskptr, &account) && validaccount(taskptr, &account)))
+    if (!(getisa(taskptr, &account) && validaccount(taskptr, &account)))
         return (FALSE);
     *accountptr = account;
     taskptr->account = account;
+    setbase(taskptr, &account); /* the base follows the account */
     fprintf(stderr, "in get xaccount \n");
     return (TRUE);
 }
 
 int getcreatenode_or_account(typetask *taskptr, tumbler *tp) {
-    gettumbler(taskptr, tp);
+    getisa(taskptr, tp);
     return (TRUE);
 }
 
@@ -201,10 +202,23 @@ int getopen(typetask *taskptr, tumbler *tp, INT *typep, INT *modep)
 
     /* Fixed: parse failures were ignored (getnumber() leaves *numptr unset on
        failure), so uninitialized type/mode reached doopen(). */
-    return (gettumbler(taskptr, tp) && getnumber(taskptr, typep) && getnumber(taskptr, modep));
+    return (getisa(taskptr, tp) && getnumber(taskptr, typep) && getnumber(taskptr, modep));
 }
 
 int getclose(typetask *taskptr, tumbler *tp) {
-    gettumbler(taskptr, tp);
+    getisa(taskptr, tp);
+    return (TRUE);
+}
+
+/* BASE: the new base address -- an I-address, which may itself be relative
+   to the current base (getisa()) -- or 0 to clear it. */
+bool getbase(typetask *taskptr, tumbler *baseptr) {
+    prompt(taskptr, "base address (0 to clear)=> ");
+    if (!getisa(taskptr, baseptr))
+        return (FALSE);
+    if (!iszerotumbler(baseptr) && (baseptr->exp != 0 || baseptr->sign)) {
+        xu_refuse(XU_EINPUT, "BASE: a base address is an I-address (no leading zeros)");
+        return (FALSE);
+    }
     return (TRUE);
 }

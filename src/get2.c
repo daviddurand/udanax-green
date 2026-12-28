@@ -110,8 +110,34 @@ bool getbool(typetask *taskptr, bool *boolptr) {
     }
 }
 
+/*
+ * getisa(taskptr, isaptr) -- an I-address: a full tumbler, or a relative
+ * address, "+" followed by ".digit" for each further digit, which stands
+ * for the session's base address followed by those digits
+ * (resolverelative()): with the base 1.1.0.1, "+.0.1" is 1.1.0.1.0.1 and
+ * "+" the base itself.  As in FEBE (get2fe.c).
+ */
 bool getisa(typetask *taskptr, typeisa *isaptr) {
-    return (gettumbler(taskptr, isaptr));
+    INT i, value;
+    tumbler tail;
+
+    if (!eatchar(taskptr, '+'))
+        return (gettumbler(taskptr, isaptr));
+    tumblerclear(isaptr);
+    tumblerclear(&tail);
+    for (i = 0; eatchar(taskptr, '.'); ++i) {
+        if (!getnum(taskptr, &value))
+            return (FALSE);
+        if (i >= NPLACES) {
+            xu_refuse(XU_EOVERFLOW, "a relative address longer than %d digits", NPLACES);
+            return (FALSE);
+        }
+        tail.mantissa[i] = (tdigit)value;
+    }
+    if (!needchar(taskptr, '\n'))
+        return (FALSE);
+    tumblerjustify(&tail); /* leading zero digits are kept, as the exponent */
+    return (resolverelative(taskptr, &tail, isaptr));
 }
 
 bool getvsa(typetask *taskptr, tumbler *vsaptr) {
@@ -255,11 +281,12 @@ bool getspanset(typetask *taskptr, typespanset *spansetptr, int id) {
 
 bool getspan(typetask *taskptr, typespan *spanptr, int id) {
     prompt(taskptr, "enter span\n       start=> ");
-    if (!getisa(taskptr, &spanptr->stream))
+    /* an I-span's start is an I-address; V-addresses and widths are not */
+    if (!(id == ISPANID ? getisa(taskptr, &spanptr->stream) : getvsa(taskptr, &spanptr->stream)))
         return (FALSE);
     spanptr->itemid = id;
     prompt(taskptr, "\twidth=> ");
-    if (!(getisa(taskptr, &spanptr->width)))
+    if (!(gettumbler(taskptr, &spanptr->width)))
         return (FALSE);
     return (TRUE);
 }

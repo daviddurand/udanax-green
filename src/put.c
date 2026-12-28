@@ -244,6 +244,10 @@ void putcreatenode_or_account(typetask *taskptr, tumbler *tp) {
     puttumbler(taskptr->outp, tp);
 }
 
+void putbase(typetask *taskptr, tumbler *baseptr) {
+    puttumbler(taskptr->outp, baseptr);
+}
+
 void putopen(typetask *taskptr, tumbler *tp)
 
 {

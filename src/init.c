@@ -93,6 +93,7 @@ static const struct requestinfo {
     [XACCOUNT] = {"XACCOUNT", "set the session's account", TRUE},
     [OPEN] = {"OPEN", "open a document for reading or writing", TRUE},
     [CLOSE] = {"CLOSE", "close a document", TRUE},
+    [BASE] = {"BASE", "set, clear or report the base address for relative addresses", TRUE},
     [CREATENODE_OR_ACCOUNT] = {"CREATENODE_OR_ACCOUNT", "create a node or an account", TRUE},
 };
 
@@ -155,6 +156,7 @@ void init(bool safe) {
     requestfns[CREATENODE_OR_ACCOUNT] = createnode_or_account;
     requestfns[OPEN] = myopen;
     requestfns[CLOSE] = myclose;
+    requestfns[BASE] = sessionbase;
     requestfns[XACCOUNT] = xaccount;
 
     /* Fixed: the safe mode, which every front end uses, also turned

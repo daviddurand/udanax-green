@@ -44,6 +44,7 @@
 #define XACCOUNT 34
 #define OPEN 35
 #define CLOSE 36
+#define BASE 37
 
 #define CREATENODE_OR_ACCOUNT 38
 

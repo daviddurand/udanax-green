@@ -512,8 +512,8 @@ end
 # check that the document exists.
 scenario close-and-createnode-without-a-tumbler
     init
-    xfail src/get1fe.c:194 febe 36~ ?1~
-    xfail src/get1fe.c:175 febe 38~ ?1~
+    xfail src/get1fe.c:196 febe 36~ ?1~
+    xfail src/get1fe.c:176 febe 38~ ?1~
     xfail src/bert.c:290 febe 35~0.1.1.0.1.0.5~2~1~ ?4~
 end
 # SHOWENFILADES read its answer from the raw stream, past the framing: it
@@ -523,6 +523,89 @@ scenario debug-request-reads-past-the-framing
     init
     febe 17~g~|11~ ?6~11~0.1.1.0.1.0.1~
     febe 23~|20~|11~ ?6~?6~11~0.1.1.0.1.0.2~
+end
+
+# ------------------------------------------- the base address (BASE, 37)
+
+# An I-address argument may be relative: "+", then ".digit" for each digit
+# appended to the session's base address ("+~" is the base itself).  The
+# base starts as the account (1.1.0.1), XACCOUNT resets it to the new
+# account, and BASE sets it (to a full or relative address), clears it (0)
+# or reports it ("+"), answering the new base.  Replies are always full.
+scenario base-starts-as-the-account
+    init
+    febe 37~+~ 37~0.1.1.0.1~
+    febe 11~|11~ 11~0.1.1.0.1.0.1~11~0.1.1.0.1.0.2~
+    febe 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 0~+.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 1~+.0.1~ 1~1~0.1.1~1.11~
+    febe 14~+.0.1~ 14~0.1.1~1.11~
+    febe 5~1~v~+.0.1~1~0.1.7~1.5~ 5~1~t5~world
+end
+scenario base-relative-and-full-addresses-mixed
+    init
+    febe 11~|35~+.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 11~|35~0.1.1.0.1.0.2~2~1~|0~+.0.2~0.1.1~1~t2~xy 11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.2~0~
+    febe 2~+.0.2~0.1.2~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~ 2~
+    febe 5~2~v~+.0.2~1~0.1.1~1.7~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 5~1~t12~xworldyhello
+    febe 22~1~v~+.0.2~1~0.1.2~1.5~ 22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.2~
+    febe 5~1~s~+.0.1.0.1.7~8.5~ 5~1~t5~world
+    febe 5~1~s~0.1.1.0.1.0.1.0.1.1~8.5~ 5~1~t5~hello
+    febe 12~+.0.2~0.1.2~1.5~|5~1~v~+.0.2~1~0.1.1~1.2~ 12~5~1~t2~xy
+end
+scenario base-changed
+    init
+    febe 11~|35~+.0.1~2~1~|0~+.0.1~0.1.1~1~t5~hello 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 37~+.0.1~ 37~0.1.1.0.1.0.1~              # down to D1
+    febe 13~+~ 13~0.1.1.0.1.0.1.1~                # a version of D1
+    febe 35~+.1~1~1~ 35~0.1.1.0.1.0.1.1~
+    febe 5~1~v~+.1~1~0.1.1~1.5~ 5~1~t5~hello
+    febe 37~+.1~ 37~0.1.1.0.1.0.1.1~              # down to the version
+    febe 37~+~ 37~0.1.1.0.1.0.1.1~                # reported, unchanged
+    febe 37~0.1.1.0.1~ 37~0.1.1.0.1~              # back to the account
+    febe 5~1~v~+.0.1.1~1~0.1.1~1.5~ 5~1~t5~hello
+    febe 11~ 11~0.1.1.0.1.0.2~                    # BASE does not move the account
+end
+scenario base-cleared
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 37~0~ 37~0.0~
+    febe 37~+~ ?1~
+    febe 35~+.0.1~2~1~ ?1~
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~+.0.1~1~0.1.1~1.5~ ?1~
+    febe 37~+.0.1~ ?1~
+    febe 37~0.1.1.0.1~ 37~0.1.1.0.1~
+    febe 36~+.0.1~ 36~
+end
+scenario base-reset-by-xaccount
+    init
+    febe 37~+.0.1~ 37~0.1.1.0.1.0.1~
+    febe 34~0.1.1.0.1~ 34~
+    febe 37~+~ 37~0.1.1.0.1~
+    febe 37~0~|34~+~ 37~0.0~?1~                   # no base to be relative to
+    febe 37~+~ ?1~                                # a failed XACCOUNT changes nothing
+    febe 34~0.1.1.0.1~|37~+~ 34~37~0.1.1.0.1~
+    febe 34~+~|37~+~ 34~37~0.1.1.0.1~             # relative to the old base
+end
+# Only I-address arguments may be relative: a V-address, a cut or a width
+# given as "+..." is malformed; a base must be an I-address (no leading
+# zeros); a relative address that makes more than NPLACES digits is an
+# overflow (code 2).
+scenario base-errors
+    init
+    febe 11~|35~+.0.1~2~1~|0~+.0.1~0.1.1~1~t5~hello 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 0~+.0.1~+.1~1~t1~x ?1~                   # V-address
+    febe 5~1~v~+.0.1~1~+.1~1.5~ ?1~               # V-span start
+    febe 5~1~v~+.0.1~1~0.1.1~+.5~ ?1~             # V-span width
+    febe 5~1~s~+.0.1.0.1.1~+.5~ ?1~               # I-span width
+    febe 3~+.0.1~3~0.1.1~+.3~0.1.5~ ?1~           # cut
+    febe 37~2.5~ ?1~
+    febe 37~+~ 37~0.1.1.0.1~                      # unchanged
+    febe 35~+.0.1.0.1.0.1.0.1.0.1.0.1.0.1~2~1~ ?2~
+    febe 37~+.1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17~ ?2~
+    febe 37~+~ 37~0.1.1.0.1~
+    febe 5~1~v~+.0.1~1~0.1.1~1.5~ 5~1~t5~hello
 end
 
 # ------------------------------------------------- the fan-out by bytes

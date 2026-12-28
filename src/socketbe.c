@@ -154,6 +154,10 @@ void new_players(PLAYER players[], /* array of player info structures      */
                 /* REVIEW(c17): getrequest()'s result is ignored (the request
                    need not be XACCOUNT). */
                 getrequest(taskptr, &requestinstance);
+                /* not the previous request's connection's base ("+" in
+                   the login's account is refused) */
+                tumblerclear(&taskptr->base);
+                taskptr->hasbase = FALSE;
                 /* Fixed: a login whose account does not parse is now refused
                    (handled like the other connection errors above). */
                 if (!getxaccount(taskptr, &(p->account))) {
@@ -162,6 +166,8 @@ void new_players(PLAYER players[], /* array of player info structures      */
                     dropconnection(p);
                     break;
                 }
+                p->base = taskptr->base; /* the account (getxaccount()) */
+                p->hasbase = taskptr->hasbase;
                 logaccount(&(players[*n_playersp].account));
 
                 taskptr->outp = temp; /* Now make output go to right place */

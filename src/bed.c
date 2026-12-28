@@ -172,6 +172,8 @@ int main(int argc, char *argv[]) {
                     task.inp = player[user].inp;
                     task.outp = player[user].outp;
                     task.account = player[user].account;
+                    task.base = player[user].base;
+                    task.hasbase = player[user].hasbase;
                     if (!tumblereq(&currentaccount, &task.account)) {
                         currentaccount = task.account;
                         logaccount(&task.account);

@@ -68,6 +68,7 @@ document.0.2.N; the text of a document is at document.0.1.N in I-space.
 | 34 | [XACCOUNT](#34-xaccount) | set the session's account |
 | 35 | [OPEN](#35-open) | open a document for reading or writing |
 | 36 | [CLOSE](#36-close) | close a document |
+| 37 | [BASE](#37-base) | set, clear or report the base address for relative addresses |
 | 38 | [CREATENODE_OR_ACCOUNT](#38-createnode_or_account) | create a node or an account |
 
 xumain's own requests (debugging; over FEBE they are unknown requests, code 6):
@@ -395,6 +396,27 @@ Close a document.
 ```text
 > 17:36~0.1.1.0.1.0.1~
 < 3:36~
+```
+
+### 37 BASE
+
+Set, clear or report the base address for relative addresses.
+
+* Arguments: the new base address for relative addresses: an I-address, full or itself relative to the current base; 0 clears it, and "+" (the base itself) leaves it as it is, to report it.
+* Reply: the new base address (0.0 when cleared).
+* Given: D1 created; the base is the account 1.1.0.1, as at the start of a session.
+
+Relative to the account, D1 is "+.0.1"; the base moves down to D1, "+"; a new version of it, which is then "+.1", opened; the base reported.
+
+```text
+> 9:37~+.0.1~
+< 17:37~0.1.1.0.1.0.1~
+> 5:13~+~
+< 19:13~0.1.1.0.1.0.1.1~
+> 11:35~+.1~1~1~
+< 19:35~0.1.1.0.1.0.1.1~
+> 5:37~+~
+< 17:37~0.1.1.0.1.0.1~
 ```
 
 ### 38 CREATENODE_OR_ACCOUNT

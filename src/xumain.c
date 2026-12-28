@@ -51,6 +51,7 @@ int main(void) /* inside temporary */
        docs/protocol.md and docs/operations.md say): its first new document
        is 0.0.1, and documents made by backend are another account's. */
     getaccount(&task, &task.account);
+    setbase(&task, &task.account);
     for (;;) {
         ntaskorcommand++;
         /*

@@ -90,6 +90,7 @@ int main(int argc, char *argv[]) {
     initmagicktricks();
 
     movetumbler(&defaultaccount, &task.account);
+    setbase(&task, &task.account);
 
     for (;;) {
         ntaskorcommand++;
