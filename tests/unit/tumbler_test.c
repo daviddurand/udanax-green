@@ -341,6 +341,12 @@ static bool op_vdisp(char **in, char **out) {
     return want_bool("isvalidvdisplacement", isvalidvdisplacement(&a), out[0]);
 }
 
+static bool op_subinverts(char **in, char **out) {
+    T(a, in[0]);
+    T(b, in[1]);
+    return want_bool("subinverts", subinverts(&a, &b), out[0]);
+}
+
 static bool op_spankey(char **in, char **out) {
     T(a, in[0]);
     return want_bool("isvalidspankey", isvalidspankey(&a), out[0]);
@@ -597,6 +603,7 @@ static const tl_op ops[] = {
     {"idisp", 1, 1, op_idisp},
     {"vdisp", 1, 1, op_vdisp},
     {"spankey", 1, 1, op_spankey},
+    {"subinverts", 2, 1, op_subinverts},
     {"nstories", 1, 1, op_nstories},
     {"length", 1, 1, op_length},
     {"lastdigit", 1, 1, op_lastdigit},

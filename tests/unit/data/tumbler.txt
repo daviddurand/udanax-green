@@ -55,6 +55,7 @@
 #   spankey A BOOL                 the kind validators isvalidiaddress,
 #                                  isvalidvposition, isvalididisplacement,
 #                                  isvalidvdisplacement, isvalidspankey
+#   subinverts A B BOOL            whether B + (A - B) == A is guaranteed
 #   humberput N HEX                humberput encoding (and its length)
 #   humber3put N HEX               humber3put (always 3 bytes)
 #   humber N                       humberput then intof/lengthof give N back
@@ -447,6 +448,19 @@ spankey 1.0.1.1 false                          # separator after the type
 spankey 4.1.1.0.0.1 false
 spankey 0.4.1 false
 spankey -4.1 false
+
+# subinverts: where tumblersub() asserts its round trip (tumblers.md 4)
+subinverts 1.14 1.1 true
+subinverts 2.1 1.5 true
+subinverts 1.5 0.3 true
+subinverts 1.2 1.5 true                        # a stops where it differs
+subinverts 1.2.4 1.5 false                     # 1.2.4 - 1.5 = -0.3; 1.5 + -0.3 = 1.2
+subinverts 1.7 2.3 false
+subinverts 1.2.4 -0.3 false                    # signs differ
+subinverts -1.5 -1.2 true
+subinverts 0 1.5 true
+subinverts 1.5 0 true
+subinverts 0.3 1.5 false                       # lower level: 0.3 - 1.5 = -1.5
 nstories 0 1                        # the zero tumbler counts as one place
 nstories 1 1
 nstories 1.1 2

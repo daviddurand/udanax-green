@@ -615,9 +615,10 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
  * subinverts(a, b) -- whether tumbleradd(b, a - b) == a is guaranteed
  * (docs/tumblers.md section 4): a or b zero; same signs and |a| >= |b|; or
  * same signs, |a| < |b| at the same level, and a without digits below the
- * first place where it differs from b.
+ * first place where it differs from b.  For tumblersub()'s CHECK_TUMBLER
+ * assertion.
  */
-static bool subinverts(tumbler *aptr, tumbler *bptr) {
+bool subinverts(tumbler *aptr, tumbler *bptr) {
     INT i;
 
     if (iszerotumbler(aptr) || iszerotumbler(bptr))
