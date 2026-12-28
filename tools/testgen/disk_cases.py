@@ -118,18 +118,17 @@ out.extend('''
 # Deleting all of a document's text leaves an empty document, which survives
 # a restart and can be written into again.  (This used to abort: deletend()
 # freed every son of the apex and setwispnd() then found none.)  The V-span
-# set of an empty document is a failure, code 7 (doretrievedocvspanset()
-# fails on an empty orgl, as for a new document).
+# set of an empty document is empty, as for a new document.
 scenario delete-everything
     init
     febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
     febe 12~0.1.1.0.1.0.1~0.1.1~1.5~ 12~
     checktrees
-    febe 1~0.1.1.0.1.0.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ ?7~5~0~
+    febe 1~0.1.1.0.1.0.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 1~0~5~0~
     restart
     init
-    febe 35~0.1.1.0.1.0.1~2~1~|1~0.1.1.0.1.0.1~ 35~0.1.1.0.1.0.1~?7~
+    febe 35~0.1.1.0.1.0.1~2~1~|1~0.1.1.0.1.0.1~ 35~0.1.1.0.1.0.1~1~0~
     febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~again|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 0~5~1~t5~again
     checktrees
     febe 12~0.1.1.0.1.0.1~0.1.1~1.5~|0~0.1.1.0.1.0.1~0.1.1~1~t4~once|1~0.1.1.0.1.0.1~ 12~0~1~1~0.1.1~1.4~
