@@ -449,6 +449,7 @@ INT lastdigitintumbler(tumbler *tumblerptr) {
    the short cannot hold is xu_fail(XU_ELIMIT). */
 static short justifiedexp(tumbler *t, INT shift) {
     if (t->exp - shift < SHRT_MIN)
+        /* failure: any request */
         xu_fail(XU_ELIMIT, "a tumbler exponent below %d", SHRT_MIN);
     return (short)(t->exp - shift);
 }
@@ -683,6 +684,7 @@ void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler
 /* x + y for two digits; xu_fail(XU_EOVERFLOW) if the sum does not fit. */
 static tdigit digitsum(tdigit x, tdigit y) {
     if (x > (tdigit)-1 - y)
+        /* failure: any request */
         xu_fail(XU_EOVERFLOW, "tumbler digit overflow");
     return (x + y);
 }
@@ -731,9 +733,11 @@ void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
         answer.exp = aptr->exp;
         temp = aptr->exp - bptr->exp;
         if (temp >= NPLACES)
+            /* failure: any request */
             xu_fail(XU_EOVERFLOW, "tumbleradd: displacement starts beyond %d digits", NPLACES);
         for (i = NPLACES - temp; i < NPLACES; ++i) {
             if (bmant[i] != 0)
+                /* failure: any request */
                 xu_fail(XU_EOVERFLOW, "tumbleradd: result needs more than %d digits", NPLACES);
         }
         i = 0;
@@ -824,10 +828,12 @@ void weaksub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
     answer.exp = aptr->exp;
     expdiff = aptr->exp - bptr->exp; /* d's first digit is a's digit expdiff */
     if (expdiff < 0 || expdiff >= NPLACES || aptr->mantissa[expdiff] < bptr->mantissa[0])
+        /* failure: any request */
         xu_fail(XU_EINPUT, "tumbleradd: moving back by a displacement leaves no tumbler "
                            "(a digit would be negative)");
     for (i = 1; i < NPLACES; ++i) {
         if ((expdiff + i < NPLACES ? aptr->mantissa[expdiff + i] : 0) != bptr->mantissa[i])
+            /* failure: any request */
             xu_fail(XU_EINPUT, "tumbleradd: moving back by a displacement leaves no tumbler "
                                "(lower digits differ)");
     }
@@ -884,9 +890,11 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
            count of 0 with a shift left the zero not normalized (0 at level
            2 gave @-2:0); it gives the zero. */
         if (rightshift < 0 || rightshift >= NPLACES)
+            /* failure: any request */
             xu_fail(XU_EOVERFLOW, "tumblerincrement: level %" XU_PRId " beyond %d digits",
                     rightshift, NPLACES);
         if (bint < 0)
+            /* failure: any request */
             xu_fail(XU_EOVERFLOW, "tumblerincrement: digit out of range");
         tumblerclear(cptr);
         if (bint == 0)
@@ -918,12 +926,14 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
         dumptumbler(aptr);
         fprintf(stderr, " idx = %" XU_PRId "  rightshift = %" XU_PRId "\n", idx, rightshift);
 #endif
+        /* failure: any request */
         xu_fail(XU_EOVERFLOW, "tumblerincrement: level %" XU_PRId " beyond %d digits",
                 idx + rightshift, NPLACES);
     }
     /* Fixed: the digit could wrap around (n is signed). */
     if (bint >= 0 ? cptr->mantissa[idx + rightshift] > (tdigit)-1 - (tdigit)bint
                   : cptr->mantissa[idx + rightshift] < (tdigit)-bint)
+        /* failure: any request */
         xu_fail(XU_EOVERFLOW, "tumblerincrement: digit out of range");
     cptr->mantissa[idx + rightshift] += (tdigit)bint; /* modulo: a negative bint subtracts */
     tumblerjustify(cptr);
@@ -1042,6 +1052,7 @@ void docidandvstream2tumbler(tumbler *docid, tumbler *vstream, tumbler *tumblept
     /* Fixed: vstream digits that did not fit after doc.0 were silently
        dropped, so different V positions could give the same key. */
     if (i + 1 + nstories(vstream) > NPLACES)
+        /* failure: any request */
         xu_fail(XU_EOVERFLOW, "docidandvstream2tumbler: doc.0.vstream needs more than %d digits",
                 NPLACES);
     for (j = 0; i + 1 < NPLACES && j < NPLACES;) {

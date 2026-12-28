@@ -56,10 +56,12 @@ void setbase(typetask *taskptr, tumbler *baseptr) {
  */
 bool resolverelative(typetask *taskptr, tumbler *tailptr, tumbler *resultptr) {
     if (!taskptr->hasbase) {
+        /* failure: any request */
         xu_refuse(XU_EINPUT, "a relative address, but no base address is set");
         return (FALSE);
     }
     if (!tumblerappend(&taskptr->base, tailptr, resultptr)) {
+        /* failure: any request */
         xu_refuse(XU_EOVERFLOW, "a relative address longer than %d digits with the base", NPLACES);
         return (FALSE);
     }
@@ -81,6 +83,7 @@ bool resolverelative(typetask *taskptr, tumbler *tailptr, tumbler *resultptr) {
 bool iaddressarg(tumbler *t) {
     if (isvalidiaddress(t))
         return (TRUE);
+    /* failure: any request */
     xu_refuse(XU_EINPUT, "an I-address argument that is not an I-address");
     return (FALSE);
 }
@@ -125,6 +128,7 @@ bool documentarg(tumbler *t) {
         return (FALSE);
     if (!iszerotumbler(t) && iaddressfields(t) <= 3)
         return (TRUE);
+    /* failure: any request */
     xu_refuse(XU_EINPUT, "not the address of a document");
     return (FALSE);
 }
@@ -148,6 +152,7 @@ bool openarg(INT type, INT mode) {
 bool vpositionarg(tumbler *t) {
     if (isvalidvposition(t) && !iszerotumbler(t) && nstories(t) == 2)
         return (TRUE);
+    /* failure: any request */
     xu_refuse(XU_EINPUT, "a V-position argument that is not subspace.position");
     return (FALSE);
 }
@@ -164,16 +169,19 @@ bool spanarg(typespan *spanptr) {
     if (!(ispan ? isvalidiaddress(&spanptr->stream) && isvalididisplacement(&spanptr->width)
                 : isvalidvposition(&spanptr->stream) && isvalidvdisplacement(&spanptr->width)) ||
         spanptr->width.sign) {
+        /* failure: any request */
         xu_refuse(XU_EINPUT, "%s whose start or width is of the wrong kind",
                   ispan ? "an I-span" : "a V-span");
         return (FALSE);
     }
     if (!tumbleraddfits(&spanptr->stream, &spanptr->width)) {
+        /* failure: any request */
         xu_refuse(XU_EOVERFLOW, "a span whose end needs more than %d digits", NPLACES);
         return (FALSE);
     }
     tumbleradd(&spanptr->stream, &spanptr->width, &end);
     if (!(ispan ? isvalidiaddress(&end) : isvalidvposition(&end))) {
+        /* failure: any request */
         xu_refuse(XU_EINPUT, "%s that ends between %s", ispan ? "an I-span" : "a V-span",
                   ispan ? "I-addresses" : "V-positions");
         return (FALSE);

@@ -100,6 +100,7 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
         if (t->length < 0 || t->length > GRANTEXTLENGTH)
             xu_fail(XU_EINPUT, "a text item of more than %d bytes", GRANTEXTLENGTH);
         if (t->length > room)
+            /* failure: any request */
             xu_fail(XU_EOVERFLOW, "no I-addresses left in the document for the text");
         room -= t->length;
     }

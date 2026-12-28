@@ -75,6 +75,7 @@ static INT totalwidth(typesporglset set) {
         assert(is1story(w) && !w->sign);
         n = lastdigitintumbler(w);
         if (n > XU_INT_MAX - total)
+            /* failure: any request */
             xu_fail(XU_EOVERFLOW, "an insertion of more than %" XU_PRId " atoms", (INT)XU_INT_MAX);
         total += n;
     }
@@ -195,6 +196,7 @@ bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextse
     docorgl = requireorgl(taskptr, docisaptr, WRITEBERT, "document");
     for (t = textset; t; t = t->next) {
         if (t->length > XU_INT_MAX - total)
+            /* failure: any request */
             xu_fail(XU_EOVERFLOW, "an insertion of more than %" XU_PRId " bytes", (INT)XU_INT_MAX);
         total += t->length;
     }

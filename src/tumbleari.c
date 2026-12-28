@@ -201,6 +201,7 @@ humber humberput(
        and this xu_fail() then aborts the backend in the checkpoint, after
        the request has changed state.  TODO 42 makes humbers 64-bit. */
     if (i > INT32_MAX)
+        /* failure: any request */
         xu_fail(XU_ELIMIT, "humberput: %" XU_PRId " does not fit in a humber", i);
     /* each (unsigned char) below takes one byte of i, 0 .. 2^31-1 */
     if (i < 128) {

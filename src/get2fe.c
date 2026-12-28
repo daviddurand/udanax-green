@@ -154,6 +154,7 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
        "65536.1.1.0.1.0.1~" as exponent 0 -- a different address than the
        client sent.  Such a tumbler is now refused (code 1). */
     if (num > SHRT_MAX) {
+        /* failure: any request */
         xu_refuse(XU_EINPUT, "a tumbler exponent of more than %d", SHRT_MAX);
         return (FALSE);
     }
@@ -171,6 +172,7 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
     if (!((c = pullc(taskptr)) == WORDELIM || c == '\n'))
         return (FALSE);
     if (!tumblerisvalid(tumblerptr)) {
+        /* failure: any request */
         xu_refuse(XU_EINPUT, "a tumbler that is not normalized");
         return (FALSE);
     }
@@ -201,6 +203,7 @@ bool getisa(typetask *taskptr, typeisa *isaptr) {
     tumblerclear(&tail);
     for (i = 0; gettdigit(taskptr, &value); i++) {
         if (i >= NPLACES) {
+            /* failure: any request */
             xu_refuse(XU_EOVERFLOW, "a relative address longer than %d digits", NPLACES);
             return (FALSE);
         }
@@ -231,6 +234,7 @@ static bool appenddigit(INT *nump, char c) {
     INT d = c - '0';
 
     if (*nump > (XU_INT_MAX - d) / 10) {
+        /* failure: any request */
         xu_refuse(XU_EINPUT, "a number larger than %" XU_PRId, (INT)XU_INT_MAX);
         return (FALSE);
     }
@@ -429,6 +433,7 @@ bool gettext(typetask *taskptr, typetext *textptr) {
        is refused (code 1). */
     if (taskptr->framed &&
         textptr->length > taskptr->reqlen - taskptr->reqpos + (taskptr->charinbuff ? 1 : 0)) {
+        /* failure: any request */
         xu_refuse(XU_EINPUT, "a text of %" XU_PRId " bytes, longer than the rest of its request",
                   textptr->length);
         return (FALSE);
@@ -472,6 +477,7 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
        for a request that does not start with a number, 6 for a number that
        is not a request (validrequest()). */
     if (!flag || !(c == WORDELIM || c == '\n')) {
+        /* failure: any request */
         xu_refuse(XU_EINPUT, taskptr->reqlen == 0 ? "empty request" : "no request number");
         return (FALSE);
     }
@@ -483,10 +489,12 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
    not logged in may only send XACCOUNT (code 5; bed.c then closes it). */
 bool validrequest(typetask *taskptr, typerequest request) {
     if (!(request >= 0 && request < NREQUESTS && requestfns[request] != nullfun)) {
+        /* failure: any request */
         xu_refuse(XU_EUNKNOWN, "no request %" XU_PRId, request);
         return (FALSE);
     }
     if (taskptr->loginrequired && request != XACCOUNT) {
+        /* failure: any request */
         xu_refuse(XU_EDENIED, "not logged in: the first request must be XACCOUNT");
         return (FALSE);
     }

@@ -23,6 +23,7 @@
  * error (failed()).
  */
 static void malformed(INT request) {
+    /* failure: any request */
     xu_refuse(XU_EINPUT, "%s: malformed arguments", requestname(request));
 }
 
