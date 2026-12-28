@@ -375,7 +375,7 @@ Then a new document, in account 1.1.0.2.
 
 Open a document for reading or writing.
 
-* Arguments: document, type (1 read, 2 write), mode (1 that document only, 2 a new version if it cannot be opened so, 3 always a new version).
+* Arguments: document, type (1 read, 2 write), mode: what to do if it is already open in a way that conflicts (written, or for writing) -- 1 fail, 2 open a new version instead; 3 always open a new version.
 * Reply: the document opened (the new version's address for modes 2 and 3).
 * Given: D1 created.
 

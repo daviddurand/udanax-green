@@ -258,8 +258,9 @@ scenario XACCOUNT
 end
 
 scenario OPEN
-    # args: document, type (1 read, 2 write), mode (1 that document only,
-    #   2 a new version if it cannot be opened so, 3 always a new version)
+    # args: document, type (1 read, 2 write), mode: what to do if it is
+    #   already open in a way that conflicts (written, or for writing) --
+    #   1 fail, 2 open a new version instead; 3 always open a new version
     # reply: the document opened (the new version's address for modes 2
     #   and 3)
     # given: D1 created
