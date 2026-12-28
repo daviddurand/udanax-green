@@ -16,6 +16,7 @@ regenerate.
 |         |                  | `data/engine-edit.txt` | editing a document end to end through FEBE requests: rearrangement (`edit.c`), each step checked against the text and the V-addresses it should leave |
 |         |                  | `data/engine-disk.txt` | writing enfilades to `enf.enf` and reading them back (`corediskout.c`, `corediskin.c`): edits followed by restarts (a new process reads the file), flushes and forced reaping, a larger document, and whether disk space is reused |
 |         |                  | `data/engine-links.txt` | links, the spanfilade and version comparison through FEBE requests (`do1.c`, `do2.c`, `sporgl.c`, `spanf1.c`, `spanf2.c`, `correspond.c`): CREATELINK, FOLLOWLINK, FINDLINKS..., FINDDOCSCONTAINING, RETRIEVEENDSETS, SHOWRELATIONOF2VERSIONS over specsets of several items and documents (hand-written) |
+|         |                  | `data/engine-operations.txt` | one example per FEBE request, from which `tools/operations.py` writes the examples of `docs/operations.md` (`make check` fails when that file is out of date) |
 |         |                  | `data/engine-crash.txt` | crashes in the checkpoint at the end of an editing request (`crash N REQUEST` cuts its writes off after N blocks): what a new process reads back must be the state before or after that request |
 
 A group may have more data files, `data/GROUP-*.txt`; `make unit` runs each

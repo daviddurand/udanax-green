@@ -9,6 +9,7 @@
 
 /*#include <signal.h>*/
 /*#include <errno.h>*/
+#include <assert.h>
 #include <time.h>
 #include "xanadu.h"
 #include "requests.h"
@@ -48,44 +49,70 @@ void nullfun(typetask *taskptr) {
     xu_refuse(XU_EUNKNOWN, "no such request");
 }
 
+/* The requests: name, a one-line summary and whether the FEBE front ends
+   (backend, backenddaemon) have it; the others are xumain's only.  xumain's
+   help (get2.c) and the table of docs/operations.md
+   (tools/operations.py) are made from this table. */
+static const struct requestinfo {
+    const char *name;
+    const char *summary;
+    bool febe;
+} requestinfo[NREQUESTS] = {
+    [INSERT] = {"INSERT", "insert text into a document at a V-address", TRUE},
+    [RETRIEVEDOCVSPANSET] = {"RETRIEVEDOCVSPANSET", "the V-spans of a document's contents", TRUE},
+    [COPY] = {"COPY", "copy (transclude) the material of a spec set into a document", TRUE},
+    [REARRANGE] = {"REARRANGE", "move regions of a document, given by 3 or 4 cuts", TRUE},
+    [RETRIEVEV] = {"RETRIEVEV", "the contents (text, links) of a spec set", TRUE},
+    [NAVIGATEONHT] = {"NAVIGATEONHT", "historical trace: does nothing", FALSE},
+    [SHOWRELATIONOF2VERSIONS] = {"SHOWRELATIONOF2VERSIONS",
+                                 "the material two spec sets share, as span pairs", TRUE},
+    [CREATENEWDOCUMENT] = {"CREATENEWDOCUMENT", "create an empty document in the account", TRUE},
+    [DELETEVSPAN] = {"DELETEVSPAN", "delete a V-span from a document", TRUE},
+    [CREATENEWVERSION] = {"CREATENEWVERSION", "create a new version of a document", TRUE},
+    [RETRIEVEDOCVSPAN] = {"RETRIEVEDOCVSPAN", "the V-span of a document's contents", TRUE},
+    [SETDEBUG] = {"SETDEBUG", "set the debugging level", FALSE},
+    [QUIT] = {"QUIT", "end the session", TRUE},
+    [SHOWENFILADES] = {"SHOWENFILADES", "print the granfilade, the spanfilade or an orgl", FALSE},
+    [FOLLOWLINK] = {"FOLLOWLINK", "one end set of a link (1 from, 2 to, 3 three)", TRUE},
+    [EXAMINE] = {"EXAMINE", "examine the spanfilade, an orgl or the istream", FALSE},
+    [SOURCEUNIXCOMMAND] = {"SOURCEUNIXCOMMAND", "store a shell command's output as a new document",
+                           FALSE},
+    [FINDDOCSCONTAINING] = {"FINDDOCSCONTAINING",
+                            "the documents that contain material of a spec set", TRUE},
+    [DUMPGRANFWIDS] = {"DUMPGRANFWIDS", "check and print the granfilade's widths", FALSE},
+    [IOINFO] = {"IOINFO", "print the disk read and write counts", FALSE},
+    [CREATELINK] = {"CREATELINK", "create a link in a document from three spec sets", TRUE},
+    [RETRIEVEENDSETS] = {"RETRIEVEENDSETS", "the end sets of the links in a spec set", TRUE},
+    [FINDNUMOFLINKSFROMTOTHREE] = {"FINDNUMOFLINKSFROMTOTHREE",
+                                   "the number of links FINDLINKSFROMTOTHREE finds", TRUE},
+    [FINDLINKSFROMTOTHREE] = {"FINDLINKSFROMTOTHREE",
+                              "the links whose end sets overlap the given spec sets", TRUE},
+    [FINDNEXTNLINKSFROMTOTHREE] = {"FINDNEXTNLINKSFROMTOTHREE",
+                                   "the links FINDLINKSFROMTOTHREE finds after a given one", TRUE},
+    [SETMAXIMUMSETUPSIZE] = {"SETMAXIMUMSETUPSIZE", "set maximumsetupsize", FALSE},
+    [XACCOUNT] = {"XACCOUNT", "set the session's account", TRUE},
+    [OPEN] = {"OPEN", "open a document for reading or writing", TRUE},
+    [CLOSE] = {"CLOSE", "close a document", TRUE},
+    [CREATENODE_OR_ACCOUNT] = {"CREATENODE_OR_ACCOUNT", "create a node or an account", TRUE},
+};
+
 /* The name of a request, for messages. */
 const char *requestname(INT request) {
-    static const char *const names[NREQUESTS] = {
-        [INSERT] = "INSERT",
-        [RETRIEVEDOCVSPANSET] = "RETRIEVEDOCVSPANSET",
-        [COPY] = "COPY",
-        [REARRANGE] = "REARRANGE",
-        [RETRIEVEV] = "RETRIEVEV",
-        [NAVIGATEONHT] = "NAVIGATEONHT",
-        [SHOWRELATIONOF2VERSIONS] = "SHOWRELATIONOF2VERSIONS",
-        [CREATENEWDOCUMENT] = "CREATENEWDOCUMENT",
-        [DELETEVSPAN] = "DELETEVSPAN",
-        [CREATENEWVERSION] = "CREATENEWVERSION",
-        [RETRIEVEDOCVSPAN] = "RETRIEVEDOCVSPAN",
-        [SETDEBUG] = "SETDEBUG",
-        [QUIT] = "QUIT",
-        [SHOWENFILADES] = "SHOWENFILADES",
-        [FOLLOWLINK] = "FOLLOWLINK",
-        [EXAMINE] = "EXAMINE",
-        [SOURCEUNIXCOMMAND] = "SOURCEUNIXCOMMAND",
-        [FINDDOCSCONTAINING] = "FINDDOCSCONTAINING",
-        [DUMPGRANFWIDS] = "DUMPGRANFWIDS",
-        [IOINFO] = "IOINFO",
-        [CREATELINK] = "CREATELINK",
-        [RETRIEVEENDSETS] = "RETRIEVEENDSETS",
-        [FINDNUMOFLINKSFROMTOTHREE] = "FINDNUMOFLINKSFROMTOTHREE",
-        [FINDLINKSFROMTOTHREE] = "FINDLINKSFROMTOTHREE",
-        [FINDNEXTNLINKSFROMTOTHREE] = "FINDNEXTNLINKSFROMTOTHREE",
-        [SETMAXIMUMSETUPSIZE] = "SETMAXIMUMSETUPSIZE",
-        [XACCOUNT] = "XACCOUNT",
-        [OPEN] = "OPEN",
-        [CLOSE] = "CLOSE",
-        [CREATENODE_OR_ACCOUNT] = "CREATENODE_OR_ACCOUNT",
-    };
-
-    if (request >= 0 && request < NREQUESTS && names[request])
-        return names[request];
+    if (request >= 0 && request < NREQUESTS && requestinfo[request].name)
+        return requestinfo[request].name;
     return "request";
+}
+
+/* The one-line summary of a request (xumain's help); NULL if it has none. */
+const char *requestsummary(INT request) {
+    if (request >= 0 && request < NREQUESTS)
+        return requestinfo[request].summary;
+    return NULL;
+}
+
+/* Whether the FEBE front ends have the request (xumain has more). */
+bool requestisfebe(INT request) {
+    return request >= 0 && request < NREQUESTS && requestinfo[request].febe;
 }
 
 void init(bool safe) {
@@ -137,6 +164,9 @@ void init(bool safe) {
     if (safe) {
         requestfns[SOURCEUNIXCOMMAND] = nullfun;
         requestfns[NAVIGATEONHT] = nullfun;
+        /* The FEBE front ends have exactly the requests marked so. */
+        for (i = 0; i < NREQUESTS; ++i)
+            assert((requestfns[i] != nullfun) == requestisfebe(i));
     }
 
     ntaskorcommand = 0;

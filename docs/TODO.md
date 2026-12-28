@@ -295,15 +295,6 @@ into Xanadu's directory, never referenced in place.
 
 55. **Usability clean-up** (asked for by the user, 2026-12-27; ahead of
     the rest of the protocol work):
-    a. *Help in xumain*: `?` or `help` at xumain's prompt lists the
-       operations it accepts (number, name, a one-line description), the
-       debugging requests included.
-    b. *An operations reference* in `docs/` (e.g. `docs/operations.md`):
-       a short description of the request and reply format (protocol 2,
-       `docs/protocol.md`); a table of the operation codes and names; and
-       a separate section with one simple example of input and output for
-       each operation, checked against the backend (generated from, or
-       tested by, a data file or smoke test so it cannot drift).
     c. *A session base address*: every request takes full tumblers,
        which mostly share a long prefix (`1.1.0.1.0.1...`).  A request
        that sets a base address for the session, changeable at any time,
@@ -313,8 +304,9 @@ into Xanadu's directory, never referenced in place.
        whether replies are also given relative to the base, whether the
        base is per connection in the daemon (TODO 52's per-connection
        state), and how it fits protocol 2's requests (TODO 50).  Tests in
-       the data files and the protocol tests; docs/protocol.md and the
-       operations reference describe it.
+       the data files and the protocol tests (an example in
+       `tests/unit/data/engine-operations.txt`, `make operations`);
+       docs/protocol.md and `docs/operations.md` describe it.
 
 The protocol's design is in `docs/design/protocol-2.md`: FEBE evolves
 in place to protocol 2 (a new protocol was considered and not chosen).

@@ -4,7 +4,9 @@ C17 port of the 1980s Udanax Green backend.  Read `README.md` first; the
 tumbler model is in `docs/tumblers.md`, the enfilades and the operations
 on them in `docs/algorithms.md`, the disk store and crum memory in
 `docs/storage.md`, the FEBE protocol, the request cycle, errors on the
-wire and the daemon in `docs/protocol.md`; designs for work not yet built
+wire and the daemon in `docs/protocol.md`; each request's arguments,
+reply and an example in `docs/operations.md` (its table and examples are
+generated, `make operations`); designs for work not yet built
 (protocol 2, the request log, the daemon's event loop, large data) in
 `docs/design/`; how things got this way (superseded designs, decisions,
 earlier measurements) in `docs/history/`; remaining bugs in

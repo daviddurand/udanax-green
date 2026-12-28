@@ -61,6 +61,7 @@
 #                  and unit-test file, for clangd and other clang tools);
 #                  needs clang.  Honours WORD_BITS etc.; default 32-bit words.
 #   known-bugs     regenerate docs/KNOWN_BUGS.md from the REVIEW(c17) notes
+#   operations     regenerate docs/operations.md's table and examples
 #                  (fails if a note is not classified; see tools/known_bugs.py)
 #   format         reformat sources with clang-format (via uvx if clang-format
 #                  is not installed)
@@ -221,7 +222,7 @@ UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o
 # Rules
 # ---------------------------------------------------------------------------
 
-.PHONY: all check unit sanitize check-linux check32 check-be compdb known-bugs format clean-config clean distclean
+.PHONY: all check unit sanitize check-linux check32 check-be compdb known-bugs operations format clean-config clean distclean
 .DELETE_ON_ERROR:
 
 all: $(PROGRAMS)
@@ -320,8 +321,9 @@ unit: $(UNIT_PROGS)
 check: all $(UNIT_PROGS)
 	@$(MAKE) --no-print-directory -s DEBUG=none CHECK=none all
 	@./tests/smoke.sh $(BUILD_DIR) $(PLACES); smoke=$$?; \
+	$(CHECK_OPERATIONS); \
 	$(RUN_UNIT); \
-	if [ $$smoke -ne 0 ]; then status=2; fi; \
+	if [ $$smoke -ne 0 ] || [ $$ops -ne 0 ]; then status=2; fi; \
 	$(VERDICT)
 else
 unit check:
@@ -393,6 +395,18 @@ endif
 
 known-bugs:
 	python3 tools/known_bugs.py --check
+
+# docs/operations.md: its table and examples are generated from the
+# request table (src/init.c) and tests/unit/data/engine-operations.txt;
+# make check fails if it is out of date (skipped where there is no python3,
+# as in the Docker images).
+operations:
+	python3 tools/operations.py
+
+CHECK_OPERATIONS = if command -v python3 >/dev/null 2>&1; then \
+	    python3 tools/operations.py --check; ops=$$?; \
+	    if [ $$ops -eq 0 ]; then echo "PASS: docs/operations.md is up to date"; fi; \
+	else ops=0; echo "SKIP: docs/operations.md not checked (no python3)"; fi
 
 # clang-format is not part of Apple's toolchain; fall back to the PyPI build.
 CLANG_FORMAT ?= $(if $(shell command -v clang-format 2>/dev/null),clang-format,uvx clang-format)

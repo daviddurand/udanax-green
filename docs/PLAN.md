@@ -10,7 +10,6 @@ ones go to `docs/history/storage.md`) and revisit the default sizes.
 
 Clean-up (asked for 2026-12-27):
 
-1. xumain help (`?`, `help`) and an operations reference in docs/ (TODO 55a, 55b)
 2. A session base address, so requests can give short relative tumblers (TODO 55c)
 
 Protocol and server (agreed 2026-12-27; design in `docs/design/protocol-2.md`):
