@@ -10,7 +10,6 @@
 /* as of Jul 12 19:00:00 */
 
 #include <fcntl.h>
-#include <unistd.h>
 #include "xanadu.h"
 
 #define MINEXP -10
@@ -124,10 +123,12 @@ void putspan(typetask *taskptr, typespan *spanptr) {
 }
 
 void puttext(typetask *taskptr, typetext *textptr) {
-    /* REVIEW(c17): write() to the fd bypasses the stdio buffer that all other
-       output uses, so text can appear before earlier, still-buffered
-       fprintf output (always when outp is a pipe/file).  Also unchecked. */
-    write(fileno(taskptr->outp), textptr->string, (size_t)textptr->length);
+    /* Fixed: the text was written with write() to outp's file descriptor,
+       bypassing the stdio buffer all other output goes through, so it could
+       appear before earlier, still-buffered output (always when outp was a
+       pipe or a file).  A short write is ignored, as for every other line
+       xumain prints. */
+    (void)fwrite(textptr->string, 1, (size_t)textptr->length, taskptr->outp);
 }
 
 void putspanpairset(typetask *taskptr, typespanpairset spanpairset) {

@@ -76,6 +76,15 @@ else
     fail "xumain re-open"
     echo "$out" | sed 's/^/    /'
 fi
+# The text comes after the prompts printed before it, not first (puttext()
+# wrote it past the stdio buffer).
+if [ "$(echo "$out" | head -n 1)" != 'hello, world' ] &&
+    echo "$out" | grep -A3 'vstuff is:' | grep -q 'hello, world'; then
+    pass "xumain prints retrieved text in order with its other output"
+else
+    fail "xumain output order"
+    echo "$out" | sed 's/^/    /'
+fi
 
 # fr REQUEST: REQUEST with its FEBE length prefix ("LENGTH:REQUEST"); a
 # reply is framed the same way.
