@@ -20,6 +20,7 @@ Requires GNU Make and a C17 compiler (clang or gcc).
     make check           # build, then run the smoke tests and unit tests
     make unit            # build and run only the unit tests (tests/unit/)
     make sanitize        # 'make check' built with -fsanitize=address,undefined
+    make check-all       # check, WORD_BITS=64 check and sanitize, at the same time
     make coverage        # the unit tests with clang's source coverage: report for src/
     make WORD_BITS=64    # 64-bit INT
     make PLACES=11       # tumblers of 11 digits (default 16)

@@ -25,7 +25,13 @@ with the group's driver.
 
 `make unit` builds the drivers into the build directory of the current
 configuration (`build/w<WORD_BITS>-a<ADDR>/`) and runs them; `make check`
-runs the smoke tests and then the unit tests; `make sanitize` does the same
+runs the smoke tests and the unit tests.  The data files run concurrently
+(`tests/parallel.sh`, as many at a time as there are processors; `XU_JOBS=1`
+runs them one at a time), their output printed in a fixed order, and
+without disk syncs (`disk.unsafe_nosync`: the crash injection cuts writes
+off and needs no real sync; the smoke tests run the programs with syncs).
+`make check-all` runs `check`, `WORD_BITS=64 check` and `sanitize` at the
+same time.  `make sanitize` does the same
 with AddressSanitizer and UndefinedBehaviorSanitizer (in
 `build/w<WORD_BITS>-a<ADDR>-san/`).  `make coverage` runs the unit tests
 built with clang's source coverage (in `build/w<WORD_BITS>-a<ADDR>-cov/`,
