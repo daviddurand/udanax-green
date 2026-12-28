@@ -317,9 +317,12 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
             }
             return 1;
         case BERTMODEONLY:
-            if (openState == -1 || type == WRITEBERT || openState == WRITEBERT) {
-                return 0;
-            }
+            /* Fixed: the refusal returned 0, answered with code 7 ("failed,
+               not classified"); it is not permitted, and nothing has changed
+               yet. */
+            if (openState == -1 || type == WRITEBERT || openState == WRITEBERT)
+                xu_fail(XU_EDENIED, "OPEN: not permitted without a new version, which "
+                                    "BERTMODEONLY does not make");
             else {
                 (void)xu_changephase();
                 incrementopen(tp, connection);
@@ -332,22 +335,33 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
     }
 }
 
+/* Whether the connection has tp open (a bert entry of its own). */
+static bool isopenby(tumbler *tp, int connection) {
+    conscell *p;
+
+    for (p = berttable[hashoftumbler(tp)]; p && p->stuff; p = p->next) {
+        if (p->stuff->connection == connection && tumblereq(tp, &p->stuff->documentid))
+            return (TRUE);
+    }
+    return (FALSE);
+}
+
 bool doclose(tumbler *tp, int connection) {
 #if DEBUG_BERT
     fprintf(stderr, "doclose: user = %d  tp = ", connection);
     dumptumbler(tp);
     fprintf(stderr, "\n");
 #endif
-    if (!removefromopen(tp, connection)) {
-#if DEBUG_BERT
-        fprintf(stderr, "Bert was not open!\n");
-#endif
-    }
-    /* REVIEW(c17): a CLOSE of a document this connection does not have open
-       succeeds ("36~"), so a client that closes the wrong document, or one
-       twice, is not told; it should fail as not permitted (code 5, TODO
-       3). */
-    return TRUE; /* for now, so as to not upset front-end */
+    /* Fixed: a CLOSE of a document this connection did not have open
+       succeeded ("36~"), so a client that closed the wrong document, or one
+       twice, was not told.  It fails as not permitted (code 5), before
+       anything changes. */
+    if (!isopenby(tp, connection))
+        xu_fail(XU_EDENIED, "CLOSE: document not open");
+    (void)xu_changephase();
+    if (!removefromopen(tp, connection))
+        gerror("doclose: the bert entry went away\n");
+    return TRUE;
 }
 
 void dobertexit(int connection) {

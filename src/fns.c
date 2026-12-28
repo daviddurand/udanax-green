@@ -298,6 +298,7 @@ void retrieveendsets(typetask *taskptr) {
 
 void xaccount(typetask *taskptr) {
 
+    xu_readphase(); /* changes only the session */
     if (getxaccount(taskptr, &(player[user].account))) {
         player[user].base = taskptr->base; /* the account (getxaccount()) */
         player[user].hasbase = taskptr->hasbase;
@@ -362,6 +363,7 @@ void myopen(typetask *taskptr) {
 void myclose(typetask *taskptr) {
     tumbler t;
 
+    xu_readphase(); /* until doclose() removes the bert entry */
     if (!getclose(taskptr, &t))
         malformed(CLOSE);
     else if (doclose(&t, user))
@@ -375,6 +377,7 @@ void myclose(typetask *taskptr) {
    only because exit() flushed stdout, and never once it was buffered.) */
 void quitxanadu(typetask *taskptr) {
 
+    xu_readphase(); /* changes only the session; cannot fail */
     putquitxanadu(taskptr);
     if (backenddaemon)
         dobertexit(user); /* Close all of the user's outstanding opens */

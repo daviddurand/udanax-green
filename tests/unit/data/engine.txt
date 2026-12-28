@@ -731,12 +731,16 @@ scenario close-and-createnode-without-a-tumbler
     febe 35~0.1.1.0.1~1~1~ 35~0.1.1.0.1~           # the account
     febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
     febe 36~0.1.1.0.1.0.1~ 36~
-    xfail src/bert.c:339 febe 36~0.1.1.0.1.0.1~ ?5~     # not open any more
+    febe 36~0.1.1.0.1.0.1~ ?5~                          # not open any more
+    # BERTMODEONLY makes no version, so an open it cannot grant fails
+    febe 35~0.1.1.0.1.0.1~2~1~|35~0.1.1.0.1.0.1~2~1~|35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~?5~?5~
+    febe 36~0.1.1.0.1.0.1~|36~0.1.1.0.1.0.1~ 36~?5~
 end
 # Tumbler arguments of the wrong kind (docs/tumblers.md sections 2 and 7)
 # are refused (code 1; task.c): INSERT and COPY at a V-position that is not
-# subspace.position; an account or node (XACCOUNT, CREATENODE_OR_ACCOUNT)
-# that is not an I-address of at most two fields; a document to make new
+# subspace.position; an account (XACCOUNT) that is not an I-address of
+# exactly two fields, node.0.account, and a node or account
+# (CREATENODE_OR_ACCOUNT) of more than two; a document to make new
 # addresses under (INSERT, CREATELINK, CREATENEWVERSION) of more than three
 # fields; any I-address argument that is not one; a tumbler that is not
 # normalized; spans whose start, width or end is not of the span's kind.
