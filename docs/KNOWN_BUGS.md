@@ -26,10 +26,10 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 |---|---|
 | Overflow / silent truncation | 1 |
 | Server robustness / security | 16 |
-| Error handling / crash consistency | 9 |
+| Error handling / crash consistency | 10 |
 | Undefined arithmetic | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **28** |
+| **Total** | **29** |
 
 ## Overflow / silent truncation (1)
 
@@ -58,7 +58,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/tumble.c:888` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:104` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (9)
+## Error handling / crash consistency (10)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
@@ -71,6 +71,7 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
 - `src/spanf1.c:20` -- the spanfilade key is spantype.isa, one digit longer than the document's address, so a document of NPLACES digits can hold no content: prefixtumbler() calls xu_fail(XU_EOVERFLOW), always in a change phase, so the back...
 - `src/tumbleari.c:41` -- nothing read here is range-checked, and callers on the normal read path (hgetwiddsp(), hgetapex() in corediskin.c) do not check either: a corrupt length (below 1, above MAXPACKEDTUMBLER, or 2^31 or more, which is nega...
+- `src/tumbleari.c:63` -- the exponent read from enf.enf is not range-checked before it is stored in a short (found by -Wconversion): a corrupt humber beyond SHRT_MAX is truncated into a different, possibly valid-looking, tumbler instead of be...
 
 ## Undefined arithmetic (1)
 
