@@ -61,8 +61,9 @@
    they are sent to the client. */
 typedef enum {
     XU_OK = 0,
-    XU_EINPUT = 1,    /* malformed or invalid client request */
-    XU_EOVERFLOW = 2, /* a tumbler result needs more than NPLACES digits */
+    XU_EINPUT = 1,    /* malformed or invalid request */
+    XU_EOVERFLOW = 2, /* a tumbler result needs more than NPLACES digits, or a
+                         digit beyond XU_INT_MAX */
     XU_ELIMIT = 3,    /* some other size or address-space limit */
     XU_ENOTFOUND = 4, /* no such document, link or account */
     XU_EDENIED = 5,   /* not open, not open for writing, not permitted */

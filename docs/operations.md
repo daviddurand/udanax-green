@@ -43,11 +43,77 @@ Protocol 2 (`docs/protocol.md` section 1), in short:
   addresses as tumblers.
 
 A document has to be open (OPEN) to be read or changed: a request on a
-document that is not open fails (code 7).  A document is created in the
+document that is not open fails (code 5).  A document is created in the
 session's account (`backend` and xumain: 1.1.0.1); the examples below start
 from an empty backend in that account, D1 is the first document created
 (1.1.0.1.0.1) and D2 the second.  A link is made in a document, at
 document.0.2.N; the text of a document is at document.0.1.N in I-space.
+
+## Errors
+
+A request that fails is answered `?CODE~MESSAGE` (`docs/protocol.md`
+sections 1 and 3) and has changed nothing: every request checks
+everything before its first change.  The message is text for people,
+not to be parsed.  The codes, and the messages any request can get --
+from malformed arguments, tumbler arithmetic and the limits of memory and
+`enf.enf`, extracted from the source by `tools/operations.py`; in them
+`NAME` is a constant of the build (`NPLACES` 16, `XU_INT_MAX` 2^31 - 1 by
+default) and *N* or *text* a value.  Each operation's own failures are
+listed with its example, from failing cases in
+`tests/unit/data/engine-operations.txt`; `make check` fails if a message
+is in neither list.
+
+<!-- generated: errors -->
+
+| Code | Name | Meaning |
+|---:|---|---|
+| 1 | bad input | malformed or invalid request |
+| 2 | tumbler overflow | a tumbler result needs more than NPLACES digits, or a digit beyond XU_INT_MAX |
+| 3 | limit exceeded | some other size or address-space limit |
+| 4 | not found | no such document, link or account |
+| 5 | not permitted | not open, not open for writing, not permitted |
+| 6 | unknown request | no such request |
+
+The messages any request can get (an operation's own are listed with it):
+
+* 1 bad input: *an I-span* or *a V-span* that ends between *I-addresses* or *V-positions*
+* 1 bad input: *an I-span* or *a V-span* whose start or width is of the wrong kind
+* 1 bad input: *request*: malformed arguments
+* 1 bad input: a V-position argument that is not subspace.position
+* 1 bad input: a number larger than `XU_INT_MAX`
+* 1 bad input: a relative address, but no base address is set
+* 1 bad input: a text of *N* bytes, longer than the rest of its request
+* 1 bad input: a tumbler exponent of more than `SHRT_MAX`
+* 1 bad input: a tumbler that is not normalized
+* 1 bad input: an I-address argument that is not an I-address
+* 1 bad input: empty request
+* 1 bad input: no request number
+* 1 bad input: not the address of a document
+* 1 bad input: tumbleradd: moving back by a displacement leaves no tumbler (a digit would be negative)
+* 1 bad input: tumbleradd: moving back by a displacement leaves no tumbler (lower digits differ)
+* 2 tumbler overflow: a relative address longer than `NPLACES` digits
+* 2 tumbler overflow: a relative address longer than `NPLACES` digits with the base
+* 2 tumbler overflow: a span whose end needs more than `NPLACES` digits
+* 2 tumbler overflow: an insertion of more than `XU_INT_MAX` atoms
+* 2 tumbler overflow: an insertion of more than `XU_INT_MAX` bytes
+* 2 tumbler overflow: docidandvstream2tumbler: doc.0.vstream needs more than `NPLACES` digits
+* 2 tumbler overflow: no I-addresses left in the document for the text
+* 2 tumbler overflow: tumbler digit overflow
+* 2 tumbler overflow: tumbleradd: displacement starts beyond `NPLACES` digits
+* 2 tumbler overflow: tumbleradd: result needs more than `NPLACES` digits
+* 2 tumbler overflow: tumblerincrement: digit out of range
+* 2 tumbler overflow: tumblerincrement: level *N* beyond `NPLACES` digits
+* 3 limit exceeded: a *text* crum of *N* bytes does not fit in a loaf of `SONSPAYLOAD` bytes (a tumbler is too long)
+* 3 limit exceeded: a tumbler exponent below `SHRT_MIN`
+* 3 limit exceeded: crum memory limit (memory.crum_max = *N* bytes) reached
+* 3 limit exceeded: enf.enf has 2^31 blocks
+* 3 limit exceeded: humberput: *N* does not fit in a humber
+* 3 limit exceeded: the apexes of the granfilade and the spanfilade do not fit a checkpoint slot
+* 5 not permitted: not logged in: the first request must be XACCOUNT
+* 6 unknown request: no request *N*
+* 6 unknown request: no such request
+
+<!-- end generated -->
 
 ## The requests
 
@@ -114,6 +180,11 @@ Insert text into a document at a V-address.
 < 2:0~
 ```
 
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 2 tumbler overflow: an insertion that would put content past V-position 2147483647 -- `> 38:0~0.1.1.0.1.0.1~0.1.2147483647~1~t2~ab`
+* 5 not permitted: document not open for writing -- `> 29:0~0.1.1.0.1.0.9~0.1.1~1~t2~ab`
+
 ### 1 RETRIEVEDOCVSPANSET
 
 The V-spans of a document's contents.
@@ -126,6 +197,10 @@ The V-spans of a document's contents.
 > 16:1~0.1.1.0.1.0.1~
 < 15:1~1~0.1.1~1.11~
 ```
+
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 5 not permitted: document not open -- `> 16:1~0.1.1.0.1.0.9~`
 
 ### 2 COPY
 
@@ -144,6 +219,13 @@ D1's "world" between D2's "x" and "y"; then D2's contents.
 < 14:5~1~t7~xworldy
 ```
 
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 1 bad input: an I-span whose width is zero or reaches across levels -- `> 52:2~0.1.1.0.1.0.2~0.1.1~1~s~0.1.1.0.1.0.1.0.1.1~7.1.3~`
+* 2 tumbler overflow: an insertion that would put content past V-position 2147483647 -- `> 59:2~0.1.1.0.1.0.2~0.1.2147483647~1~s~0.1.1.0.1.0.1.0.1.1~8.5~`
+* 4 not found: no such document -- `> 52:2~0.1.1.0.1.0.2~0.1.1~1~v~0.1.1.0.1.0.9~1~0.1.1~1.5~`
+* 5 not permitted: document not open for writing -- `> 52:2~0.1.1.0.1.0.9~0.1.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~`
+
 ### 3 REARRANGE
 
 Move regions of a document, given by 3 or 4 cuts.
@@ -161,6 +243,11 @@ Move regions of a document, given by 3 or 4 cuts.
 < 19:5~1~t11~worldhello 
 ```
 
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 1 bad input: a cut that is not a V-position subspace.position in the subspace of the first -- `> 35:3~0.1.1.0.1.0.1~3~0.1~0.1.5~0.1.10~`
+* 5 not permitted: document not open for writing -- `> 36:3~0.1.1.0.1.0.9~3~0.1.1~0.1.3~0.1.5~`
+
 ### 5 RETRIEVEV
 
 The contents (text, links) of a spec set.
@@ -173,6 +260,11 @@ The contents (text, links) of a spec set.
 > 32:5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~
 < 12:5~1~t5~world
 ```
+
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 1 bad input: document 0 -- `> 20:5~1~v~0~1~0.1.1~1.5~`
+* 5 not permitted: document not open -- `> 32:5~1~v~0.1.1.0.1.0.9~1~0.1.1~1.5~`
 
 ### 10 SHOWRELATIONOF2VERSIONS
 
@@ -187,6 +279,10 @@ The material two spec sets share, as span pairs.
 < 49:10~1~0.1.1.0.1.0.1.0.1.7~0.1.1.0.1.0.2.0.1.2~1.5~
 ```
 
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 5 not permitted: document not open -- `> 63:10~1~v~0.1.1.0.1.0.9~1~0.1.1~1.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~`
+
 ### 11 CREATENEWDOCUMENT
 
 Create an empty document in the account.
@@ -199,6 +295,11 @@ Create an empty document in the account.
 > 3:11~
 < 17:11~0.1.1.0.1.0.1~
 ```
+
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 2 tumbler overflow: a new document of 14 digits: more than 13 leave no room for its content's addresses -- `> 3:11~`
+* 4 not found: no such account -- `> 3:11~`
 
 ### 12 DELETEVSPAN
 
@@ -216,6 +317,11 @@ Delete a V-span from a document.
 > 32:5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~
 < 12:5~1~t5~hello
 ```
+
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 1 bad input: a V-span of width 0 -- `> 25:12~0.1.1.0.1.0.1~0.1.1~0~`
+* 5 not permitted: document not open for writing -- `> 27:12~0.1.1.0.1.0.9~0.1.1~1.1~`
 
 ### 13 CREATENEWVERSION
 
@@ -236,6 +342,10 @@ Then the version, opened for reading, and its contents.
 < 19:5~1~t11~hello world
 ```
 
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 4 not found: no such document -- `> 17:13~0.1.1.0.1.0.9~`
+
 ### 14 RETRIEVEDOCVSPAN
 
 The V-span of a document's contents.
@@ -248,6 +358,10 @@ The V-span of a document's contents.
 > 17:14~0.1.1.0.1.0.1~
 < 14:14~0.1.1~1.11~
 ```
+
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 5 not permitted: document not open -- `> 17:14~0.1.1.0.1.0.9~`
 
 ### 16 QUIT
 
@@ -275,6 +389,10 @@ One end set of a link (1 from, 2 to, 3 three).
 < 33:18~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~
 ```
 
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 4 not found: no such link -- `> 25:18~1~0.1.1.0.1.0.1.0.2.9~`
+
 ### 22 FINDDOCSCONTAINING
 
 The documents that contain material of a spec set.
@@ -287,6 +405,10 @@ The documents that contain material of a spec set.
 > 33:22~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~
 < 33:22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.2~
 ```
+
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 4 not found: no such document -- `> 33:22~1~v~0.1.1.0.1.0.9~1~0.1.1~1.1~`
 
 ### 27 CREATELINK
 
@@ -303,6 +425,12 @@ From "hello" to "world", no three-set.
 < 23:27~0.1.1.0.1.0.1.0.2.1~
 ```
 
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 2 tumbler overflow: a link end that would reach past V-position 2147483647 -- `> 84:27~0.1.1.0.1.0.1~2~s~0.1.1.0.1.0.1.0.1.1~8.2147483640~s~0.1.1.0.1.0.1.0.1.1~8.7~0~0~`
+* 4 not found: no such document -- `> 51:27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.9~1~0.1.1~1.1~0~0~`
+* 5 not permitted: document not open for writing -- `> 23:27~0.1.1.0.1.0.9~0~0~0~`
+
 ### 28 RETRIEVEENDSETS
 
 The end sets of the links in a spec set.
@@ -316,6 +444,10 @@ The end sets of the links in a spec set.
 < 65:28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~0~
 ```
 
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 4 not found: no such document -- `> 33:28~1~v~0.1.1.0.1.0.9~1~0.1.1~1.1~`
+
 ### 29 FINDNUMOFLINKSFROMTOTHREE
 
 The number of links FINDLINKSFROMTOTHREE finds.
@@ -328,6 +460,10 @@ The number of links FINDLINKSFROMTOTHREE finds.
 > 39:29~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~0~
 < 5:29~2~
 ```
+
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 4 not found: no such document -- `> 39:29~1~v~0.1.1.0.1.0.9~1~0.1.1~1.1~0~0~0~`
 
 ### 30 FINDLINKSFROMTOTHREE
 
@@ -346,6 +482,10 @@ The links from "hello", then those to "world".
 < 25:30~1~0.1.1.0.1.0.1.0.2.1~
 ```
 
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 4 not found: no such document -- `> 39:30~1~v~0.1.1.0.1.0.9~1~0.1.1~1.1~0~0~0~`
+
 ### 31 FINDNEXTNLINKSFROMTOTHREE
 
 The links FINDLINKSFROMTOTHREE finds after a given one.
@@ -362,6 +502,10 @@ The first link from "hello", then the one after it.
 > 61:31~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~0~0.1.1.0.1.0.1.0.2.1~1~
 < 25:31~1~0.1.1.0.1.0.1.0.2.2~
 ```
+
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 4 not found: no such document -- `> 43:31~1~v~0.1.1.0.1.0.9~1~0.1.1~1.1~0~0~0~0~1~`
 
 ### 34 XACCOUNT
 
@@ -380,6 +524,10 @@ Then a new document, in account 1.1.0.2.
 < 17:11~0.1.1.0.2.0.1~
 ```
 
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 1 bad input: not the address of an account (node.0.account) -- `> 9:34~0.1.1~`
+
 ### 35 OPEN
 
 Open a document for reading or writing.
@@ -393,6 +541,12 @@ Open a document for reading or writing.
 < 17:35~0.1.1.0.1.0.1~
 ```
 
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 1 bad input: OPEN type 3 (0 to 2) or mode 1 (1 to 3) out of range -- `> 21:35~0.1.1.0.1.0.1~3~1~`
+* 4 not found: OPEN: no such document -- `> 21:35~0.1.1.0.1.0.9~1~1~`
+* 5 not permitted: OPEN: not permitted without a new version, which BERTMODEONLY does not make -- `> 21:35~0.1.1.0.1.0.1~1~1~`
+
 ### 36 CLOSE
 
 Close a document.
@@ -405,6 +559,10 @@ Close a document.
 > 17:36~0.1.1.0.1.0.1~
 < 3:36~
 ```
+
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 5 not permitted: CLOSE: document not open -- `> 17:36~0.1.1.0.1.0.1~`
 
 ### 37 BASE
 
@@ -439,5 +597,9 @@ Create a node or an account.
 > 13:38~0.1.1.0.2~
 < 13:38~0.1.1.0.2~
 ```
+
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 1 bad input: not the address of an account or node -- `> 17:38~0.1.1.0.1.0.1~`
 
 <!-- end generated -->

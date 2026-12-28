@@ -9,10 +9,20 @@ rest of the file is written by hand.
             of src/init.c (requestinfo[], which xumain's help prints too)
             and the numbers in headers/requests.h; the FEBE requests, then
             xumain's own
-  examples  for each FEBE request, its arguments, its reply and an example
-            -- from tests/unit/data/engine-operations.txt, whose scenarios
+  errors    the failure codes (the xu_status enum of headers/xuerror.h)
+            and the messages any request can get: the xu_fail() and
+            xu_refuse() calls of the backend's sources marked
+            "/* failure: any request */" (the comment just before the call)
+  examples  for each FEBE request, its arguments, its reply, an example
+            and its own failures -- from
+            tests/unit/data/engine-operations.txt, whose scenarios
             engine_test runs (make check), so the examples are what the
             backend does
+
+Every failure message that is not marked must be shown by some
+operation's failure case, and every failure case's message must come
+from a call with its code: otherwise this fails, so neither list can go
+stale.
 
 Usage (normally via 'make operations'):
     tools/operations.py            rewrite docs/operations.md
@@ -30,6 +40,12 @@ INIT_C = os.path.join(ROOT, 'src', 'init.c')
 DATA = os.path.join(ROOT, 'tests', 'unit', 'data', 'engine-operations.txt')
 DOC = os.path.join(ROOT, 'docs', 'operations.md')
 DATA_REL = 'tests/unit/data/engine-operations.txt'
+XUERROR_H = os.path.join(ROOT, 'headers', 'xuerror.h')
+XUERROR_C = os.path.join(ROOT, 'src', 'xuerror.c')
+SRC = os.path.join(ROOT, 'src')
+# xumain's front end: its failures are not FEBE replies
+NOT_BACKEND = {'get1.c', 'get2.c', 'put.c', 'xumain.c'}
+GENERAL = 'failure: any request'
 
 
 class Error(Exception):
@@ -79,6 +95,167 @@ def unescape(s):
     return re.sub(r'\\(.)', lambda m: {'s': ' ', 'n': '\n'}.get(m.group(1), m.group(1)), s)
 
 
+def statuses():
+    """[(code, macro, name, meaning)] from the xu_status enum (headers/xuerror.h)
+    and the names of src/xuerror.c, without XU_OK."""
+    h = read(XUERROR_H)
+    m = re.search(r'typedef enum \{(.*?)\} xu_status;', h, re.S)
+    if not m:
+        raise Error('headers/xuerror.h: the xu_status enum not found')
+    names = dict(re.findall(r'\[(XU_\w+)\]\s*=\s*"([^"]*)"', read(XUERROR_C)))
+    out = []
+    for e in re.finditer(r'(XU_\w+)\s*=\s*(\d+),?\s*(?:/\*(.*?)\*/)?', m.group(1), re.S):
+        macro, code, meaning = e.group(1), int(e.group(2)), ' '.join((e.group(3) or '').split())
+        if code == 0:
+            continue
+        if macro not in names:
+            raise Error('src/xuerror.c: no name for %s' % macro)
+        out.append((code, macro, names[macro], meaning))
+    return out
+
+
+def lex(src):
+    """The source with comments and the contents of strings and character
+    constants kept, as a list of (kind, text, line): 'code' (one character),
+    'comment' (whole), 'string' (whole literal, quotes included)."""
+    out = []
+    i, line, n = 0, 1, len(src)
+    while i < n:
+        c = src[i]
+        if src.startswith('/*', i):
+            j = src.index('*/', i + 2) + 2
+            out.append(('comment', src[i:j], line))
+        elif src.startswith('//', i):
+            j = src.find('\n', i)
+            j = n if j < 0 else j
+            out.append(('comment', src[i:j], line))
+        elif c in '"\'':
+            j = i + 1
+            while src[j] != c:
+                j += 2 if src[j] == '\\' else 1
+            j += 1
+            out.append(('string' if c == '"' else 'code', src[i:j], line))
+        else:
+            out.append(('code', c, line))
+            j = i + 1
+        line += src.count('\n', i, j)
+        i = j
+    return out
+
+
+def c_literals(arg):
+    """The format of a call's argument: adjacent string literals, with
+    XU_PRId as "ld"; a ternary of such gives each alternative.  None if the
+    argument is not of that form."""
+    alts = re.split(r'\s[?:]\s', arg) if re.search(r'"\s*:\s*"', arg) else [arg]
+    if len(alts) > 1:
+        alts = alts[1:]  # drop the condition
+    out = []
+    for a in alts:
+        a = a.strip()
+        if not re.fullmatch(r'(?:"(?:[^"\\]|\\.)*"|XU_PRId|\s)+', a):
+            return None
+        out.append(c_string(a.replace('XU_PRId', '"ld"')))
+    return out
+
+
+def failure_calls():
+    """[{file, line, code, formats, args, general}] for each xu_fail() and
+    xu_refuse() call with an XU_ code in the backend's sources."""
+    calls = []
+    for fname in sorted(os.listdir(SRC)):
+        if not fname.endswith('.c') or fname in NOT_BACKEND:
+            continue
+        toks = lex(read(os.path.join(SRC, fname)))
+        code = ''.join(t[1] if t[0] != 'comment' else ' ' for t in toks)
+        # map each character offset of code to its token
+        offsets, pos = [], 0
+        for k, t in enumerate(toks):
+            text = t[1] if t[0] != 'comment' else ' '
+            offsets.append(pos)
+            pos += len(text)
+        import bisect
+        for m in re.finditer(r'(?<![\w.>])(xu_fail|xu_refuse)\s*\(', code):
+            k = bisect.bisect_right(offsets, m.start()) - 1
+            if toks[k][0] != 'code':
+                continue
+            line = toks[k][2]
+            # the arguments, split at top-level commas
+            depth, j, args, start = 1, m.end(), [], m.end()
+            while depth:
+                ch = code[j]
+                if ch == '"':
+                    j = code.index('"', j + 1)
+                    while code[j - 1] == '\\' and code[j - 2] != '\\':
+                        j = code.index('"', j + 1)
+                elif ch in '([{':
+                    depth += 1
+                elif ch in ')]}':
+                    depth -= 1
+                elif ch == ',' and depth == 1:
+                    args.append(code[start:j].strip())
+                    start = j + 1
+                j += 1
+            args.append(code[start:j - 1].strip())
+            if not re.fullmatch(r'XU_\w+', args[0]):
+                continue  # a definition or a forwarded code
+            where = 'src/%s:%d' % (fname, line)
+            formats = c_literals(args[1]) if len(args) > 1 else None
+            if formats is None:
+                raise Error('%s: the message of a failure is not a string literal' % where)
+            # the marker: the comment just before the call's statement
+            p = k - 1
+            while p >= 0 and toks[p][0] == 'code' and toks[p][1].isspace():
+                p -= 1
+            general = p >= 0 and toks[p][0] == 'comment' and GENERAL in toks[p][1]
+            calls.append({'file': fname, 'line': line, 'where': where, 'code': args[0],
+                          'formats': formats, 'args': args[2:], 'general': general})
+    return calls
+
+
+CONV = re.compile(r'%[-+ #0]*\d*(?:\.\d+)?(?:hh|h|ll|l|z|j|t)?([diouxXsc%])')
+
+
+def render(fmt, args):
+    """A message for the reader: each printf conversion shown by its
+    argument -- a constant name or an expression of constants as code
+    (`NPLACES - 3`), a request's name as *request*, anything else as *N*
+    (a number) or *text*."""
+    out, k, last = [], 0, 0
+    for m in CONV.finditer(fmt):
+        out.append(fmt[last:m.start()])
+        last = m.end()
+        if m.group(1) == '%':
+            out.append('%')
+            continue
+        arg = args[k] if k < len(args) else ''
+        k += 1
+        bare = re.sub(r'\(\s*(?:INT|UINT|int|long|long long|unsigned)\s*\)', '', arg).strip()
+        if re.fullmatch(r'[A-Z_][A-Z0-9_]*(?:\s*[-+]\s*(?:[A-Z_][A-Z0-9_]*|\d+))*', bare):
+            out.append('`%s`' % bare)
+        elif bare.startswith('requestname('):
+            out.append('*request*')
+        elif m.group(1) == 's' and re.search(r'\?\s*"', bare):
+            out.append(' or '.join('*%s*' % a for a in c_literals(bare)))
+        elif m.group(1) == 's':
+            out.append('*text*')
+        else:
+            out.append('*N*')
+    out.append(fmt[last:])
+    return ''.join(out)
+
+
+def pattern(fmt):
+    """A regular expression for the messages a format can make."""
+    out, last = [], 0
+    for m in CONV.finditer(fmt):
+        out.append(re.escape(fmt[last:m.start()]))
+        last = m.end()
+        out.append('%' if m.group(1) == '%' else ('.*?' if m.group(1) == 's' else '-?\\d+'))
+    out.append(re.escape(fmt[last:]))
+    return re.compile(''.join(out), re.S)
+
+
 def frame(body):
     return '%d:%s' % (len(body.encode('utf-8')), body)
 
@@ -95,7 +272,8 @@ def scenarios():
         if cur is None:
             if line.startswith('scenario '):
                 cur = {'name': line.split()[1], 'args': '', 'reply': '', 'given': '',
-                       'notes': [], 'steps': [], 'example': False, 'line': where}
+                       'notes': [], 'steps': [], 'example': False, 'failing': False,
+                       'failures': [], 'line': where}
                 field = None
             continue
         if line == 'end':
@@ -111,6 +289,10 @@ def scenarios():
             elif text.strip() == 'example':
                 cur['example'] = True
                 field = None
+            elif text.strip() == 'failures' and cur['example']:
+                cur['failing'] = True
+            elif cur['failing']:
+                raise Error('%s: no comments among the failures' % where)
             elif text.startswith('  ') and field:
                 cur[field] += ' ' + text.strip()
             elif cur['example'] and text.strip():
@@ -121,6 +303,20 @@ def scenarios():
         if not line or not cur['example']:
             continue
         tokens = line.split()
+        if cur['failing']:
+            while tokens and re.fullmatch(r'[wp]\d+', tokens[0]):
+                tokens = tokens[1:]  # the doc shows the default build
+            if tokens[0] == 'febe':
+                continue  # setup for the next failure, not shown
+            m = (re.fullmatch(r'(\d+):(.*)', unescape(tokens[1]), re.S) if len(tokens) == 3
+                 and tokens[0] == 'feberaw' else None)
+            r = re.fullmatch(r'(\d+):\?(\d+)~(.*)', unescape(tokens[2]), re.S) if m else None
+            if not (m and r and int(m.group(1)) == len(m.group(2).encode('utf-8'))
+                    and int(r.group(1)) == len(unescape(tokens[2]).split(':', 1)[1].encode('utf-8'))):
+                raise Error('%s: a failure step must be "feberaw LEN:REQUEST LEN:?CODE~MESSAGE", '
+                            'one framed request and its failure reply' % where)
+            cur['failures'].append((m.group(2), int(r.group(2)), r.group(3), where))
+            continue
         if tokens[0] != 'febe' or len(tokens) != 3:
             raise Error('%s: an example step must be "febe REQUEST REPLY"' % where)
         if re.search(r'(?<!\\)\|', tokens[1]):
@@ -149,7 +345,7 @@ def sentence(s):
     return s if s.endswith('.') else s + '.'
 
 
-def gen_examples(table, scens):
+def gen_examples(table, scens, statusnames):
     byname = {s['name']: s for s in scens}
     febe = [(n, name, summary) for n, name, summary, f in table if f]
     names = {name for _, name, _ in febe}
@@ -180,9 +376,59 @@ def gen_examples(table, scens):
         for request, reply in s['steps']:
             out += ['> ' + frame(request), '< ' + frame(reply)]
         out += ['```', '']
+        if s['failures']:
+            out += ['Its own failures (the general ones are under [Errors](#errors)):', '']
+            out += ['* %d %s: %s -- `> %s`' % (code, statusnames[code], message, frame(request))
+                    for request, code, message, _ in sorted(s['failures'], key=lambda f: f[1])]
+            out += ['']
     while out and out[-1] == '':
         out.pop()
     return out
+
+
+def gen_errors(stats, calls):
+    out = ['| Code | Name | Meaning |', '|---:|---|---|']
+    out += ['| %d | %s | %s |' % (code, name, meaning) for code, _, name, meaning in stats]
+    out += ['', 'The messages any request can get (an operation\'s own are listed with it):', '']
+    bymacro = {macro: (code, name) for code, macro, name, _ in stats}
+    seen = set()
+    rows = []
+    for c in calls:
+        if not c['general']:
+            continue
+        for f in c['formats']:
+            code, name = bymacro[c['code']]
+            row = (code, render(f, c['args']))
+            if row not in seen:
+                seen.add(row)
+                rows.append((code, name, row[1]))
+    out += ['* %d %s: %s' % row for row in sorted(rows)]
+    return out
+
+
+def check_failures(stats, calls, scens):
+    """Every message no call marks general is shown by a failure case, and
+    every failure case's message comes from a call with its code."""
+    bymacro = {macro: code for code, macro, _, _ in stats}
+    cases = [f for s in scens for f in s['failures']]
+    problems = []
+    for c in calls:
+        if c['code'] not in bymacro:
+            problems.append('%s: %s is not a failure code' % (c['where'], c['code']))
+            continue
+        if c['general']:
+            continue
+        for f in c['formats']:
+            if not any(code == bymacro[c['code']] and pattern(f).fullmatch(msg)
+                       for _, code, msg, _ in cases):
+                problems.append('%s: "%s" is neither marked "/* %s */" nor shown by a failure '
+                                'case of %s' % (c['where'], f, GENERAL, DATA_REL))
+    for request, code, msg, where in cases:
+        if not any(bymacro.get(c['code']) == code and pattern(f).fullmatch(msg)
+                   for c in calls for f in c['formats']):
+            problems.append('%s: no failure call with code %d makes "%s"' % (where, code, msg))
+    if problems:
+        raise Error('\n  '.join(['failure messages and failure cases disagree:'] + problems))
 
 
 def generate(doc, parts):
@@ -217,7 +463,11 @@ def main():
         sys.exit(__doc__)
     try:
         table = request_table()
-        parts = {'table': gen_table(table), 'examples': gen_examples(table, scenarios())}
+        stats, calls, scens = statuses(), failure_calls(), scenarios()
+        check_failures(stats, calls, scens)
+        names = {code: name for code, _, name, _ in stats}
+        parts = {'table': gen_table(table), 'errors': gen_errors(stats, calls),
+                 'examples': gen_examples(table, scens, names)}
         doc = read(DOC)
         new = generate(doc, parts)
     except Error as e:
