@@ -359,9 +359,10 @@ incr 1.1 -3 1 abort
 incr 1 -1 1 abort
 # From zero, a negative count or a level above the first place fails too;
 # a count of 0 gives the canonical zero.
-xfail src/tumble.c:872 incr 0 2 0 0
-xfail src/tumble.c:872 incr 0 0 -1 abort
-xfail src/tumble.c:872 incr 0 -1 1 abort
+incr 0 2 0 0
+incr 0 0 -1 abort
+incr 0 -1 1 abort
+incr 0 32 1 abort                   # beyond the last place (NPLACES <= 32)
 
 # ------------------------------------------------------- tumblerintdiff
 intdiff 1.5 1.2 3
@@ -390,8 +391,9 @@ partialjustify @0:0.5 0.5
 partialjustify @0:0.0.3.4 0.0.3.4
 partialjustify @0:0 0
 # An exponent that would go below the least a short holds fails (it wraps).
-xfail src/tumble.c:473 justify @-32767:0.0.5 abort
-xfail src/tumble.c:473 partialjustify @-32767:0.0.5 abort
+justify @-32767:0.0.5 abort
+partialjustify @-32767:0.0.5 abort
+justify @-32766:0.0.5 @-32768:5      # the least exponent a short holds
 
 # ------------------------------------------------------ story counting
 is1story 0 true
