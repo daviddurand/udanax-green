@@ -630,6 +630,14 @@ scenario createlink-overflowing-endset
     febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
     febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~16.1~0~0~ ?2~
 end
+# Text is 8-bit clean: every byte comes back as it was sent, NUL, bit 7
+# and UTF-8 ("\xc3\xa9" is e acute) included.
+scenario text-8-bit-round-trip
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t7~\x00\x7f\x80\xc3\xa9\xffz 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.7~ 5~1~t7~\x00\x7f\x80\xc3\xa9\xffz
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.2~ 5~1~t2~\xc3\xa9
+end
 # CLOSE ignores a missing or malformed tumbler: "36~" closes document 0
 # (CREATENODE_OR_ACCOUNT refuses one).  OPEN does not check that the
 # document exists.

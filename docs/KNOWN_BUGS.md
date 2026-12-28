@@ -24,12 +24,12 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Server robustness / security | 16 |
+| Server robustness / security | 15 |
 | Error handling / crash consistency | 8 |
 | Undefined arithmetic | 1 |
-| **Total** | **25** |
+| **Total** | **24** |
 
-## Server robustness / security (16)
+## Server robustness / security (15)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
@@ -41,7 +41,6 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/bert.c:290` -- -- nothing checks that the document exists: an OPEN of any tumbler (a document never made, a node, 0) succeeds and is recorded in bert until CLOSE, so a client can fill bert with entries for nothing.
 - `src/do1.c:248` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
 - `src/get1fe.c:201` -- the getisa() result is ignored (as it was in getcreatenode_or_account()), so "36~" alone is a CLOSE of document 0, answered "36~" (doclose() succeeds for a document that is not open, too).
-- `src/get2fe.c:41` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
 - `src/socketbe.c:140` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
 - `src/socketbe.c:153` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
 - `src/socketbe.c:261` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
@@ -67,4 +66,4 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 
 Signed overflow or invalid shifts.
 
-- `src/get2fe.c:229` -- no overflow check, here or in getnumber() and getrequest(): a client that sends more digits than an INT holds causes signed overflow (undefined behaviour; in practice the number wraps, so a huge tumbler digit, count o...
+- `src/get2fe.c:230` -- no overflow check, here or in getnumber() and getrequest(): a client that sends more digits than an INT holds causes signed overflow (undefined behaviour; in practice the number wraps, so a huge tumbler digit, count o...

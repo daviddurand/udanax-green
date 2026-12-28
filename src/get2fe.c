@@ -38,13 +38,14 @@ static char readbyte(typetask *taskptr) {
         fprintf(stderr, "EOF on user %d in pullc\n", user);
         frontenddied(); /* does longjmp in backenddaemon, exit in backend */
     }
-    /* REVIEW(c17): possible -- stripping bit 7 silently corrupts any
-       8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice). */
-    temp &= 0x7f;
+    /* Fixed: bit 7 was stripped here, so 8-bit text (UTF-8 among it) was
+       silently corrupted: "\xc3\xa9" was stored as "\x43\x29" ("C)").
+       Every byte is now passed on as it is; text is counted, so any byte
+       may occur in it, and the syntax around it is ASCII. */
     if (febelog && febelog != nulllog) {
         putc(temp, febelog);
     }
-    return ((char)temp); /* 0 .. 127 */
+    return ((char)temp); /* a byte, 0 .. 255 (negative if char is signed) */
 }
 
 /*
@@ -231,7 +232,7 @@ bool getnum(typetask *taskptr, INT *numptr) {
        causes signed overflow (undefined behaviour; in practice the number
        wraps, so a huge tumbler digit, count or text length silently becomes
        a different, possibly negative, one). */
-    while ((c = pullc(taskptr)) /* && putc (c,taskptr->errp) */ && isdigit(c)) {
+    while ((c = pullc(taskptr)) /* && putc (c,taskptr->errp) */ && isdigit((unsigned char)c)) {
         num = num * 10 + c - '0';
         flag = TRUE;
     }
@@ -247,7 +248,7 @@ bool getnumber(typetask *taskptr, INT *numptr) {
     bool flag;
     num = 0;
     flag = FALSE;
-    while ((c = pullc(taskptr)) && isdigit(c)) {
+    while ((c = pullc(taskptr)) && isdigit((unsigned char)c)) {
         num = num * 10 + c - '0';
         flag = TRUE;
     }
@@ -427,7 +428,7 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
     flag = FALSE;
     while (c = pullc(taskptr)) {
         fprintf(logfile, "%c", c);
-        if (!isdigit(c))
+        if (!isdigit((unsigned char)c))
             break;
         num = num * 10 + c - '0';
         flag = TRUE;
