@@ -22,6 +22,8 @@
 #                        programs; ADDRESS_BITS=32 needs a platform that can.
 #   SANITIZE=1           build with -fsanitize=address,undefined (into
 #                        build/w<WORD>-a<ADDR>-san/)
+#   COVERAGE=1           build with clang's source coverage (into
+#                        build/w<WORD>-a<ADDR>-cov/); see 'coverage'
 #   DEBUG=all|none|AREA,...
 #                        debugging output (DEBUG_<AREA> in headers/debug.h);
 #                        default all.  Areas: tumbler alloc disk enf granf
@@ -48,6 +50,9 @@
 #   unit           build and run the data-driven unit tests (tests/unit/)
 #   sanitize       'make check' with SANITIZE=1 (AddressSanitizer and
 #                  UndefinedBehaviorSanitizer)
+#   coverage       run the unit tests (with the engine reruns) built with
+#                  COVERAGE=1 and print llvm-cov's report for src/; needs
+#                  clang and llvm-profdata/llvm-cov (xcrun on macOS)
 #   check-linux    run 'make check' (smoke + unit tests, both word sizes)
 #                  with gcc in a Linux container of the host's own
 #                  architecture (no emulation, so about as fast as a local
@@ -123,6 +128,7 @@ ADDR_TAG   := $(ADDRESS_BITS)
 endif
 
 SANITIZE      ?=
+COVERAGE      ?=
 KNOWN_BUGS_OK ?=
 
 ifeq ($(SANITIZE),)
@@ -135,6 +141,18 @@ SAN_FLAGS := -fsanitize=address,undefined -fno-sanitize-recover=all \
 # Leak checking is off: the engine never frees its long-lived core.
 export ASAN_OPTIONS := detect_leaks=0
 export UBSAN_OPTIONS := print_stacktrace=1
+endif
+
+# Source coverage (clang only).  The test drivers' children end with
+# _exit(), which would lose their counts: tests/unit/covexit.c writes them
+# first (-D_exit=xucov_exit).  Every process merges its counts into one
+# file per program (%m in LLVM_PROFILE_FILE, 'coverage' below).
+ifeq ($(COVERAGE),)
+COV_TAG   :=
+COV_FLAGS :=
+else
+COV_TAG   := -cov
+COV_FLAGS := -fprofile-instr-generate -fcoverage-mapping -D_exit=xucov_exit
 endif
 
 # DEBUG / CHECK: 'all', 'none' or a comma- or space-separated list of areas.
@@ -158,7 +176,7 @@ DBG_TAG := -d$(subst $(space),+,$(call areas_of,$(DEBUG)))-c$(subst $(space),+,$
 endif
 DBG_FLAGS := $(call switch_flags,DEBUG,$(DEBUG)) $(call switch_flags,CHECK,$(CHECK))
 
-BUILD_DIR := build/w$(WORD_BITS)-a$(ADDR_TAG)$(PLACES_TAG)$(BLOCK_TAG)$(SAN_TAG)$(DBG_TAG)
+BUILD_DIR := build/w$(WORD_BITS)-a$(ADDR_TAG)$(PLACES_TAG)$(BLOCK_TAG)$(SAN_TAG)$(COV_TAG)$(DBG_TAG)
 OBJ_DIR   := $(BUILD_DIR)/obj
 
 SRC_DIR := src
@@ -184,8 +202,8 @@ CPPFLAGS += -I$(INC_DIR) -DXU_WORD_BITS=$(WORD_BITS) -DXU_TUMBLER_PLACES=$(PLACE
             -DXU_BLOCKSIZE=$(BLOCKSIZE) \
             -D_XOPEN_SOURCE=700 \
             $(DBG_FLAGS)
-CFLAGS   += $(CSTD) -fno-common $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS) $(SAN_FLAGS)
-LDFLAGS  += $(ARCH_FLAGS) $(SAN_FLAGS)
+CFLAGS   += $(CSTD) -fno-common $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS) $(SAN_FLAGS) $(COV_FLAGS)
+LDFLAGS  += $(ARCH_FLAGS) $(SAN_FLAGS) $(if $(COVERAGE),-fprofile-instr-generate)
 DEPFLAGS  = -MMD -MP
 
 # ---------------------------------------------------------------------------
@@ -216,13 +234,14 @@ UNIT_DIR      := tests/unit
 UNIT_OBJ_DIR  := $(OBJ_DIR)/unit
 UNIT_GROUPS   := tumbler disk engine
 UNIT_PROGS    := $(addprefix $(BUILD_DIR)/,$(addsuffix _test,$(UNIT_GROUPS)))
-UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o
+UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o \
+                 $(if $(COVERAGE),$(UNIT_OBJ_DIR)/covexit.o)
 
 # ---------------------------------------------------------------------------
 # Rules
 # ---------------------------------------------------------------------------
 
-.PHONY: all check unit sanitize check-linux check32 check-be compdb known-bugs operations format clean-config clean distclean
+.PHONY: all check unit sanitize coverage covreport check-linux check32 check-be compdb known-bugs operations format clean-config clean distclean
 .DELETE_ON_ERROR:
 
 all: $(PROGRAMS)
@@ -334,6 +353,33 @@ endif
 # UndefinedBehaviorSanitizer, in their own build directory.
 sanitize:
 	$(MAKE) SANITIZE=1 check
+
+# Source coverage of the unit tests: every driver on its data files, the
+# engine reruns included (RUN_UNIT), built with COVERAGE=1; the report
+# covers src/.  Children that abort (the 'abort' cases) write no counts.
+# The merged profile stays in the build directory, for line-by-line views:
+#   xcrun llvm-cov show build/w32-anative-cov/engine_test \
+#       -instr-profile=build/w32-anative-cov/coverage.profdata src/ndcuts.c
+LLVM_PROFDATA ?= $(if $(shell command -v llvm-profdata 2>/dev/null),llvm-profdata,xcrun llvm-profdata)
+LLVM_COV      ?= $(if $(shell command -v llvm-cov 2>/dev/null),llvm-cov,xcrun llvm-cov)
+COV_DIR        = $(BUILD_DIR)/profiles
+
+coverage:
+	@$(MAKE) --no-print-directory COVERAGE=1 covreport
+
+# The previous run's raw profiles are emptied, not removed: the runtime
+# merges into an empty file as into a new one.
+covreport: $(UNIT_PROGS)
+	@if [ "$(IS_CLANG)" != yes ] || [ -z "$(COVERAGE)" ]; then \
+	    echo "coverage: needs clang (make coverage)" >&2; exit 1; fi
+	@mkdir -p $(COV_DIR); \
+	for f in $(COV_DIR)/*.profraw; do if [ -f "$$f" ]; then : >"$$f"; fi; done; \
+	LLVM_PROFILE_FILE="$$(pwd)/$(COV_DIR)/unit-%m.profraw"; export LLVM_PROFILE_FILE; \
+	$(RUN_UNIT) >$(BUILD_DIR)/coverage-tests.log 2>&1; \
+	echo "unit tests: status $$status (0 = all passed, 1 = only known bugs; log in $(BUILD_DIR)/coverage-tests.log)"
+	@$(LLVM_PROFDATA) merge -sparse $(COV_DIR)/*.profraw -o $(BUILD_DIR)/coverage.profdata
+	@$(LLVM_COV) report $(BUILD_DIR)/engine_test $(addprefix -object=,$(filter-out $(BUILD_DIR)/engine_test,$(UNIT_PROGS))) \
+	    -instr-profile=$(BUILD_DIR)/coverage.profdata $(SRC_DIR)/*.c
 
 # Linux builds in Docker.  check-linux runs 'make check' with gcc in a
 # container of the host's own architecture (tests/Dockerfile.linux): gcc,
