@@ -51,7 +51,11 @@ every changing request, with no disk writes in the middle of a request
    and the aborts on a span whose arithmetic overflows in COPY,
    DELETEVSPAN and CREATELINK (the `do1.c` notes on `docopy()`,
    `dodeletevspan()`, `docreatelink()`) are part of it.  Tests: a `febe` case per condition, expecting its
-   failure code; the xfail cases of the notes it fixes.
+   failure code; the xfail cases of the notes it fixes.  Also revisit the
+   decisions made while fixing crashes (was item 22): corrupt or
+   inconsistent `enf.enf` data aborts rather than being reported, and the
+   daemon drops a client when writing to it fails -- decide with the user
+   which become request failures.
 4. **A request log with replay**, so that requests stay durable without a
    checkpoint each (design in `docs/design/protocol-2.md`): after a request
    completes successfully and changed something, `dorequest()` appends a
@@ -384,7 +388,3 @@ in place to protocol 2 (a new protocol was considered and not chosen).
 
 ## Review and clean-up
 
-22. **Revisit decisions** made while fixing crashes: corrupt or
-    inconsistent `enf.enf` data aborts rather than being reported; the
-    daemon drops a client when writing to it fails.  Some become request
-    failures with item 3.
