@@ -600,6 +600,7 @@ bool resolverelative(typetask *taskptr, tumbler *tailptr, tumbler *resultptr);
 bool iaddressarg(tumbler *t);
 bool accountarg(tumbler *t);
 bool documentarg(tumbler *t);
+bool openarg(INT type, INT mode);
 bool vpositionarg(tumbler *t);
 bool spanarg(typespan *spanptr);
 void *taskalloc(typetask *taskptr, INT nbytes);

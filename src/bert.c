@@ -6,6 +6,7 @@
 * license.html.  If this file is absent, a copy can be found at
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
+#include <assert.h>
 #include "xanadu.h"
 #include "enf.h"
 #include "players.h"
@@ -266,12 +267,9 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
 
     /* Fixed: type and mode are client-supplied and were not validated; a bad
        type indexed past bertTypeNames[] and a bad mode reached gerror(),
-       aborting the whole daemon.  Such an OPEN now just fails. */
-    if (type < NOBERTREQUIRED || type > WRITEBERT ||
-        (type != NOBERTREQUIRED && (mode < BERTMODEONLY || mode > BERTMODECOPY))) {
-        fprintf(stderr, "doopen: bad type %d or mode %d\n", type, mode);
-        return (FALSE);
-    }
+       aborting the whole daemon.  The front ends check them (openarg()). */
+    assert(type >= NOBERTREQUIRED && type <= WRITEBERT);
+    assert(mode >= BERTMODEONLY && mode <= BERTMODECOPY);
 
     /* Fixed: returned success without setting *newtp, so myopen() sent an
        uninitialized tumbler back.  With no access check the document opened
@@ -287,10 +285,8 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
         return 1;
     }
 
-    /* REVIEW(c17): possible -- nothing checks that the document exists: an
-       OPEN of any tumbler (a document never made, a node, 0) succeeds and is
-       recorded in bert until CLOSE, so a client can fill bert with entries
-       for nothing.  Requests on such a document then fail in findorgl(). */
+    /* Fixed: nothing checked that the document exists; myopen() now
+       refuses an address with no orgl (code 4) before it gets here. */
     openState = checkforopen(tp, type, connection);
 
     if (openState == 0) {

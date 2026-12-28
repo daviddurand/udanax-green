@@ -110,6 +110,19 @@ bool documentarg(tumbler *t) {
     return (FALSE);
 }
 
+/* openarg(type, mode) -- the type and mode of OPEN: type NOBERTREQUIRED,
+   READBERT or WRITEBERT, mode BERTMODEONLY, BERTMODECOPYIF or
+   BERTMODECOPY (sent, and checked, for every type, though doopen() does
+   not use it with NOBERTREQUIRED). */
+bool openarg(INT type, INT mode) {
+    if (type >= NOBERTREQUIRED && type <= WRITEBERT && mode >= BERTMODEONLY && mode <= BERTMODECOPY)
+        return (TRUE);
+    xu_refuse(XU_EINPUT,
+              "OPEN type %" XU_PRId " (0 to 2) or mode %" XU_PRId " (1 to 3) out of range", type,
+              mode);
+    return (FALSE);
+}
+
 /* vpositionarg(t) -- the V-position to insert or copy at (INSERT, COPY):
    exactly two digits, subspace.position, neither zero; the same rule as
    for the cuts of REARRANGE (rearrangecutsok(), do1.c). */

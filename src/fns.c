@@ -335,9 +335,21 @@ void myopen(typetask *taskptr) {
     tumbler t, newt;
     INT type, mode;
 
-    if (!getopen(taskptr, &t, &type, &mode))
+    xu_readphase(); /* until doopen() (a new version, a bert entry) */
+    if (!getopen(taskptr, &t, &type, &mode)) {
         malformed(OPEN);
-    else if (doopen(taskptr, &t, &newt, (int)type, (int)mode, user))
+        return;
+    }
+    /* Fixed: nothing checked that the document exists: an OPEN of any
+       tumbler (a document never made, 0) succeeded and was recorded in bert
+       until CLOSE, so a client could fill bert with entries for nothing.
+       An address with no orgl is now refused (code 4).  (A node or an
+       account has an orgl, like a document, and can be opened.) */
+    if (fetchorglgr(granf, &t) == NULL)
+        xu_fail(XU_ENOTFOUND, "OPEN: no such document");
+    xu_changephase();
+    /* type and mode are in range (openarg()), so the casts keep them */
+    if (doopen(taskptr, &t, &newt, (int)type, (int)mode, user))
         putopen(taskptr, &newt);
     else
         failed(OPEN);

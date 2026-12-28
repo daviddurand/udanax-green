@@ -24,11 +24,11 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Server robustness / security | 15 |
-| Error handling / crash consistency | 8 |
-| **Total** | **23** |
+| Server robustness / security | 13 |
+| Error handling / crash consistency | 7 |
+| **Total** | **20** |
 
-## Server robustness / security (15)
+## Server robustness / security (13)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
@@ -37,9 +37,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/bed.c:181` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
 - `src/bed.c:226` -- the reply is written with blocking stdio (here, and whenever the BUFSIZ buffer fills as dorequest() writes it): a client that stops reading its replies hangs the whole daemon, for every user, once its socket's send bu...
 - `src/bed.c:250` -- this handler calls stdio, close() and exit(), which (apart from close()) are not async-signal-safe; it can corrupt state if the signal arrives in the middle of a malloc.
-- `src/bert.c:290` -- -- nothing checks that the document exists: an OPEN of any tumbler (a document never made, a node, 0) succeeds and is recorded in bert until CLOSE, so a client can fill bert with entries for nothing.
 - `src/do1.c:248` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
-- `src/get1fe.c:201` -- the getisa() result is ignored (as it was in getcreatenode_or_account()), so "36~" alone is a CLOSE of document 0, answered "36~" (doclose() succeeds for a document that is not open, too).
 - `src/socketbe.c:140` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
 - `src/socketbe.c:153` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
 - `src/socketbe.c:261` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
@@ -48,13 +46,12 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/tumble.c:908` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:104` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (8)
+## Error handling / crash consistency (7)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
 - `src/corediskin.c:57` -- nothing on this read path knows where the node ends: no field read here, in hgetwiddsp(), hgetapex() or hgetinfo() is checked against the end of the block (a text length only against GRANTEXTLENGTH), so a corrupt node...
 - `src/do1.c:262` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
-- `src/get1fe.c:218` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:181` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/granf2.c:79` -- a client can abort the backend by inserting text into a document whose address has more than NPLACES - 3 digits: the text's I-address doc.0.1.N does not fit, and findisatoinsertmolecule()'s tumblerincrement() calls xu...
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).

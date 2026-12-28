@@ -202,12 +202,13 @@ int getopen(typetask *taskptr, tumbler *tp, INT *typep, INT *modep)
 
     /* Fixed: parse failures were ignored (getnumber() leaves *numptr unset on
        failure), so uninitialized type/mode reached doopen(). */
-    return (getisa(taskptr, tp) && getnumber(taskptr, typep) && getnumber(taskptr, modep));
+    return (getisa(taskptr, tp) && getnumber(taskptr, typep) && getnumber(taskptr, modep) &&
+            openarg(*typep, *modep));
 }
 
+/* Fixed: the getisa() result was ignored, as in get1fe.c. */
 int getclose(typetask *taskptr, tumbler *tp) {
-    getisa(taskptr, tp);
-    return (TRUE);
+    return (getisa(taskptr, tp));
 }
 
 /* BASE: the new base address -- an I-address, which may itself be relative
