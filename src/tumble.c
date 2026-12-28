@@ -602,10 +602,11 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
  * tumblersub(a, b, c) -- c = the displacement with b + c == a.
  * Kinds: P - P -> D; P - D -> P; D - D -> D, within one space.
  * 1.14 - 1.1 = 0.13, 2.1 - 1.5 = 1.1, 1.5 - 0.3 = 1.5 (since 0.3 + 1.5 =
- * 1.5), 1.2 - 1.5 = -(1.5 - 1.2) = -0.3, 1.7 - 2.3 = -1.3.  For a >= b,
- * tumbleradd(b, c) == a; for a < b it holds when a has no digits below the
- * first place where it differs from b (docs/tumblers.md section 4).  c may
- * alias a or b.  Result normalized.
+ * 1.5), 1.2 - 1.5 = -(1.5 - 1.2) = -0.3, 1.7 - 2.3 = -1.3.  For a and b
+ * of the same sign and |a| >= |b|, tumbleradd(b, c) == a; for |a| < |b| it
+ * holds when a has no digits below the first place where it differs from b
+ * (docs/tumblers.md section 4; subinverts()), and CHECK_TUMBLER asserts it
+ * wherever it holds.  c may alias a or b.  Result normalized.
  */
 /* Fixed: this computed a + (-b), which went through weaksub() (then
    wrong) for |a| < |b|, so 1.2 - 1.5 gave 0; and with a + -d now a move
@@ -836,7 +837,8 @@ void weaksub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
  * significant digit of a - b, its level ignored.
  * Kinds: P, P -> count (or D, D).  Meaningful only when a - b is one-story,
  * i.e. a and b differ at a single level (two positions in one text span,
- * or I-width minus zero); otherwise the lower digits are silently lost.
+ * or I-width minus zero); otherwise the lower digits would be lost, and
+ * CHECK_TUMBLER asserts it.
  */
 INT tumblerintdiff(tumbler *aptr, tumbler *bptr) {
     tumbler c;
@@ -854,13 +856,15 @@ INT tumblerintdiff(tumbler *aptr, tumbler *bptr) {
  * is n at level shift (count -> one-story D).  n may be negative.  Distinct
  * uses, by shift:
  *   0   advance a point by n at its last level (P -> P)
- *   1   first child in the same field: a version, a sub-node (IA -> IA)
+ *   1   first child in the same field: a version, a sub-node (IA -> IA);
+ *       or the first position of a subspace, 1 -> 1.1 (VP -> VP)
  *   2   first child across a field boundary, leaving a separator (IA -> IA)
  *   -1  step the subspace digit of a V-position (VP -> VP, makegappm())
  *   k from zero: a one-story displacement at level k (insertpm(),
  *       tumbler2spanset())
  * The target level must be in 0..NPLACES-1; otherwise
- * xu_fail(XU_EOVERFLOW).
+ * xu_fail(XU_EOVERFLOW).  The kinds are the callers' to check (the new
+ * addresses in findisatoinsertgr(), makegappm()'s shift -1).
  */
 void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register tumbler *cptr) {
     register INT idx;
