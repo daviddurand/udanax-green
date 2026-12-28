@@ -25,8 +25,8 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Server robustness / security | 10 |
-| Error handling / crash consistency | 7 |
-| **Total** | **17** |
+| Error handling / crash consistency | 6 |
+| **Total** | **16** |
 
 ## Server robustness / security (10)
 
@@ -43,14 +43,13 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/socketbe.c:226` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
 - `src/xumain.c:104` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (7)
+## Error handling / crash consistency (6)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
 - `src/bert.c:346` -- a CLOSE of a document this connection does not have open succeeds ("36~"), so a client that closes the wrong document, or one twice, is not told; it should fail as not permitted (code 5, TODO 3).
 - `src/corediskin.c:57` -- nothing on this read path knows where the node ends: no field read here, in hgetwiddsp(), hgetapex() or hgetinfo() is checked against the end of the block (a text length only against GRANTEXTLENGTH), so a corrupt node...
 - `src/do1.c:97` -- nothing bounds the V-positions an insertion makes: a COPY at 1.2147483647 of an I-span 2147483640 wide (or one that shifts content already in the subspace past XU_INT_MAX; INSERT and the endsets of CREATELINK likewise...
-- `src/do1.c:278` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get2.c:181` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
 - `src/tumbleari.c:41` -- nothing read here is range-checked, and callers on the normal read path (hgetwiddsp(), hgetapex() in corediskin.c) do not check either: a corrupt length (below 1, above MAXPACKEDTUMBLER, or 2^31 or more, which is nega...

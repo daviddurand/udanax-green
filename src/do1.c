@@ -275,8 +275,11 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
        ended up in the version's text subspace, right after the text.  Each
        span of the original's V-span set (one per subspace, and one per
        piece if there are gaps) is now copied to the same V-address. */
-    /* REVIEW(c17): possible: docopyinternal()'s result is ignored, so a
-       failed copy still reports a successful (empty) new version. */
+    /* Fixed: docopyinternal()'s result was ignored, so a failed copy would
+       have reported a successful (empty or partial) new version.  Nothing
+       it checks can fail once the version is made (the original exists,
+       the version has room for its content: createorglgr()), so a failure
+       is an internal error. */
     vspec.next = NULL;
     vspec.itemid = VSPECID;
     movetumbler(isaptr, &vspec.docisa);
@@ -285,7 +288,8 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
 
         one.next = NULL;
         vspec.vspanset = &one;
-        docopyinternal(taskptr, newisaptr, &one.stream, (typespecset)&vspec);
+        if (!docopyinternal(taskptr, newisaptr, &one.stream, (typespecset)&vspec))
+            gerror("docreatenewversion: copying the original into the version failed\n");
     }
 
     return (TRUE);
