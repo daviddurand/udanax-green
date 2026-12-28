@@ -93,6 +93,14 @@ bool docopy(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset 
        and COPY has no read phase (copy(), fns.c), so the failure aborted
        instead of being answered with code 2.  The front ends now refuse
        such a span when they read it (spanarg(), task.c: code 2). */
+    /* REVIEW(c17): nothing bounds the V-positions an insertion makes: a
+       COPY at 1.2147483647 of an I-span 2147483640 wide (or one that
+       shifts content already in the subspace past XU_INT_MAX; INSERT and
+       the endsets of CREATELINK likewise) makes V digits beyond XU_INT_MAX,
+       which no V-position may have, and the backend aborts in the change
+       phase (assertpointsareok() under CHECK_ENF; a wrapped digit
+       otherwise).  The request should be refused (code 2) before anything
+       changes (docs/TODO.md item 3). */
     return (ispanwidthsok(specset) &&
             specset2ispanset(taskptr, specset, &ispanset, NOBERTREQUIRED) &&
             findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) && acceptablevsa() &&
@@ -129,6 +137,13 @@ bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextse
     /*  INT temp;*/
 
     makehint(DOCUMENT, ATOM, TEXTATOM, docisaptr, &hint);
+    /* REVIEW(c17): an INSERT into a document this connection does not have
+       open for writing is refused only by docopy()'s findorgl(), after
+       inserttextingranf() has put the text into the granfilade: the request
+       fails (code 7), but the text stays, at I-addresses no document refers
+       to, and is checkpointed; the next INSERT into the document gets the
+       addresses after it.  The check belongs before any change (docs/TODO.md
+       item 3). */
     ret = (inserttextingranf(taskptr, granf, &hint, textset, &ispanset) &&
            docopy(taskptr, docisaptr, vsaptr, (typespecset)ispanset)
            /* no ht stuff here, 'cause it's taken care of in */
@@ -163,6 +178,14 @@ bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset
        the change phase, so the xu_fail() aborted the backend instead of
        being answered with code 2.  spanarg() refuses it when the request
        is read (code 2). */
+    /* REVIEW(c17): the link's orgl is allocated (createorglingranf())
+       before anything checks that the document is open for writing
+       (findnextlinkvsa()'s READBERT, docopy()'s WRITEBERT) or that the
+       documents of the endsets exist (specset2sporglset()): when one of
+       those fails, the request fails (code 7) but the link orgl stays and
+       is checkpointed, and the document's next link gets the next address
+       (doc.0.2.2).  The checks belong before any change (docs/TODO.md
+       item 3). */
     return (ispanwidthsok(fromspecset) && ispanwidthsok(tospecset) &&
             ispanwidthsok(threespecset) && /* as for docopy(), before any change */
             createorglingranf(taskptr, granf, &hint, linkisaptr) &&
@@ -223,6 +246,12 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
          duplicates the behavior of docreatenewdocument */
         makehint(ACCOUNT, DOCUMENT, 0, wheretoputit, &hint);
     }
+    /* REVIEW(c17): the original is looked up (findorgl() below) only after
+       the new orgl has been allocated: a version of another account's
+       document that does not exist fails (code 7) but leaves a new, empty
+       document under the requester's account, checkpointed.  (A version of
+       one's own missing document fails before any change: the hint is the
+       document itself, and createorglingranf() finds nothing there.) */
     if (!createorglingranf(taskptr, granf, &hint, newisaptr)) {
         return (FALSE);
     }
@@ -246,12 +275,13 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
         dumptumbler(&newtp);
 #endif
         /* REVIEW(c17): this gerror() is reachable from a client request
-           (createnewversion of the first document of a fresh enf.enf, see
-           klugefindisatoinsertnonmolecule()) and aborts the backend; it
-           should fail the request.  The new orgl has already been inserted
-           by then, so that needs the change-phase rules of docs/TODO.md
-           item 3.  Also, the debugging output above prints newtp, which
-           doopen() leaves uninitialized when it fails. */
+           and aborts the backend: logged in as a node (XACCOUNT 1.1, which
+           getxaccount() accepts), the version goes under the node
+           (1.1.0.N), which isthisusersdocument() does not count as the
+           user's, so the WRITEBERT, BERTMODEONLY doopen() refuses it.  The
+           new orgl has already been inserted by then (docs/TODO.md item 3).
+           Also, the debugging output above prints newtp, which doopen()
+           leaves uninitialized when it fails. */
         gerror("Couldn't do internal doopen for new doc in docreatenewversion\n");
     }
     /* Fixed: the whole V extent of the original was copied as one span,

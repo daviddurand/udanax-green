@@ -25,8 +25,8 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Server robustness / security | 12 |
-| Error handling / crash consistency | 8 |
-| **Total** | **20** |
+| Error handling / crash consistency | 12 |
+| **Total** | **24** |
 
 ## Server robustness / security (12)
 
@@ -37,7 +37,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/bed.c:177` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
 - `src/bed.c:222` -- the reply is written with blocking stdio (here, and whenever the BUFSIZ buffer fills as dorequest() writes it): a client that stops reading its replies hangs the whole daemon, for every user, once its socket's send bu...
 - `src/bed.c:252` -- this handler calls stdio, close() and exit(), which (apart from close()) are not async-signal-safe; it can corrupt state if the signal arrives in the middle of a malloc.
-- `src/do1.c:248` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
+- `src/do1.c:277` -- this gerror() is reachable from a client request and aborts the backend: logged in as a node (XACCOUNT 1.1, which getxaccount() accepts), the version goes under the node (1.1.0.N), which isthisusersdocument() does not...
 - `src/socketbe.c:131` -- blocking read from an unauthenticated new connection inside the single-threaded server: a client that connects and sends no handshake hangs every other user.
 - `src/socketbe.c:175` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
 - `src/socketbe.c:196` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the port can act as any accou...
@@ -45,13 +45,17 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/tumble.c:908` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:104` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (8)
+## Error handling / crash consistency (12)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
 - `src/bert.c:339` -- a CLOSE of a document this connection does not have open succeeds ("36~"), so a client that closes the wrong document, or one twice, is not told; it should fail as not permitted (code 5, TODO 3).
 - `src/corediskin.c:57` -- nothing on this read path knows where the node ends: no field read here, in hgetwiddsp(), hgetapex() or hgetinfo() is checked against the end of the block (a text length only against GRANTEXTLENGTH), so a corrupt node...
-- `src/do1.c:262` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
+- `src/do1.c:96` -- nothing bounds the V-positions an insertion makes: a COPY at 1.2147483647 of an I-span 2147483640 wide (or one that shifts content already in the subspace past XU_INT_MAX; INSERT and the endsets of CREATELINK likewise...
+- `src/do1.c:140` -- an INSERT into a document this connection does not have open for writing is refused only by docopy()'s findorgl(), after inserttextingranf() has put the text into the granfilade: the request fails (code 7), but the te...
+- `src/do1.c:181` -- the link's orgl is allocated (createorglingranf()) before anything checks that the document is open for writing (findnextlinkvsa()'s READBERT, docopy()'s WRITEBERT) or that the documents of the endsets exist (specset2...
+- `src/do1.c:249` -- the original is looked up (findorgl() below) only after the new orgl has been allocated: a version of another account's document that does not exist fails (code 7) but leaves a new, empty document under the requester'...
+- `src/do1.c:292` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get2.c:181` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/granf2.c:79` -- a client can abort the backend by inserting text into a document whose address has more than NPLACES - 3 digits: the text's I-address doc.0.1.N does not fit, and findisatoinsertmolecule()'s tumblerincrement() calls xu...
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).

@@ -113,7 +113,6 @@
   "unchecked -- if the log cannot be created (e.g. an unwritable current ": "Server robustness / security",
   "crash-consistency: the daemon calls this whenever no client is connect": "Error handling / crash consistency",
   "crash-consistency: the two roots are rewritten in place one after the ": "Error handling / crash consistency",
-  "this gerror() is reachable from a client request (createnewversion of ": "Server robustness / security",
   "reachable from a client request: a document address that names text (o": "Server robustness / security",
   "freeing an orgl marks the granfilade modified. subtreefree() disown()s": "Logic errors",
   "the widths are added from the bottom level up, but tumbler addition is": "Logic errors",
@@ -138,6 +137,11 @@
   "the tumbler is not checked to be an I-address of a node or an account:": "Server robustness / security",
   "the tumbler is not checked to be well formed: a first digit 0 (\"0.0.5~": "Server robustness / security",
   "the span's tumblers are not checked for their kinds (docs/tumblers.md ": "Server robustness / security",
-  "any tumbler is accepted as an account. XACCOUNT with a document's addr": "Server robustness / security"
+  "any tumbler is accepted as an account. XACCOUNT with a document's addr": "Server robustness / security",
+  "nothing bounds the V-positions an insertion makes: a COPY at 1.2147483": "Error handling / crash consistency",
+  "an INSERT into a document this connection does not have open for writi": "Error handling / crash consistency",
+  "the link's orgl is allocated (createorglingranf()) before anything che": "Error handling / crash consistency",
+  "the original is looked up (findorgl() below) only after the new orgl h": "Error handling / crash consistency",
+  "this gerror() is reachable from a client request and aborts the backen": "Server robustness / security"
  }
 }
