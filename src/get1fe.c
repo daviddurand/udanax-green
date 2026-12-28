@@ -22,41 +22,45 @@
 bool getinsert(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetextset *textsetptr) {
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", INSERT);
-    return (getisa(taskptr, docisaptr) && documentarg(docisaptr) && gettumbler(taskptr, vsaptr) &&
-            vpositionarg(vsaptr) && gettextset(taskptr, textsetptr));
+    return (argument("document") && getisa(taskptr, docisaptr) && documentarg(docisaptr) &&
+            argument("V-address") && gettumbler(taskptr, vsaptr) && vpositionarg(vsaptr) &&
+            argument("text set") && gettextset(taskptr, textsetptr));
 }
 
 bool getretrievedocvspanset(typetask *taskptr, typeisa *docisaptr) {
     /*fprintf (logfile, "\nRETRIEVEDOCVSPANSET\n"); */
-    return (getisa(taskptr, docisaptr));
+    return (argument("document") && getisa(taskptr, docisaptr) && lookuparg(docisaptr));
 }
 
 bool getcopy(typetask *taskptr, typeisa *docisaptr, typeisa *vsaptr, typespecset *localspecsetptr) {
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", COPY);
-    return (getisa(taskptr, docisaptr) && gettumbler(taskptr, vsaptr) && vpositionarg(vsaptr) &&
-            getspecset(taskptr, localspecsetptr));
+    return (argument("document") && getisa(taskptr, docisaptr) && lookuparg(docisaptr) &&
+            argument("V-address") && gettumbler(taskptr, vsaptr) && vpositionarg(vsaptr) &&
+            argument("spec set") && getspecset(taskptr, localspecsetptr));
 }
 
 bool getrearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr) {
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", REARRANGE);
-    return (getisa(taskptr, docisaptr) && getcutseq(taskptr, cutseqptr));
+    return (argument("document") && getisa(taskptr, docisaptr) && lookuparg(docisaptr) &&
+            argument("cuts") && getcutseq(taskptr, cutseqptr));
 }
 
 bool getcreatelink(typetask *taskptr, typeisa *docisaptr, typespecset *fromspecsetptr,
                    typespecset *tospecsetptr, typespecset *threespecsetptr) {
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", CREATELINK);
-    return (getisa(taskptr, docisaptr) && documentarg(docisaptr) &&
-            getspecset(taskptr, fromspecsetptr) && getspecset(taskptr, tospecsetptr) &&
+    return (argument("document") && getisa(taskptr, docisaptr) && documentarg(docisaptr) &&
+            argument("from-set") && getspecset(taskptr, fromspecsetptr) && argument("to-set") &&
+            getspecset(taskptr, tospecsetptr) && argument("three-set") &&
             getspecset(taskptr, threespecsetptr));
 }
 
 bool getretrievev(typetask *taskptr, typespecset *specsetptr) {
     /*fprintf (logfile, "\nRETRIEVEV\n"); */
 
-    if (getspecset(taskptr, specsetptr)) {
+    if (argument("spec set") && getspecset(taskptr, specsetptr)) {
         return (TRUE);
     }
     else {
@@ -76,9 +80,10 @@ bool getfindlinksfromtothree(typetask *taskptr, typespecset *fromvspecsetptr,
                              typespecset *tovspecsetptr, typespecset *threevspecsetptr,
                              typeispanset *homesetptr) {
 
-    return (getspecset(taskptr, fromvspecsetptr) && getspecset(taskptr, tovspecsetptr) &&
-            getspecset(taskptr, threevspecsetptr) && getspanset(taskptr, homesetptr, ISPANID) &&
-            kluge());
+    return (argument("from-set") && getspecset(taskptr, fromvspecsetptr) && argument("to-set") &&
+            getspecset(taskptr, tovspecsetptr) && argument("three-set") &&
+            getspecset(taskptr, threevspecsetptr) && argument("home set") &&
+            getspanset(taskptr, homesetptr, ISPANID) && kluge());
 }
 
 bool getfindnextnlinksfromtothree(typetask *taskptr, typespecset *fromvspecsetptr,
@@ -86,12 +91,14 @@ bool getfindnextnlinksfromtothree(typetask *taskptr, typespecset *fromvspecsetpt
                                   typeispanset *homesetptr, typeisa *lastlinkptr, INT *nptr) {
     return getfindlinksfromtothree(taskptr, fromvspecsetptr, tovspecsetptr, threevspecsetptr,
                                    homesetptr) &&
-           getisa(taskptr, lastlinkptr) && getnumber(taskptr, nptr);
+           argument("last link") && getisa(taskptr, lastlinkptr) && argument("count") &&
+           getnumber(taskptr, nptr);
 }
 
 bool getshowrelationof2versions(typetask *taskptr, typespecset *version1ptr,
                                 typespecset *version2ptr) {
-    return (getspecset(taskptr, version1ptr) && getspecset(taskptr, version2ptr));
+    return (argument("first spec set") && getspecset(taskptr, version1ptr) &&
+            argument("second spec set") && getspecset(taskptr, version2ptr));
 }
 
 /* createnewdocument - no get routine */
@@ -103,18 +110,19 @@ void getcreatenewdocument(void) {
 bool getdeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", DELETEVSPAN);
-    return (getisa(taskptr, docisaptr) && getspan(taskptr, vspanptr, VSPANID));
+    return (argument("document") && getisa(taskptr, docisaptr) && lookuparg(docisaptr) &&
+            argument("V-span") && getspan(taskptr, vspanptr, VSPANID));
 }
 
 bool getcreatenewversion(typetask *taskptr, typeisa *docisaptr) {
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", CREATENEWVERSION);
-    return (getisa(taskptr, docisaptr) && documentarg(docisaptr));
+    return (argument("document") && getisa(taskptr, docisaptr) && documentarg(docisaptr));
 }
 
 bool getretrievedocvspan(typetask *taskptr, typeisa *docisaptr) {
     /*fprintf (logfile, "\nRETRIEVEDOCVSPAN\n"); */
-    return (getisa(taskptr, docisaptr));
+    return (argument("document") && getisa(taskptr, docisaptr) && lookuparg(docisaptr));
 }
 
 /* disk exit */
@@ -123,7 +131,8 @@ bool getretrievedocvspan(typetask *taskptr, typeisa *docisaptr) {
 
 bool getfollowlink(typetask *taskptr, typeisa *linkisaptr, INT *whichendptr) {
     /*fprintf (logfile, "\nFOLLOWLINK\n"); */
-    return (getnumber(taskptr, whichendptr) && getisa(taskptr, linkisaptr));
+    return (argument("end") && getnumber(taskptr, whichendptr) && argument("link") &&
+            getisa(taskptr, linkisaptr) && lookuparg(linkisaptr));
 }
 
 /* examine */
@@ -132,12 +141,12 @@ bool getfollowlink(typetask *taskptr, typeisa *linkisaptr, INT *whichendptr) {
 
 bool getfinddocscontaining(typetask *taskptr, typespecset *specsetptr) {
     /*fprintf (logfile, "\nFINDDOCSCONTAINING\n"); */
-    return (getspecset(taskptr, specsetptr));
+    return (argument("spec set") && getspecset(taskptr, specsetptr));
 }
 
 bool getretrieveendsets(typetask *taskptr, typespecset *specsetptr) {
     /*fprintf (logfile, "\nRETRIEVEENDSETS\n"); */
-    return (getspecset(taskptr, specsetptr));
+    return (argument("spec set") && getspecset(taskptr, specsetptr));
 }
 
 bool kluge(void) {
@@ -162,6 +171,7 @@ bool getxaccount(typetask *taskptr, typeisa *accountptr) {
        account was installed and reported as success.  This also stored into
        player[user].account, which is the previously served player when called
        from new_players(); callers already pass the right player's account. */
+    (void)argument("account");
     if (!(getisa(taskptr, &account) && validaccount(taskptr, &account)))
         return (FALSE);
     *accountptr = account;
@@ -184,7 +194,7 @@ bool getcreatenode_or_account(typetask *taskptr, tumbler *tp) {
        "38~" alone created the node 0.0 and answered "38~0.0~" instead of
        failing.  (A relative address that could not be resolved was
        refused, but the node was still made, under 0.) */
-    return (getisa(taskptr, tp) && accountarg(tp));
+    return (argument("account or node") && getisa(taskptr, tp) && accountarg(tp));
 }
 
 void logaccount(tumbler *tp) {
@@ -201,7 +211,7 @@ int getclose(typetask *taskptr, tumbler *tp) {
     /* Fixed: the getisa() result was ignored (as it was in
        getcreatenode_or_account()), so "36~" alone was a CLOSE of document 0,
        answered "36~".  It is now refused (code 1). */
-    return (getisa(taskptr, tp));
+    return (argument("document") && getisa(taskptr, tp) && lookuparg(tp));
 }
 
 int getopen(typetask *taskptr, tumbler *tp, INT *typep, INT *modep)
@@ -215,10 +225,11 @@ int getopen(typetask *taskptr, tumbler *tp, INT *typep, INT *modep)
        type NOBERTREQUIRED was reported as a failure, so doopen()'s
        NOBERTREQUIRED case was unreachable from FEBE; and type and mode
        reached doopen() unchecked (it failed them, code 7).  Each argument
-       must now parse, and type and mode be in range (openarg()), or the
-       request is refused (code 1). */
-    return (getisa(taskptr, tp) && getnumber(taskptr, typep) && getnumber(taskptr, modep) &&
-            openarg(*typep, *modep));
+       must now parse, and type and mode be in range, or the request is
+       refused (code 1). */
+    return (argument("document") && getisa(taskptr, tp) && lookuparg(tp) && argument("type") &&
+            getnumber(taskptr, typep) && opentypearg(*typep) && argument("mode") &&
+            getnumber(taskptr, modep) && openmodearg(*modep));
 }
 
 /* historical trace */
@@ -226,5 +237,5 @@ int getopen(typetask *taskptr, tumbler *tp, INT *typep, INT *modep)
 /* BASE: the new base address -- an I-address, which may itself be relative
    to the current base (getisa()) -- or 0 to clear it. */
 bool getbase(typetask *taskptr, tumbler *baseptr) {
-    return (getisa(taskptr, baseptr)); /* an I-address (iaddressarg()) */
+    return (argument("base") && getisa(taskptr, baseptr)); /* an I-address (iaddressarg()) */
 }

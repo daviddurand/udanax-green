@@ -15,13 +15,14 @@
  * (change phase, outside any request) it aborts the process, as gerror()
  * does -- a half-done change must not be left in place.
  *
- * Every request starts in the change phase, so code that has not been
- * converted behaves as before.  A request handler that has been checked
- * calls xu_readphase() at its start (in fns.c, once per request), and the
- * code that makes the first change calls xu_changephase() just before it
- * (it returns TRUE, so it can be part of an && chain).  The phases only go
- * one way: after xu_changephase(), xu_readphase() has no effect until the
- * next request.
+ * Every request starts in the change phase.  Each request handler calls
+ * xu_readphase() at its start (in fns.c, once per request), and the code
+ * that makes the first change calls xu_changephase() just before it (it
+ * returns TRUE, so it can be part of an && chain).  So every condition a
+ * request can fail on is checked before its first change and fails it
+ * with xu_fail() and its code; a failure after the first change is an
+ * internal error.  The phases only go one way: after xu_changephase(),
+ * xu_readphase() has no effect until the next request.
  *
  * The dispatcher (dorequest(), xuerror.c) answers a request that failed in
  * its read phase with the failure reply, dropping whatever reply the
@@ -35,12 +36,10 @@
  * xu_refuse(code, ...) answers the request with a failure reply but, unlike
  * xu_fail(), returns: it records the code and the message, and the
  * dispatcher sends the failure reply instead of whatever the handler wrote.
- * A handler uses it when a get*() function finds its arguments malformed
- * (XU_EINPUT) or a do*() function returns FALSE (XU_EFAILED, until TODO 3
- * classifies those failures); getrequest() when it rejects the request.  It
- * stands in for xu_fail() where a jump is not safe: a do*() function may
- * return FALSE after changing something.  The first refusal of a request
- * counts.
+ * The get*() functions use it when they find an argument malformed (code
+ * 1, or 2 for a span or relative address that overflows), so that they
+ * return FALSE to the handler, and getrequest() when it rejects the
+ * request.  The first refusal of a request counts.
  *
  * A failure reply on the wire is "?CODE~MESSAGE" (putrequestfailed(),
  * docs/protocol.md section 1); the codes are the xu_status values.
@@ -62,14 +61,13 @@
    they are sent to the client. */
 typedef enum {
     XU_OK = 0,
-    XU_EINPUT = 1,    /* malformed or invalid client request */
-    XU_EOVERFLOW = 2, /* a tumbler result needs more than NPLACES digits */
+    XU_EINPUT = 1,    /* malformed or invalid request */
+    XU_EOVERFLOW = 2, /* a tumbler result needs more than NPLACES digits, or a
+                         digit beyond XU_INT_MAX */
     XU_ELIMIT = 3,    /* some other size or address-space limit */
-    XU_ENOTFOUND = 4, /* no such document, version or link (TODO 3) */
-    XU_EDENIED = 5,   /* not open, open in the wrong mode, another account's
-                         (TODO 3) */
-    XU_EUNKNOWN = 6,  /* no such request */
-    XU_EFAILED = 7    /* failed, not classified yet (TODO 3) */
+    XU_ENOTFOUND = 4, /* no such document, link or account */
+    XU_EDENIED = 5,   /* not open, not open for writing, not permitted */
+    XU_EUNKNOWN = 6   /* no such request */
 } xu_status;
 
 /* Report an error (see above); printf-style message, no newline needed. */

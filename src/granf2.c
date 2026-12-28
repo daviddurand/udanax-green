@@ -75,26 +75,39 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     tumbler lsa, spanorigin;
     typegranbottomcruminfo locinfo;
     typeispan *ispanptr;
+    typetextset t;
+    INT room;
 
-    /* REVIEW(c17): a client can abort the backend by inserting text into a
+    /* Fixed: a client could abort the backend by inserting text into a
        document whose address has more than NPLACES - 3 digits: the text's
        I-address doc.0.1.N does not fit, and findisatoinsertmolecule()'s
-       tumblerincrement() calls xu_fail(XU_EOVERFLOW), which aborts because
-       INSERT has no read phase (docs/TODO.md item 3), although nothing has
-       changed yet.  Such documents are easy to make: CREATENEWVERSION of a
-       version of a version ... -- with NPLACES 16 the 8th version in a
-       chain from 1.1.0.1.0.1 has 14 digits -- and they can never hold text
-       (nor links, doc.0.2.N).  Decided: the allocation refuses such
-       addresses, before anything changes (docs/TODO.md item 3). */
+       tumblerincrement() called xu_fail(XU_EOVERFLOW), which aborted
+       because INSERT had no read phase, although nothing had changed yet.
+       INSERT is in its read phase until the xu_changephase() below, so the
+       request would fail with code 2; and such documents are no longer
+       made (createorglgr()). */
     if (!findisatoinsertgr((typecuc *)fullcrumptr, hintptr, &lsa))
         return (FALSE);
     movetumbler(&lsa, &spanorigin);
+    /* Fixed: the length was not checked against GRANTEXTLENGTH, so a longer
+     * one overran the stack-allocated locinfo.textstring.  Both front ends
+     * limit text items to GRANTEXTLENGTH, so a longer one here is an
+     * internal error. */
+    /* The text's I-addresses, doc.0.1.N on, need digits up to XU_INT_MAX
+       (tumblerincrement() below would only stop at the tdigit's wrap). */
+    room = XU_INT_MAX - lastdigitintumbler(&lsa);
+    for (t = textset; t; t = t->next) {
+        if (t->length < 0 || t->length > GRANTEXTLENGTH)
+            gerror("inserttextgr: a text item longer than GRANTEXTLENGTH\n");
+        if (t->length > room)
+            /* failure: any request */
+            xu_fail(XU_EOVERFLOW,
+                    "tumbler overflow: no I-addresses left in document %s for the text",
+                    tumblerstring(&hintptr->hintisa));
+        room -= t->length;
+    }
+    (void)xu_changephase(); /* the checks are done; now insert */
     for (; textset; textset = textset->next) {
-        /* Fixed: the length was not checked against GRANTEXTLENGTH, so a longer
-         * one overran the stack-allocated locinfo.textstring.  (Both front ends
-         * now limit text items to GRANTEXTLENGTH; this is a backstop.) */
-        if (textset->length < 0 || textset->length > GRANTEXTLENGTH)
-            return (FALSE);
         locinfo.infotype = GRANTEXT;
         locinfo.granstuff.textstuff.textlength = (unsigned)textset->length;
         locinfo.granstuff.textstuff.textstring = textset->string; /* borrowed */
@@ -115,6 +128,18 @@ bool createorglgr(typegranf fullcrumptr, typehint *hintptr, typeisa *isaptr) {
 
     if (!findisatoinsertgr((typecuc *)fullcrumptr, hintptr, isaptr))
         return (FALSE);
+    /* A new document needs 3 places for its content's I-addresses
+       (doc.0.1.N, doc.0.2.N) and its spanfilade key (one digit before
+       doc): one with more than NPLACES - 3 digits could hold nothing, and
+       an INSERT, COPY or link into it would fail, or a version of it be
+       made and abort while its content is copied (insertspanf()).  So it
+       is refused when it is allocated, before anything changes (decided
+       2026-12-27, docs/history/protocol.md). */
+    if (hintptr->subtype == DOCUMENT && tumblerlength(isaptr) > NPLACES - 3)
+        xu_fail(XU_EOVERFLOW,
+                "tumbler overflow: a new document of %" XU_PRId " digits, more than %d, would "
+                "have no room for its content's addresses",
+                tumblerlength(isaptr), NPLACES - 3);
     (void)xu_changephase(); /* the new address is known; now insert it */
     locinfo.infotype = GRANORGL;
     locinfo.granstuff.orglstuff.orglptr = createenf(POOM);
@@ -141,10 +166,11 @@ bool findisatoinsertgr(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr)
 #endif
             return (TRUE);
         }
-#if DEBUG_GRANF
-        fprintf(stderr, "nothing at hintisa\n");
-#endif
-        return (FALSE);
+        /* the account of a new document, the document of a new version or
+           atom (whose existence the requests check before, requireorgl()) */
+        xu_fail(XU_ENOTFOUND, "not found: no such %s %s",
+                hintptr->supertype == ACCOUNT ? "account" : "document",
+                tumblerstring(&hintptr->hintisa));
     }
 
     if (hintptr->subtype == ATOM)

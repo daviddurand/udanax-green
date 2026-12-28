@@ -13,6 +13,15 @@
 #                   shown as its framed request and reply; the steps
 #                   before it are setup, not shown
 #
+#   # failures      the steps after this line are the operation's own
+#                   failures, each "feberaw LEN:REQUEST LEN:?CODE~MESSAGE"
+#                   (one framed request, its failure reply) listed under
+#                   the example; febe steps among them are setup, not
+#                   shown.  Failures any request can get are marked in the
+#                   source instead ("/* failure: any request */") and
+#                   listed once, under Errors; make check fails if a
+#                   message is neither (tools/operations.py).
+#
 # Example steps are febe steps of one request each, with success replies;
 # their texts contain no newlines.  Other comment lines after "# example"
 # are shown above the example.  Every scenario starts with init:
@@ -29,6 +38,10 @@ scenario INSERT
     febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
     # example
     febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    # failures
+    feberaw 29:0~0.1.1.0.1.0.9~0.1.1~1~t2~ab 59:?5~not\spermitted:\sdocument\s1.1.0.1.0.9\snot\sopen\sfor\swriting
+    w32 feberaw 38:0~0.1.1.0.1.0.1~0.1.2147483647~1~t2~ab 60:?2~tumbler\soverflow:\san\sinsertion\spast\sV-position\s2147483647
+    feberaw 33:0~0.1.1.0.1.0.1~0.1.1~1~t100000~x 88:?3~limit\sexceeded:\stext\sset,\sitem\s1:\sa\stext\sof\s100000\sbytes,\smore\sthan\sa\stext\sitem\sholds
 end
 
 scenario RETRIEVEDOCVSPANSET
@@ -39,6 +52,8 @@ scenario RETRIEVEDOCVSPANSET
     febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
     # example
     febe 1~0.1.1.0.1.0.1~ 1~1~0.1.1~1.11~
+    # failures
+    feberaw 16:1~0.1.1.0.1.0.9~ 47:?5~not\spermitted:\sdocument\s1.1.0.1.0.9\snot\sopen
 end
 
 scenario COPY
@@ -52,6 +67,11 @@ scenario COPY
     # (D1's "world" between D2's "x" and "y"; then D2's contents)
     febe 2~0.1.1.0.1.0.2~0.1.2~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~ 2~
     febe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.7~ 5~1~t7~xworldy
+    # failures
+    feberaw 52:2~0.1.1.0.1.0.9~0.1.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 59:?5~not\spermitted:\sdocument\s1.1.0.1.0.9\snot\sopen\sfor\swriting
+    feberaw 52:2~0.1.1.0.1.0.2~0.1.1~1~v~0.1.1.0.1.0.9~1~0.1.1~1.5~ 42:?4~not\sfound:\sno\ssuch\sdocument\s1.1.0.1.0.9
+    feberaw 52:2~0.1.1.0.1.0.2~0.1.1~1~s~0.1.1.0.1.0.1.0.1.1~7.1.3~ 89:?1~bad\sargument:\sspec\sset,\sitem\s1:\san\sI-span\swhose\swidth\sis\szero\sor\sreaches\sacross\slevels
+    w32 feberaw 59:2~0.1.1.0.1.0.2~0.1.2147483647~1~s~0.1.1.0.1.0.1.0.1.1~8.5~ 60:?2~tumbler\soverflow:\san\sinsertion\spast\sV-position\s2147483647
 end
 
 scenario REARRANGE
@@ -66,6 +86,10 @@ scenario REARRANGE
     # ("hello " and "world" change places; then D1's contents)
     febe 3~0.1.1.0.1.0.1~3~0.1.1~0.1.7~0.1.12~ 3~
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~ 5~1~t11~worldhello\s
+    # failures
+    feberaw 35:3~0.1.1.0.1.0.1~3~0.1~0.1.5~0.1.10~ 93:?1~bad\sargument:\scuts,\sitem\s1:\snot\sa\sV-position\ssubspace.position\sin\sthe\sfirst\scut's\ssubspace
+    feberaw 36:3~0.1.1.0.1.0.9~3~0.1.1~0.1.3~0.1.5~ 59:?5~not\spermitted:\sdocument\s1.1.0.1.0.9\snot\sopen\sfor\swriting
+    feberaw 30:3~0.1.1.0.1.0.1~2~0.1.1~0.1.3~ 41:?1~bad\sargument:\scuts:\s2\scuts,\snot\s3\sor\s4
 end
 
 scenario RETRIEVEV
@@ -76,6 +100,9 @@ scenario RETRIEVEV
     febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
     # example
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~ 5~1~t5~world
+    # failures
+    feberaw 32:5~1~v~0.1.1.0.1.0.9~1~0.1.1~1.5~ 47:?5~not\spermitted:\sdocument\s1.1.0.1.0.9\snot\sopen
+    feberaw 20:5~1~v~0~1~0.1.1~1.5~ 57:?1~bad\sargument:\sspec\sset,\sitem\s1:\s0,\swhich\snames\snothing
 end
 
 scenario SHOWRELATIONOF2VERSIONS
@@ -91,6 +118,8 @@ scenario SHOWRELATIONOF2VERSIONS
     febe 2~0.1.1.0.1.0.2~0.1.2~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~ 2~
     # example
     febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~1~v~0.1.1.0.1.0.2~1~0.1.1~1.7~ 10~1~0.1.1.0.1.0.1.0.1.7~0.1.1.0.1.0.2.0.1.2~1.5~
+    # failures
+    feberaw 63:10~1~v~0.1.1.0.1.0.9~1~0.1.1~1.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~ 47:?5~not\spermitted:\sdocument\s1.1.0.1.0.9\snot\sopen
 end
 
 scenario CREATENEWDOCUMENT
@@ -100,6 +129,11 @@ scenario CREATENEWDOCUMENT
     init
     # example
     febe 11~ 11~0.1.1.0.1.0.1~
+    # failures
+    febe 34~0.1.1.0.5~ 34~
+    feberaw 3:11~ 37:?4~not\sfound:\sno\ssuch\saccount\s1.1.0.5
+    p16 febe 38~0.1.1.1.1.1.1.1.1.1.1.0.1~|34~0.1.1.1.1.1.1.1.1.1.1.0.1~ 38~0.1.1.1.1.1.1.1.1.1.1.0.1~34~
+    p16 feberaw 3:11~ 110:?2~tumbler\soverflow:\sa\snew\sdocument\sof\s14\sdigits,\smore\sthan\s13,\swould\shave\sno\sroom\sfor\sits\scontent's\saddresses
 end
 
 scenario DELETEVSPAN
@@ -112,6 +146,9 @@ scenario DELETEVSPAN
     # (" world" deleted; then D1's contents)
     febe 12~0.1.1.0.1.0.1~0.1.6~1.6~ 12~
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 5~1~t5~hello
+    # failures
+    feberaw 25:12~0.1.1.0.1.0.1~0.1.1~0~ 32:?1~bad\sargument:\sV-span:\swidth\s0
+    feberaw 27:12~0.1.1.0.1.0.9~0.1.1~1.1~ 59:?5~not\spermitted:\sdocument\s1.1.0.1.0.9\snot\sopen\sfor\swriting
 end
 
 scenario CREATENEWVERSION
@@ -126,6 +163,8 @@ scenario CREATENEWVERSION
     febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.1.0.1.1~
     febe 35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1.1~
     febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 5~1~t11~hello\sworld
+    # failures
+    feberaw 17:13~0.1.1.0.1.0.9~ 42:?4~not\sfound:\sno\ssuch\sdocument\s1.1.0.1.0.9
 end
 
 scenario RETRIEVEDOCVSPAN
@@ -136,6 +175,8 @@ scenario RETRIEVEDOCVSPAN
     febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
     # example
     febe 14~0.1.1.0.1.0.1~ 14~0.1.1~1.11~
+    # failures
+    feberaw 17:14~0.1.1.0.1.0.9~ 47:?5~not\spermitted:\sdocument\s1.1.0.1.0.9\snot\sopen
 end
 
 scenario QUIT
@@ -158,6 +199,8 @@ scenario FOLLOWLINK
     febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~0~ 27~0.1.1.0.1.0.1.0.2.1~
     # example
     febe 18~2~0.1.1.0.1.0.1.0.2.1~ 18~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~
+    # failures
+    feberaw 25:18~1~0.1.1.0.1.0.1.0.2.9~ 44:?4~not\sfound:\sno\ssuch\slink\s1.1.0.1.0.1.0.2.9
 end
 
 scenario FINDDOCSCONTAINING
@@ -171,6 +214,8 @@ scenario FINDDOCSCONTAINING
     febe 2~0.1.1.0.1.0.2~0.1.2~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~ 2~
     # example
     febe 22~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~ 22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.2~
+    # failures
+    feberaw 33:22~1~v~0.1.1.0.1.0.9~1~0.1.1~1.1~ 42:?4~not\sfound:\sno\ssuch\sdocument\s1.1.0.1.0.9
 end
 
 scenario CREATELINK
@@ -183,6 +228,10 @@ scenario CREATELINK
     # example
     # (from "hello" to "world", no three-set)
     febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    # failures
+    feberaw 23:27~0.1.1.0.1.0.9~0~0~0~ 59:?5~not\spermitted:\sdocument\s1.1.0.1.0.9\snot\sopen\sfor\swriting
+    feberaw 51:27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.9~1~0.1.1~1.1~0~0~ 42:?4~not\sfound:\sno\ssuch\sdocument\s1.1.0.1.0.9
+    w32 feberaw 84:27~0.1.1.0.1.0.1~2~s~0.1.1.0.1.0.1.0.1.1~8.2147483640~s~0.1.1.0.1.0.1.0.1.1~8.7~0~0~ 72:?2~tumbler\soverflow:\sthe\sfrom-set\swould\sreach\spast\sV-position\s2147483647
 end
 
 scenario RETRIEVEENDSETS
@@ -196,6 +245,8 @@ scenario RETRIEVEENDSETS
     febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~0~ 27~0.1.1.0.1.0.1.0.2.1~
     # example
     febe 28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~ 28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~0~
+    # failures
+    feberaw 33:28~1~v~0.1.1.0.1.0.9~1~0.1.1~1.1~ 42:?4~not\sfound:\sno\ssuch\sdocument\s1.1.0.1.0.9
 end
 
 scenario FINDNUMOFLINKSFROMTOTHREE
@@ -208,6 +259,8 @@ scenario FINDNUMOFLINKSFROMTOTHREE
     febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~0~ 27~0.1.1.0.1.0.1.0.2.2~
     # example
     febe 29~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~0~ 29~2~
+    # failures
+    feberaw 39:29~1~v~0.1.1.0.1.0.9~1~0.1.1~1.1~0~0~0~ 42:?4~not\sfound:\sno\ssuch\sdocument\s1.1.0.1.0.9
 end
 
 scenario FINDLINKSFROMTOTHREE
@@ -226,6 +279,8 @@ scenario FINDLINKSFROMTOTHREE
     # (the links from "hello", then those to "world")
     febe 30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~0~ 30~2~0.1.1.0.1.0.1.0.2.1~0.1.1.0.1.0.1.0.2.2~
     febe 30~0~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~0~0~ 30~1~0.1.1.0.1.0.1.0.2.1~
+    # failures
+    feberaw 39:30~1~v~0.1.1.0.1.0.9~1~0.1.1~1.1~0~0~0~ 42:?4~not\sfound:\sno\ssuch\sdocument\s1.1.0.1.0.9
 end
 
 scenario FINDNEXTNLINKSFROMTOTHREE
@@ -242,6 +297,8 @@ scenario FINDNEXTNLINKSFROMTOTHREE
     # (the first link from "hello", then the one after it)
     febe 31~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~0~0~1~ 31~1~0.1.1.0.1.0.1.0.2.1~
     febe 31~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~0~0.1.1.0.1.0.1.0.2.1~1~ 31~1~0.1.1.0.1.0.1.0.2.2~
+    # failures
+    feberaw 43:31~1~v~0.1.1.0.1.0.9~1~0.1.1~1.1~0~0~0~0~1~ 42:?4~not\sfound:\sno\ssuch\sdocument\s1.1.0.1.0.9
 end
 
 scenario XACCOUNT
@@ -256,6 +313,8 @@ scenario XACCOUNT
     # (then a new document, in account 1.1.0.2)
     febe 34~0.1.1.0.2~ 34~
     febe 11~ 11~0.1.1.0.2.0.1~
+    # failures
+    feberaw 9:34~0.1.1~ 57:?1~bad\sargument:\saccount:\snot\san\saccount\s(node.0.account)
 end
 
 scenario OPEN
@@ -271,6 +330,11 @@ scenario OPEN
     febe 11~ 11~0.1.1.0.1.0.1~
     # example
     febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    # failures
+    feberaw 21:35~0.1.1.0.1.0.9~1~1~ 42:?4~not\sfound:\sno\ssuch\sdocument\s1.1.0.1.0.9
+    feberaw 21:35~0.1.1.0.1.0.1~1~1~ 114:?5~not\spermitted:\sdocument\s1.1.0.1.0.1\scannot\sbe\sopened\sso\swithout\sa\snew\sversion,\swhich\sBERTMODEONLY\sdoes\snot\smake
+    feberaw 21:35~0.1.1.0.1.0.1~3~1~ 36:?1~bad\sargument:\stype:\s3,\snot\s0\sto\s2
+    feberaw 21:35~0.1.1.0.1.0.1~1~4~ 36:?1~bad\sargument:\smode:\s4,\snot\s1\sto\s3
 end
 
 scenario CLOSE
@@ -281,6 +345,8 @@ scenario CLOSE
     febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
     # example
     febe 36~0.1.1.0.1.0.1~ 36~
+    # failures
+    feberaw 17:36~0.1.1.0.1.0.1~ 47:?5~not\spermitted:\sdocument\s1.1.0.1.0.1\snot\sopen
 end
 
 scenario BASE
@@ -309,4 +375,6 @@ scenario CREATENODE_OR_ACCOUNT
     init
     # example
     febe 38~0.1.1.0.2~ 38~0.1.1.0.2~
+    # failures
+    feberaw 17:38~0.1.1.0.1.0.1~ 87:?1~bad\sargument:\saccount\sor\snode:\snot\san\saccount\sor\snode\s(at\smost\stwo\sfields,\snot\szero)
 end

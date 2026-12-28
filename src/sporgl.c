@@ -32,11 +32,9 @@ bool specset2sporglset(typetask *taskptr, typespecset specset, typesporglset *sp
         }
         else if (((typeitemheader *)specset)->itemid == VSPECID) {
 
-            if (!(sporglsetptr =
-                      vspanset2sporglset(taskptr, &((typevspec *)specset)->docisa,
-                                         ((typevspec *)specset)->vspanset, sporglsetptr, type))) {
-                return (FALSE);
-            }
+            /* a missing document fails the request (requireorgl()) */
+            sporglsetptr = vspanset2sporglset(taskptr, &((typevspec *)specset)->docisa,
+                                              ((typevspec *)specset)->vspanset, sporglsetptr, type);
         }
     }
     *sporglsetptr = NULL;
@@ -51,9 +49,7 @@ typesporglset *vspanset2sporglset(typetask *taskptr, typeisa *docisa, typevspans
     typeispanset ispanset;
 
     ispanset = NULL;
-    if (!findorgl(taskptr, granf, docisa, &orgl, type)) {
-        return (NULL);
-    }
+    orgl = requireorgl(taskptr, docisa, type, "document");
     /* Fixed: vspanset2ispanset() (permute()) converts the V-span it is given
      * and every one after it in the chain, and it was called for each V-span,
      * so the k-th V-span was converted k times: a V-spec of 3 spans in
@@ -84,9 +80,7 @@ bool link2sporglset(typetask *taskptr, typeisa *linkisa, typesporglset *sporglse
     typecontext *context, *c;
     typesporgl *sporglptr;
 
-    if (!findorgl(taskptr, granf, linkisa, &orgl, type)) {
-        return (FALSE);
-    }
+    orgl = requireorgl(taskptr, linkisa, type, "link");
     tumblerclear(&zero);
     tumblerincrement(&zero, 0, whichend, &vspan.stream);
     tumblerincrement(&zero, 0 /*1*/, 1, &vspan.width);

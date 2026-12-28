@@ -274,6 +274,10 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
     /* Fixed: returned success without setting *newtp, so myopen() sent an
        uninitialized tumbler back.  With no access check the document opened
        is the one asked for. */
+    /* The changes (a bert entry, a new version) come after every check, so
+       an OPEN that fails changes nothing: docreatenewversion() enters the
+       change phase once the version's address is known (createorglgr()),
+       and xu_changephase() is called before each bert change. */
     if (type == NOBERTREQUIRED) {
         tumblercopy(tp, newtp);
         return 1;
@@ -290,6 +294,7 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
     openState = checkforopen(tp, type, connection);
 
     if (openState == 0) {
+        (void)xu_changephase();
         addtoopen(tp, connection, FALSE, type);
         tumblercopy(tp, newtp);
         return 1;
@@ -302,6 +307,7 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
                 addtoopen(newtp, connection, TRUE, type);
             }
             else if (type != WRITEBERT && openState != WRITEBERT) {
+                (void)xu_changephase();
                 incrementopen(tp, connection);
                 tumblercopy(tp, newtp);
             }
@@ -311,10 +317,16 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
             }
             return 1;
         case BERTMODEONLY:
-            if (openState == -1 || type == WRITEBERT || openState == WRITEBERT) {
-                return 0;
-            }
+            /* Fixed: the refusal returned 0, answered with code 7 ("failed,
+               not classified"); it is not permitted, and nothing has changed
+               yet. */
+            if (openState == -1 || type == WRITEBERT || openState == WRITEBERT)
+                xu_fail(XU_EDENIED,
+                        "not permitted: document %s cannot be opened so without a new "
+                        "version, which BERTMODEONLY does not make",
+                        tumblerstring(tp));
             else {
+                (void)xu_changephase();
                 incrementopen(tp, connection);
                 tumblercopy(tp, newtp);
                 return 1;
@@ -325,22 +337,33 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
     }
 }
 
+/* Whether the connection has tp open (a bert entry of its own). */
+static bool isopenby(tumbler *tp, int connection) {
+    conscell *p;
+
+    for (p = berttable[hashoftumbler(tp)]; p && p->stuff; p = p->next) {
+        if (p->stuff->connection == connection && tumblereq(tp, &p->stuff->documentid))
+            return (TRUE);
+    }
+    return (FALSE);
+}
+
 bool doclose(tumbler *tp, int connection) {
 #if DEBUG_BERT
     fprintf(stderr, "doclose: user = %d  tp = ", connection);
     dumptumbler(tp);
     fprintf(stderr, "\n");
 #endif
-    if (!removefromopen(tp, connection)) {
-#if DEBUG_BERT
-        fprintf(stderr, "Bert was not open!\n");
-#endif
-    }
-    /* REVIEW(c17): a CLOSE of a document this connection does not have open
-       succeeds ("36~"), so a client that closes the wrong document, or one
-       twice, is not told; it should fail as not permitted (code 5, TODO
-       3). */
-    return TRUE; /* for now, so as to not upset front-end */
+    /* Fixed: a CLOSE of a document this connection did not have open
+       succeeded ("36~"), so a client that closed the wrong document, or one
+       twice, was not told.  It fails as not permitted (code 5), before
+       anything changes. */
+    if (!isopenby(tp, connection))
+        xu_fail(XU_EDENIED, "not permitted: document %s not open", tumblerstring(tp));
+    (void)xu_changephase();
+    if (!removefromopen(tp, connection))
+        gerror("doclose: the bert entry went away\n");
+    return TRUE;
 }
 
 void dobertexit(int connection) {

@@ -73,8 +73,10 @@ void splitcrumtofit(typecuc *crum) {
     for (c = crum; c && (typecorecrum *)c != stop; c = (typecuc *)c->rightbro) {
         while (toomanysons(c)) {
             if (c->numberofsons < 2)
+                /* failure: any request */
                 xu_fail(XU_ELIMIT,
-                        "a %s crum of %" XU_PRId " bytes does not fit in a loaf of %d bytes "
+                        "limit exceeded: a %s crum of %" XU_PRId
+                        " bytes does not fit in a loaf of %d bytes "
                         "(a tumbler is too long)",
                         enftypestring(c->cenftype), sonsbytes(c), (int)SONSPAYLOAD);
             splitcrum(c);

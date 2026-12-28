@@ -141,7 +141,8 @@ typediskloafptr diskalloc(void) {
         ;
     if (n == highwater) {
         if (highwater == INT32_MAX)
-            xu_fail(XU_ELIMIT, "enf.enf has 2^31 blocks");
+            /* failure: any request */
+            xu_fail(XU_ELIMIT, "limit exceeded: enf.enf has 2^31 blocks");
         ++highwater;
     }
     setinuse(n, TRUE);
@@ -432,8 +433,10 @@ void writecheckpoint(int fd) {
            since it has changed something) and the last checkpoint stays the
            one that opens. */
         if (!packroot(&granfroot, &p, end) || !packroot(&spanfroot, &p, end))
-            xu_fail(XU_ELIMIT, "the apexes of the granfilade and the spanfilade do not fit a "
-                               "checkpoint slot");
+            /* failure: any request */
+            xu_fail(XU_ELIMIT,
+                    "limit exceeded: the apexes of the granfilade and the spanfilade do not fit a "
+                    "checkpoint slot");
         rootbytes = (size_t)(p - (char *)slot.roots);
     }
     flushdirtyblocks(); /* the nodes written since the last checkpoint */

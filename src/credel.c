@@ -111,7 +111,8 @@ static size_t slabunit(size_t nbytes) {
 /* Fail if n more bytes of crum memory would pass memory.crum_max. */
 static void crumlimit(size_t n) {
     if (crummaxbytes > 0 && crumbytesinuse + n > (size_t)crummaxbytes)
-        xu_fail(XU_ELIMIT, "crum memory limit (memory.crum_max = %lld bytes) reached",
+        /* failure: any request */
+        xu_fail(XU_ELIMIT, "limit exceeded: crum memory (memory.crum_max, %lld bytes)",
                 crummaxbytes);
 }
 

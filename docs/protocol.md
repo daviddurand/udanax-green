@@ -2,8 +2,7 @@
 
 How the front ends talk to the backend, how requests, replies and errors
 flow, and how the multi-user daemon works.  The changes agreed for them
-(error statuses, the request log, the daemon's event loop) are
-designed in
+(the request log, the daemon's event loop) are designed in
 `docs/design/protocol-2.md`; the order of the work is in `docs/PLAN.md`,
 the detail of each step in `docs/TODO.md`; the bugs in this area are the
 "Server robustness / security" and "Error handling" notes of
@@ -56,18 +55,27 @@ same way (`dorequest()`, `src/xuerror.c`): `17:11~0.1.1.0.1.0.1~` answers
 
 **Failure replies.**  A request that fails is answered `?CODE~MESSAGE`:
 CODE is a number, MESSAGE the rest of the frame -- text for people and
-logs, never empty, with no syntax of its own (`3:99~` is answered
-`16:?6~no request 99`).  The codes (`xu_status`, `headers/xuerror.h`):
+logs, not to be parsed: a basic message, a colon and the details
+(`3:99~` is answered `22:?6~unknown request: 99`).  The basic messages
+are the codes' names, with code 1 split in two: `malformed request` (the
+request number or the frame's contents) and `bad argument`, whose details
+name the argument as `docs/operations.md` does, an item of a set by its
+number, then what is wrong with it (`bad argument: spec set, item 2: a
+tumbler that is not normalized`; `refusearg()`, `src/task.c`).  Not found
+and not permitted name the address (`not permitted: document 1.1.0.1.0.9
+not open for writing`).  The codes (`xu_status`, `headers/xuerror.h`):
 
 | Code | Meaning | Produced by |
 |---|---|---|
-| 1 | bad input: malformed request, invalid argument | a request that does not start with a number, the empty request `0:`, a number above `XU_INT_MAX`, a handler's `get*()` function that rejects the arguments (among them a tumbler of the wrong kind, below, and OPEN's type or mode out of range), `xu_fail(XU_EINPUT)` |
-| 2 | tumbler overflow: a result needs more than `NPLACES` digits | a span whose end needs more than `NPLACES` digits (`spanarg()`), `xu_fail()` in address arithmetic on the client's tumblers (read phase) |
-| 3 | limit: some other size or address-space limit | `memory.crum_max` reached while a retrieval reads nodes from disk |
-| 4 | not found: no such document, version or link | OPEN of an address that has no orgl (`myopen()`, `src/fns.c`); otherwise not produced yet (TODO 3) |
-| 5 | not permitted: not open, open in the wrong mode, another account's | a daemon connection's request before its login (`validrequest()`, section 2); otherwise not produced yet (TODO 3) |
+| 1 | bad input: malformed request, invalid argument | a request that does not start with a number, the empty request `0:`, a number above `XU_INT_MAX`, a handler's `get*()` function that rejects the arguments (among them a tumbler of the wrong kind, below, OPEN's type or mode out of range, and address 0 where a document or link is looked up); a COPY or CREATELINK I-span whose width is zero or reaches across levels; a REARRANGE cut that is not a V-position in the first cut's subspace; a DELETEVSPAN of width 0 |
+| 2 | tumbler overflow: a result needs more than `NPLACES` digits, or a digit beyond `XU_INT_MAX` | a tumbler argument of more than `NPLACES` digits; a span whose end needs more than `NPLACES` digits (`spanarg()`); address arithmetic on the client's tumblers; a new address deeper than `NPLACES` digits; a new document of more than `NPLACES` - 3 digits, which would have no room for its content's addresses (CREATENEWDOCUMENT, CREATENEWVERSION, OPEN's copying modes; `createorglgr()`); an insertion that would put content past V-position `XU_INT_MAX` (INSERT, COPY, CREATELINK; `checkvroom()`, `src/do1.c`) |
+| 3 | limit: some other size or address-space limit | a text item longer than `GRANTEXTLENGTH`; `memory.crum_max` reached while a retrieval reads nodes from disk |
+| 4 | not found: no such document, link or account | a document, link or account that a request needs and that has no orgl in the granfilade (`requireorgl()`, `src/granf1.c`): a V-spec's document where the request needs no open (FINDDOCSCONTAINING, RETRIEVEENDSETS, the link searches, COPY's source, CREATELINK's endsets), CREATENEWVERSION's original, FOLLOWLINK's link, OPEN's document; the account of CREATENEWDOCUMENT |
+| 5 | not permitted: not open, not open for writing, not permitted | a document that a request needs open and the connection does not have open as needed -- for writing where it changes it (INSERT, COPY, REARRANGE, DELETEVSPAN, CREATELINK), for reading or writing where it reads (RETRIEVEV, RETRIEVEDOCVSPAN(SET), SHOWRELATIONOF2VERSIONS); this is checked before whether the document exists; CLOSE of a document the connection does not have open; OPEN with BERTMODEONLY that cannot be granted without a new version; a daemon connection's request before its login (`validrequest()`, section 2) |
 | 6 | unknown request | a request number that is not in the table (or is xumain's only) |
-| 7 | failed, not classified | a handler's `do*()` function that returns FALSE, until TODO 3 gives each such failure its code |
+
+Each request's own failures, with an example of each, and every message
+any request can get are listed in `docs/operations.md`.
 
 A success reply is the request number and the results, as listed above.
 
@@ -104,8 +112,9 @@ addresses in full.  So, with D1 = 1.1.0.1.0.1:
 refused with code 1: a tumbler must be normalized (`0.0.5~` -- a first
 digit 0 -- is refused; `2.5~` is 0.0.5); an I-address argument must be an
 I-address (`2.5~` and `0.1.1.0.0.1~` are not); the address of XACCOUNT
-and CREATENODE_OR_ACCOUNT must be an account or node, at most two fields
-(`1.1.0.1`), not zero; the document of INSERT, CREATELINK and
+must be an account, exactly two fields (node.0.account, `1.1.0.1`; a node
+such as `1.1` is refused), and that of CREATENODE_OR_ACCOUNT an account or
+node, at most two fields, not zero; the document of INSERT, CREATELINK and
 CREATENEWVERSION, under which they make new addresses, at most three
 fields (`1.1.0.1.0.1`), not zero; the V-address of INSERT and COPY
 exactly two non-zero digits, subspace.position (`0.1.5~` is 1.5); an
@@ -121,9 +130,14 @@ nothing is recorded, 1 READBERT, 2 WRITEBERT) and a mode (1 BERTMODEONLY,
 type though type 0 does not use it (`openarg()`, `src/task.c`); one out of
 range is bad input (code 1).  The address must have an orgl in the
 granfilade (a document, or an account or node, which have one too), or
-OPEN fails with code 4 in its read phase.  CLOSE takes a document (code 1
-without one); it succeeds whether or not the document was open (a note
-in `docs/KNOWN_BUGS.md`).
+OPEN fails with code 4.  With BERTMODEONLY, an open that could only be
+granted by making a new version -- the document is open for writing on
+another connection, or open here in the other type, or writing is asked
+for another account's document -- fails with code 5.  The copying modes
+make a version, which can fail as CREATENEWVERSION does (code 2).
+CLOSE takes a document (code 1 without one) that the connection has
+open, or fails with code 5.  Every failure of OPEN and CLOSE comes
+before they change anything.
 
 **Limits of the format.**  Numbers are bounded by `XU_INT_MAX` (TODO 42
 moves the bound to 2^64 - 1).  A text item holds at most `GRANTEXTLENGTH`
@@ -162,9 +176,10 @@ request:
 2. the handler runs under `xu_runrequest()`, which forbids disk writes; it
    parses its arguments from the request buffer, does the work and writes
    its results to `taskptr->outp`, which for the length of the request is
-   an in-memory stream (`open_memstream()`), not the client -- or, when
-   its `get*()` function rejects the arguments or its `do*()` function
-   fails, refuses the request (`xu_refuse()`, code 1 or 7: section 3);
+   an in-memory stream (`open_memstream()`), not the client -- or refuses
+   the request when its `get*()` function rejects the arguments
+   (`xu_refuse()`, code 1 or 2), or fails it with `xu_fail()` when one of
+   the checks before its first change fails (section 3);
 3. if the request changed anything, it is checkpointed (two full syncs;
    `docs/storage.md` 2.10);
 4. the reply is written to the client stream, framed: the handler's, or
@@ -218,42 +233,58 @@ descriptors below `FD_SETSIZE`.
 
 ## 3. Errors
 
-A request either runs to its end -- succeeding, or refusing itself -- or
-fails in its read phase; an internal error aborts the process.
+A request either succeeds or fails before it has changed anything; a
+failure after its first change is an internal error and aborts the
+process.
+
+Every request has two phases (`headers/xuerror.h`): its read phase, in
+which it parses its arguments and checks everything it can fail on --
+argument kinds, the documents, links and accounts it needs (that they
+exist, `requireorgl()` in `src/granf1.c`, and that the connection has them
+open as needed), the room its new addresses and V-positions need -- and
+its change phase, from just before its first change.  Each handler
+(`src/fns.c`) calls `xu_readphase()` at its start, and the code that
+makes the first change calls `xu_changephase()`: `createorglgr()` and
+`inserttextgr()` (`src/granf2.c`) once a new address is known,
+`docopy()`, `dorearrange()` and `dodeletevspan()` (`src/do1.c`) before
+they change the document, `doopen()` and `doclose()` (`src/bert.c`)
+before they change bert.  XACCOUNT, BASE and QUIT change only the
+session, and are in their read phase throughout.
 
 Every failure reaches the client as a failure reply, `?CODE~MESSAGE`
 (section 1), with the code and message of one of:
 
-* `xu_refuse(code, ...)` (`headers/xuerror.h`): a handler whose `get*()`
-  function rejects the arguments refuses the request with code 1, one
-  whose `do*()` function returns FALSE with code 7 (`src/fns.c`);
-  `getrequest()` refuses a request it rejects (code 1 or 6).  It returns:
+* `xu_refuse(code, ...)`: a handler whose `get*()` function rejects the
+  arguments refuses the request (code 1, or 2 for a span or a relative
+  address that overflows); `getrequest()` refuses a request it rejects
+  (code 1, 5 or 6).  It returns: the `get*()` function returns FALSE,
   the handler goes on to its end, and `dorequest()` sends the failure
-  reply instead of whatever the handler wrote.  It does not jump because a
-  `do*()` function may return FALSE after it has changed something (TODO
-  3 sorts those out); such a request is checkpointed like any other.  The
-  first refusal of a request counts.
-* `xu_fail(code, ...)` in a request's read phase -- a tumbler overflow in
-  address arithmetic on the client's tumblers (code 2), `memory.crum_max`
-  reached while a retrieval reads nodes from disk (code 3) -- jumps back
-  to `dorequest()`, which drops the handler's reply and answers with the
-  failure reply.  The backend goes on.  Before
-  that, `dorequest()` frees what the request was using when it was jumped
-  out of: the crums it had reserved (`unreserveall()`: none is reserved
-  between requests), its contexts (`contextfreeall()`: every context is on
-  a live list in `src/context.c`), a node's slab (`slabclose()`); the read
-  phase changes nothing persistent, which `dorequest()` checks
-  (`enfiladesmodified()`, an internal error if not).  A node is read from
-  disk whole or not at all: `slabopen()` checks `memory.crum_max` once for
-  all of it.
-* `xu_fail()` in the change phase -- in a request that does not mark its
-  phases (INSERT, COPY, REARRANGE, DELETEVSPAN, XACCOUNT, CLOSE, QUIT)
-  that is all of it -- and `gerror()` or `assert()` anywhere abort.
-  In the daemon an abort ends every client's session; the restart opens
-  the last checkpoint.  Some aborts can be caused by a client (the
-  "Error handling" notes of `docs/KNOWN_BUGS.md`, such as an insertion
-  into a document whose atom addresses overflow); TODO 3 moves each
-  failure condition into the read phase or makes it an internal error.
-  The debug assertions on tumbler kinds (`CHECK_TUMBLER`, `CHECK_ENF`;
-  `docs/tumblers.md` section 7.3) are not reachable from a client: the
-  argument checks (section 1) refuse what would fail them.
+  reply instead of whatever the handler wrote.  The first refusal of a
+  request counts.
+* `xu_fail(code, ...)` in a request's read phase -- every other failure
+  a client can cause (the codes in section 1) -- jumps back to
+  `dorequest()`, which drops the handler's reply and answers with the
+  failure reply.  The backend goes on.  Before that, `dorequest()` frees
+  what the request was using when it was jumped out of: the crums it had
+  reserved (`unreserveall()`: none is reserved between requests), its
+  contexts (`contextfreeall()`: every context is on a live list in
+  `src/context.c`), a node's slab (`slabclose()`); the read phase changes
+  nothing persistent, which `dorequest()` checks (`enfiladesmodified()`,
+  an internal error if not).  A node is read from disk whole or not at
+  all: `slabopen()` checks `memory.crum_max` once for all of it.
+
+A `do*()` function that returns FALSE once its arguments are parsed is an
+internal error (`failed()`, `src/fns.c`), as are `xu_fail()` in the change
+phase and `gerror()` or `assert()` anywhere: they abort.  In the daemon an
+abort ends every client's session; the restart opens the last
+checkpoint.  What can still abort after a change is an exhausted limit
+found only while changing -- `memory.crum_max` reached, a crum too big for
+a node (`docs/storage.md` 2.4) -- and, with `WORD_BITS=64`, a digit of
+2^31 or more, which a humber cannot hold until TODO 42 (a note in
+`docs/KNOWN_BUGS.md`).  Corrupt or inconsistent `enf.enf` data aborts
+rather than failing the request: the store cannot be trusted, and the
+restart reads the last checkpoint.  The daemon drops a client when
+writing its reply fails; the request's change is durable by then.  The
+debug assertions on tumbler kinds (`CHECK_TUMBLER`, `CHECK_ENF`;
+`docs/tumblers.md` section 7.3) are not reachable from a client: the
+argument checks (section 1) refuse what would fail them.

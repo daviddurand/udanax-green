@@ -449,7 +449,8 @@ INT lastdigitintumbler(tumbler *tumblerptr) {
    the short cannot hold is xu_fail(XU_ELIMIT). */
 static short justifiedexp(tumbler *t, INT shift) {
     if (t->exp - shift < SHRT_MIN)
-        xu_fail(XU_ELIMIT, "a tumbler exponent below %d", SHRT_MIN);
+        /* failure: any request */
+        xu_fail(XU_ELIMIT, "limit exceeded: a tumbler exponent below %d", SHRT_MIN);
     return (short)(t->exp - shift);
 }
 
@@ -683,7 +684,8 @@ void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler
 /* x + y for two digits; xu_fail(XU_EOVERFLOW) if the sum does not fit. */
 static tdigit digitsum(tdigit x, tdigit y) {
     if (x > (tdigit)-1 - y)
-        xu_fail(XU_EOVERFLOW, "tumbler digit overflow");
+        /* failure: any request */
+        xu_fail(XU_EOVERFLOW, "tumbler overflow: a digit beyond its range");
     return (x + y);
 }
 
@@ -731,10 +733,13 @@ void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
         answer.exp = aptr->exp;
         temp = aptr->exp - bptr->exp;
         if (temp >= NPLACES)
-            xu_fail(XU_EOVERFLOW, "tumbleradd: displacement starts beyond %d digits", NPLACES);
+            /* failure: any request */
+            xu_fail(XU_EOVERFLOW, "tumbler overflow: a displacement that starts beyond %d digits",
+                    NPLACES);
         for (i = NPLACES - temp; i < NPLACES; ++i) {
             if (bmant[i] != 0)
-                xu_fail(XU_EOVERFLOW, "tumbleradd: result needs more than %d digits", NPLACES);
+                /* failure: any request */
+                xu_fail(XU_EOVERFLOW, "tumbler overflow: a sum of more than %d digits", NPLACES);
         }
         i = 0;
         while (i < temp) {
@@ -824,11 +829,13 @@ void weaksub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
     answer.exp = aptr->exp;
     expdiff = aptr->exp - bptr->exp; /* d's first digit is a's digit expdiff */
     if (expdiff < 0 || expdiff >= NPLACES || aptr->mantissa[expdiff] < bptr->mantissa[0])
-        xu_fail(XU_EINPUT, "tumbleradd: moving back by a displacement leaves no tumbler "
+        /* failure: any request */
+        xu_fail(XU_EINPUT, "bad argument: moving back by a displacement leaves no tumbler "
                            "(a digit would be negative)");
     for (i = 1; i < NPLACES; ++i) {
         if ((expdiff + i < NPLACES ? aptr->mantissa[expdiff + i] : 0) != bptr->mantissa[i])
-            xu_fail(XU_EINPUT, "tumbleradd: moving back by a displacement leaves no tumbler "
+            /* failure: any request */
+            xu_fail(XU_EINPUT, "bad argument: moving back by a displacement leaves no tumbler "
                                "(lower digits differ)");
     }
     for (i = 0; i < expdiff; ++i)
@@ -884,10 +891,12 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
            count of 0 with a shift left the zero not normalized (0 at level
            2 gave @-2:0); it gives the zero. */
         if (rightshift < 0 || rightshift >= NPLACES)
-            xu_fail(XU_EOVERFLOW, "tumblerincrement: level %" XU_PRId " beyond %d digits",
+            /* failure: any request */
+            xu_fail(XU_EOVERFLOW, "tumbler overflow: level %" XU_PRId " beyond %d digits",
                     rightshift, NPLACES);
         if (bint < 0)
-            xu_fail(XU_EOVERFLOW, "tumblerincrement: digit out of range");
+            /* failure: any request */
+            xu_fail(XU_EOVERFLOW, "tumbler overflow: a digit beyond its range");
         tumblerclear(cptr);
         if (bint == 0)
             return;
@@ -905,25 +914,36 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
        (e.g. makegappm() steps 1.5 to 2.5 with -1) as long as the place it
        names exists; one that would go above the first place is an error, like
        one beyond the last. */
-    /* REVIEW(c17): this gerror() aborts the whole process, and it is reachable
-       from client requests: allocating an address deeper than NPLACES digits
-       (e.g. a version of a version of a document, or a sub-account, under the
-       default account) kills the multi-user daemon instead of failing the one
-       request.  It is now an xu_fail(): for the requests that allocate
-       addresses it happens in the read phase and reaches the dispatcher,
-       which still aborts for now (docs/TODO.md item 3). */
+    /* Fixed: this was a gerror(), which aborted the whole process, and it
+       was reachable from client requests: allocating an address deeper than
+       NPLACES digits (e.g. a version of a version of a document, or a
+       sub-account, under the default account) killed the multi-user daemon
+       instead of failing the one request.  It is an xu_fail(), and every
+       request that allocates addresses does so in its read phase
+       (createorglgr(), inserttextgr(), doopen()), so it is a failure reply
+       with code 2. */
     if (idx + rightshift >= NPLACES || idx + rightshift < 0) {
 #if DEBUG_TUMBLER
         dumptumbler(aptr);
         fprintf(stderr, " idx = %" XU_PRId "  rightshift = %" XU_PRId "\n", idx, rightshift);
 #endif
-        xu_fail(XU_EOVERFLOW, "tumblerincrement: level %" XU_PRId " beyond %d digits",
+        /* failure: any request */
+        xu_fail(XU_EOVERFLOW, "tumbler overflow: level %" XU_PRId " beyond %d digits",
                 idx + rightshift, NPLACES);
     }
     /* Fixed: the digit could wrap around (n is signed). */
+    /* REVIEW(c17): only a digit that wraps around the tdigit is refused,
+       not one above XU_INT_MAX, which no valid tumbler may have (the kind
+       validators and humberput() refuse it): the address allocations that
+       step a digit by one (the next document, link or text atom: N + 1)
+       would make an invalid address after 2^31 - 1 of them in one place,
+       stored without complaint (and, with WORD_BITS=32, refused only when
+       written, in a checkpoint: an abort).  Not practical to test: it
+       takes some 2^31 allocations. */
     if (bint >= 0 ? cptr->mantissa[idx + rightshift] > (tdigit)-1 - (tdigit)bint
                   : cptr->mantissa[idx + rightshift] < (tdigit)-bint)
-        xu_fail(XU_EOVERFLOW, "tumblerincrement: digit out of range");
+        /* failure: any request */
+        xu_fail(XU_EOVERFLOW, "tumbler overflow: a digit beyond its range");
     cptr->mantissa[idx + rightshift] += (tdigit)bint; /* modulo: a negative bint subtracts */
     tumblerjustify(cptr);
 }
@@ -1041,7 +1061,8 @@ void docidandvstream2tumbler(tumbler *docid, tumbler *vstream, tumbler *tumblept
     /* Fixed: vstream digits that did not fit after doc.0 were silently
        dropped, so different V positions could give the same key. */
     if (i + 1 + nstories(vstream) > NPLACES)
-        xu_fail(XU_EOVERFLOW, "docidandvstream2tumbler: doc.0.vstream needs more than %d digits",
+        /* failure: any request */
+        xu_fail(XU_EOVERFLOW, "tumbler overflow: document.0.V-position of more than %d digits",
                 NPLACES);
     for (j = 0; i + 1 < NPLACES && j < NPLACES;) {
         tumbleptr->mantissa[++i] = vstream->mantissa[j++];

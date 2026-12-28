@@ -79,7 +79,8 @@ struct versionpiece {
 /* The pieces of the content of `specset`, a list of V-specs; I-span items
    are ignored (there is no V-position to report for them).  The V-spans
    asked about in each document are merged first, so that content asked
-   about twice is one piece.  FALSE if a document cannot be read. */
+   about twice is one piece.  A document that is not open for reading, or
+   does not exist, fails the request (requireorgl()). */
 static bool versionpieces(typetask *taskptr, typespecset specset, struct versionpiece **listptr) {
     typeorgl orgl;
     typevspec *docs = NULL, *doc, **docptr;
@@ -108,8 +109,7 @@ static bool versionpieces(typetask *taskptr, typespecset specset, struct version
         }
     }
     for (doc = docs; doc; doc = doc->next) {
-        if (iszerotumbler(&doc->docisa) || !findorgl(taskptr, granf, &doc->docisa, &orgl, READBERT))
-            return (FALSE);
+        orgl = requireorgl(taskptr, &doc->docisa, READBERT, "document");
         for (vs = doc->vspanset; vs; vs = vs->next) {
             vone = *vs;
             vone.next = NULL;

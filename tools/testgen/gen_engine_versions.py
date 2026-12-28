@@ -42,17 +42,11 @@ def ft(t):
 def digits(d): return len(d.split('.'))
 
 
-def caninsert(d):
-    """Is there room for the I-address of text, d.0.1.N?  (A document deeper
-    than that can be made, but INSERT into it aborts: src/granf2.c note.)"""
-    return digits(d) + 3 <= NPLACES
-
-
 def canversion(d):
-    """Is there room for a version, d.N, with content?  Its spanfilade key,
-    4.d.N, must fit too: a version of NPLACES digits aborts (the note in
-    insertspanf(), src/spanf1.c), as does one beyond (src/tumble.c)."""
-    return digits(d) + 2 <= NPLACES
+    """Can a version, d.N, be made?  A new document must leave 3 places for
+    its content's addresses (d.N.0.1.M): a deeper one is refused (code 2,
+    createorglgr(), src/granf2.c)."""
+    return digits(d) + 1 + 3 <= NPLACES
 
 
 def vpos(n): return '0.1.%d' % n   # V-position 1.n
@@ -99,7 +93,6 @@ class Store:
         return d
 
     def insert(self, d, p, text, check=True):
-        assert caninsert(d)
         self.emit('febe 0~%s~%s~1~t%d~%s~ 0~' % (ft(d), vpos(p), len(text), esc(text)))
         self.docs[d][p - 1:p - 1] = self.atoms(d, text)
         if check:
@@ -211,14 +204,9 @@ class Store:
             ends[(pairs[k][0] + pairs[k][2], pairs[k][1] + pairs[k][2])] = k
         if len(pairs) > MAXPAIRS:
             return
-        if pairs and not (caninsert(d1) and caninsert(d2)):
-            # A position doc.0.1.N does not fit in NPLACES digits: the
-            # request fails (overflow) before anything changes.
-            out = '?2~'
-        else:
-            out = '10~%d~' % len(pairs) + ''.join(
-                '%s~%s~%s~' % (ft('%s.0.1.%d' % (d1, p)), ft('%s.0.1.%d' % (d2, q)), vwid(w))
-                for p, q, w in pairs)
+        out = '10~%d~' % len(pairs) + ''.join(
+            '%s~%s~%s~' % (ft('%s.0.1.%d' % (d1, p)), ft('%s.0.1.%d' % (d2, q)), vwid(w))
+            for p, q, w in pairs)
         self.emit('febe 10~1~v~%s~1~%s~%s~1~v~%s~1~%s~%s~ %s' %
                   (ft(d1), vpos(1), vwid(len(s1)), ft(d2), vpos(1), vwid(len(s2)), out))
 
@@ -226,13 +214,9 @@ class Store:
     def randomedit(self, d, ops=('ins', 'del', 're3', 're4', 'copy')):
         rnd = self.rnd
         n = len(self.docs[d])
-        if not caninsert(d):
-            ops = [o for o in ops if o != 'ins']
         op = rnd.choice(ops)
-        if n < 4 and caninsert(d):
+        if n < 4:
             op = 'ins'
-        elif n < 4:
-            op = 'copy'
         if op == 'ins':
             self.insert(d, rnd.randrange(1, n + 2), self.randtext(rnd.randrange(1, 30)))
         elif op == 'del':
@@ -264,10 +248,9 @@ TEXT = ('A displacement says "move by N at level L": its leading zeros are the '
 @scenario('version-chain', '''
 A chain of versions, each a version of the one before, each edited twice
 (insert, delete, rearrange or a copy from an earlier version) before the
-next is made: D1, D1.1, D1.1.1, ... as deep as 16 places allow (9
-versions, the last of 15 digits; from the 8th on, 14 digits and more,
-there is no room for new text, so those are edited by delete, rearrange
-and copy only).  Every
+next is made: D1, D1.1, D1.1.1, ... as deep as 16 places allow (7
+versions, the last of 13 digits: a document needs 3 places for its
+content's addresses).  Every
 version keeps its own text; SHOWRELATIONOF2VERSIONS relates the first and
 the last, the last two, and every version to the original.''', seed=11)
 def chain(st):

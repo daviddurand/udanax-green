@@ -42,6 +42,34 @@ bool findorgl(/*BERT*/
     return (*orglptr ? TRUE : FALSE);
 }
 
+/*
+ * requireorgl(taskptr, isa, type, what) -- for a request's checks: the
+ * orgl at isa (`what`, for the messages: a document, a link, ...), which
+ * this connection
+ * must have open as type asks (as for findorgl(): NOBERTREQUIRED asks
+ * nothing).  Never NULL: it fails the request with xu_fail() -- code 1 for
+ * the zero address (xumain's; the FEBE readers refuse it, lookuparg()), 5 (not permitted) when the connection does not have
+ * the address open as asked, 4 (not found) when there is no orgl there.
+ * Permission is checked first, so a connection is not told whether an
+ * address it may not use exists.  In a request's read phase that is a
+ * failure reply; after it, an internal error.  (findorgl() is for the
+ * callers to whom a missing orgl is not a failure.)
+ */
+typeorgl requireorgl(typetask *taskptr, typeisa *isaptr, int type, const char *what) {
+    typeorgl orgl;
+
+    if (iszerotumbler(isaptr))
+        /* failure: xumain only (the FEBE readers refuse 0, lookuparg()) */
+        xu_fail(XU_EINPUT, "bad argument: %s 0", what);
+    if (checkforopen(isaptr, type, user) <= 0 && !isxumain)
+        xu_fail(XU_EDENIED, "not permitted: %s %s not open%s", what, tumblerstring(isaptr),
+                type == WRITEBERT ? " for writing" : "");
+    if ((orgl = fetchorglgr(granf, isaptr)) == NULL)
+        xu_fail(XU_ENOTFOUND, "not found: no such %s %s", what, tumblerstring(isaptr));
+    pinorgl(taskptr, (typecorecrum *)orgl); /* as in findorgl() */
+    return (orgl);
+}
+
 bool inserttextingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr,
                        typetextset textset, typeispanset *ispansetptr) {
     return (inserttextgr(taskptr, granfptr, hintptr, textset, ispansetptr));

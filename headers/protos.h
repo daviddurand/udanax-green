@@ -335,6 +335,7 @@ bool gettdigit(typetask *taskptr, INT *valueptr);
 
 /* granf1.c */
 bool findorgl(typetask *taskptr, typegranf granfptr, typeisa *isaptr, typeorgl *orglptr, int type);
+typeorgl requireorgl(typetask *taskptr, typeisa *isaptr, int type, const char *what);
 bool inserttextingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr,
                        typetextset textset, typeispanset *ispansetptr);
 bool createorglingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr, typeisa *isaptr);
@@ -598,7 +599,16 @@ void inittask(typetask *taskptr);
 void setbase(typetask *taskptr, tumbler *baseptr);
 bool resolverelative(typetask *taskptr, tumbler *tailptr, tumbler *resultptr);
 bool iaddressarg(tumbler *t);
+bool argument(const char *name);
+void argumentitem(INT outer, INT i);
+INT argumentitems(void);
+void argumentclear(void);
+void refusearg(xu_status code, const char *fmt, ...) XU_PRINTF(2, 3);
+bool lookuparg(tumbler *t);
+bool opentypearg(INT type);
+bool openmodearg(INT mode);
 bool accountarg(tumbler *t);
+bool loginaccountarg(tumbler *t);
 bool documentarg(tumbler *t);
 bool openarg(INT type, INT mode);
 bool vpositionarg(tumbler *t);
@@ -639,6 +649,7 @@ void dumpwid(typewid *widptr, INT enftype);
 void dumpdsp(typewid *dspptr, INT enftype);
 void dumpinfo(typegranbottomcruminfo *infoptr, INT enftype);
 void printtumbler(FILE *f, const tumbler *t);
+const char *tumblerstring(const tumbler *t);
 void dumptumbler(tumbler *tumblerptr);
 void displaycutspm(typeknives *knivesptr);
 void examine(typetask *taskptr);

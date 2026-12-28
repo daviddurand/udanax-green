@@ -1,7 +1,7 @@
 # Design: FEBE protocol 2, the request log and the daemon
 
 The changes to the protocol and the server agreed on 2026-12-27, not yet
-built (TODO 3, 4, 51, 52, 15, 53, 54, 19; their order is in
+built (TODO 4, 51, 52, 15, 53, 54, 19; their order is in
 `docs/PLAN.md`).  How things work today is in `docs/protocol.md`.  As
 each part is built, its description moves into `docs/protocol.md` and the
 part is removed here (`docs/design/README.md`).
@@ -15,17 +15,8 @@ authentication later.  (Section 1, the dispatcher owning the reply, is
 built: `docs/protocol.md` sections 2 and 3; so is section 2, protocol 2 --
 the handshake, framed replies and failure replies, TODO 26, and the
 requests, TODO 50: `docs/protocol.md` section 1 and, for the daemon's
-login, section 2.  The section numbers below are kept.)
-
-## 3. Error statuses (TODO 3)
-
-Every condition a request can fail on is put on one side of the line: a
-failure found before anything changed is an `xu_fail()` with its code in
-the read phase, and reaches the client as a failure reply; one found after
-state has started to change is an internal error and aborts (the request
-log or the checkpoint makes that safe).  This replaces the FALSE returns
-that answer code 7 today, and covers the `gerror()`s that clients can reach
-(`do1.c`, `tumble.c`) and the ignored results (`docopyinternal()`).
+login, section 2; and section 3, error statuses, TODO 3: `docs/protocol.md`
+section 3.  The section numbers below are kept.)
 
 ## 4. The request log and recovery (TODO 4, 51)
 

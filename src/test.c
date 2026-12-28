@@ -534,6 +534,23 @@ void printtumbler(FILE *f, const tumbler *t) {
         fprintf(f, "%s%" XU_PRIu, i ? "." : "", (UINT)t->mantissa[i]);
 }
 
+/* t as printtumbler() prints it, for a message: one of a few static
+   buffers, used in turn, so that a message can name two tumblers. */
+const char *tumblerstring(const tumbler *t) {
+    static char buf[4][NPLACES * 21 + 64];
+    static int next;
+    char *b = buf[next];
+    FILE *f;
+
+    next = (next + 1) % 4;
+    if (!(f = fmemopen(b, sizeof(buf[0]), "w")))
+        return ("?");
+    printtumbler(f, t);
+    if (fclose(f) != 0)
+        return ("?");
+    return (b);
+}
+
 void dumptumbler(tumbler *tumblerptr) {
     INT i;
     if (!tumblerptr) {

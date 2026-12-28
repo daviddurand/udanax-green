@@ -88,7 +88,7 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
     if (!needchar(taskptr, '\n'))
         return (FALSE);
     if (!tumblerisvalid(tumblerptr)) { /* a digit >= 2^31 with a 32-bit INT, -0 */
-        xu_refuse(XU_EINPUT, "a tumbler that is not normalized");
+        refusearg(XU_EINPUT, "a tumbler that is not normalized");
         return (FALSE);
     }
     return (TRUE);
@@ -135,7 +135,7 @@ bool getisa(typetask *taskptr, typeisa *isaptr) {
         if (!getnum(taskptr, &value))
             return (FALSE);
         if (i >= NPLACES) {
-            xu_refuse(XU_EOVERFLOW, "a relative address longer than %d digits", NPLACES);
+            refusearg(XU_EOVERFLOW, "a relative address of more than %d digits", NPLACES);
             return (FALSE);
         }
         tail.mantissa[i] = (tdigit)value;
@@ -198,13 +198,13 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
                 line[n++] = (char)c;
         line[n] = '\0';
         if (strcmp(line, "?") != 0 && strcmp(line, "help") != 0) {
-            xu_refuse(XU_EINPUT, "no request number (? or help lists them)");
+            xu_refuse(XU_EINPUT, "malformed request: no request number (? or help lists them)");
             return (FALSE);
         }
         printrequesthelp(taskptr);
     }
     if (!getnumber(taskptr, requestptr)) {
-        xu_refuse(XU_EINPUT, "no request number (? or help lists them)");
+        xu_refuse(XU_EINPUT, "malformed request: no request number (? or help lists them)");
         return (FALSE);
     }
     return (validrequest(taskptr, *requestptr));
@@ -216,13 +216,13 @@ bool validrequest(typetask *taskptr, typerequest request) {
     (void)taskptr;
     if (request >= 0 && request < NREQUESTS && requestfns[request] != nullfun)
         return (TRUE);
-    xu_refuse(XU_EUNKNOWN, "no request %" XU_PRId, request);
+    xu_refuse(XU_EUNKNOWN, "unknown request: %" XU_PRId, request);
     return (FALSE);
 }
 
 bool validaccount(typetask *taskptr, typeisa *accountptr) {
     (void)taskptr;
-    return (accountarg(accountptr));
+    return (loginaccountarg(accountptr));
 }
 
 bool getspecset(typetask *taskptr, typespecset *specsetptr) {

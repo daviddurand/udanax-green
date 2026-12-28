@@ -46,7 +46,8 @@ FILE *openfebelog(const char *path) {
    refuses them before they run, so this is only a safety net. */
 void nullfun(typetask *taskptr) {
     (void)taskptr;
-    xu_refuse(XU_EUNKNOWN, "no such request");
+    /* failure: any request */
+    xu_refuse(XU_EUNKNOWN, "unknown request: no handler");
 }
 
 /* The requests: name, a one-line summary and whether the FEBE front ends

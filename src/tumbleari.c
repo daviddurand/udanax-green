@@ -194,8 +194,15 @@ humber humberput(
         fprintf(stderr, "humberput of %" XU_PRId "\n", i);
         gerror("humberput of negative number\n");
     }
+    /* REVIEW(c17): with WORD_BITS=64 a client can make the backend store a
+       digit of 2^31 or more -- FEBE numbers go up to 2^63 - 1, and the
+       read-phase checks bound digits by XU_INT_MAX, not by what a humber
+       holds: a COPY of an I-span 2^31 wide makes a POOM crum that wide --
+       and this xu_fail() then aborts the backend in the checkpoint, after
+       the request has changed state.  TODO 42 makes humbers 64-bit. */
     if (i > INT32_MAX)
-        xu_fail(XU_ELIMIT, "humberput: %" XU_PRId " does not fit in a humber", i);
+        /* failure: any request */
+        xu_fail(XU_ELIMIT, "limit exceeded: %" XU_PRId " does not fit in a humber", i);
     /* each (unsigned char) below takes one byte of i, 0 .. 2^31-1 */
     if (i < 128) {
         *lengthofhumberptr = 1;

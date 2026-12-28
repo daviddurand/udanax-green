@@ -8,6 +8,7 @@
  */
 /* Xanadu task stuff */
 
+#include <stdarg.h>
 #include "xanadu.h"
 
 void *talloc(typetask *taskptr, INT nbytes);
@@ -56,11 +57,13 @@ void setbase(typetask *taskptr, tumbler *baseptr) {
  */
 bool resolverelative(typetask *taskptr, tumbler *tailptr, tumbler *resultptr) {
     if (!taskptr->hasbase) {
-        xu_refuse(XU_EINPUT, "a relative address, but no base address is set");
+        /* failure: any request */
+        refusearg(XU_EINPUT, "a relative address, but no base address is set");
         return (FALSE);
     }
     if (!tumblerappend(&taskptr->base, tailptr, resultptr)) {
-        xu_refuse(XU_EOVERFLOW, "a relative address longer than %d digits with the base", NPLACES);
+        /* failure: any request */
+        refusearg(XU_EOVERFLOW, "a relative address of more than %d digits with the base", NPLACES);
         return (FALSE);
     }
     return (TRUE);
@@ -75,13 +78,77 @@ bool resolverelative(typetask *taskptr, tumbler *tailptr, tumbler *resultptr) {
  * from the arguments then has the kinds the engine's assertions expect.
  */
 
+/*
+ * The argument being read, for the failure messages: each get*() function
+ * names its arguments as it reads them (argument()), the readers of sets
+ * number their items (argumentitem()), and refusearg() refuses the request
+ * with "BASIC: NAME[, item N]: PROBLEM" -- BASIC "bad argument" (code 1),
+ * "tumbler overflow" (2) or "limit exceeded" (3).  getrequest() forgets
+ * the name (argumentclear()); without one (xumain's prompts) the message
+ * is "BASIC: PROBLEM".
+ */
+static const char *argname;
+static INT argitem; /* counting from 1; 0: the argument as a whole */
+
+bool argument(const char *name) {
+    argname = name;
+    argitem = 0;
+    return (TRUE);
+}
+
+/* Number the items of a set: the outermost set only (a V-spec's span set
+   inside a spec set's item keeps the item's number). */
+void argumentitem(INT outer, INT i) {
+    if (outer)
+        argitem = i;
+}
+
+INT argumentitems(void) {
+    return (argitem);
+}
+
+void argumentclear(void) {
+    argname = NULL;
+    argitem = 0;
+}
+
+void refusearg(xu_status code, const char *fmt, ...) {
+    char problem[200];
+    const char *basic;
+    va_list ap;
+
+    va_start(ap, fmt);
+    vsnprintf(problem, sizeof(problem), fmt, ap);
+    va_end(ap);
+    basic = code == XU_EOVERFLOW ? "tumbler overflow"
+            : code == XU_ELIMIT  ? "limit exceeded"
+                                 : "bad argument";
+    if (!argname)
+        xu_refuse(code, "%s: %s", basic, problem);
+    else if (argitem)
+        xu_refuse(code, "%s: %s, item %" XU_PRId ": %s", basic, argname, argitem, problem);
+    else
+        xu_refuse(code, "%s: %s: %s", basic, argname, problem);
+}
+
+/* lookuparg(t) -- an address that a request looks up (a document or a
+   link): not zero, which names nothing. */
+bool lookuparg(tumbler *t) {
+    if (!iszerotumbler(t))
+        return (TRUE);
+    /* failure: any request */
+    refusearg(XU_EINPUT, "0, which names nothing");
+    return (FALSE);
+}
+
 /* iaddressarg(t) -- any I-address argument (a document, link or node, the
    base, a version, the last link of FINDNEXTNLINKSFROMTOTHREE); zero is
    accepted (the requests that look it up fail on it). */
 bool iaddressarg(tumbler *t) {
     if (isvalidiaddress(t))
         return (TRUE);
-    xu_refuse(XU_EINPUT, "an I-address argument that is not an I-address");
+    /* failure: any request */
+    refusearg(XU_EINPUT, "not an I-address");
     return (FALSE);
 }
 
@@ -93,7 +160,25 @@ bool accountarg(tumbler *t) {
         return (FALSE);
     if (!iszerotumbler(t) && iaddressfields(t) <= 2)
         return (TRUE);
-    xu_refuse(XU_EINPUT, "not the address of an account or node");
+    refusearg(XU_EINPUT, "not an account or node (at most two fields, not zero)");
+    return (FALSE);
+}
+
+/* loginaccountarg(t) -- the account of XACCOUNT (the session's account,
+   the daemon's login): exactly two fields, node.0.account, so that the
+   documents made under it are node.0.account.0.N.
+   Fixed: a node (one field, 1.1) was accepted: the documents made under
+   it got account-shaped addresses (1.1.0.N), which isthisusersdocument()
+   does not count as the user's, so CREATENEWVERSION's internal open of
+   the new version was refused and the backend aborted (docreatenewversion(),
+   do1.c).  It is refused (code 1); CREATENODE_OR_ACCOUNT still takes a
+   node. */
+bool loginaccountarg(tumbler *t) {
+    if (!iaddressarg(t))
+        return (FALSE);
+    if (iaddressfields(t) == 2)
+        return (TRUE);
+    refusearg(XU_EINPUT, "not an account (node.0.account)");
     return (FALSE);
 }
 
@@ -107,7 +192,8 @@ bool documentarg(tumbler *t) {
         return (FALSE);
     if (!iszerotumbler(t) && iaddressfields(t) <= 3)
         return (TRUE);
-    xu_refuse(XU_EINPUT, "not the address of a document");
+    /* failure: any request */
+    refusearg(XU_EINPUT, "not a document (at most three fields, not zero)");
     return (FALSE);
 }
 
@@ -116,21 +202,31 @@ bool documentarg(tumbler *t) {
    BERTMODECOPY (sent, and checked, for every type, though doopen() does
    not use it with NOBERTREQUIRED). */
 bool openarg(INT type, INT mode) {
-    if (type >= NOBERTREQUIRED && type <= WRITEBERT && mode >= BERTMODEONLY && mode <= BERTMODECOPY)
+    return (opentypearg(type) && openmodearg(mode));
+}
+
+bool opentypearg(INT type) {
+    if (type >= NOBERTREQUIRED && type <= WRITEBERT)
         return (TRUE);
-    xu_refuse(XU_EINPUT,
-              "OPEN type %" XU_PRId " (0 to 2) or mode %" XU_PRId " (1 to 3) out of range", type,
-              mode);
+    refusearg(XU_EINPUT, "%" XU_PRId ", not 0 to 2", type);
+    return (FALSE);
+}
+
+bool openmodearg(INT mode) {
+    if (mode >= BERTMODEONLY && mode <= BERTMODECOPY)
+        return (TRUE);
+    refusearg(XU_EINPUT, "%" XU_PRId ", not 1 to 3", mode);
     return (FALSE);
 }
 
 /* vpositionarg(t) -- the V-position to insert or copy at (INSERT, COPY):
    exactly two digits, subspace.position, neither zero; the same rule as
-   for the cuts of REARRANGE (rearrangecutsok(), do1.c). */
+   for the cuts of REARRANGE (checkcuts(), do1.c). */
 bool vpositionarg(tumbler *t) {
     if (isvalidvposition(t) && !iszerotumbler(t) && nstories(t) == 2)
         return (TRUE);
-    xu_refuse(XU_EINPUT, "a V-position argument that is not subspace.position");
+    /* failure: any request */
+    refusearg(XU_EINPUT, "not subspace.position (two digits, neither zero)");
     return (FALSE);
 }
 
@@ -146,17 +242,20 @@ bool spanarg(typespan *spanptr) {
     if (!(ispan ? isvalidiaddress(&spanptr->stream) && isvalididisplacement(&spanptr->width)
                 : isvalidvposition(&spanptr->stream) && isvalidvdisplacement(&spanptr->width)) ||
         spanptr->width.sign) {
-        xu_refuse(XU_EINPUT, "%s whose start or width is of the wrong kind",
+        /* failure: any request */
+        refusearg(XU_EINPUT, "%s whose start or width is of the wrong kind",
                   ispan ? "an I-span" : "a V-span");
         return (FALSE);
     }
     if (!tumbleraddfits(&spanptr->stream, &spanptr->width)) {
-        xu_refuse(XU_EOVERFLOW, "a span whose end needs more than %d digits", NPLACES);
+        /* failure: any request */
+        refusearg(XU_EOVERFLOW, "a span whose end needs more than %d digits", NPLACES);
         return (FALSE);
     }
     tumbleradd(&spanptr->stream, &spanptr->width, &end);
     if (!(ispan ? isvalidiaddress(&end) : isvalidvposition(&end))) {
-        xu_refuse(XU_EINPUT, "%s that ends between %s", ispan ? "an I-span" : "a V-span",
+        /* failure: any request */
+        refusearg(XU_EINPUT, "%s that ends between %s", ispan ? "an I-span" : "a V-span",
                   ispan ? "I-addresses" : "V-positions");
         return (FALSE);
     }
