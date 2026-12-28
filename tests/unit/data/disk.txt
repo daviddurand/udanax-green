@@ -16,7 +16,8 @@
 #   tumbler.txt:  "xfail REF" (a known bug; REF names the REVIEW(c17) note
 #   as file:line from docs/KNOWN_BUGS.md, or NEW-... if there is none) and
 #   "w32"/"w64"; also "p11"/"p16"/"p32" for builds with that many tumbler
-#   places.  A last token "abort" means the step must abort().  Put a
+#   places.  "abort" after the arguments means the step must abort(); the
+#   words after it, if any, are a message its stderr must contain.  Put a
 #   step that is expected to abort or crash last in its scenario: the rest
 #   of the scenario cannot run after it.
 #

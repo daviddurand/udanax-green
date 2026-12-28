@@ -25,7 +25,8 @@ typedef struct {
     int ntokens; /* tokens after the prefixes; tokens[0] is the op */
     const tl_op *op;
     const char *xfail; /* reference given with "xfail", or NULL */
-    bool expect_abort; /* last token is "abort" */
+    bool expect_abort; /* last token is "abort", or "abort" and a message */
+    char *abortmsg;    /* the message its stderr must have, or NULL */
     bool skip;         /* not for this word size */
     const char *error; /* malformed case: why */
 } step;
@@ -279,6 +280,27 @@ static char *xstrdup(const char *s) {
     return d;
 }
 
+/* The n words at w, joined by single spaces. */
+static char *joinwords(char **w, int n) {
+    size_t size = 1;
+    char *s;
+    int i;
+
+    for (i = 0; i < n; ++i)
+        size += strlen(w[i]) + 1;
+    if (!(s = malloc(size))) {
+        perror("malloc");
+        exit(2);
+    }
+    s[0] = '\0';
+    for (i = 0; i < n; ++i) {
+        if (i)
+            strcat(s, " ");
+        strcat(s, w[i]);
+    }
+    return s;
+}
+
 static step *newstep(int line, const char *text) {
     step *s;
 
@@ -423,7 +445,10 @@ static int readdata(const char *path, const tl_op *ops) {
                         int nargs = s->ntokens - 1;
                         s->op = &ops[i];
                         s->expect_abort =
-                            nargs == ops[i].nin + 1 && !strcmp(s->tokens[s->ntokens - 1], "abort");
+                            nargs >= ops[i].nin + 1 && !strcmp(s->tokens[1 + ops[i].nin], "abort");
+                        if (s->expect_abort && nargs > ops[i].nin + 1)
+                            s->abortmsg =
+                                joinwords(s->tokens + 2 + ops[i].nin, nargs - ops[i].nin - 1);
                         if (!s->expect_abort && nargs != ops[i].nin + ops[i].nout)
                             s->error = "wrong number of arguments";
                     }
@@ -538,6 +563,20 @@ static void describe_status(int status, char *buf, size_t size) {
     else {
         snprintf(buf, size, "exited with status %d", WEXITSTATUS(status));
     }
+}
+
+/* Does the child's stderr (errf) contain msg? */
+static bool stderrhas(FILE *errf, const char *msg) {
+    char line[1024];
+    bool found = FALSE;
+
+    fflush(errf);
+    if (fseek(errf, 0, SEEK_SET) != 0)
+        return FALSE;
+    while (!found && fgets(line, sizeof(line), errf))
+        found = strstr(line, msg) != NULL;
+    fseek(errf, 0, SEEK_END);
+    return found;
 }
 
 static void dumpstderr(FILE *errf) {
@@ -721,7 +760,21 @@ static int rununit(const unit *u, bool use_tmpdir, void (*setup)(void)) {
         }
         else if (state[i] == STARTED) {
             crashed = i;
-            if (s->expect_abort && WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT) {
+            if (s->expect_abort && WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT &&
+                s->abortmsg && !stderrhas(errf, s->abortmsg)) {
+                char m[600];
+                snprintf(m, sizeof(m), "aborted, but without the message \"%s\"", s->abortmsg);
+                if (s->xfail) {
+                    report(s, "XFAIL", m);
+                    ++nxfail;
+                }
+                else {
+                    report(s, "FAIL", m);
+                    ++nfail;
+                    ++unitfail;
+                }
+            }
+            else if (s->expect_abort && WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT) {
                 if (s->xfail) {
                     report(s, "XPASS", "case is marked xfail but passed (aborted as expected)");
                     ++nxpass;

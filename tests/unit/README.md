@@ -51,8 +51,11 @@ The drivers link the engine and the FEBE front end like `backend` does;
   are separated by blanks.
 * A case is `OPERATION ARGUMENTS... EXPECTED...`.  The operations and their
   arguments are listed at the top of each data file.
-* If the last token is `abort` instead of the expected result(s), the
-  operation must call `abort()` (e.g. through `gerror()`).
+* If the token after the arguments is `abort` instead of the expected
+  result(s), the operation must call `abort()` (e.g. through `gerror()`).
+  Words after `abort` are a message that the case's stderr must contain
+  (joined by single spaces), e.g. `... abort enf.enf: a corrupt node (son
+  count): past the end`.
 * Optional prefixes before the operation:
   * `xfail REF` -- the case demonstrates a known bug that is not fixed yet.
     `REF` is the `REVIEW(c17)` note as `file:line` (as listed in
