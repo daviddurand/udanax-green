@@ -38,7 +38,11 @@ permanent: a removed note or question leaves a gap.
    costs the brother's sons) or a new one, with `makeroomonleftnd()` and
    `setwispupwards()` each -- the pattern TODO 39 removed from the cuts
    themselves.  Rarely reached now (a cut no longer adds sons to the crum
-   it cuts, only one to its father per level and knife), so left alone;
+   it cuts, only one to its father per level and knife): only a crum that
+   was over-full before the cut gets there, and 12,750 random edits under
+   five settings (fan-outs of 3 and 4, a small crum budget) never made
+   one (TODO 18, 2026-12-27).  `engine-versions.txt` reaches it by
+   lowering `test.max_sons` after building wide trees.  So left alone;
    `peeloffcorrectson()` could also put a son into a brother on the other
    side of a cut, which the fixed-point loops (`cutsons()`,
    `makecutsnd()`) then cut again.
@@ -149,10 +153,6 @@ permanent: a removed note or question leaves a gap.
       `tools/testgen/edit_extra.txt`) was changed: "abc" at 1.8 and "def"
       at 1.11 of the version are the original's "abcdef" in sequence, so
       they are one triple, 1.1 <-> 1.8 width 6, by the file's own rule.
-    - SHOWRELATIONOF2VERSIONS now costs the product of the numbers of
-      pieces (POOM crums within the V-spans asked about) of the two
-      specsets: fine for versions of a document, slow for large,
-      fragmented ones.
     - FINDDOCSCONTAINING keeps the order in which the I-spans are
       searched (not sorted).
 
@@ -168,6 +168,28 @@ permanent: a removed note or question leaves a gap.
       spans keep their repeated pieces.
     - TODO 31 (the spanfilade only grows, so FINDDOCSCONTAINING and the
       link searches also see content that has been deleted) is unchanged.
+
+## From TODO 18 (engine tests), 2026-12-27
+
+18. **Paths no request takes.**  `retrieve()` of a POOM or the spanfilade
+    (`findcbcnd()`, `src/retrie.c`): its only caller is `isaexistsgr()`,
+    on the granfilade.  The homedoc restriction of
+    `retrieverestricted()`: no caller passes one, and a document's POOM
+    could not use it anyway -- its crums all have homedoc 0, because
+    INSERT, COPY and CREATENEWVERSION insert content as I-spans; only a
+    link's POOM records the document each piece came from.
+    `takenephewnd()` (`src/recombine.c`): `ishouldbother()` lets
+    `takeovernephewsnd()` run only when the two brothers fit together,
+    so it always eats the whole brother.  The non-apex branch of
+    `makecutsdownnd()` (`src/ndcuts.c`): it is called on the apex only.
+    The first two are tested through driver ops (`retrievend`,
+    `retrieverestricted` in `engine.txt`).
+
+19. **A sonless upper crum does not occur.**  The `retr` fix in
+    `findcbcnd()` (it was uninitialized when the father had no sons)
+    cannot be shown: every POOM keeps a bottom crum, of zero width when
+    the document is empty or emptied, so no upper crum is ever sonless
+    when a search reaches it.
 
 ## Protocol and server bugs: where the plan fixes them, 2026-12-27
 
@@ -203,7 +225,8 @@ and not part of the protocol; and the informational
 ## Open questions
 
 Decisions still to be made, raised by the notes above (questions 1 to 6
-come from the TODO 39 section, 7 to 9 from the TODO 40 section).
+come from the TODO 39 section, 7 and 8 from the TODO 40 section, 11 from
+the TODO 18 section).
 
 1. **Should recombine read reaped sons in to merge fragments?**  The
    costs and savings are in note 1.  Always, never, or only when the
@@ -228,6 +251,6 @@ come from the TODO 39 section, 7 to 9 from the TODO 40 section).
    SHOWRELATIONOF2VERSIONS's pairs.
 8. **Should FOLLOWLINK sort and merge its result per document**, as
    RETRIEVEENDSETS does (note 16)?
-9. **Is SHOWRELATIONOF2VERSIONS's cost acceptable** (note 15), or should
-   it look up one version's pieces in the other's POOM by I-span instead
-   of comparing every pair of pieces?
+11. **Keep or remove the paths no request takes** (note 18): the POOM
+    branch of `retrieve()`, `takenephewnd()`, the non-apex branch of
+    `makecutsdownnd()`?  (The homedoc restriction stays, for TODO 57.)

@@ -50,7 +50,18 @@ every changing request, with no disk writes in the middle of a request
    `tumble.c` note), the ignored `docopyinternal()` result (`do1.c`)
    and the aborts on a span whose arithmetic overflows in COPY,
    DELETEVSPAN and CREATELINK (the `do1.c` notes on `docopy()`,
-   `dodeletevspan()`, `docreatelink()`) are part of it.  Tests: a `febe` case per condition, expecting its
+   `dodeletevspan()`, `docreatelink()`) are part of it.  Decided
+   (2026-12-27): a request is refused as soon as possible, so an address
+   with no room for its content is refused when it is allocated:
+   CREATENEWDOCUMENT and CREATENEWVERSION fail with code 2, before
+   anything changes, when the new document's address leaves fewer than 3
+   places for its content's I-addresses (doc.0.1.N, doc.0.2.N; with 16
+   places, more than 13 digits -- the 8th version in a chain from
+   1.1.0.1.0.1).  Today such documents are made, and INSERT into them
+   aborts (the `granf2.c` note), a version of 16 digits aborts while its
+   content is copied and COPY into one aborts (the `spanf1.c` note), and
+   SHOWRELATIONOF2VERSIONS of one fails with code 2 because its reply
+   writes each position as one tumbler doc.0.1.N.  Tests: a `febe` case per condition, expecting its
    failure code; the xfail cases of the notes it fixes.  Also revisit the
    decisions made while fixing crashes (was item 22): corrupt or
    inconsistent `enf.enf` data aborts rather than being reported, and the
@@ -155,6 +166,24 @@ every changing request, with no disk writes in the middle of a request
     budget and the block size have been raised (`docs/storage.md` section
     3); left: the daemon's client limit (`MAX_PLAYERS`, 25 in
     `socketbe.c`) becomes a setting with item 15.
+58. **SHOWRELATIONOF2VERSIONS in time proportional to its input and
+    answer.**  `showrelationof2specsets()` (`src/correspond.c`) compares
+    every piece of the first specset with every piece of the second (n x
+    m `pairofpieces()` calls, twice: once to count, once to fill), and
+    then merges each pair into any earlier pair it continues by scanning
+    all of them (quadratic in the number of pairs k).  Not acceptable for
+    large, fragmented documents (decided 2026-12-27).  Instead: sort both
+    piece lists by I-start and sweep them together, so only overlapping
+    pieces meet (O((n + m) log(n + m) + k)), or look up each piece of the
+    smaller set in the other document's POOM restricted in I
+    (`retrieverestricted()`, as `sporgl.c` does); and merge through a
+    table keyed by each pair's end (both positions), after the sort by
+    the second position, then the first.  Same answers: the existing
+    cases (`engine-links.txt`, `engine-edit.txt`, the model-checked
+    `engine-versions.txt`) must pass unchanged; add a scenario with two
+    large, fragmented versions (thousands of pieces each) whose run time
+    shows the difference (`tools/bench.py` or a `blockwrites`-style
+    bound).
 
 ## Daemon
 
@@ -273,14 +302,6 @@ into Xanadu's directory, never referenced in place.
 
 ## Tests
 
-18. **Engine-level tests** for the code that is still untested: many
-    versions of one document, and the 2D enfilade cutting and retrieval
-    paths beyond what editing exercises (`ndcuts.c`, `retrie.c` -- two
-    fixes there have no test).  Writing and reading enfilades on disk,
-    rearrangement, insert, delete, copy and SHOWRELATIONOF2VERSIONS are
-    covered by `tests/unit/data/engine-edit.txt` and `engine-disk.txt`;
-    links and the spanfilade (CREATELINK, FOLLOWLINK, FINDLINKS...,
-    FINDDOCSCONTAINING, RETRIEVEENDSETS) by `engine-links.txt`.
 19. **Protocol-level tests** (`docs/design/protocol-2.md`): a small C client
     in `tests/protocol/` (no engine code linked, so it builds wherever
     `make check` runs, Docker included) and data files of sessions, one or
@@ -375,6 +396,33 @@ in place to protocol 2 (a new protocol was considered and not chosen).
     answers filtered against the current POOMs.  Independent of the
     storage work: copy-on-write handles spanfilade nodes like any
     other.
+56. **A request for where content was typed** (not urgent): which parts
+    of a document (within given V-spans) were typed into document D --
+    the parts whose I-addresses lie under D's text space, D.0.1.  Needs
+    nothing new stored: the I-address is the origin, and the lookup is
+    `retrieverestricted()` of the document's POOM restricted in I (as
+    `correspond.c` and `sporgl.c` already restrict).  A new FEBE request,
+    in protocol 2's numbering (`docs/design/protocol-2.md`); the answer
+    as V-spans of the document, per origin document, or as span pairs
+    like SHOWRELATIONOF2VERSIONS.
+57. **Record and query which document content was copied from** (not
+    urgent): a POOM bottom crum has a homedoc (`type2dbottomcruminfo`),
+    but only a link's POOM fills it in (the document each piece of an
+    end was made from); a document's crums all get 0, because COPY and
+    CREATENEWVERSION insert content as I-spans (`docopy()`,
+    `docopyinternal()`), losing the source.  If E copies from C what C
+    had copied from D, the I-address says D and the homedoc would say C.
+    Pass the source document through (the sporgls of
+    `specset2sporglset()` carry it), so that each crum records it -- the
+    field is already in `enf.enf` (packed, so a zero costs a byte; a
+    document address costs more, and fewer crums fit a node), and an
+    insert already extends a crum only if the homedocs match
+    (`insertnd.c`), so crums would also be split by source -- and add a FEBE
+    request answering "which parts of E came from C" with the homedoc
+    restriction of `retrieverestricted()`, which is implemented and
+    tested (`retrieve-restricted-by-homedoc` in `engine.txt`) but used by
+    no request (`docs/NOTES.md` note 18).  INSERT's own text would get
+    the document itself.
 
 ## Tooling and strictness
 

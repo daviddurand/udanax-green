@@ -26,10 +26,10 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 |---|---|
 | Logic errors | 1 |
 | Server robustness / security | 17 |
-| Error handling / crash consistency | 10 |
+| Error handling / crash consistency | 12 |
 | Undefined arithmetic | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **30** |
+| **Total** | **32** |
 
 ## Logic errors (1)
 
@@ -59,7 +59,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/tumble.c:683` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:104` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (10)
+## Error handling / crash consistency (12)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
@@ -71,7 +71,9 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/do1.c:265` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get1fe.c:212` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:175` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
+- `src/granf2.c:80` -- a client can abort the backend by inserting text into a document whose address has more than NPLACES - 3 digits: the text's I-address doc.0.1.N does not fit, and findisatoinsertmolecule()'s tumblerincrement() calls xu...
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
+- `src/spanf1.c:20` -- the spanfilade key is spantype.isa, one digit longer than the document's address, so a document of NPLACES digits can hold no content: prefixtumbler() calls xu_fail(XU_EOVERFLOW), always in a change phase, so the back...
 - `src/tumbleari.c:41` -- nothing read here is range-checked, and callers on the normal read path (hgetwiddsp(), hgetapex() in corediskin.c) do not check either: a corrupt length (below 1, above MAXPACKEDTUMBLER, or 2^31 or more, which is nega...
 
 ## Undefined arithmetic (1)
