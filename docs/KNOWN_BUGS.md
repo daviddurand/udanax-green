@@ -24,11 +24,18 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
+| Logic errors | 1 |
 | Server robustness / security | 17 |
 | Error handling / crash consistency | 10 |
 | Undefined arithmetic | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **29** |
+| **Total** | **30** |
+
+## Logic errors (1)
+
+Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
+
+- `src/xumain.c:49` -- getaccount() clears the account, so xumain works in account 0, not in the default account 1.1.0.1 as backend does (and docs/protocol.md and docs/operations.md say): its first new document is 0.0.1, and documents made ...
 
 ## Server robustness / security (17)
 
@@ -50,7 +57,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/socketbe.c:276` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (XACCOUNT, new_players()) is taken as is, so anyone who can reach the port can act as any account -...
 - `src/socketbe.c:303` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
 - `src/tumble.c:681` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
-- `src/xumain.c:99` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
+- `src/xumain.c:103` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
 ## Error handling / crash consistency (10)
 
