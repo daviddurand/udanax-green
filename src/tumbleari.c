@@ -60,11 +60,15 @@ INT tumblerptrtofixed(humber p, tumbler *tptr) {
         tptr->exp = -*tempexp;
     }
     else {
-        /* REVIEW(c17): the exponent read from enf.enf is not range-checked
-           before it is stored in a short (found by -Wconversion): a corrupt
-           humber beyond SHRT_MAX is truncated into a different, possibly
-           valid-looking, tumbler instead of being reported (gerror()). */
-        tptr->exp = -functionintof(mexponentof(p));
+        /* Fixed: the exponent read from enf.enf was not range-checked before
+           it was stored in a short (found by -Wconversion): a corrupt humber
+           beyond SHRT_MAX was truncated into a different, possibly
+           valid-looking, tumbler instead of being reported. */
+        UINT e = functionintof(mexponentof(p));
+
+        if (e > SHRT_MAX)
+            gerror("tumblerptrtofixed: an exponent of more than SHRT_MAX (corrupt enf.enf)\n");
+        tptr->exp = (short)-(INT)e;
     }
     humberEnd = p + temp;
     p += mlengthoflength(p);
