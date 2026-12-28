@@ -132,23 +132,20 @@ bool docopyinternal(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, type
 bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextset textset) {
     typehint hint;
     typespanset ispanset;
-    /* these defs for debug*/
-    /*  typespan thisspan;*/ bool ret;
-    /*  INT temp;*/
+    typeorgl docorgl;
 
     makehint(DOCUMENT, ATOM, TEXTATOM, docisaptr, &hint);
-    /* REVIEW(c17): an INSERT into a document this connection does not have
-       open for writing is refused only by docopy()'s findorgl(), after
-       inserttextingranf() has put the text into the granfilade: the request
-       fails (code 7), but the text stays, at I-addresses no document refers
-       to, and is checkpointed; the next INSERT into the document gets the
-       addresses after it.  The check belongs before any change (docs/TODO.md
-       item 3). */
-    ret = (inserttextingranf(taskptr, granf, &hint, textset, &ispanset) &&
-           docopy(taskptr, docisaptr, vsaptr, (typespecset)ispanset)
-           /* no ht stuff here, 'cause it's taken care of in */
-           /*   docopy */);
-    return (ret);
+    /* Fixed: an INSERT into a document this connection did not have open
+       for writing was refused only by docopy()'s findorgl(), after
+       inserttextingranf() had put the text into the granfilade: the request
+       failed, but the text stayed (and was checkpointed) at I-addresses no
+       document referred to, and the next INSERT into the document got the
+       addresses after it.  The document is looked up first. */
+    return (findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
+            inserttextingranf(taskptr, granf, &hint, textset, &ispanset) &&
+            docopy(taskptr, docisaptr, vsaptr, (typespecset)ispanset)
+            /* no ht stuff here, 'cause it's taken care of in */
+            /*   docopy */);
 }
 
 bool dodeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {

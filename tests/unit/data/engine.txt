@@ -573,23 +573,23 @@ end
 scenario failed-requests-change-nothing
     init
     febe 11~ 11~0.1.1.0.1.0.1~
-    xfail src/do1.c:140 febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ ?5~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ ?7~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~abc~ 35~0.1.1.0.1.0.1~0~
-    xfail src/do1.c:140 febe 22~1~s~0.1.1.0.1.0.1.0.1.1~8.3~ 22~1~0.1.1.0.1.0.1~
+    febe 22~1~s~0.1.1.0.1.0.1.0.1.1~8.3~ 22~1~0.1.1.0.1.0.1~
     febe 36~0.1.1.0.1.0.1~ 36~
-    xfail src/do1.c:181 febe 27~0.1.1.0.1.0.1~0~0~0~ ?5~
+    xfail src/do1.c:178 febe 27~0.1.1.0.1.0.1~0~0~0~ ?5~
     febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
-    xfail src/do1.c:181 febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.9~1~0.1.1~1.1~0~0~ ?4~
-    xfail src/do1.c:181 febe 27~0.1.1.0.1.0.1~0~0~0~ 27~0.1.1.0.1.0.1.0.2.1~
-    xfail src/do1.c:249 febe 13~0.1.1.0.2.0.7~ ?4~
-    xfail src/do1.c:249 febe 11~ 11~0.1.1.0.1.0.2~
+    xfail src/do1.c:178 febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.9~1~0.1.1~1.1~0~0~ ?4~
+    xfail src/do1.c:178 febe 27~0.1.1.0.1.0.1~0~0~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    xfail src/do1.c:246 febe 13~0.1.1.0.2.0.7~ ?4~
+    xfail src/do1.c:246 febe 11~ 11~0.1.1.0.1.0.2~
 end
 # Logged in as a node, CREATENEWVERSION aborted the backend (its internal
 # open of the new version was refused); XACCOUNT takes only an account.
 scenario xaccount-of-a-node
     init
     febe 11~ 11~0.1.1.0.1.0.1~
-    xfail src/do1.c:277 febe 38~0.1.1~|34~0.1.1~|13~0.1.1.0.1.0.1~ 38~0.1.1~?1~13~0.1.1.0.1.0.1.1~
+    xfail src/do1.c:274 febe 38~0.1.1~|34~0.1.1~|13~0.1.1.0.1.0.1~ 38~0.1.1~?1~13~0.1.1.0.1.0.1.1~
 end
 # An insertion may not push a V-position past XU_INT_MAX, the largest
 # digit: it is refused (code 2) before anything changes.  (The backend
