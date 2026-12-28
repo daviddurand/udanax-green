@@ -679,6 +679,14 @@ scenario tumbler-argument-kinds
     febe 34~0.1.1.0.2~|11~ 34~11~0.1.1.0.2.0.1~   # XACCOUNT to the new account: fine
     febe 34~0.1.1.0.1~|14~0.1.1.0.1.0.1~ 34~14~0.1.1~0.1.3~  # 1.1 to 2.3
 end
+# An exponent too large for a tumbler's exp (a short) must be refused, not
+# truncated: 65536 leading zeros read as none would name document 1.1.0.1.0.1.
+scenario tumbler-exponent-too-large
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~abc~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    xfail src/get2fe.c:149 febe 14~65536.1.1.0.1.0.1~ ?1~
+    febe 14~0.1.1.0.1.0.1~ 14~0.1.1~1.3~
+end
 # SHOWENFILADES read its answer from the raw stream, past the framing: it
 # ate the next request's length prefix and the connection was dropped.
 # Over FEBE it is now an unknown request.

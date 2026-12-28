@@ -24,11 +24,18 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
+| Overflow / silent truncation | 1 |
 | Server robustness / security | 16 |
 | Error handling / crash consistency | 9 |
 | Undefined arithmetic | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **27** |
+| **Total** | **28** |
+
+## Overflow / silent truncation (1)
+
+Results that need more digits than a tumbler holds (NPLACES = 11) are cut short without an error, so different values can collide.
+
+- `src/get2fe.c:149` -- exp is a short and num is not range-checked, so an exponent beyond SHRT_MAX is silently truncated (found by -Wconversion): "65537.1~" is read as exponent -65537 -> -1, the tumbler 0.1, and "65536.1.1.0.1.0.1~" as expo...
 
 ## Server robustness / security (16)
 
@@ -69,7 +76,7 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 
 Signed overflow or invalid shifts.
 
-- `src/get2fe.c:220` -- no overflow check, here or in getnumber() and getrequest(): a client that sends more digits than an INT holds causes signed overflow (undefined behaviour; in practice the number wraps, so a huge tumbler digit, count o...
+- `src/get2fe.c:225` -- no overflow check, here or in getnumber() and getrequest(): a client that sends more digits than an INT holds causes signed overflow (undefined behaviour; in practice the number wraps, so a huge tumbler digit, count o...
 
 ## Informational (not bugs) (1)
 

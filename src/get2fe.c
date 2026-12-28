@@ -146,6 +146,11 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
     /*fprintf(taskptr->errp,"X gettumbler\n"); */
     tumblerclear(tumblerptr);
     getnum(taskptr, &num);
+    /* REVIEW(c17): exp is a short and num is not range-checked, so an
+       exponent beyond SHRT_MAX is silently truncated (found by
+       -Wconversion): "65537.1~" is read as exponent -65537 -> -1, the
+       tumbler 0.1, and "65536.1.1.0.1.0.1~" as exponent 0 -- a different
+       address than the client sent, used instead of being refused. */
     tumblerptr->exp = -num;
     for (i = 0; gettdigit(taskptr, &value); i++) {
         /* Fixed: was "i > NPLACES", so a client sending NPLACES+1 digits wrote
