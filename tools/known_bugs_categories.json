@@ -144,6 +144,7 @@
   "the tumbler is not checked to be well formed: a first digit 0 (\"0.0.5~": "Server robustness / security",
   "the span's tumblers are not checked for their kinds (docs/tumblers.md ": "Server robustness / security",
   "any tumbler is accepted as an account. XACCOUNT with a document's addr": "Server robustness / security",
-  "neither check of the non-zero case below is made here (found by -Wsign": "Overflow / silent truncation"
+  "neither check of the non-zero case below is made here (found by -Wsign": "Overflow / silent truncation",
+  "exp is a short and nothing bounds it from below (found by -Wconversion": "Overflow / silent truncation"
  }
 }

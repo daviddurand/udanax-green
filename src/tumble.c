@@ -470,6 +470,14 @@ void tumblerjustify(register tumbler *tumblerptr) {
         mantissaptr[i++] = mantissaptr[j++];
     while (i < NPLACES)
         mantissaptr[i++] = 0;
+    /* REVIEW(c17): exp is a short and nothing bounds it from below (found
+       by -Wconversion): a client may send exponents down to -SHRT_MAX
+       (gettumbler()), and justifying a result with leading zeros near
+       there (@-32767:0.0.5) shifts exp below SHRT_MIN, where it wraps to
+       a large positive exponent (an invalid tumbler; CHECK_TUMBLER's
+       result checks catch it in tumblersub(), say, but not in the quiet
+       build).  The same in partialtumblerjustify() and prefixtumbler()'s
+       exp -= 1. */
     tumblerptr->exp -= shift;
 /*  if (!tumblercheck (tumblerptr))
      qerror ();
