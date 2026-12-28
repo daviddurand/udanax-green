@@ -1,0 +1,8 @@
+# clangd configuration (TODO 21).  xanadu.h is an umbrella header: a file
+# includes it for what the headers it pulls in declare, so clangd's
+# include-cleaner would report it as unused.  IgnoreHeader takes regular
+# expressions matched against the end of the header's path.
+Diagnostics:
+  Includes:
+    IgnoreHeader:
+      - xanadu\.h
