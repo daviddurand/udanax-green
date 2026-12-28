@@ -25,8 +25,8 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Server robustness / security | 10 |
-| Error handling / crash consistency | 4 |
-| **Total** | **14** |
+| Error handling / crash consistency | 5 |
+| **Total** | **15** |
 
 ## Server robustness / security (10)
 
@@ -43,7 +43,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/socketbe.c:226` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
 - `src/xumain.c:104` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (4)
+## Error handling / crash consistency (5)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
@@ -51,3 +51,4 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/get2.c:181` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
 - `src/tumbleari.c:41` -- nothing read here is range-checked, and callers on the normal read path (hgetwiddsp(), hgetapex() in corediskin.c) do not check either: a corrupt length (below 1, above MAXPACKEDTUMBLER, or 2^31 or more, which is nega...
+- `src/tumbleari.c:197` -- with WORD_BITS=64 a client can make the backend store a digit of 2^31 or more -- FEBE numbers go up to 2^63 - 1, and the read-phase checks bound digits by XU_INT_MAX, not by what a humber holds: a COPY of an I-span 2^...

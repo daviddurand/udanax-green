@@ -142,6 +142,7 @@
   "an INSERT into a document this connection does not have open for writi": "Error handling / crash consistency",
   "the link's orgl is allocated (createorglingranf()) before anything che": "Error handling / crash consistency",
   "the original is looked up (findorgl() below) only after the new orgl h": "Error handling / crash consistency",
-  "this gerror() is reachable from a client request and aborts the backen": "Server robustness / security"
+  "this gerror() is reachable from a client request and aborts the backen": "Server robustness / security",
+  "with WORD_BITS=64 a client can make the backend store a digit of 2^31 ": "Error handling / crash consistency"
  }
 }
