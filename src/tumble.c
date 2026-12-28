@@ -373,6 +373,7 @@ bool tumblerisvalid(tumbler *ptr) {
  * invalid tumbler (and the crum, if given) is dumped and gerror() aborts.
  */
 bool tumblercheckptr(tumbler *ptr, INT *crumptr) {
+    (void)crumptr;
     if (!tumblerwellformed(ptr, TRUE)) {
 #if DEBUG_TUMBLER
         dumptumbler(ptr);

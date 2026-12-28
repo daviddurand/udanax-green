@@ -17,6 +17,7 @@ void frontenddied(void) {
 }
 
 void sourceunixcommand(typetask *taskptr) {
+    (void)taskptr;
 }
 
 bool decrementusers(void) {

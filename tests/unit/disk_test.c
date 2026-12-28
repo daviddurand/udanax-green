@@ -168,6 +168,7 @@ static bool restart(const char *expect) {
 /* ---------------- file ---------------- */
 
 static bool op_open(char **in, char **out) {
+    (void)in;
     bool existing = initenffile();
 
     if (out[0] && strcmp(out[0], existing ? "existing" : "new")) {
@@ -179,17 +180,21 @@ static bool op_open(char **in, char **out) {
 
 /* A checkpoint, then closediskfile() (which no longer writes one). */
 static bool op_close(char **in, char **out) {
+    (void)in;
+    (void)out;
     writecheckpoint(enffiledes);
     closediskfile();
     return TRUE;
 }
 
 static bool op_reopen(char **in, char **out) {
+    (void)in;
     return restart(out[0]);
 }
 
 /* Overwrite checkpoint slot N (0 or 1) with garbage. */
 static bool op_corruptslot(char **in, char **out) {
+    (void)out;
     INT n;
     char junk[64];
 
@@ -209,10 +214,12 @@ static bool op_corruptslot(char **in, char **out) {
 }
 
 static bool op_sequence(char **in, char **out) {
+    (void)in;
     return want_int("checkpoint sequence", (long long)checkpointsequence, out[0]);
 }
 
 static bool op_filesize(char **in, char **out) {
+    (void)in;
     struct stat st;
 
     if (stat("enf.enf", &st) < 0) {
@@ -229,6 +236,7 @@ static bool op_filesize(char **in, char **out) {
 /* ---------------- bitmap ---------------- */
 
 static bool op_alloc(char **in, char **out) {
+    (void)in;
     typediskloafptr p = diskalloc();
 
     return want_int("diskalloc", p.diskblocknumber, out[0]);
@@ -246,6 +254,7 @@ static bool op_allocmany(char **in, char **out) {
 }
 
 static bool op_free(char **in, char **out) {
+    (void)out;
     INT b;
 
     if (!parse_block(in[0], &b))
@@ -289,6 +298,7 @@ static bool checkfill(const char *what, const typeuberrawdiskloaf *b, unsigned c
 }
 
 static bool op_rawwrite(char **in, char **out) {
+    (void)out;
     typeuberrawdiskloaf b;
     unsigned char c;
     INT block;
@@ -333,6 +343,8 @@ static bool op_cached(char **in, char **out) {
 }
 
 static bool op_dropcache(char **in, char **out) {
+    (void)in;
+    (void)out;
     inithash();
     return TRUE;
 }
@@ -371,6 +383,7 @@ static bool op_putmany(char **in, char **out) {
 /* readnodeblock() gives back NAME's block exactly, its node after its
    owner. */
 static bool op_get(char **in, char **out) {
+    (void)out;
     typeuberrawdiskloaf buf;
     noderec *n;
     char *node;
@@ -397,6 +410,7 @@ static bool op_get(char **in, char **out) {
 
 /* readnodeblock() of block B (for blocks that hold no node). */
 static bool op_readat(char **in, char **out) {
+    (void)out;
     typeuberrawdiskloaf buf;
     typediskloafptr w;
 
@@ -422,6 +436,7 @@ static bool parse_owner(const char *s, typeblockowner *o) {
 
 /* The owner of the nodes put stores from now on. */
 static bool op_owner(char **in, char **out) {
+    (void)out;
     return parse_owner(in[0], &curowner);
 }
 
@@ -447,6 +462,7 @@ static bool op_blockowner(char **in, char **out) {
 
 /* Cut enf.enf to BYTES bytes (as a crash or a full disk might). */
 static bool op_truncate(char **in, char **out) {
+    (void)out;
     INT blocks, bytes;
 
     if (!tl_parse_int(in[0], &blocks) || !tl_parse_int(in[1], &bytes))
@@ -462,6 +478,7 @@ static bool op_truncate(char **in, char **out) {
    per byte, in file order): the layout of the fixed-width fields is
    checked on disk, whatever the host's byte order (TODO 16). */
 static bool op_bytes(char **in, char **out) {
+    (void)out;
     INT block, offset;
     unsigned char want[64], have[64];
     size_t n = strlen(in[2]) / 2, i;
@@ -498,6 +515,8 @@ static bool op_bytes(char **in, char **out) {
 
 /* writecheckpoint(): commit; the fresh blocks become committed. */
 static bool op_checkpoint(char **in, char **out) {
+    (void)in;
+    (void)out;
     writecheckpoint(enffiledes);
     return TRUE;
 }
@@ -505,6 +524,7 @@ static bool op_checkpoint(char **in, char **out) {
 /* spacemapgeometry(): the space map of a new enf.enf gets leaves of L
    blocks and index blocks of F children (before "open new"). */
 static bool op_mapgeometry(char **in, char **out) {
+    (void)out;
     INT l, f;
 
     if (!tl_parse_int(in[0], &l) || !tl_parse_int(in[1], &f))
@@ -516,14 +536,17 @@ static bool op_mapgeometry(char **in, char **out) {
 /* The level of the space map's root; the map blocks the last checkpoint
    wrote. */
 static bool op_maplevel(char **in, char **out) {
+    (void)in;
     return want_int("space map level", spacemaplevel(), out[0]);
 }
 static bool op_mapwrites(char **in, char **out) {
+    (void)in;
     return want_int("map blocks written", spacemapwrites(), out[0]);
 }
 
 /* spacekillblock(): NAME's node is dead (as when it is rewritten). */
 static bool op_kill(char **in, char **out) {
+    (void)out;
     noderec *n;
 
     if (!(n = findnode(in[0])))
@@ -549,36 +572,36 @@ static bool op_space(char **in, char **out) {
 }
 
 static const tl_op ops[] = {
-    {"open", 0, 1, op_open},
-    {"close", 0, 0, op_close},
-    {"reopen", 0, 1, op_reopen},
-    {"sequence", 0, 1, op_sequence},
-    {"corruptslot", 1, 0, op_corruptslot},
-    {"filesize", 0, 1, op_filesize},
-    {"alloc", 0, 1, op_alloc},
-    {"allocmany", 1, 1, op_allocmany},
-    {"free", 1, 0, op_free},
-    {"good", 1, 1, op_good},
-    {"rawwrite", 2, 0, op_rawwrite},
-    {"rawread", 1, 1, op_rawread},
-    {"diskread", 1, 1, op_diskread},
-    {"cached", 1, 1, op_cached},
-    {"dropcache", 0, 0, op_dropcache},
-    {"put", 2, 1, op_put},
-    {"putmany", 2, 1, op_putmany},
-    {"get", 1, 0, op_get},
-    {"readat", 1, 0, op_readat},
-    {"truncate", 2, 0, op_truncate},
-    {"bytes", 3, 0, op_bytes},
-    {"owner", 1, 0, op_owner},
-    {"blockowner", 1, 2, op_blockowner},
-    {"checkpoint", 0, 0, op_checkpoint},
-    {"kill", 1, 0, op_kill},
-    {"mapgeometry", 2, 0, op_mapgeometry},
-    {"maplevel", 0, 1, op_maplevel},
-    {"mapwrites", 0, 1, op_mapwrites},
-    {"space", 1, 1, op_space},
-    {NULL, 0, 0, NULL},
+    {"open", 0, 1, op_open, FALSE},
+    {"close", 0, 0, op_close, FALSE},
+    {"reopen", 0, 1, op_reopen, FALSE},
+    {"sequence", 0, 1, op_sequence, FALSE},
+    {"corruptslot", 1, 0, op_corruptslot, FALSE},
+    {"filesize", 0, 1, op_filesize, FALSE},
+    {"alloc", 0, 1, op_alloc, FALSE},
+    {"allocmany", 1, 1, op_allocmany, FALSE},
+    {"free", 1, 0, op_free, FALSE},
+    {"good", 1, 1, op_good, FALSE},
+    {"rawwrite", 2, 0, op_rawwrite, FALSE},
+    {"rawread", 1, 1, op_rawread, FALSE},
+    {"diskread", 1, 1, op_diskread, FALSE},
+    {"cached", 1, 1, op_cached, FALSE},
+    {"dropcache", 0, 0, op_dropcache, FALSE},
+    {"put", 2, 1, op_put, FALSE},
+    {"putmany", 2, 1, op_putmany, FALSE},
+    {"get", 1, 0, op_get, FALSE},
+    {"readat", 1, 0, op_readat, FALSE},
+    {"truncate", 2, 0, op_truncate, FALSE},
+    {"bytes", 3, 0, op_bytes, FALSE},
+    {"owner", 1, 0, op_owner, FALSE},
+    {"blockowner", 1, 2, op_blockowner, FALSE},
+    {"checkpoint", 0, 0, op_checkpoint, FALSE},
+    {"kill", 1, 0, op_kill, FALSE},
+    {"mapgeometry", 2, 0, op_mapgeometry, FALSE},
+    {"maplevel", 0, 1, op_maplevel, FALSE},
+    {"mapwrites", 0, 1, op_mapwrites, FALSE},
+    {"space", 1, 1, op_space, FALSE},
+    {NULL, 0, 0, NULL, FALSE},
 };
 
 int main(int argc, char **argv) {

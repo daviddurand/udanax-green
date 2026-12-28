@@ -11,11 +11,10 @@
 #include "xanadu.h"
 #include "enf.h"
 
-static void klugefindisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr,
-                                            typeisa *isaptr);
+static void klugefindisatoinsertnonmolecule(typehint *hintptr, typeisa *isaptr);
 static void findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr);
 static void findisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr);
-typeorgl fetchorglgr(typetask *taskptr, typegranf fullcrumptr, typeisa *address) {
+typeorgl fetchorglgr(typegranf fullcrumptr, typeisa *address) {
     typecrumcontext *context;
     typecuc *ret;
 
@@ -30,7 +29,7 @@ typeorgl fetchorglgr(typetask *taskptr, typegranf fullcrumptr, typeisa *address)
     if (tumblercmp(&((typecuc *)fullcrumptr)->cwid.dsas[WIDTH], address) == LESS)
         return (NULL);
 
-    if ((context = retrievecrums((typecuc *)fullcrumptr, address, WIDTH)) == NULL)
+    if ((context = retrievecrums((typecuc *)fullcrumptr, address)) == NULL)
         return NULL;
 
     if (!tumblereq((tumbler *)&context->totaloffset, address)) {
@@ -111,7 +110,7 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     return (TRUE);
 }
 
-bool createorglgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, typeisa *isaptr) {
+bool createorglgr(typegranf fullcrumptr, typehint *hintptr, typeisa *isaptr) {
     typegranbottomcruminfo locinfo;
 
     if (!findisatoinsertgr((typecuc *)fullcrumptr, hintptr, isaptr))
@@ -134,7 +133,7 @@ bool findisatoinsertgr(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr)
 
     if (!isaexistsgr(fullcrumptr, &hintptr->hintisa)) {
         if (hintptr->supertype == NODE && hintptr->subtype == NODE) {
-            klugefindisatoinsertnonmolecule(fullcrumptr, hintptr, isaptr);
+            klugefindisatoinsertnonmolecule(hintptr, isaptr);
             tumblerjustify(isaptr);
 #if CHECK_TUMBLER
             asserttumbler(isvalidiaddress(isaptr) && !iszerotumbler(isaptr), isaptr,
@@ -208,8 +207,7 @@ static void findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typ
    Only CREATENODE_OR_ACCOUNT (a NODE, NODE hint) uses a missing address
    now; anything else fails before changing anything (findisatoinsertgr()):
    a document's account must exist. */
-static void klugefindisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr,
-                                            typeisa *isaptr) {
+static void klugefindisatoinsertnonmolecule(typehint *hintptr, typeisa *isaptr) {
     tumblercopy(&hintptr->hintisa, isaptr);
 }
 
@@ -278,7 +276,7 @@ typevstuffset *ispan2vstuffset(typetask *taskptr, typegranf fullcrumptr, typeisp
     *vstuffsetptr = NULL;
     movetumbler(&ispanptr->stream, &lowerbound);
     tumbleradd(&lowerbound, &ispanptr->width, &upperbound);
-    context = retrieveinspan((typecuc *)fullcrumptr, &lowerbound, &upperbound, WIDTH);
+    context = retrieveinspan((typecuc *)fullcrumptr, &lowerbound, &upperbound);
 #if DEBUG_GRANF
     foocontextlist("retrieveinspan returning\n", context);
 #endif

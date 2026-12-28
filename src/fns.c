@@ -201,6 +201,7 @@ void findnextnlinksfromtothree(typetask *taskptr) {
 }
 
 void navigateonht(typetask *taskptr) {
+    (void)taskptr;
 #if DEBUG_FEBE
     error(taskptr, "GACK !  (historical trace)\n");
 #endif
@@ -347,7 +348,7 @@ void myclose(typetask *taskptr) {
 
     if (!getclose(taskptr, &t))
         malformed(CLOSE);
-    else if (doclose(taskptr, &t, user))
+    else if (doclose(&t, user))
         putclose(taskptr);
     else
         failed(CLOSE);

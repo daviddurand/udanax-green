@@ -97,7 +97,7 @@ bool link2sporglset(typetask *taskptr, typeisa *linkisa, typesporglset *sporglse
     context = retrieverestricted((typecuc *)orgl, &vspan, V, (typespan *)NULL, I, (typeisa *)NULL);
     for (c = context; c; c = c->nextcontext) {
         sporglptr = (typesporgl *)taskalloc(taskptr, sizeof(typesporgl));
-        contextintosporgl((type2dcontext *)c, (tumbler *)NULL, sporglptr, I);
+        contextintosporgl((type2dcontext *)c, sporglptr, I);
         *sporglsetptr = (typesporglset)sporglptr;
         sporglsetptr = (typesporglset *)&sporglptr->next;
     }
@@ -212,7 +212,7 @@ void unpacksporgl(typesporglset sporglptr, tumbler *streamptr, tumbler *widthptr
     }
 }
 
-void contextintosporgl(type2dcontext *context, tumbler *linkid, typesporgl *sporglptr, INT index) {
+void contextintosporgl(type2dcontext *context, typesporgl *sporglptr, INT index) {
     sporglptr->itemid = SPORGLID;
     sporglptr->next = NULL;
     movetumbler(/*linkid*/ &context->context2dinfo.homedoc, &sporglptr->sporgladdress);

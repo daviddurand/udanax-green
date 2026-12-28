@@ -27,7 +27,7 @@ void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *i
     bool splitsomething;
 
     movetumbler(address, &nextaddress);
-    context = retrievecrums(fullcrumptr, address, WIDTH);
+    context = retrievecrums(fullcrumptr, address);
     ptr = context->corecrum;
     clear(&offset, sizeof(offset));
     movewisp(&context->totaloffset, &offset);

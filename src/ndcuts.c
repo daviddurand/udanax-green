@@ -18,7 +18,7 @@ void makecutsnd(typecuc *fullcrumptr, typeknives *knives) {
        count, which a granfilade or spanfilade crum is not. */
     if (fullcrumptr->cenftype != POOM)
         gerror("makecutsnd: cuts are made only in POOMs\n");
-    logbertmodifiedforcrum(fullcrumptr, user);
+    logbertmodifiedforcrum();
     clear(&offset, sizeof(offset));
     makecutsdownnd(fullcrumptr, &offset, knives);
     clear(&offset, sizeof(offset));
@@ -107,7 +107,7 @@ void makecutsbackuptohere(typecuc *ptr, typewid *offset, typeknives *knives) {
 #if DEBUG_ENF
                 fprintf(stderr, "toomanysons peel\n");
 #endif
-                peeloffcorrectson((typecorecrum *)ptr, knives);
+                peeloffcorrectson((typecorecrum *)ptr);
             }
 #if DEBUG_ENF
             fprintf(stderr, "calling makecutsbackuptohere\n");
@@ -188,7 +188,7 @@ void cutsons(typecuc *ptr, typewid *offset, typeknives *knives) {
     }
 }
 
-int peeloffcorrectson(typecorecrum *ptr, typeknives *knives) {
+int peeloffcorrectson(typecorecrum *ptr) {
     typecorecrum *bro, *uncle;
 
     if (toomanysons((typecuc *)ptr)) {

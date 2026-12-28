@@ -73,7 +73,7 @@ bool dorearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr) {
 
     return (rearrangecutsok(cutseqptr) &&
             findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
-            rearrangepm(taskptr, docisaptr, docorgl, cutseqptr)
+            rearrangepm(docisaptr, docorgl, cutseqptr)
             /*&& TRUE*/ /* ht stuff */);
 }
 
@@ -95,8 +95,7 @@ bool docopy(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset 
        such a span when they read it (spanarg(), task.c: code 2). */
     return (ispanwidthsok(specset) &&
             specset2ispanset(taskptr, specset, &ispanset, NOBERTREQUIRED) &&
-            findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
-            acceptablevsa(vsaptr, docorgl) &&
+            findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) && acceptablevsa() &&
             (!CHECK_ENF || asserttreeisok((typecorecrum *)docorgl))
 
             /* the meat of docopy: */
@@ -111,8 +110,7 @@ bool docopyinternal(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, type
     /*  typeisa htisa;      */ typeorgl docorgl;
 
     return (specset2ispanset(taskptr, specset, &ispanset, NOBERTREQUIRED) &&
-            findorgl(taskptr, granf, docisaptr, &docorgl, NOBERTREQUIRED) &&
-            acceptablevsa(vsaptr, docorgl) &&
+            findorgl(taskptr, granf, docisaptr, &docorgl, NOBERTREQUIRED) && acceptablevsa() &&
             (!CHECK_ENF || asserttreeisok((typecorecrum *)docorgl))
 
             /* the meat of docopy: */
@@ -145,7 +143,7 @@ bool dodeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
        aborted the backend from deletevspanpm(); DELETEVSPAN has no read
        phase.  spanarg() refuses it (code 2). */
     return (findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
-            deletevspanpm(taskptr, docisaptr, docorgl, vspanptr)
+            deletevspanpm(docisaptr, docorgl, vspanptr)
             /*&& TRUE*/ /* ht stuff */);
 }
 
@@ -273,7 +271,7 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
         vspec.vspanset = &one;
         docopyinternal(taskptr, newisaptr, &one.stream, (typespecset)&vspec);
     }
-    doclose(taskptr, newisaptr, user);
+    doclose(newisaptr, user);
 
     return (TRUE);
 }
@@ -285,14 +283,14 @@ bool doretrievedocvspanfoo(
     typeorgl docorgl;
 
     return (findorgl(taskptr, granf, docisaptr, &docorgl, NOBERTREQUIRED) &&
-            retrievedocumentpartofvspanpm(taskptr, docorgl, vspanptr));
+            retrievedocumentpartofvspanpm(docorgl, vspanptr));
 }
 
 bool doretrievedocvspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
     typeorgl docorgl;
 
     return findorgl(taskptr, granf, docisaptr, &docorgl, READBERT) &&
-           retrievevspanpm(taskptr, docorgl, vspanptr);
+           retrievevspanpm(docorgl, vspanptr);
 }
 
 bool doretrievedocvspanset(typetask *taskptr, typeisa *docisaptr, typevspanset *vspansetptr) {

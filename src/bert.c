@@ -89,7 +89,7 @@ int checkforopen(tumbler *tp, int type, int connection) {
     }
 }
 
-void logbertmodifiedforcrum(typecuc *crumptr, int connection) {
+void logbertmodifiedforcrum(void) {
 }
 
 void logbertmodified(tumbler *tp, int connection) {
@@ -329,7 +329,7 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
     }
 }
 
-bool doclose(typetask *taskptr, tumbler *tp, int connection) {
+bool doclose(tumbler *tp, int connection) {
 #if DEBUG_BERT
     fprintf(stderr, "doclose: user = %d  tp = ", connection);
     dumptumbler(tp);
@@ -351,6 +351,7 @@ void dobertexit(int connection) {
 }
 
 void deleteversion(tumbler *tp) {
+    (void)tp;
 #if DEBUG_BERT
     fprintf(stderr, "deleteversion: tp = ");
     dumptumbler(tp);

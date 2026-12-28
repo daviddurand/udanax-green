@@ -70,7 +70,7 @@ void recombineseq(typecuc *father) {
         }
     }
     if (father->isapex)
-        levelpull(father);
+        levelpull();
 }
 
 void takeovernephewsseq(typecorecrum *me) {
@@ -155,7 +155,7 @@ void recombinend(typecuc *father) {
     free(bytes);
     free(sons);
     if (father->isapex)
-        levelpull(father);
+        levelpull();
 }
 /* POOM recombine: sort by V. */
 static int comparevdsps(const void *a, const void *b) {
@@ -222,10 +222,10 @@ void recombinepm(typecuc *father) {
     free(bytes);
     free(sons);
     if (father->isapex)
-        levelpull(father);
+        levelpull();
 }
 
-bool randomness(double probability) {
+bool randomness(void) {
     return (TRUE);
 }
 
@@ -251,7 +251,7 @@ bool ishouldbother(typecuc *dest, typecuc *src, INT destbytes, INT srcbytes) {
     if (destbytes < 0 || srcbytes < 0)
         return (FALSE);
     return (mergefits(destbytes + srcbytes, dest->numberofsons + src->numberofsons) &&
-            randomness(.3));
+            randomness());
 }
 
 int takeovernephewsnd(typecuc **meptr, typecuc **broptr) {

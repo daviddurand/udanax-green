@@ -175,6 +175,7 @@ void frontenddied(void) {
 
 /* for  linker until we get this cleaned up */
 void sourceunixcommand(typetask *taskptr) {
+    (void)taskptr;
 }
 
 bool decrementusers(void) {

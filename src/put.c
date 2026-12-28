@@ -221,15 +221,19 @@ void putretrieveendsets(typetask *taskptr, typespecset fromset, typespecset tose
 }
 
 void putinsert(typetask *taskptr) {
+    (void)taskptr;
 }
 
 void putcopy(typetask *taskptr) {
+    (void)taskptr;
 }
 
 void putdeletevspan(typetask *taskptr) {
+    (void)taskptr;
 }
 
 void putrearrange(typetask *taskptr) {
+    (void)taskptr;
 }
 
 void putrequestfailed(typetask *taskptr, xu_status code, const char *message) {
@@ -239,6 +243,7 @@ bool kluge(void) {
     return (TRUE);
 }
 void putxaccount(typetask *taskptr) {
+    (void)taskptr;
 }
 void putcreatenode_or_account(typetask *taskptr, tumbler *tp) {
     puttumbler(taskptr->outp, tp);
@@ -254,6 +259,7 @@ void putopen(typetask *taskptr, tumbler *tp)
     puttumbler(taskptr->outp, tp);
 }
 void putclose(typetask *taskptr) {
+    (void)taskptr;
 }
 
 void putquitxanadu(typetask *taskptr) {

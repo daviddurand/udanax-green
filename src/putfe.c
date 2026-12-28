@@ -237,6 +237,7 @@ void putfindlinksfromtothree(typetask *taskptr, typelinkset linkset) {
 }
 
 void putfindnextnlinksfromtothree(typetask *taskptr, INT n, typelinkset nextlinkset) {
+    (void)n;
     /* fprintf (taskptr->errp, "X putfindnextnlinksfromtothree\n"); */
     putnumber(taskptr->outp, FINDNEXTNLINKSFROMTOTHREE);
     putitemset(taskptr, (typeitemset)nextlinkset);

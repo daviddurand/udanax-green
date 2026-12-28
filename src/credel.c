@@ -729,6 +729,7 @@ INT unreserveall(void) {
 }
 
 void testforreservedness(char *msg) {
+    (void)msg;
     typecorecrum *ptr;
     INT numreserved = 0;
     bool first;
