@@ -18,7 +18,8 @@ Protocol 2 (`docs/protocol.md` section 1), in short:
   reply is framed: its length in bytes, a colon, then the bytes.
 * A request is its number, then its arguments; a reply is the request's
   number, then its results, or a failure `?CODE~MESSAGE`.
-* **Number**: decimal digits and `~`: `11~`.
+* **Number**: decimal digits and `~`: `11~`; at most `XU_INT_MAX`
+  (2^31 - 1, or 2^63 - 1 with `WORD_BITS=64`).
 * **Tumbler**: the number of leading zeros, then `.digit` for each
   further digit, then `~`.  The document 1.1.0.1.0.1 is `0.1.1.0.1.0.1~`,
   the V-address 1.1 is `0.1.1~`, a V-width of 5 characters (0.5) is
@@ -35,7 +36,8 @@ Protocol 2 (`docs/protocol.md` section 1), in short:
   of V-spans (a V-spec), or `s~` and a span of I-addresses.  An empty spec
   set is `0~`.
 * **Text set**: a count, then items `tLENGTH~` and LENGTH bytes of text,
-  with nothing between the items.
+  with nothing between the items.  The bytes may be any bytes (8-bit
+  clean; the rest of the syntax is ASCII).
 * **Item set** (replies): a count, then items: text items as in a text
   set (adjacent texts are one item), V-specs and spans as above, and
   addresses as tumblers.
@@ -366,7 +368,7 @@ The first link from "hello", then the one after it.
 Set the session's account.
 
 * Arguments: account.
-* Reply: no results; later requests act for that account (new documents go in it).  The daemon's login is an XACCOUNT request.
+* Reply: no results; later requests act for that account (new documents go in it).  The daemon's login is an XACCOUNT request, the first after the handshake.
 * Given: account 1.1.0.2 created (CREATENODE_OR_ACCOUNT).
 
 Then a new document, in account 1.1.0.2.
@@ -382,7 +384,7 @@ Then a new document, in account 1.1.0.2.
 
 Open a document for reading or writing.
 
-* Arguments: document, type (1 read, 2 write), mode: what to do if it is already open in a way that conflicts (written, or for writing) -- 1 fail, 2 open a new version instead; 3 always open a new version.
+* Arguments: document (one that exists, or code 4), type (0 none: nothing is recorded, 1 read, 2 write), mode: what to do if it is already open in a way that conflicts (written, or for writing) -- 1 fail, 2 open a new version instead; 3 always open a new version (sent for type 0 too, which does not use it).
 * Reply: the document opened (the new version's address for modes 2 and 3).
 * Given: D1 created.
 

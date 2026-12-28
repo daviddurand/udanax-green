@@ -1,7 +1,7 @@
 # Design: FEBE protocol 2, the request log and the daemon
 
 The changes to the protocol and the server agreed on 2026-12-27, not yet
-built (TODO 50, 3, 4, 51, 52, 15, 53, 54, 19; their order is in
+built (TODO 3, 4, 51, 52, 15, 53, 54, 19; their order is in
 `docs/PLAN.md`).  How things work today is in `docs/protocol.md`.  As
 each part is built, its description moves into `docs/protocol.md` and the
 part is removed here (`docs/design/README.md`).
@@ -12,20 +12,10 @@ log early, group commit after the event loop; a failure answers a code and a
 message; protocol tests driven by a C client and data files; the daemon
 listens on the loopback interface (and optionally a Unix-domain socket) now,
 authentication later.  (Section 1, the dispatcher owning the reply, is
-built: `docs/protocol.md` sections 2 and 3; so are protocol 2's handshake,
-framed replies and failure replies, TODO 26: `docs/protocol.md` section 1.
-The section numbers below are kept.)
-
-## 2. FEBE protocol 2, requests (TODO 50)
-
-The handshake (`P2~`), the framed replies and the failure replies with a
-code are built (`docs/protocol.md` section 1).  Left for the requests:
-text is 8-bit clean (no stripping; tumblers and numbers stay ASCII);
-numbers are checked and an overflow is bad input (code 1); the daemon's
-login moves after the handshake and becomes an ordinary XACCOUNT request
-answered like any other (a refused account is a failure reply, then the
-connection is closed); the remaining FEBE reader notes (OPEN's argument
-checks, the login's unchecked `getrequest()`).
+built: `docs/protocol.md` sections 2 and 3; so is section 2, protocol 2 --
+the handshake, framed replies and failure replies, TODO 26, and the
+requests, TODO 50: `docs/protocol.md` section 1 and, for the daemon's
+login, section 2.  The section numbers below are kept.)
 
 ## 3. Error statuses (TODO 3)
 
@@ -117,8 +107,6 @@ crash-and-recover tests of the request log.  `make check` runs it.
 
 ## 8. Open questions
 
-* Whether the daemon keeps the device line before the handshake (`SOCKET`
-  or the `-d DEVICE` tty) or drops talking over a device (TODO 50).
 * The checkpoint triggers' defaults (TODO 4), from the benchmarks.
 * Large content (`docs/design/large-data.md` section 4, TODO 43 and 45): a
   request runs only when its whole frame is there (section 5) and the log keeps

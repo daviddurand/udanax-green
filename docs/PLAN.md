@@ -10,20 +10,19 @@ ones go to `docs/history/storage.md`) and revisit the default sizes.
 
 Protocol and server (agreed 2026-12-27; design in `docs/design/protocol-2.md`):
 
-1. Protocol 2, requests: 8-bit text, checked numbers, the daemon's login after the handshake (TODO 50)
-2. Stop: audit error statuses so clean failures and aborts can be told apart (TODO 3)
-3. Request log with replay; less frequent checkpoints (TODO 4)
-4. Protocol-level tests: a C FEBE client and session files for backend and backenddaemon (TODO 19)
-5. The daemon: per-connection state, bert by connection, safe signal handlers (TODO 52)
-6. The daemon as a poll() event loop with per-connection buffers (TODO 15)
-7. Group commit: one log sync per round of requests (TODO 51)
-8. Daemon access: loopback by default, optional Unix-domain socket (TODO 53)
+1. Stop: audit error statuses so clean failures and aborts can be told apart (TODO 3)
+2. Request log with replay; less frequent checkpoints (TODO 4)
+3. Protocol-level tests: a C FEBE client and session files for backend and backenddaemon (TODO 19)
+4. The daemon: per-connection state, bert by connection, safe signal handlers (TODO 52)
+5. The daemon as a poll() event loop with per-connection buffers (TODO 15)
+6. Group commit: one log sync per round of requests (TODO 51)
+7. Daemon access: loopback by default, optional Unix-domain socket (TODO 53)
 
 Large data (scheduled 2026-12-27; design in `docs/design/large-data.md`):
 
-9. 64-bit humbers and tumbler digits (TODO 42)
-10. Content outside the trees, in segment files; bytes as atoms (TODO 43, 46)
-11. Segment rewrites: sealing, compression (TODO 44)
-12. Imports: cloned or copied files, streamed uploads (TODO 45)
-13. Backup and copying a live store (TODO 48)
-14. Large-scale tests (TODO 49)
+8. 64-bit humbers and tumbler digits (TODO 42)
+9. Content outside the trees, in segment files; bytes as atoms (TODO 43, 46)
+10. Segment rewrites: sealing, compression (TODO 44)
+11. Imports: cloned or copied files, streamed uploads (TODO 45)
+12. Backup and copying a live store (TODO 48)
+13. Large-scale tests (TODO 49)
