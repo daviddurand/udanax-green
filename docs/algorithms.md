@@ -512,8 +512,9 @@ I-addresses and the spanfilade are untouched.
 ### 5.6 Create a version
 
 CREATENEWVERSION (`docreatenewversion()`) allocates the version's address
-(section 4) and its empty POOM (`createorglgr()`), opens it, and copies
-the original's content into it (`docopyinternal()`, like COPY without the
+(section 4) and its empty POOM (`createorglgr()`), after looking up the
+original (a version of a document that does not exist fails before
+anything changes), and copies the original's content into it (`docopyinternal()`, like COPY without the
 open check), one span of the original's V-span set at a time
 (`retrievevspansetpm()`: one span per subspace, or per piece if there are
 gaps), each to the same V-address -- text at `1.x`, link references at
@@ -521,8 +522,12 @@ gaps), each to the same V-address -- text at `1.x`, link references at
 the original, so SHOWRELATIONOF2VERSIONS and FINDDOCSCONTAINING relate
 them.
 
-Deviations: the copy's result is ignored (REVIEW note in `do1.c`), and a
-failure of the internal open aborts the backend (another note there).
+A new document's address must leave 3 places for its content's
+addresses (`doc.0.1.N`, `doc.0.2.N`, and the spanfilade key one digit
+longer than `doc`): `createorglgr()` refuses a deeper one (code 2), so a
+chain of versions from 1.1.0.1.0.1 ends at the 7th, of 13 digits.  The
+copy cannot fail once the version is made; if it does, that is an
+internal error.
 
 ### 5.7 Retrieve
 

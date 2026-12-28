@@ -1,7 +1,7 @@
 # Designs
 
 Designs agreed for work not yet built: `protocol-2.md` (FEBE protocol 2,
-error statuses, the request log, the daemon's event loop, access,
+the request log, the daemon's event loop, access,
 protocol tests) and `large-data.md` (64-bit humbers,
 content outside the trees).  The work itself is in `docs/TODO.md` and its
 order in `docs/PLAN.md`.

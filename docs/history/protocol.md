@@ -105,3 +105,45 @@ changes in `docs/design/protocol-2.md`.
   per-element text limit once text is out of the granfilade (TODO 43),
   uploads streamed into a segment (TODO 15's note) and streamed replies
   for large retrievals.
+* **Error statuses** (2026-12-28, TODO 3, which took in TODO 22).  A
+  handler whose `do*()` function returned FALSE refused the request with
+  code 7, "failed, not classified" (`failed()`, `src/fns.c`; `xu_refuse()`,
+  which did not jump because a `do*()` function could return FALSE after
+  changing something, and such a request was checkpointed like any
+  other).  INSERT, COPY, REARRANGE, DELETEVSPAN, XACCOUNT, CLOSE and QUIT
+  did not mark their phases, so they were all change phase and any
+  `xu_fail()` in them aborted.  So a client could not tell a missing
+  document from one not open, and a failed request might have changed
+  state: an INSERT into a document not open for writing stored its text
+  first, a CREATELINK made the link's orgl before checking the document
+  and the endsets, a CREATENEWVERSION of another account's missing
+  document made the version first.  Clients could abort the backend: a
+  `gerror()` in `docreatenewversion()` (logged in as a node, the internal
+  open of the new version was refused), one in `tumblerincrement()` (an
+  address deeper than `NPLACES` digits), INSERT into a document too deep
+  for its text's addresses (14 digits and more: the 8th version in a
+  chain from 1.1.0.1.0.1), a version of one of 15 digits and a COPY into
+  one of 16 (the spanfilade key), and a COPY, INSERT or link whose
+  content went past V-position `XU_INT_MAX`.  `docopyinternal()`'s result
+  was ignored.  CLOSE of a document that was not open succeeded, and
+  RETRIEVEDOCVSPANSET of an empty document failed.  The design (then
+  `docs/design/protocol-2.md` section 3): every condition on one side of
+  the line -- found before anything changed, an `xu_fail()` with its code
+  in the read phase; after, an internal error.  Decided with the user
+  (2026-12-27): a document address with fewer than 3 places left for its
+  content is refused when it is allocated (code 2).  Decided while
+  building it (2026-12-28): code 7 is retired, a `do*()` FALSE after the
+  checks is an internal error; when a document is both missing and not
+  open, not permitted (5) is reported, permission being checked first; a
+  V-position past `XU_INT_MAX` is a tumbler overflow (2); a missing
+  document in a V-spec of the link searches is not found (4), as
+  elsewhere (it was ignored); RETRIEVEDOCVSPANSET of an empty document
+  answers the empty set; a DELETEVSPAN of width 0 is bad input (1);
+  XACCOUNT takes only an account, node.0.account, not a node (1).  And,
+  for TODO 22's decisions made while fixing crashes: corrupt or
+  inconsistent `enf.enf` data keeps aborting (the store cannot be
+  trusted; the restart reads the last checkpoint), and the daemon keeps
+  dropping a client whose reply cannot be written (the change is durable
+  by then).  `docs/operations.md` gained its Errors section and each
+  request's own failures, checked against the source's failure messages
+  by `tools/operations.py`.

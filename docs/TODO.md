@@ -22,51 +22,6 @@ disk store is copy-on-write with atomic checkpoints, one at the end of
 every changing request, with no disk writes in the middle of a request
 (`docs/storage.md` sections 2.7 and 2.10).  What remains, in order:
 
-3. **Stop and audit error statuses** (design in
-   `docs/design/protocol-2.md` section 3; a read-phase failure reaches the
-   client as a failure reply with a code, `docs/protocol.md` section 3):
-   every operation -- above all the known bugs and the overflow
-   conditions (results needing more than `NPLACES` digits are silently
-   truncated in several places and abort in another; see "Overflow / silent truncation" in
-   `docs/KNOWN_BUGS.md` and the `NEW-tumble.c:overflow` xfail cases) --
-   must return a status that says what happened, so that we can tell a
-   request that failed cleanly from one that aborted.  The rule: a request
-   validates everything (client input, addresses, overflow, address-space
-   limits) before it changes any state, and reports failure to the client
-   from that phase; the `do*` functions are already `&&` chains with a
-   mostly read-only prefix.  A failure after state has started to change
-   is an internal error and aborts (the checkpoint makes that safe).
-   Decide per condition which side it is on; client input is never
-   checked with `assert()`.  The mechanism exists (`headers/xuerror.h`):
-   such errors use `xu_fail(code, ...)`, and a request handler marks its
-   phases with `xu_readphase()` / `xu_changephase()`; unmarked requests
-   (INSERT, COPY, REARRANGE, DELETEVSPAN, XACCOUNT, OPEN, CLOSE, QUIT) are
-   entirely "change phase", so `xu_fail()` aborts in them.  Each FALSE
-   return of a `do*` function, answered with code 7 ("failed, not
-   classified": `failed()` in `src/fns.c`), becomes an `xu_fail()` with its
-   proper code (not found, not permitted,
-   bad input, ...) in the read phase, or an internal error after it; the
-   `gerror()`s clients can reach (`do1.c` createnewversion, the
-   `tumble.c` note), the ignored `docopyinternal()` result (`do1.c`)
-   and the aborts on a span whose arithmetic overflows in COPY,
-   DELETEVSPAN and CREATELINK (the `do1.c` notes on `docopy()`,
-   `dodeletevspan()`, `docreatelink()`) are part of it.  Decided
-   (2026-12-27): a request is refused as soon as possible, so an address
-   with no room for its content is refused when it is allocated:
-   CREATENEWDOCUMENT and CREATENEWVERSION fail with code 2, before
-   anything changes, when the new document's address leaves fewer than 3
-   places for its content's I-addresses (doc.0.1.N, doc.0.2.N; with 16
-   places, more than 13 digits -- the 8th version in a chain from
-   1.1.0.1.0.1).  Today such documents are made, and INSERT into them
-   aborts (the `granf2.c` note), a version of 16 digits aborts while its
-   content is copied and COPY into one aborts (the `spanf1.c` note), and
-   SHOWRELATIONOF2VERSIONS of one fails with code 2 because its reply
-   writes each position as one tumbler doc.0.1.N.  Tests: a `febe` case per condition, expecting its
-   failure code; the xfail cases of the notes it fixes.  Also revisit the
-   decisions made while fixing crashes (was item 22): corrupt or
-   inconsistent `enf.enf` data aborts rather than being reported, and the
-   daemon drops a client when writing to it fails -- decide with the user
-   which become request failures.
 4. **A request log with replay**, so that requests stay durable without a
    checkpoint each (design in `docs/design/protocol-2.md`): after a request
    completes successfully and changed something, `dorequest()` appends a

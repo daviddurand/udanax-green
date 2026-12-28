@@ -150,9 +150,10 @@ request gets exactly one reply, sent once the request is over (and its
 change durable) and framed the same way: its results
 (`17:11~0.1.1.0.1.0.1~`), or, if it failed, `?CODE~MESSAGE` -- a number
 saying what kind of failure (1 bad input, 2 tumbler overflow, 3 limit,
-4 not found, 5 not permitted, 6 unknown request, 7 not classified yet;
-`docs/protocol.md` section 1) and
-a message for people (`16:?6~no request 99`).  The debugging requests
+4 not found, 5 not permitted, 6 unknown request; `docs/protocol.md`
+section 1, each request's in `docs/operations.md`) and
+a message for people (`16:?6~no request 99`).  A request that fails has
+changed nothing: each checks everything before its first change.  The debugging requests
 (SETDEBUG, SHOWENFILADES, ...) are xumain's only.  An I-address argument
 (a document, link or account) may be given relative to the session's base
 address: `+` and the digits to append, so that with the base 1.1.0.1 (the
@@ -201,7 +202,7 @@ An unknown setting, a value of the wrong type or out of range, or a bad
 line stops the program with a message (exit status 2).  Crums are allocated
 in slabs, one per node read from disk, so freeing a node is one `free()`.  During
 a request crum memory grows as needed (up to `crum_max`; a request that
-needs more fails, or aborts once it has changed something); after each
+needs more fails, or aborts if it has already changed something); after each
 request, if crum memory exceeds the budget, the grim reaper frees crums --
 all of them written by then -- down to `crum_low_water` percent of it, a
 node (a crum's sons, or a document's whole POOM) at a time, the least

@@ -199,9 +199,6 @@ is to fix each (line numbers as in `docs/KNOWN_BUGS.md` on that date):
 
 | Note | Fixed by |
 |---|---|
-| `do1.c:236`, `tumble.c:681` (`gerror()` / abort reachable from clients) | TODO 3 |
-| `do1.c:250` (`docopyinternal()` result ignored) | TODO 3 |
-| `bert.c:339` (CLOSE of a document that is not open succeeds; found with TODO 50) | TODO 3 |
 | `bed.c:115` (edit log's unchecked `fopen()`) | TODO 4 (the edit log goes) |
 | `socketbe.c:255` (bert keyed by player slot) | TODO 52 |
 | `bed.c:252`, `socketbe.c:303` (signal handlers) | TODO 52 |

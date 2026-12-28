@@ -344,7 +344,8 @@ the wrong kind is refused with `xu_refuse()` (section 3 of
 |---|---|---|---|
 | any tumbler | well formed (FEBE: no first digit 0) | `gettumbler()` | 1 |
 | any I-address (documents, links, the base, V-spec documents, I-span starts, ...) | `isvalidiaddress` | `iaddressarg()` (in `getisa()`) | 1 |
-| an account or node: XACCOUNT, CREATENODE_OR_ACCOUNT | an IA of at most 2 fields, not zero | `accountarg()` | 1 |
+| the account of XACCOUNT (the daemon's login) | an IA of exactly 2 fields, node.0.account | `loginaccountarg()` | 1 |
+| an account or node: CREATENODE_OR_ACCOUNT | an IA of at most 2 fields, not zero | `accountarg()` | 1 |
 | a document to make addresses under: INSERT, CREATELINK, CREATENEWVERSION | an IA of at most 3 fields, not zero | `documentarg()` | 1 |
 | the V-position of INSERT and COPY | a VP of exactly two digits | `vpositionarg()` | 1 |
 | an I-span / a V-span | start IA / VP, width ID / VD and not negative, end (start + width) IA / VP | `spanarg()` | 1 |
@@ -356,8 +357,8 @@ under an account of at most two fields has at most three, and its atoms
 document's fields.  Without them an account set to a document's address
 would make documents that are the prefixes of that document's atom
 addresses, with atoms of four zeros (`docs/history/tumblers.md`).  The cuts of REARRANGE are checked by
-`rearrangecutsok()` (`do1.c`; code 7), the widths of a COPY's or
-CREATELINK's I-spans by `ispanwidthsok()` (one-story; code 7).  The cases
+`rearrangecutsok()` (`do1.c`; code 1), the widths of a COPY's or
+CREATELINK's I-spans by `checkispanwidths()` (one-story; code 1).  The cases
 are in `tests/unit/data/engine.txt` (scenario `tumbler-argument-kinds`).
 
 ### 7.3 Assertions
