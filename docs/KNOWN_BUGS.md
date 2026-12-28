@@ -24,11 +24,18 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
+| Overflow / silent truncation | 1 |
 | Server robustness / security | 16 |
 | Error handling / crash consistency | 9 |
 | Undefined arithmetic | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **27** |
+| **Total** | **28** |
+
+## Overflow / silent truncation (1)
+
+Results that need more digits than a tumbler holds (NPLACES = 11) are cut short without an error, so different values can collide.
+
+- `src/tumble.c:864` -- neither check of the non-zero case below is made here (found by -Wsign-conversion): a negative n is stored as a wrapped digit (0 + -1 gives the digit 2^32 - 1, an invalid tumbler, where 1.1 + -2 is an overflow), and a...
 
 ## Server robustness / security (16)
 
@@ -48,7 +55,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/socketbe.c:261` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
 - `src/socketbe.c:282` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (XACCOUNT, new_players()) is taken as is, so anyone who can reach the port can act as any account -...
 - `src/socketbe.c:309` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
-- `src/tumble.c:879` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
+- `src/tumble.c:886` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:104` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
 ## Error handling / crash consistency (9)

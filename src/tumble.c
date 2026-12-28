@@ -861,6 +861,13 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
     register INT idx;
 
     if (iszerotumbler(aptr)) {
+        /* REVIEW(c17): neither check of the non-zero case below is made
+           here (found by -Wsign-conversion): a negative n is stored as a
+           wrapped digit (0 + -1 gives the digit 2^32 - 1, an invalid
+           tumbler, where 1.1 + -2 is an overflow), and a negative shift
+           gives a positive exponent (also invalid) instead of failing like
+           "a level above the first place".  No caller is known to pass
+           either with a zero t. */
         tumblerclear(cptr);
         cptr->exp = -rightshift;
         cptr->mantissa[0] = bint;
