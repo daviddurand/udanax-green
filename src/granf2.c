@@ -85,9 +85,8 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
        changed yet.  Such documents are easy to make: CREATENEWVERSION of a
        version of a version ... -- with NPLACES 16 the 8th version in a
        chain from 1.1.0.1.0.1 has 14 digits -- and they can never hold text
-       (nor links, doc.0.2.N).  Either the address allocation should refuse
-       documents without room for their content, or INSERT should fail
-       cleanly. */
+       (nor links, doc.0.2.N).  Decided: the allocation refuses such
+       addresses, before anything changes (docs/TODO.md item 3). */
     if (!findisatoinsertgr((typecuc *)fullcrumptr, hintptr, &lsa))
         return (FALSE);
     movetumbler(&lsa, &spanorigin);

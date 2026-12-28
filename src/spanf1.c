@@ -26,9 +26,9 @@ bool insertspanf(typetask *taskptr, typespanf spanfptr, typeisa *isaptr, typespo
        16) allocates the version and inserts its orgl, then aborts here
        while copying the content into it (a version of an empty document
        succeeds, and then COPY into it aborts here).  As for INSERT (the
-       note in inserttextgr(), granf2.c), the allocation should refuse
-       document addresses without room for their content, or the request
-       should fail before it changes anything. */
+       note in inserttextgr(), granf2.c), the allocation is to refuse
+       document addresses without room for their content (decided,
+       docs/TODO.md item 3). */
     prefixtumbler(isaptr, spantype, &crumorigin.dsas[ORGLRANGE]);
     tumblerclear(&crumwidth.dsas[ORGLRANGE]);
     clear(&linfo, sizeof(linfo));
