@@ -38,7 +38,11 @@ permanent: a removed note or question leaves a gap.
    costs the brother's sons) or a new one, with `makeroomonleftnd()` and
    `setwispupwards()` each -- the pattern TODO 39 removed from the cuts
    themselves.  Rarely reached now (a cut no longer adds sons to the crum
-   it cuts, only one to its father per level and knife), so left alone;
+   it cuts, only one to its father per level and knife): only a crum that
+   was over-full before the cut gets there, and 12,750 random edits under
+   five settings (fan-outs of 3 and 4, a small crum budget) never made
+   one (TODO 18, 2026-12-27).  `engine-versions.txt` reaches it by
+   lowering `test.max_sons` after building wide trees.  So left alone;
    `peeloffcorrectson()` could also put a son into a brother on the other
    side of a cut, which the fixed-point loops (`cutsons()`,
    `makecutsnd()`) then cut again.
@@ -169,6 +173,41 @@ permanent: a removed note or question leaves a gap.
     - TODO 31 (the spanfilade only grows, so FINDDOCSCONTAINING and the
       link searches also see content that has been deleted) is unchanged.
 
+## From TODO 18 (engine tests), 2026-12-27
+
+17. **How deep versions can go.**  A version of D is D.N, so each
+    version in a chain adds a digit: with 16 places the chain from
+    1.1.0.1.0.1 has room for 9 versions with content.  Documents of more
+    than 13 digits (the 8th version on) cannot take new text, whose
+    I-addresses doc.0.1.N do not fit (an INSERT aborts: the note in
+    `inserttextgr()`, `src/granf2.c`), a document of 16 digits can hold
+    no content at all (its spanfilade key 4.doc does not fit: the note in
+    `insertspanf()`, `src/spanf1.c`), and SHOWRELATIONOF2VERSIONS of a
+    document of more than 13 digits with common content fails with code 2,
+    since its reply writes each position as one tumbler doc.0.1.N.  Wider
+    tumblers (`PLACES`, up to 32) move the limits; protocol 2 could send
+    a document and a position separately.
+
+18. **Paths no request takes.**  `retrieve()` of a POOM or the spanfilade
+    (`findcbcnd()`, `src/retrie.c`): its only caller is `isaexistsgr()`,
+    on the granfilade.  The homedoc restriction of
+    `retrieverestricted()`: no caller passes one, and a document's POOM
+    could not use it anyway -- its crums all have homedoc 0, because
+    INSERT, COPY and CREATENEWVERSION insert content as I-spans; only a
+    link's POOM records the document each piece came from.
+    `takenephewnd()` (`src/recombine.c`): `ishouldbother()` lets
+    `takeovernephewsnd()` run only when the two brothers fit together,
+    so it always eats the whole brother.  The non-apex branch of
+    `makecutsdownnd()` (`src/ndcuts.c`): it is called on the apex only.
+    The first two are tested through driver ops (`retrievend`,
+    `retrieverestricted` in `engine.txt`).
+
+19. **A sonless upper crum does not occur.**  The `retr` fix in
+    `findcbcnd()` (it was uninitialized when the father had no sons)
+    cannot be shown: every POOM keeps a bottom crum, of zero width when
+    the document is empty or emptied, so no upper crum is ever sonless
+    when a search reaches it.
+
 ## Protocol and server bugs: where the plan fixes them, 2026-12-27
 
 The `REVIEW(c17)` notes in the protocol, front-end and daemon code, and the
@@ -203,7 +242,8 @@ and not part of the protocol; and the informational
 ## Open questions
 
 Decisions still to be made, raised by the notes above (questions 1 to 6
-come from the TODO 39 section, 7 to 9 from the TODO 40 section).
+come from the TODO 39 section, 7 to 9 from the TODO 40 section, 10 and
+11 from the TODO 18 section).
 
 1. **Should recombine read reaped sons in to merge fragments?**  The
    costs and savings are in note 1.  Always, never, or only when the
@@ -231,3 +271,10 @@ come from the TODO 39 section, 7 to 9 from the TODO 40 section).
 9. **Is SHOWRELATIONOF2VERSIONS's cost acceptable** (note 15), or should
    it look up one version's pieces in the other's POOM by I-span instead
    of comparing every pair of pieces?
+10. **Should address allocation refuse documents without room for their
+    content** (note 17) -- CREATENEWVERSION and CREATENEWDOCUMENT failing
+    with code 2 beyond NPLACES - 3 digits -- or should only the requests
+    that run out of room fail (cleanly, with TODO 3)?
+11. **Keep or remove the paths no request takes** (note 18): the POOM
+    branch of `retrieve()`, the homedoc restriction, `takenephewnd()`,
+    the non-apex branch of `makecutsdownnd()`?

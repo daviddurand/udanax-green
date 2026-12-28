@@ -273,14 +273,6 @@ into Xanadu's directory, never referenced in place.
 
 ## Tests
 
-18. **Engine-level tests** for the code that is still untested: many
-    versions of one document, and the 2D enfilade cutting and retrieval
-    paths beyond what editing exercises (`ndcuts.c`, `retrie.c` -- two
-    fixes there have no test).  Writing and reading enfilades on disk,
-    rearrangement, insert, delete, copy and SHOWRELATIONOF2VERSIONS are
-    covered by `tests/unit/data/engine-edit.txt` and `engine-disk.txt`;
-    links and the spanfilade (CREATELINK, FOLLOWLINK, FINDLINKS...,
-    FINDDOCSCONTAINING, RETRIEVEENDSETS) by `engine-links.txt`.
 19. **Protocol-level tests** (`docs/design/protocol-2.md`): a small C client
     in `tests/protocol/` (no engine code linked, so it builds wherever
     `make check` runs, Docker included) and data files of sessions, one or

@@ -20,6 +20,7 @@ Requires GNU Make and a C17 compiler (clang or gcc).
     make check           # build, then run the smoke tests and unit tests
     make unit            # build and run only the unit tests (tests/unit/)
     make sanitize        # 'make check' built with -fsanitize=address,undefined
+    make coverage        # the unit tests with clang's source coverage: report for src/
     make WORD_BITS=64    # 64-bit INT
     make PLACES=11       # tumblers of 11 digits (default 16)
     make BLOCKSIZE=4096  # 4 KB disk blocks (default 2048)
@@ -36,7 +37,7 @@ Requires GNU Make and a C17 compiler (clang or gcc).
 
 Each configuration builds into its own directory,
 `build/w<WORD_BITS>-a<ADDRESS_BITS|native>/` (with `-p<PLACES>` unless
-`PLACES` is 16, `-b<BLOCKSIZE>` unless `BLOCKSIZE` is 2048, a `-san` suffix for `SANITIZE=1`, which `make sanitize` sets, and `-d<DEBUG>-c<CHECK>` unless
+`PLACES` is 16, `-b<BLOCKSIZE>` unless `BLOCKSIZE` is 2048, a `-san` suffix for `SANITIZE=1`, which `make sanitize` sets, `-cov` for `COVERAGE=1`, which `make coverage` sets, and `-d<DEBUG>-c<CHECK>` unless
 both are `all`), so they can coexist.
 
 ### Debugging output and consistency checks

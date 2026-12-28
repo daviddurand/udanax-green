@@ -1,6 +1,6 @@
 # Test-data generators
 
-Python 3 scripts that write three of the engine-test data files from a
+Python 3 scripts that write four of the engine-test data files from a
 model of the edits (where each character of the text ends up), so that
 the expected FEBE replies are computed rather than copied from the
 engine:
@@ -10,10 +10,15 @@ engine:
 | `gen_engine_edit.py [STAGE]` | `tests/unit/data/engine-edit.txt` | `edit_cases.py` (+ `edit_extra.txt`, hand-written scenarios kept verbatim) | `edit_header.txt` |
 | `gen_engine_disk.py` | `tests/unit/data/engine-disk.txt` | `disk_cases.py` (its last scenario is hand-written) | `disk_header.txt` |
 | `gen_engine_crash.py` | `tests/unit/data/engine-crash.txt` | `crash_cases.py` (`NMAX` in the environment: crash points per request, default 6; `NMAXSMALL` for the scenarios with a tiny space map, default 13) | `crash_header.txt` |
+| `gen_engine_versions.py` | `tests/unit/data/engine-versions.txt` | the script itself (hand-designed scenarios and random ones with fixed seeds) | in the script |
 
 `model.py` holds what they share: the test text (the first paragraph of
 `docs/tumblers.md` section 3), escaping for the data files, and a model
-of REARRANGE.  Each script writes the file in place, or to the `.txt`
+of REARRANGE.  `gen_engine_versions.py` has a model of its own: every
+document's text as atoms with their I-addresses, from which it checks
+the text after each INSERT, DELETEVSPAN, REARRANGE, COPY and
+CREATENEWVERSION, `retrieve()` of the POOM (positions to I-addresses and
+back), and SHOWRELATIONOF2VERSIONS.  Each script writes the file in place, or to the `.txt`
 path given as its last argument.  Run from anywhere:
 
     python3 tools/testgen/gen_engine_crash.py
