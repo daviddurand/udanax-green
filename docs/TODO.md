@@ -50,7 +50,18 @@ every changing request, with no disk writes in the middle of a request
    `tumble.c` note), the ignored `docopyinternal()` result (`do1.c`)
    and the aborts on a span whose arithmetic overflows in COPY,
    DELETEVSPAN and CREATELINK (the `do1.c` notes on `docopy()`,
-   `dodeletevspan()`, `docreatelink()`) are part of it.  Tests: a `febe` case per condition, expecting its
+   `dodeletevspan()`, `docreatelink()`) are part of it.  Decided
+   (2026-12-27): a request is refused as soon as possible, so an address
+   with no room for its content is refused when it is allocated:
+   CREATENEWDOCUMENT and CREATENEWVERSION fail with code 2, before
+   anything changes, when the new document's address leaves fewer than 3
+   places for its content's I-addresses (doc.0.1.N, doc.0.2.N; with 16
+   places, more than 13 digits -- the 8th version in a chain from
+   1.1.0.1.0.1).  Today such documents are made, and INSERT into them
+   aborts (the `granf2.c` note), a version of 16 digits aborts while its
+   content is copied and COPY into one aborts (the `spanf1.c` note), and
+   SHOWRELATIONOF2VERSIONS of one fails with code 2 because its reply
+   writes each position as one tumbler doc.0.1.N.  Tests: a `febe` case per condition, expecting its
    failure code; the xfail cases of the notes it fixes.  Also revisit the
    decisions made while fixing crashes (was item 22): corrupt or
    inconsistent `enf.enf` data aborts rather than being reported, and the
