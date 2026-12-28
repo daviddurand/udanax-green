@@ -340,7 +340,7 @@ void myopen(typetask *taskptr) {
     tumbler t, newt;
     INT type, mode;
 
-    xu_readphase(); /* until doopen() (a new version, a bert entry) */
+    xu_readphase(); /* until doopen() changes bert or makes a version */
     if (!getopen(taskptr, &t, &type, &mode)) {
         malformed(OPEN);
         return;
@@ -352,7 +352,6 @@ void myopen(typetask *taskptr) {
        account has an orgl, like a document, and can be opened.) */
     if (fetchorglgr(granf, &t) == NULL)
         xu_fail(XU_ENOTFOUND, "OPEN: no such document");
-    xu_changephase();
     /* type and mode are in range (openarg()), so the casts keep them */
     if (doopen(taskptr, &t, &newt, (int)type, (int)mode, user))
         putopen(taskptr, &newt);

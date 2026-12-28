@@ -17,18 +17,15 @@ bool insertspanf(typetask *taskptr, typespanf spanfptr, typeisa *isaptr, typespo
     tumbler lstream, lwidth;
     type2dbottomcruminfo linfo; /*zzz 2dinfo ? fix ? 5/27/84 -----*/
 
-    /* REVIEW(c17): the spanfilade key is spantype.isa, one digit longer
-       than the document's address, so a document of NPLACES digits can
-       hold no content: prefixtumbler() calls xu_fail(XU_EOVERFLOW), always
-       in a change phase, so the backend aborts.  Such documents are made
-       without complaint: CREATENEWVERSION of a document of NPLACES - 1
-       digits (the 10th version in a chain from 1.1.0.1.0.1 with NPLACES
-       16) allocates the version and inserts its orgl, then aborts here
-       while copying the content into it (a version of an empty document
-       succeeds, and then COPY into it aborts here).  As for INSERT (the
-       note in inserttextgr(), granf2.c), the allocation is to refuse
-       document addresses without room for their content (decided,
-       docs/TODO.md item 3). */
+    /* Fixed: the spanfilade key is spantype.isa, one digit longer than the
+       document's address, so a document of NPLACES digits could hold no
+       content: prefixtumbler() called xu_fail(XU_EOVERFLOW), always in a
+       change phase, and the backend aborted -- in CREATENEWVERSION of a
+       document of NPLACES - 1 digits, after the version's orgl was
+       inserted, while its content was copied, or in a COPY into an empty
+       such version.  A document with fewer than 3 places left for its
+       content is refused when it is allocated (createorglgr(), granf2.c),
+       so isa has at most NPLACES - 3 digits here. */
     prefixtumbler(isaptr, spantype, &crumorigin.dsas[ORGLRANGE]);
     tumblerclear(&crumwidth.dsas[ORGLRANGE]);
     clear(&linfo, sizeof(linfo));

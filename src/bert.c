@@ -274,6 +274,10 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
     /* Fixed: returned success without setting *newtp, so myopen() sent an
        uninitialized tumbler back.  With no access check the document opened
        is the one asked for. */
+    /* The changes (a bert entry, a new version) come after every check, so
+       an OPEN that fails changes nothing: docreatenewversion() enters the
+       change phase once the version's address is known (createorglgr()),
+       and xu_changephase() is called before each bert change. */
     if (type == NOBERTREQUIRED) {
         tumblercopy(tp, newtp);
         return 1;
@@ -290,6 +294,7 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
     openState = checkforopen(tp, type, connection);
 
     if (openState == 0) {
+        (void)xu_changephase();
         addtoopen(tp, connection, FALSE, type);
         tumblercopy(tp, newtp);
         return 1;
@@ -302,6 +307,7 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
                 addtoopen(newtp, connection, TRUE, type);
             }
             else if (type != WRITEBERT && openState != WRITEBERT) {
+                (void)xu_changephase();
                 incrementopen(tp, connection);
                 tumblercopy(tp, newtp);
             }
@@ -315,6 +321,7 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
                 return 0;
             }
             else {
+                (void)xu_changephase();
                 incrementopen(tp, connection);
                 tumblercopy(tp, newtp);
                 return 1;

@@ -905,13 +905,14 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
        (e.g. makegappm() steps 1.5 to 2.5 with -1) as long as the place it
        names exists; one that would go above the first place is an error, like
        one beyond the last. */
-    /* REVIEW(c17): this gerror() aborts the whole process, and it is reachable
-       from client requests: allocating an address deeper than NPLACES digits
-       (e.g. a version of a version of a document, or a sub-account, under the
-       default account) kills the multi-user daemon instead of failing the one
-       request.  It is now an xu_fail(): for the requests that allocate
-       addresses it happens in the read phase and reaches the dispatcher,
-       which still aborts for now (docs/TODO.md item 3). */
+    /* Fixed: this was a gerror(), which aborted the whole process, and it
+       was reachable from client requests: allocating an address deeper than
+       NPLACES digits (e.g. a version of a version of a document, or a
+       sub-account, under the default account) killed the multi-user daemon
+       instead of failing the one request.  It is an xu_fail(), and every
+       request that allocates addresses does so in its read phase
+       (createorglgr(), inserttextgr(), doopen()), so it is a failure reply
+       with code 2. */
     if (idx + rightshift >= NPLACES || idx + rightshift < 0) {
 #if DEBUG_TUMBLER
         dumptumbler(aptr);
