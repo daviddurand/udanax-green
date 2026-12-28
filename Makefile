@@ -48,10 +48,14 @@
 #   all (default)  build all three programs
 #   check          build, then run the smoke tests and the unit tests
 #   unit           build and run the data-driven unit tests (tests/unit/)
-#   check-all      check, WORD_BITS=64 check and sanitize at once (their
+#   check-all      check, WORD_BITS=64 check, sanitize and analyze (both
+#                  word sizes, and DEBUG=none CHECK=none) at once (their
 #                  output in turn); KNOWN_BUGS_OK is passed through.
 #                  The tests of each check also run concurrently
 #                  (tests/parallel.sh; XU_JOBS=1 runs them one at a time).
+#   analyze        clang's static analyzer (clang --analyze) over src/ and
+#                  tests/unit/ with this configuration's flags; fails on
+#                  any finding.  ANALYZER=... names another clang.
 #   sanitize       'make check' with SANITIZE=1 (AddressSanitizer and
 #                  UndefinedBehaviorSanitizer)
 #   coverage       run the unit tests (with the engine reruns) built with
@@ -250,7 +254,7 @@ UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o \
 # Rules
 # ---------------------------------------------------------------------------
 
-.PHONY: all check check-all unit sanitize coverage covreport check-linux check32 check-be compdb known-bugs operations format clean-config clean distclean
+.PHONY: all check check-all unit sanitize analyze coverage covreport check-linux check32 check-be compdb known-bugs operations format clean-config clean distclean
 .DELETE_ON_ERROR:
 
 all: $(PROGRAMS)
@@ -366,14 +370,38 @@ endif
 sanitize:
 	$(MAKE) SANITIZE=1 check
 
-# The three local configurations of "before committing code" (CLAUDE.md) at
-# once: check, WORD_BITS=64 check and sanitize, each in its own build
-# directory, their output printed in turn.  KNOWN_BUGS_OK is passed through.
+# clang's static analyzer over every source and unit-test file, with this
+# configuration's flags (WORD_BITS, DEBUG, CHECK, ...), the files analyzed
+# concurrently (tests/parallel.sh).  Any finding fails the target; its
+# path is printed.  A false positive is answered in the code -- an assert()
+# of the invariant the analyzer could not see, or a clearer construction --
+# not by a suppression list.
+ANALYZER ?= clang
+analyze:
+	@mkdir -p $(BUILD_DIR)
+	@for f in $(SRC_DIR)/*.c $(UNIT_DIR)/*.c; do \
+	    echo "$(ANALYZER) --analyze -Xanalyzer -analyzer-output=text $(CPPFLAGS) -I$(UNIT_DIR) $(CSTD) -o /dev/null $$f"; \
+	done | sh tests/parallel.sh >$(BUILD_DIR)/analyze.log 2>&1; \
+	n=$$(grep -c ': warning:' $(BUILD_DIR)/analyze.log); \
+	if [ "$$n" -ne 0 ] || grep -q ': error:' $(BUILD_DIR)/analyze.log; then \
+	    cat $(BUILD_DIR)/analyze.log; \
+	    echo "FAIL: $(ANALYZER) --analyze ($(BUILD_DIR)): $$n finding(s)"; exit 2; \
+	fi; \
+	echo "PASS: $(ANALYZER) --analyze ($(BUILD_DIR)): no findings"
+
+# The local configurations of "before committing code" (CLAUDE.md) at once:
+# check, WORD_BITS=64 check and sanitize, each in its own build directory,
+# and the static analyzer with both word sizes and with DEBUG=none
+# CHECK=none; their output printed in turn.  KNOWN_BUGS_OK is passed
+# through.
 check-all:
 	@printf '%s\n' \
 	    "$(MAKE) --no-print-directory check KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
 	    "$(MAKE) --no-print-directory WORD_BITS=64 check KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
 	    "$(MAKE) --no-print-directory sanitize KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
+	    "$(MAKE) --no-print-directory analyze" \
+	    "$(MAKE) --no-print-directory WORD_BITS=64 analyze" \
+	    "$(MAKE) --no-print-directory DEBUG=none CHECK=none analyze" \
 	| sh tests/parallel.sh
 
 # Source coverage of the unit tests: every driver on its data files, the
