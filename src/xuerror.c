@@ -24,7 +24,6 @@ static const char *const statusnames[] = {
     [XU_ENOTFOUND] = "not found",
     [XU_EDENIED] = "not permitted",
     [XU_EUNKNOWN] = "unknown request",
-    [XU_EFAILED] = "failed",
 };
 
 const char *xu_statusname(xu_status code) {
@@ -192,8 +191,8 @@ static void readphasecleanup(void) {
  * reply per request.  The reply is the handler's when it ran to its end
  * without refusing; the failure reply -- the code and message given to
  * xu_refuse() or xu_fail() -- when getrequest() rejected the request, the
- * handler refused it (xu_refuse(): malformed arguments, a do*() function
- * that returned FALSE) or xu_fail() was called in its read phase.  An
+ * handler refused it (xu_refuse(): malformed arguments) or xu_fail() was
+ * called in its read phase.  An
  * xu_fail() in the change phase, gerror() or a failed assert() aborts.  A
  * request that changed anything is checkpointed before its reply is sent
  * (docs/storage.md 2.10), so that a reply means the change is durable; then

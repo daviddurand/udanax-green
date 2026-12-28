@@ -15,17 +15,20 @@
 
 /*
  * A handler answers with its put*() function when the request succeeds.
- * Otherwise it refuses the request (xu_refuse(), dorequest() sends the
- * failure reply): code 1 when its get*() function finds the arguments
- * malformed, code 7 when its do*() function returns FALSE (TODO 3 will give
- * those failures their own codes).
+ * When its get*() function finds the arguments malformed it refuses the
+ * request (xu_refuse(), code 1; dorequest() sends the failure reply).  Its
+ * do*() function checks everything else before it changes anything and
+ * fails the request with xu_fail() and the code (headers/xuerror.h), so
+ * once the arguments are parsed it returns TRUE: FALSE is an internal
+ * error (failed()).
  */
 static void malformed(INT request) {
     xu_refuse(XU_EINPUT, "%s: malformed arguments", requestname(request));
 }
 
-static void failed(INT request) {
-    xu_refuse(XU_EFAILED, "%s failed", requestname(request));
+_Noreturn static void failed(INT request) {
+    fprintf(stderr, "%s: ", requestname(request));
+    gerror("the do*() function returned FALSE after its checks\n");
 }
 
 void finddocscontaining(typetask *taskptr) {
