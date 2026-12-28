@@ -835,6 +835,113 @@ static bool op_height(char **in, char **out) {
     return TRUE;
 }
 
+/* ---------------- 2D retrieval (src/retrie.c) ---------------- */
+
+/* The POOM of the document whose address (as in tumbler.txt) is s. */
+static typecuc *docpoom(const char *s) {
+    tumbler doc;
+    typecuc *apex;
+
+    if (!engineup) {
+        tl_fail("a POOM before init");
+        return NULL;
+    }
+    if (!tl_parse_tumbler(s, &doc))
+        return NULL;
+    if (!(apex = (typecuc *)fetchorglgr(&task, granf, &doc)))
+        tl_fail("no orgl at %s", s);
+    return apex;
+}
+
+/* A list of POOM contexts as "none" or "V/I/W/HOME;..." (V- and I-start,
+   V-width, the bottom crum's homedoc), in list order. */
+static void fmtcontexts(typecontext *c, char *buf, size_t size) {
+    char v[200], i[200], w[200], h[200];
+    size_t n = 0;
+
+    buf[0] = '\0';
+    if (!c)
+        snprintf(buf, size, "none");
+    for (; c && n < size; c = c->nextcontext) {
+        n += (size_t)snprintf(
+            buf + n, size - n, "%s%s/%s/%s/%s", n ? ";" : "",
+            tl_fmt_tumbler(&c->totaloffset.dsas[V], v, sizeof(v)),
+            tl_fmt_tumbler(&c->totaloffset.dsas[I], i, sizeof(i)),
+            tl_fmt_tumbler(&c->contextwid.dsas[V], w, sizeof(w)),
+            tl_fmt_tumbler(&((type2dcontext *)c)->context2dinfo.homedoc, h, sizeof(h)));
+    }
+}
+
+static bool want_contexts(const char *what, typecontext *c, const char *expect) {
+    char got[8192];
+
+    fmtcontexts(c, got, sizeof(got));
+    contextfree(c);
+    if (strcmp(got, expect)) {
+        tl_fail("%s: got %s, expected %s", what, got, expect);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* retrievend DOC v|i ADDRESS OUT: retrieve() in the document's POOM (its
+   SPAN/POOM branch, findcbcnd(), which no request uses) finds the bottom
+   crum whose V- (v) or I-extent (i) contains ADDRESS; OUT is the address
+   it maps ADDRESS to in the other dimension, or "none". */
+static bool op_retrievend(char **in, char **out) {
+    typecuc *apex;
+    typecontext *c;
+    tumbler address, other;
+    INT index, n;
+    char got[200];
+
+    if (!(apex = docpoom(in[0])) || !tl_parse_tumbler(in[2], &address))
+        return FALSE;
+    if (!strcmp(in[1], "v"))
+        index = V;
+    else if (!strcmp(in[1], "i"))
+        index = I;
+    else {
+        tl_fail("dimension %s: v or i", in[1]);
+        return FALSE;
+    }
+    if (!(c = retrieve(apex, &address, index)))
+        snprintf(got, sizeof(got), "none");
+    else {
+        n = tumblerintdiff(&address, &c->totaloffset.dsas[index]);
+        tumblerincrement(&c->totaloffset.dsas[index == V ? I : V], 0, n, &other);
+        tl_fmt_tumbler(&other, got, sizeof(got));
+        contextfree(c);
+    }
+    return want_str("retrieve", got, strlen(got), out[0]);
+}
+
+/* retrieverestricted DOC VSTART VWIDTH HOMEDOC OUT: retrieverestricted()
+   in the document's POOM: the bottom crums within the V-span (- -: all)
+   whose homedoc is HOMEDOC (-: any; no request asks for one), as
+   fmtcontexts() writes them. */
+static bool op_retrieverestricted(char **in, char **out) {
+    typecuc *apex;
+    typespan vspan, *vspanptr = NULL;
+    tumbler home, *homeptr = NULL;
+
+    if (!(apex = docpoom(in[0])))
+        return FALSE;
+    memset(&vspan, 0, sizeof(vspan));
+    if (strcmp(in[1], "-")) {
+        if (!tl_parse_tumbler(in[1], &vspan.stream) || !tl_parse_tumbler(in[2], &vspan.width))
+            return FALSE;
+        vspanptr = &vspan;
+    }
+    if (strcmp(in[3], "-")) {
+        if (!tl_parse_tumbler(in[3], &home))
+            return FALSE;
+        homeptr = &home;
+    }
+    return want_contexts("retrieverestricted",
+                         retrieverestricted(apex, vspanptr, V, NULL, I, homeptr), out[0]);
+}
+
 /* A request that writes to enf.enf (as the reaper used to, mid-request). */
 static void wr_request(typetask *taskptr) {
     (void)taskptr;
@@ -963,6 +1070,8 @@ static const tl_op ops[] = {
     {"crummemory", 1, 0, op_crummemory},
     {"height", 2, 0, op_height},
     {"writeinrequest", 0, 0, op_writeinrequest},
+    {"retrievend", 3, 1, op_retrievend},
+    {"retrieverestricted", 4, 1, op_retrieverestricted},
     {NULL, 0, 0, NULL},
 };
 

@@ -12,7 +12,9 @@
 #
 # OPERATIONS
 #   set KEY=VALUE            change a setting (as -o KEY=VALUE, settings.h),
-#                            e.g. memory.crum_budget; before init
+#                            e.g. memory.crum_budget; before init (except
+#                            test.max_sons, which may be lowered later to
+#                            make the crums already built over-full)
 #   badset KEY=VALUE         the setting must be rejected
 #   ealloc COUNT SIZE        COUNT ealloc(SIZE)s before any crum exists
 #                            (nothing to reap: core must be grabbed)
@@ -99,6 +101,20 @@
 #                            returns RESULT (ok or a code), or it aborts.
 #                            PHASE outside / after: xu_fail() with no
 #                            request running (after: one that failed)
+#   retrievend DOC v|i ADDRESS OUT
+#                            retrieve() in the POOM of DOC (an address as
+#                            above, e.g. 1.1.0.1.0.1): its SPAN/POOM branch,
+#                            findcbcnd(), which no request uses, finds the
+#                            bottom crum whose V- (v) or I-extent (i)
+#                            contains ADDRESS; OUT is the address it maps
+#                            ADDRESS to in the other dimension, or none
+#   retrieverestricted DOC VSTART VWIDTH HOMEDOC OUT
+#                            retrieverestricted() in the POOM of DOC (a
+#                            document or a link): the bottom crums within
+#                            the V-span (- -: all) whose homedoc is HOMEDOC
+#                            (-: any; no request restricts by homedoc), as
+#                            V/I/W/HOME (V- and I-start, V-width, homedoc)
+#                            joined by ';' in V order, or none
 
 # ---------------------------------------------------------- the allocator
 
@@ -267,6 +283,71 @@ end
 scenario create-account
     init
     febe 38~0.1.1.0.2~ 38~0.1.1.0.2~
+end
+
+# ------------------------------------------- 2D retrieval (src/retrie.c)
+
+# retrieve() of a POOM (findcbcnd()), which no request uses: D2 is "abc"
+# typed (D2.0.1.1 to 3), "world" copied from D1 "hello world" (D1.0.1.7
+# to 11) at 1.4, and "XY" typed at 1.9 (D2.0.1.4 and 5): three crums.  A
+# crum holds its left border, not its right one; positions past the text
+# or before it, and I-addresses D2 does not show, find nothing.  (Many
+# more cases, in trees of several levels, in engine-versions.txt.)
+scenario retrieve-in-a-poom
+    init
+    febe 11~|11~|11~ 11~0.1.1.0.1.0.1~11~0.1.1.0.1.0.2~11~0.1.1.0.1.0.3~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld~|35~0.1.1.0.1.0.2~2~1~|0~0.1.1.0.1.0.2~0.1.1~1~t3~abc~ 35~0.1.1.0.1.0.1~0~35~0.1.1.0.1.0.2~0~
+    febe 2~0.1.1.0.1.0.2~0.1.4~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~|0~0.1.1.0.1.0.2~0.1.9~1~t2~XY~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.10~ 2~0~5~1~t10~abcworldXY
+    retrievend 1.1.0.1.0.2 v 1.1 1.1.0.1.0.2.0.1.1
+    retrievend 1.1.0.1.0.2 v 1.3 1.1.0.1.0.2.0.1.3
+    retrievend 1.1.0.1.0.2 v 1.4 1.1.0.1.0.1.0.1.7
+    retrievend 1.1.0.1.0.2 v 1.8 1.1.0.1.0.1.0.1.11
+    retrievend 1.1.0.1.0.2 v 1.9 1.1.0.1.0.2.0.1.4
+    retrievend 1.1.0.1.0.2 v 1.10 1.1.0.1.0.2.0.1.5
+    retrievend 1.1.0.1.0.2 v 1.11 none
+    retrievend 1.1.0.1.0.2 v 0.5 none
+    retrievend 1.1.0.1.0.2 v 2.1 none
+    retrievend 1.1.0.1.0.2 i 1.1.0.1.0.1.0.1.9 1.6
+    retrievend 1.1.0.1.0.2 i 1.1.0.1.0.2.0.1.2 1.2
+    retrievend 1.1.0.1.0.2 i 1.1.0.1.0.2.0.1.5 1.10
+    retrievend 1.1.0.1.0.2 i 1.1.0.1.0.1.0.1.1 none
+    retrievend 1.1.0.1.0.2 i 1.1.0.1.0.2.0.1.6 none
+    # "def" of D3 "abcdef" moved past the end, to 1.7: a gap from 1.4 to
+    # 1.6 within the POOM's extent that no crum covers
+    febe 35~0.1.1.0.1.0.3~2~1~|0~0.1.1.0.1.0.3~0.1.1~1~t6~abcdef~|3~0.1.1.0.1.0.3~3~0.1.4~0.1.7~0.1.10~ 35~0.1.1.0.1.0.3~0~3~
+    retrievend 1.1.0.1.0.3 v 1.3 1.1.0.1.0.3.0.1.3
+    retrievend 1.1.0.1.0.3 v 1.4 none
+    retrievend 1.1.0.1.0.3 v 1.6 none
+    retrievend 1.1.0.1.0.3 v 1.7 1.1.0.1.0.3.0.1.4
+    retrievend 1.1.0.1.0.3 v 1.9 1.1.0.1.0.3.0.1.6
+    retrievend 1.1.0.1.0.3 v 1.10 none
+    retrievend 1.1.0.1.0.3 i 1.1.0.1.0.3.0.1.5 1.8
+    # all of D2's text deleted
+    febe 12~0.1.1.0.1.0.2~0.1.1~1.10~ 12~
+    retrievend 1.1.0.1.0.2 v 1.1 none
+    retrievend 1.1.0.1.0.2 i 1.1.0.1.0.2.0.1.1 none
+    checktrees
+end
+
+# retrieverestricted() with a homedoc (findcbcinarea2d(), crumqualifies2d():
+# its restriction used to abort whatever it was given).  The bottom crums
+# of a link's POOM carry the document each piece of an end was made from:
+# L1 = D1.0.2.1 from D1 "hello" (V 1.1) and D2 "abc" (V 1.6), to D2 "def"
+# (V 2.1).  A document's crums carry none (content is inserted from
+# I-spans), so a restriction to a document finds nothing there.
+scenario retrieve-restricted-by-homedoc
+    init
+    febe 11~|11~ 11~0.1.1.0.1.0.1~11~0.1.1.0.1.0.2~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld~|35~0.1.1.0.1.0.2~2~1~|0~0.1.1.0.1.0.2~0.1.1~1~t6~abcdef~ 35~0.1.1.0.1.0.1~0~35~0.1.1.0.1.0.2~0~
+    febe 27~0.1.1.0.1.0.1~2~v~0.1.1.0.1.0.1~1~0.1.1~1.5~v~0.1.1.0.1.0.2~1~0.1.1~1.3~1~v~0.1.1.0.1.0.2~1~0.1.4~1.3~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    retrieverestricted 1.1.0.1.0.1.0.2.1 - - - 1.1/1.1.0.1.0.1.0.1.1/0.5/1.1.0.1.0.1;1.6/1.1.0.1.0.2.0.1.1/0.3/1.1.0.1.0.2;2.1/1.1.0.1.0.2.0.1.4/0.3/1.1.0.1.0.2
+    retrieverestricted 1.1.0.1.0.1.0.2.1 - - 1.1.0.1.0.1 1.1/1.1.0.1.0.1.0.1.1/0.5/1.1.0.1.0.1
+    retrieverestricted 1.1.0.1.0.1.0.2.1 - - 1.1.0.1.0.2 1.6/1.1.0.1.0.2.0.1.1/0.3/1.1.0.1.0.2;2.1/1.1.0.1.0.2.0.1.4/0.3/1.1.0.1.0.2
+    retrieverestricted 1.1.0.1.0.1.0.2.1 1.1 1 1.1.0.1.0.2 1.6/1.1.0.1.0.2.0.1.1/0.3/1.1.0.1.0.2
+    retrieverestricted 1.1.0.1.0.1.0.2.1 2.1 0.1 - 2.1/1.1.0.1.0.2.0.1.4/0.3/1.1.0.1.0.2
+    retrieverestricted 1.1.0.1.0.1.0.2.1 - - 1.1.0.1.0.3 none
+    retrieverestricted 1.1.0.1.0.2 - - - 1.1/1.1.0.1.0.2.0.1.1/0.6/0
+    retrieverestricted 1.1.0.1.0.2 - - 1.1.0.1.0.2 none
 end
 
 # ------------------------------------------- request checkpoints (TODO 2)
