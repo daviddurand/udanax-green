@@ -14,12 +14,17 @@ static bool inreadphase;
 static bool changing; /* the request has entered its change phase */
 static char failmessage[256];
 static xu_status failcode;
+static xu_status refusal; /* xu_refuse()'s code, XU_OK if none */
 
 static const char *const statusnames[] = {
     [XU_OK] = "ok",
     [XU_EINPUT] = "bad input",
     [XU_EOVERFLOW] = "tumbler overflow",
     [XU_ELIMIT] = "limit exceeded",
+    [XU_ENOTFOUND] = "not found",
+    [XU_EDENIED] = "not permitted",
+    [XU_EUNKNOWN] = "unknown request",
+    [XU_EFAILED] = "failed",
 };
 
 const char *xu_statusname(xu_status code) {
@@ -49,6 +54,27 @@ _Noreturn void xu_fail(xu_status code, const char *fmt, ...) {
     abort();
 }
 
+void xu_refuse(xu_status code, const char *fmt, ...) {
+    va_list ap;
+
+    if (refusal != XU_OK)
+        return; /* the first refusal counts */
+    va_start(ap, fmt);
+    vsnprintf(failmessage, sizeof(failmessage), fmt, ap);
+    va_end(ap);
+    refusal = code == XU_OK ? XU_EINPUT : code;
+}
+
+xu_status xu_refusal(void) {
+    return refusal;
+}
+
+void xu_clearfailure(void) {
+    failmessage[0] = '\0';
+    failcode = XU_OK;
+    refusal = XU_OK;
+}
+
 void xu_readphase(void) {
     inreadphase = requestjmp != NULL && !changing;
 }
@@ -69,7 +95,6 @@ void xu_resetrequest(void) {
 xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr) {
     jmp_buf here;
 
-    failmessage[0] = '\0';
     if (setjmp(here)) { /* xu_fail() in the read phase */
         xu_resetrequest();
         return failcode;
@@ -86,11 +111,12 @@ xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr) {
 /*
  * A reply goes to the front end only from here, and only once the request
  * is over: a handler writes it (putfe.c) into a buffer, an in-memory stream
- * that stands in for taskptr->outp while it runs, and the buffer is sent
- * when the request has succeeded and its change is durable -- or dropped,
- * and a failure reply sent instead, when it failed.  The FEBE transcript
- * (-l) records what was sent.  xumain (taskptr->interactive) writes to its
- * terminal as it goes: its handlers prompt for their arguments.
+ * that stands in for taskptr->outp while it runs, and the buffer is sent,
+ * framed as "LENGTH:" and the reply, when the request has succeeded and its
+ * change is durable -- or dropped, and a failure reply sent instead, when
+ * it failed.  The FEBE transcript (-l) records what was sent.  xumain
+ * (taskptr->interactive) writes to its terminal as it goes, unframed: its
+ * handlers prompt for their arguments.
  */
 typedef struct {
     FILE *client; /* where the reply goes */
@@ -120,25 +146,29 @@ static void replyend(typetask *taskptr, typereply *reply) {
 static void replysend(typetask *taskptr, typereply *reply) {
     if (taskptr->interactive)
         return;
+    fprintf(reply->client, "%zu:", reply->len);
     fwrite(reply->bytes, 1, reply->len, reply->client);
     if (febelog && febelog != nulllog) {
-        fputs("\nbe:\n", febelog);
+        fprintf(febelog, "\nbe:\n%zu:", reply->len);
         fwrite(reply->bytes, 1, reply->len, febelog);
     }
     free(reply->bytes);
     reply->bytes = NULL;
 }
 
-/* The failure reply, instead of whatever the handler wrote (after
-   replyend(), or with reply->bytes NULL when no handler ran). */
-static void replyfailed(typetask *taskptr, typereply *reply) {
+/* The failure reply with CODE and the failure message, instead of whatever
+   the handler wrote (after replyend(), or with reply->bytes NULL when no
+   handler ran). */
+static void replyfailed(typetask *taskptr, typereply *reply, xu_status code) {
+    const char *message = xu_failmessage()[0] ? xu_failmessage() : xu_statusname(code);
+
     if (taskptr->interactive) {
-        putrequestfailed(taskptr);
+        putrequestfailed(taskptr, code, message);
         return;
     }
     free(reply->bytes);
     replybegin(taskptr, reply);
-    putrequestfailed(taskptr);
+    putrequestfailed(taskptr, code, message);
     replyend(taskptr, reply);
     replysend(taskptr, reply);
 }
@@ -160,44 +190,50 @@ static void readphasecleanup(void) {
 /*
  * Read the next request (getrequest()), run it and answer it: exactly one
  * reply per request.  The reply is the handler's when it ran to its end
- * (which may be its own failure reply, when a do*() function returned
- * FALSE); the failure reply when getrequest() rejected the request or
- * xu_fail() was called in its read phase.  An xu_fail() in the change
- * phase, gerror() or a failed assert() aborts.  A request that changed
- * anything is checkpointed before its reply is sent (docs/storage.md
- * 2.10), so that a reply means the change is durable; then the orgls it
- * pinned are released and the reaper frees crum memory down to
+ * without refusing; the failure reply -- the code and message given to
+ * xu_refuse() or xu_fail() -- when getrequest() rejected the request, the
+ * handler refused it (xu_refuse(): malformed arguments, a do*() function
+ * that returned FALSE) or xu_fail() was called in its read phase.  An
+ * xu_fail() in the change phase, gerror() or a failed assert() aborts.  A
+ * request that changed anything is checkpointed before its reply is sent
+ * (docs/storage.md 2.10), so that a reply means the change is durable; then
+ * the orgls it pinned are released and the reaper frees crum memory down to
  * memory.crum_budget (only freeing: everything is unmodified now).  Nothing
- * is written to enf.enf while the request runs.  Returns the request
- * number, or -1 if the request was rejected.  The caller flushes the
- * client stream (sendresultoutput()).
+ * is written to enf.enf while the request runs.  Every failure is also
+ * logged to stderr.  Returns the request number, or -1 if the request was
+ * rejected.  The caller flushes the client stream (sendresultoutput()).
  */
 typerequest dorequest(typetask *taskptr) {
     typerequest request;
     typereply reply;
     xu_status code;
 
+    xu_clearfailure();
     if (!getrequest(taskptr, &request)) {
+        code = xu_refusal() != XU_OK ? xu_refusal() : XU_EINPUT;
+        fprintf(stderr, "request rejected (%s): %s\n", xu_statusname(code), xu_failmessage());
         reply.bytes = NULL;
-        replyfailed(taskptr, &reply);
+        replyfailed(taskptr, &reply, code);
         return -1;
     }
     statsrequeststart();
     replybegin(taskptr, &reply);
     code = xu_runrequest(requestfns[request], taskptr);
     replyend(taskptr, &reply);
-    if (code != XU_OK) {
+    if (code != XU_OK)
+        readphasecleanup();
+    else
+        code = xu_refusal();
+    if (code != XU_OK)
         fprintf(stderr, "request %" XU_PRId " failed (%s): %s\n", (INT)request, xu_statusname(code),
                 xu_failmessage());
-        readphasecleanup();
-    }
     statsranrequest();
     requestcheckpoint();
     statscheckpointed();
     if (code == XU_OK)
         replysend(taskptr, &reply);
     else
-        replyfailed(taskptr, &reply);
+        replyfailed(taskptr, &reply, code);
     unpinorgls(taskptr);
     reaptobudget();
     /* Nothing a request uses outlives it (readphasecleanup()); a walk over

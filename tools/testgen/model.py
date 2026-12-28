@@ -13,8 +13,8 @@ def setup():
     return ['    init',
      '    febe 11~35~%s~2~1~0~%s~0.1.1~1~t%d~%s 11~%s~35~%s~0~'%(DOC,DOC,len(P),esc(P),DOC,DOC)]
 def status(text):
-    return ['    febe 1~%s~ ?'%DOC,
-            '    febe 5~1~v~%s~1~0.1.1~%s~ ?'%(DOC,wd(len(text)))]
+    return ['    febe 1~%s~ ?7~'%DOC,
+            '    febe 5~1~v~%s~1~0.1.1~%s~ ?7~'%(DOC,wd(len(text)))]
 
 # model: {pos: char}, positions are V-positions 1.pos in subspace 1
 def model(): return {i+1:c for i,c in enumerate(P)}

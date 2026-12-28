@@ -51,7 +51,7 @@ def scen(name, comment, steps):
         if st.get('nomove'):
             out.append('    %sfebe 3~%s~%d~%s~ 3~'%(x,V,len(cs),cutstr(cs)))
         elif st.get('reject'):
-            out.append('    %sfebe 3~%s~%d~%s~ ?'%(x,V,len(cs),cutstr(cs)))
+            out.append('    %sfebe 3~%s~%d~%s~ ?%d~'%(x,V,len(cs),cutstr(cs),st['reject']))
         else:
             m=rearr(split(m,cs),cs)
             out.append('    %sfebe 3~%s~%d~%s~ 3~'%(x,V,len(cs),cutstr(cs)))

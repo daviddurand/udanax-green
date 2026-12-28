@@ -278,10 +278,10 @@ bool establishprotocol(FILE *inp, FILE *outp) {
     }
     while ((ch = getc(inp)) == '\n')
         putc(ch, stderr);
-    /* Protocol 1: requests are length-prefixed (see readrequest()). */
-    if (ch == 'P' && getc(inp) == '1' && getc(inp) == '~') {
+    /* Protocol 2 (see be.c's establishprotocol()). */
+    if (ch == 'P' && getc(inp) == '2' && getc(inp) == '~') {
         if (!feof(inp)) { /* Don't send to a dead pipe */
-            xuputstring("\nP1~", outp);
+            xuputstring("\nP2~", outp);
             fflush(outp);
             return TRUE;
         }

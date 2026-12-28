@@ -65,7 +65,7 @@ static bool ispanwidthsok(typespecset specset) {
    at 0, a displacement (0.5) or in another subspace (2.1, the link
    subspace) moved text there and left the document corrupt; a cut below a
    character (1.5.3) aborted the backend in slicecbcpm().  Such a request
-   now fails ("?") and leaves the document alone; rearranging across
+   now fails (code 7) and leaves the document alone; rearranging across
    subspaces is not supported. */
 bool dorearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr) {
     typeorgl docorgl;
@@ -81,7 +81,7 @@ bool dorearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr) {
    I-span reaching across levels (from a document's text into its links,
    say) made a POOM crum whose V width was only the last digit of its I
    width (an abort under CHECK_ENF, a corrupt document otherwise), and a
-   zero width aborted the backend.  Such a request now fails ("?") before
+   zero width aborted the backend.  Such a request now fails (code 7) before
    anything changes; see ispanwidthsok(). */
 bool docopy(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset specset) {
     typeispanset ispanset;
@@ -91,7 +91,7 @@ bool docopy(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset 
        whose address arithmetic overflows (e.g. width 16.1~, a displacement
        beyond NPLACES digits) reaches tumbleradd()'s xu_fail() while the
        span is inserted, and COPY has no read phase (copy(), fns.c), so the
-       failure aborts instead of being answered '?'.  The checkpoint makes
+       failure aborts instead of being answered with code 2.  The checkpoint makes
        the abort safe, but every daemon client loses its session.  The spans
        should be checked before anything changes (docs/TODO.md item 3). */
     return (ispanwidthsok(specset) &&
@@ -164,7 +164,7 @@ bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset
     /* REVIEW(c17): an endset span whose arithmetic overflows (width 16.1~)
        is found only by specset2sporglset(), after createorglingranf() has
        entered the change phase, so the xu_fail() aborts the backend instead
-       of being answered '?' (docs/TODO.md item 3): the endsets should be
+       of being answered with code 2 (docs/TODO.md item 3): the endsets should be
        converted, or at least checked, before the link is made. */
     return (ispanwidthsok(fromspecset) && ispanwidthsok(tospecset) &&
             ispanwidthsok(threespecset) && /* as for docopy(), before any change */

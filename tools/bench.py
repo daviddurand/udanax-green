@@ -32,8 +32,8 @@ backend process on a copy of that enf.enf (so it starts with a cold cache):
              than the budget, mostly misses
   links      follow every link and retrieve its target, find the documents
              containing random spans, compare every version with its original
-Every reply is checked: a session with a failed request ('?') or an
-incomplete one is reported as an error.  The report also gives the shape
+Every reply is checked: a session with a failed request (a failure reply,
+"?CODE~MESSAGE") or an incomplete one is reported as an error.  The report also gives the shape
 of the trees in memory at the end of each session (heights, mean sons per
 node; src/stats.c, "# trees").
 
@@ -110,7 +110,7 @@ class Session:
     """A FEBE session as one input; documents opened as needed."""
 
     def __init__(self):
-        self.reqs = ["\nP1~"]
+        self.reqs = ["\nP2~"]
         self.open = {}  # doc -> 1 (read) or 2 (write)
         self.n = 0
 
@@ -255,7 +255,7 @@ def long_session(n, rnd):
     """The session of the old tools/bench-inserts.py (same requests for a
     seed): N inserts of 40 characters at random places, each retrieved."""
     doc = "0.1.1.0.1.0.1~"
-    out = ["\nP1~", fr("11~"), fr("35~%s2~1~" % doc)]
+    out = ["\nP2~", fr("11~"), fr("35~%s2~1~" % doc)]
     length = 0
     for _ in range(n):
         pos = rnd.randint(1, length + 1)
@@ -303,6 +303,25 @@ def parse_stats(path):
     return config, rows, summary
 
 
+def replies(out):
+    """The replies in a session's output: the handshake answer, then
+    frames, "LENGTH:" and the reply.  None if the output does not parse
+    (a reply cut off)."""
+    if not out.startswith(b"\nP2~"):
+        return None
+    pos, frames = 4, []
+    while pos < len(out):
+        colon = out.find(b":", pos)
+        if colon < 0 or not out[pos:colon].isdigit():
+            return None
+        end = colon + 1 + int(out[pos:colon])
+        if end > len(out):
+            return None
+        frames.append(out[colon + 1:end])
+        pos = end
+    return frames
+
+
 def run_backend(backend, data, cwd, budget, sync, extra):
     args = [backend, "-o", "memory.crum_budget=%d" % budget, "-o", "stats.file=stats.tsv"]
     for kv in extra:
@@ -313,13 +332,14 @@ def run_backend(backend, data, cwd, budget, sync, extra):
     proc = subprocess.run(args, input=data, cwd=cwd, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE)
     wall = time.monotonic() - start
-    out = proc.stdout
+    frames = replies(proc.stdout)
+    complete = bool(frames) and frames[-1] == b"16~"
+    failed = [r for r in frames or [] if r.startswith(b"?")]
     error = None
-    if proc.returncode != 0 or not out.endswith(b"16~"):
-        error = "exit %d, %s" % (proc.returncode,
-                                 "complete" if out.endswith(b"16~") else "incomplete")
-    elif b"?" in out:
-        error = "%d failed requests" % out.count(b"?")
+    if proc.returncode != 0 or not complete:
+        error = "exit %d, %s" % (proc.returncode, "complete" if complete else "incomplete")
+    elif failed:
+        error = "%d failed requests (first: %s)" % (len(failed), failed[0].decode(errors="replace"))
     if error:
         try:
             with open(os.path.join(cwd, "backenderror"), errors="replace") as f:

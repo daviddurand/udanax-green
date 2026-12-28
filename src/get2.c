@@ -134,13 +134,20 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
      return (FALSE);
      }*/
     ungetc(c, taskptr->inp);
-    return (getnumber(taskptr, requestptr) && validrequest(taskptr, *requestptr));
+    if (!getnumber(taskptr, requestptr)) {
+        xu_refuse(XU_EINPUT, "no request number");
+        return (FALSE);
+    }
+    return (validrequest(taskptr, *requestptr));
 }
 
+/* A request number that has a handler in xumain; otherwise the request is
+   refused as unknown (code 6). */
 bool validrequest(typetask *taskptr, typerequest request) {
-    if (request >= 0 && request < NREQUESTS && requestfns[request] != NULL)
+    (void)taskptr;
+    if (request >= 0 && request < NREQUESTS && requestfns[request] != nullfun)
         return (TRUE);
-    fprintf(taskptr->errp, "invalid request: %" XU_PRId "\n", request);
+    xu_refuse(XU_EUNKNOWN, "no request %" XU_PRId, request);
     return (FALSE);
 }
 

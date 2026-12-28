@@ -54,16 +54,17 @@ if STAGE>=2:
 if STAGE>=3:
   R='''
   Odd cuts: not V-positions of one subspace (rearranging across subspaces
-  is not supported).  The request fails ("?") and the document is
-  unchanged.  (Nothing checked them: they moved text to positions such as
-  1.0 or 0, corrupting the document, or aborted the backend.)'''
-  scen('rearrange-cut-before-the-text',R,[dict(cuts=['0.1',5,10],reject=1,c='1 (= 1.0) is before 1.1')])
-  scen('rearrange-cut-at-zero','',[dict(cuts=['0.0',5,10],reject=1,c='0')])
-  scen('rearrange-cut-is-a-displacement','',[dict(cuts=['1.5',10,20],reject=1,c='0.5, a displacement')])
-  scen('rearrange-cut-in-the-link-subspace','',[dict(cuts=[5,10,'0.2.1'],reject=1,c='2.1, in the link subspace')])
-  scen('rearrange-cut-below-a-character','',[dict(cuts=['0.1.5.3',10,20],reject=1,c='1.5.3, below a character (used to abort in slicecbcpm())')])
+  is not supported).  The request fails (code 7; 1 for a cut that does
+  not parse) and the document is unchanged.  (Nothing checked them: they
+  moved text to positions such as 1.0 or 0, corrupting the document, or
+  aborted the backend.)'''
+  scen('rearrange-cut-before-the-text',R,[dict(cuts=['0.1',5,10],reject=7,c='1 (= 1.0) is before 1.1')])
+  scen('rearrange-cut-at-zero','',[dict(cuts=['0.0',5,10],reject=7,c='0')])
+  scen('rearrange-cut-is-a-displacement','',[dict(cuts=['1.5',10,20],reject=7,c='0.5, a displacement')])
+  scen('rearrange-cut-in-the-link-subspace','',[dict(cuts=[5,10,'0.2.1'],reject=7,c='2.1, in the link subspace')])
+  scen('rearrange-cut-below-a-character','',[dict(cuts=['0.1.5.3',10,20],reject=7,c='1.5.3, below a character (used to abort in slicecbcpm())')])
   scen('rearrange-negative-cut','',[dict(cuts=['-0.1.5',10,20],reject=1)])
-  scen('rearrange-4-cuts-one-bad','',[dict(cuts=[5,10,15,'0.1.15.1'],reject=1)])
+  scen('rearrange-4-cuts-one-bad','',[dict(cuts=[5,10,15,'0.1.15.1'],reject=7)])
   scen('rearrange-all-in-another-subspace','''
   All cuts in the link subspace, where this document has nothing: allowed,
   and nothing moves.''',[dict(cuts=['0.2.1','0.2.5','0.2.9'],nomove=1)])
@@ -90,18 +91,18 @@ scenario copy
     febe 2~0.1.1.0.1.0.2~0.1.1~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~ 2~
     febe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.14~ 5~1~t14~worldsay\\shello
     febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~1~v~0.1.1.0.1.0.2~1~0.1.1~1.14~ 10~2~0.1.1.0.1.0.1.0.1.7~0.1.1.0.1.0.2.0.1.1~1.5~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.2.0.1.10~1.5~
-    febe 2~0.1.1.0.1.0.2~0.1.1~1~v~0.1.1.0.1.0.9~1~0.1.1~1.5~ ?
+    febe 2~0.1.1.0.1.0.2~0.1.1~1~v~0.1.1.0.1.0.9~1~0.1.1~1.5~ ?7~
     febe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.14~ 5~1~t14~worldsay\\shello
 end'''.split('\n'))
 if STAGE>=6:
   out.extend('''
 # A rearrangement that fails -- no such document, or one not open for
-# writing -- answers "?" (it used to answer "3~" before trying).
+# writing -- fails (code 7; it used to answer "3~" before trying).
 scenario rearrange-reports-failure
     init
     febe 11~ 11~0.1.1.0.1.0.1~
-    febe 3~0.1.1.0.1.0.9~3~0.1.1~0.1.3~0.1.16~ ?
-    febe 3~0.1.1.0.1.0.1~3~0.1.1~0.1.3~0.1.16~ ?
+    febe 3~0.1.1.0.1.0.9~3~0.1.1~0.1.3~0.1.16~ ?7~
+    febe 3~0.1.1.0.1.0.1~3~0.1.1~0.1.3~0.1.16~ ?7~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\\sworld 35~0.1.1.0.1.0.1~0~
     febe 3~0.1.1.0.1.0.1~3~0.1.1~0.1.7~0.1.12~ 3~
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~ 5~1~t11~worldhello\\s

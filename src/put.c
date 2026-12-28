@@ -232,8 +232,8 @@ void putdeletevspan(typetask *taskptr) {
 void putrearrange(typetask *taskptr) {
 }
 
-void putrequestfailed(typetask *taskptr) {
-    fprintf(taskptr->outp, "?\n");
+void putrequestfailed(typetask *taskptr, xu_status code, const char *message) {
+    fprintf(taskptr->outp, "? %d (%s): %s\n", (int)code, xu_statusname(code), message);
 }
 bool kluge(void) {
     return (TRUE);
