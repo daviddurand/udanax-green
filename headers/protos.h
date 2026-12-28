@@ -597,7 +597,6 @@ void sporglset2linksetinrange(typetask *taskptr, typecuc *spanfptr, typesporglse
 
 /* task.c */
 void inittask(typetask *taskptr);
-bool getaccount(typetask *taskptr, typeisa *accountptr);
 void setbase(typetask *taskptr, tumbler *baseptr);
 bool resolverelative(typetask *taskptr, tumbler *tailptr, tumbler *resultptr);
 INT *taskalloc(typetask *taskptr, INT nbytes);

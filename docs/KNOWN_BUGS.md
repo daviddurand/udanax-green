@@ -24,18 +24,11 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 1 |
 | Server robustness / security | 22 |
 | Error handling / crash consistency | 12 |
 | Undefined arithmetic | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **37** |
-
-## Logic errors (1)
-
-Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
-
-- `src/xumain.c:49` -- getaccount() clears the account, so xumain works in account 0, not in the default account 1.1.0.1 as backend does (and docs/protocol.md and docs/operations.md say): its first new document is 0.0.1, and documents made ...
+| **Total** | **36** |
 
 ## Server robustness / security (22)
 

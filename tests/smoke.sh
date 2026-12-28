@@ -40,7 +40,7 @@ with_timeout() {
 # create document (11), insert "hello, world\n" at 1.1 (0), retrieve the
 # document's vspan (14), quit (16).
 mkdir "$TMP/xumain" && cd "$TMP/xumain" || exit 1
-out=$(printf '11\n0\nhello, world\n\n0.0.1\n1.1\n14\n0.0.1\n16\n' |
+out=$(printf '11\n0\nhello, world\n\n1.1.0.1.0.1\n1.1\n14\n1.1.0.1.0.1\n16\n' |
     with_timeout 10 "$BUILD_DIR/xumain" 2>&1)
 if echo "$out" | grep -q 'span width: 0.13' && echo "$out" | grep -q 'Good Bye'; then
     pass "xumain creates a document, inserts and retrieves text"
@@ -67,8 +67,8 @@ else
 fi
 
 # --- xumain again: re-open the enf.enf written above -------------------------
-# retrieve text (5): one vspec on document 0.0.1, span 1.1 width 0.13.
-out=$(printf '5\ny\nn\n0.0.1\ny\n1.1\n0.13\nn\nn\n16\n' |
+# retrieve text (5): one vspec on document 1.1.0.1.0.1, span 1.1 width 0.13.
+out=$(printf '5\ny\nn\n1.1.0.1.0.1\ny\n1.1\n0.13\nn\nn\n16\n' |
     with_timeout 10 "$BUILD_DIR/xumain" 2>&1)
 if echo "$out" | grep -q 'hello, world'; then
     pass "xumain re-opens enf.enf and retrieves the saved text"
@@ -249,7 +249,7 @@ fi
 # V-address with 12 leading zeros and show the document's vspan (14):
 # printing it used to recurse forever (put.c).
 mkdir "$TMP/xumain2" && cd "$TMP/xumain2" || exit 1
-out=$(printf '11\n5\ny\nn\n0\ny\n1.1\n0.13\nn\nn\n0\nhello\n\n0.0.1\n0.0.0.0.0.0.0.0.0.0.0.0.1\n14\n0.0.1\n16\n' |
+out=$(printf '11\n5\ny\nn\n0\ny\n1.1\n0.13\nn\nn\n0\nhello\n\n1.1.0.1.0.1\n0.0.0.0.0.0.0.0.0.0.0.0.1\n14\n1.1.0.1.0.1\n16\n' |
     with_timeout 10 "$BUILD_DIR/xumain" 2>&1)
 if echo "$out" | grep -q '? 7 (failed): RETRIEVEV failed' &&
     echo "$out" | grep -q 'span address: <-12:1\.' && echo "$out" | grep -q 'Good Bye'; then

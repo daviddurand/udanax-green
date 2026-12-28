@@ -65,11 +65,6 @@ bool resolverelative(typetask *taskptr, tumbler *tailptr, tumbler *resultptr) {
     return (TRUE);
 }
 
-bool getaccount(typetask *taskptr, typeisa *accountptr) {
-    tumblerclear(accountptr);
-    return (TRUE);
-}
-
 INT *taskalloc(typetask *taskptr, INT nbytes) {
     return (talloc(taskptr, nbytes));
 }
