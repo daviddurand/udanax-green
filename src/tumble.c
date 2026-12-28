@@ -875,7 +875,8 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
            tumbler, where 1.1 + -2 is an overflow), and a negative shift
            gives a positive exponent (also invalid) instead of failing like
            "a level above the first place".  No caller is known to pass
-           either with a zero t. */
+           either with a zero t.  And a count of 0 with a shift leaves the
+           zero not normalized (exp -shift: 0 at level 2 gives @-2:0). */
         tumblerclear(cptr);
         cptr->exp = -rightshift;
         cptr->mantissa[0] = bint;
