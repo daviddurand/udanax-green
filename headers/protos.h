@@ -106,8 +106,8 @@ typespanpair *makespanpair(typetask *taskptr, tumbler *doc1, tumbler *start1, tu
                            tumbler *start2, tumbler *width);
 
 /* credel.c */
-INT *eallocwithtag(unsigned nbytes, tagtype tag);
-INT *ealloc(unsigned nbytes);
+void *eallocwithtag(unsigned nbytes, tagtype tag);
+void *ealloc(unsigned nbytes);
 void efree(char *ptr);
 void initgrimreaper(void);
 bool grimlyreap(void);
@@ -191,10 +191,10 @@ bool tumbler2spanset(typetask *taskptr, typeisa *tumblerptr, typespanset *spanse
 void makehint(INT typeabove, INT typebelow, INT typeofatom, typeisa *isaptr, typehint *hintptr);
 void validhint(typehint *hintptr);
 bool acceptablevsa(void);
-bool insertendsetsinspanf(typetask *taskptr, INT *spanfptr, typeisa *linkisaptr,
+bool insertendsetsinspanf(typetask *taskptr, typespanf spanfptr, typeisa *linkisaptr,
                           typesporglset fromsporglset, typesporglset tosporglset,
                           typesporglset threesporglset);
-bool insertendsetsinorgl(typetask *taskptr, tumbler *linkisaptr, INT *link, tumbler *fromvsa,
+bool insertendsetsinorgl(typetask *taskptr, tumbler *linkisaptr, typeorgl link, tumbler *fromvsa,
                          typesporglset fromsporglset, tumbler *tovsa, typesporglset tosporglset,
                          tumbler *threevsa, typesporglset threesporglset);
 bool findnextlinkvsa(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr);
@@ -335,23 +335,23 @@ char pullc(typetask *taskptr);
 bool gettdigit(typetask *taskptr, INT *valueptr);
 
 /* granf1.c */
-bool findorgl(typetask *taskptr, INT *granfptr, typeisa *isaptr, INT **orglptr, int type);
-bool inserttextingranf(typetask *taskptr, INT *granfptr, typehint *hintptr, typetextset textset,
-                       typeispanset *ispansetptr);
-bool createorglingranf(typetask *taskptr, INT *granfptr, typehint *hintptr, typeisa *isaptr);
-bool ispanset2vstuffset(typetask *taskptr, INT *granfptr, typeispanset ispanset,
+bool findorgl(typetask *taskptr, typegranf granfptr, typeisa *isaptr, typeorgl *orglptr, int type);
+bool inserttextingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr,
+                       typetextset textset, typeispanset *ispansetptr);
+bool createorglingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr, typeisa *isaptr);
+bool ispanset2vstuffset(typetask *taskptr, typegranf granfptr, typeispanset ispanset,
                         typevstuffset *vstuffsetptr);
 
 /* granf2.c */
-INT *fetchorglgr(INT *fullcrumptr, typeisa *address);
-bool inserttextgr(typetask *taskptr, INT *fullcrumptr, typehint *hintptr, typetextset textset,
+typeorgl fetchorglgr(typegranf fullcrumptr, typeisa *address);
+bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, typetextset textset,
                   typeispanset *ispansetptr);
-bool createorglgr(INT *fullcrumptr, typehint *hintptr, typeisa *isaptr);
+bool createorglgr(typegranf fullcrumptr, typehint *hintptr, typeisa *isaptr);
 bool findisatoinsertgr(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr);
 bool isaexistsgr(typecuc *crumptr, typeisa *isaptr);
 void findpreviousisagr(typecorecrum *crumptr, typeisa *upperbound, typeisa *offset);
 void findlastisaincbcgr(typecbc *ptr, typeisa *offset);
-typevstuffset *ispan2vstuffset(typetask *taskptr, INT *fullcrumptr, typeispan *ispanptr,
+typevstuffset *ispan2vstuffset(typetask *taskptr, typegranf fullcrumptr, typeispan *ispanptr,
                                typevstuffset *vstuffsetptr);
 
 /* init.c */
@@ -421,28 +421,28 @@ bool appendpm(typetask *taskptr, typeisa *docisaptr, typetextset textset);
 void findvsatoappend(typecorecrum *ptr, tumbler *vsaptr);
 void findnextaddressinvspace(typecorecrum *crumptr, typewid *offsetptr, tumbler *nextvspacestartptr,
                              tumbler *vsaptr);
-bool insertpm(typetask *taskptr, tumbler *orglisa, INT *orgl, tumbler *vsaptr,
+bool insertpm(typetask *taskptr, tumbler *orglisa, typeorgl orgl, tumbler *vsaptr,
               typesporglset sporglset);
-bool rearrangepm(tumbler *docisaptr, INT *docorgl, typecutseq *cutseqptr);
-bool deletevspanpm(tumbler *docisaptr, INT *docorgl, typevspan *vspanptr);
-bool retrievedocumentpartofvspanpm(INT *orgl, typevspan *vspanptr);
-bool retrievevspanpm(INT *orgl, typevspan *vspanptr);
-bool retrievevspansetpm(typetask *taskptr, INT *orgl, typevspanset *vspansetptr);
+bool rearrangepm(tumbler *docisaptr, typeorgl docorgl, typecutseq *cutseqptr);
+bool deletevspanpm(tumbler *docisaptr, typeorgl docorgl, typevspan *vspanptr);
+bool retrievedocumentpartofvspanpm(typeorgl orgl, typevspan *vspanptr);
+bool retrievevspanpm(typeorgl orgl, typevspan *vspanptr);
+bool retrievevspansetpm(typetask *taskptr, typeorgl orgl, typevspanset *vspansetptr);
 void walkorglonvpm(typetask *taskptr, typecorecrum *crumptr, tumbler *voffset,
                    typevspanset *vspansetptr);
 typevspan *makevspan(typetask *taskptr, typevspan *spanptr, typevspan *nextspan);
 void cleanupvspanlist(typevspanset *vspansetptr);
 void putvspaninlist(typetask *taskptr, typevspan *spanptr, typevspanset *spansetptr);
-typevspanset *ispan2vspanset(typetask *taskptr, INT *orgl, typeispan *ispanptr,
+typevspanset *ispan2vspanset(typetask *taskptr, typeorgl orgl, typeispan *ispanptr,
                              typevspanset *vspansetptr);
-typeispanset *vspanset2ispanset(typetask *taskptr, INT *orgl, typevspanset vspanptr,
+typeispanset *vspanset2ispanset(typetask *taskptr, typeorgl orgl, typevspanset vspanptr,
                                 typeispanset *ispansetptr);
-typespanset *permute(typetask *taskptr, INT *orgl, typespanset restrictionspanset,
+typespanset *permute(typetask *taskptr, typeorgl orgl, typespanset restrictionspanset,
                      INT restrictionindex, typespanset *targspansetptr, INT targindex);
-typespanset *span2spanset(typetask *taskptr, INT *orgl, typespanset restrictionspanptr,
+typespanset *span2spanset(typetask *taskptr, typeorgl orgl, typespanset restrictionspanptr,
                           INT restrictionindex, typespanset *targspansetptr, INT targindex);
 typeitem *onitemlist(typetask *taskptr, typeitem *itemptr, typeitemset *itemsetptr);
-bool isemptyorgl(INT *fullcrumptr);
+bool isemptyorgl(typeorgl fullcrumptr);
 
 /* put.c -- xumain front end; alternates define the same functions */
 void prompt(typetask *taskptr, char *string);
@@ -540,12 +540,12 @@ int open_sock(void);
 void crash(int sig);
 
 /* spanf1.c */
-bool insertspanf(typetask *taskptr, INT *spanfptr, typeisa *isaptr, typesporglset sporglset,
+bool insertspanf(typetask *taskptr, typespanf spanfptr, typeisa *isaptr, typesporglset sporglset,
                  INT spantype);
-bool findlinksfromtothreesp(typetask *taskptr, INT *spanfptr, typespecset fromvspecset,
+bool findlinksfromtothreesp(typetask *taskptr, typespanf spanfptr, typespecset fromvspecset,
                             typespecset tovspecset, typespecset threevspecset, typeispan *orglrange,
                             typelinkset *linksetptr);
-bool findnumoflinksfromtothreesp(typetask *taskptr, INT *spanfptr, typespecset fromvspecset,
+bool findnumoflinksfromtothreesp(typetask *taskptr, typespanf spanfptr, typespecset fromvspecset,
                                  typespecset tovspecset, typespecset threevspecset,
                                  typeispan *orglrange, INT *numptr);
 bool findnextnlinksfromtothreesp(typetask *taskptr, typespecset fromvspecset,
@@ -603,12 +603,12 @@ bool accountarg(tumbler *t);
 bool documentarg(tumbler *t);
 bool vpositionarg(tumbler *t);
 bool spanarg(typespan *spanptr);
-INT *taskalloc(typetask *taskptr, INT nbytes);
-INT *talloc(typetask *taskptr, INT nbytes);
+void *taskalloc(typetask *taskptr, INT nbytes);
+void *talloc(typetask *taskptr, INT nbytes);
 void tfree(typetask *taskptr);
 void pinorgl(typetask *taskptr, typecorecrum *orgl);
 void unpinorgls(typetask *taskptr);
-void tfreeexplicit(typetask *taskptr, char *ptr);
+void tfreeexplicit(typetask *taskptr, void *ptr);
 void tfreeitemset(typetask *taskptr, typeitemset itemset);
 
 /* test.c */
@@ -680,7 +680,7 @@ bool tumblereq(tumbler *a, tumbler *b);
 bool tumbleraccounteq(tumbler *aptr, tumbler *bptr);
 INT tumblercmp(tumbler *aptr, tumbler *bptr);
 INT intervalcmp(tumbler *left, tumbler *right, tumbler *address);
-bool tumblercheckptr(tumbler *ptr, INT *crumptr);
+bool tumblercheckptr(tumbler *ptr, typecorecrum *crumptr);
 bool tumblercheck(tumbler *ptr);
 bool tumblerisvalid(tumbler *ptr);
 bool is1story(tumbler *tumblerptr);

@@ -22,7 +22,7 @@ static INT ncandidates;
 
 INT reservnumber = 0;
 
-INT *eallocwithtag(unsigned nbytes, tagtype tag) {
+void *eallocwithtag(unsigned nbytes, tagtype tag) {
     char *ret;
     if (tag == CBCTAG || tag == CUCTAG) {
         ret = (char *)ealloc(nbytes);
@@ -36,7 +36,7 @@ INT *eallocwithtag(unsigned nbytes, tagtype tag) {
         ret += TAGSLOTSIZE;
     }
     *(ret - TAGSLOTSIZE) = tag;
-    return ((INT *)ret);
+    return ret;
 }
 
 /*
@@ -148,7 +148,7 @@ static void slabfree(typeslab *slab) {
 
 /* Take n bytes (a multiple of sizeof(ALIGN)) for a crum from the open
    slab; NULL if there is none or its room for crums is full. */
-static char *slabtake(size_t n) {
+static void *slabtake(size_t n) {
     char *p;
 
     if (!openslab || openslab->s.crumsend - openslab->s.used < n)
@@ -164,7 +164,7 @@ static typeslab *crumslab(void *ptr);
    open slab, after the room for crums; NULL if there is no open slab, if
    ptr is not in it (it did not fit: what it owns must go with it, not keep
    another slab alive or be freed as if it were its own), or if it is full. */
-static char *slabtakeextra(void *ptr, size_t n) {
+static void *slabtakeextra(void *ptr, size_t n) {
     char *p;
 
     n = (n + sizeof(ALIGN) - 1) / sizeof(ALIGN) * sizeof(ALIGN);
@@ -217,13 +217,20 @@ void slabclose(void) {
     nodeloading = FALSE;
 }
 
-/* The slab holding the crum at ptr (a pointer ealloc() returned). */
-static typeslab *crumslab(void *ptr) {
-    return ((HEADER *)((char *)ptr - TAGSLOTSIZE) - 1)->s.slab;
+/* The HEADER of the crum at ptr (a pointer ealloc() returned): it comes
+   before the tag slot, and both are multiples of max_align_t, so it is
+   aligned (hence the cast through void *). */
+static HEADER *crumheader(void *ptr) {
+    return (HEADER *)(void *)((char *)ptr - TAGSLOTSIZE) - 1;
 }
 
-INT *ealloc(/* with tag*/
-            unsigned nbytes) {
+/* The slab holding the crum at ptr (a pointer ealloc() returned). */
+static typeslab *crumslab(void *ptr) {
+    return crumheader(ptr)->s.slab;
+}
+
+void *ealloc(/* with tag*/
+             unsigned nbytes) {
     size_t unit = slabunit(nbytes);
     HEADER *h;
 
@@ -232,7 +239,7 @@ INT *ealloc(/* with tag*/
        grows during a request; reaptobudget() trims it after the request's
        checkpoint, when reaping only frees.  (This reaped -- writing crums
        out -- whenever memory.crum_budget was exceeded.) */
-    if ((h = (HEADER *)slabtake(unit))) {
+    if ((h = slabtake(unit))) {
         h->s.slab = openslab;
         ++openslab->s.live;
     }
@@ -246,7 +253,7 @@ INT *ealloc(/* with tag*/
         h->s.size = unit;
     }
     *(tagtype *)(h + 1) = 0;
-    return (INT *)((char *)(h + 1) + TAGSLOTSIZE);
+    return (char *)(h + 1) + TAGSLOTSIZE;
 }
 
 void efree(/* with tag */
@@ -255,7 +262,7 @@ void efree(/* with tag */
     HEADER *h;
 
     if (*(ptr - TAGSLOTSIZE) == CBCTAG || *(ptr - TAGSLOTSIZE) == CUCTAG) {
-        h = (HEADER *)(ptr - TAGSLOTSIZE) - 1;
+        h = crumheader(ptr);
         if (!(slab = h->s.slab)) { /* a crum on its own */
             crumbytesinuse -= h->s.size;
             free(h);
@@ -351,7 +358,7 @@ typeapexrecord *crumapexrecord(typecbc *ptr) {
     size_t n = alignup(sizeof(typeapexrecord));
 
     if (!o->apex) {
-        if (!(o->apex = (typeapexrecord *)slabtakeextra(ptr, n))) {
+        if (!(o->apex = slabtakeextra(ptr, n))) {
             crumaccount(n);
             if (!(o->apex = malloc(n)))
                 gerror("crumapexrecord: out of memory\n");

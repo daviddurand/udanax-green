@@ -242,7 +242,7 @@ void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle) {
      dumpwid(&origin);
      */
 #if CHECK_ENF
-    (void)tumblercheckptr((tumbler *)&origin, (INT *)ptr);
+    (void)tumblercheckptr((tumbler *)&origin, (typecorecrum *)ptr);
 #endif
 
     makeroomonleftnd((typecuc *)newuncle, &offset, &origin, &grasp);
@@ -256,7 +256,7 @@ void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle) {
      dumpwid(&temp);
      */
 #if CHECK_ENF
-    (void)tumblercheckptr((tumbler *)&temp, (INT *)ptr);
+    (void)tumblercheckptr((tumbler *)&temp, (typecorecrum *)ptr);
 #endif
 
     dspsub(&temp, &newuncle->cdsp, &ptr->cdsp, (INT)ptr->cenftype);
@@ -267,7 +267,7 @@ void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle) {
      dump(ptr);
      */
 #if CHECK_ENF
-    (void)tumblercheckptr((tumbler *)&ptr->cdsp, (INT *)ptr);
+    (void)tumblercheckptr((tumbler *)&ptr->cdsp, (typecorecrum *)ptr);
 #endif
 
     ivemodified(ptr);

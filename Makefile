@@ -192,13 +192,18 @@ WARNINGS ?= -Wall -Wextra \
             -Wno-parentheses -Wno-dangling-else \
             -Werror=implicit-function-declaration -Werror=implicit-int \
             -Wsign-compare -Wstrict-prototypes -Wshadow -Wunreachable-code \
-            -Wundef
+            -Wundef -Wcast-align
 # Extra diagnostics that only clang understands (gcc 12 rejects them).
 CLANG_WARNINGS := -Wconditional-uninitialized -Wshorten-64-to-32 \
                   -Wmissing-variable-declarations
+# gcc's -Wcast-align is silent on targets without strict alignment (x86,
+# arm64); =strict makes it warn everywhere, as clang's does.
+GCC_WARNINGS   := -Wcast-align=strict
 IS_CLANG := $(shell $(CC) --version 2>/dev/null | grep -q clang && echo yes)
 ifeq ($(IS_CLANG),yes)
 WARNINGS += $(CLANG_WARNINGS)
+else
+WARNINGS += $(GCC_WARNINGS)
 endif
 # -std=c17 is strict ISO C, so POSIX functions (fdopen, select, ...) must be
 # requested explicitly or glibc leaves them undeclared.

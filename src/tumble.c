@@ -39,17 +39,7 @@ static INT abscmp(tumbler *aptr, tumbler *bptr);
  * tumblerjustify); sign counts.
  */
 bool tumblereq(tumbler *a, tumbler *b) {
-    register char *aptr = (char *)a; /*char * for cheating in compare loop*/
-    register char *bptr = (char *)b;
-    //  register INT i;
-    return (tumblercmp((tumbler *)aptr, (tumbler *)bptr) == EQUAL); // old safe & slow// */
-    /* could speed up by doing comparison directly or stealing from abscmp*/
-    //  i = (int)aptr+sizeof(tumbler);
-    //  for (;((int)aptr)<i;){
-    //      if(*aptr++ != *bptr++)
-    //          return(FALSE);
-    //  }
-    //  return (TRUE);
+    return (tumblercmp(a, b) == EQUAL);
 }
 
 /*
@@ -372,17 +362,17 @@ bool tumblerisvalid(tumbler *ptr) {
  * tumblercheckptr(t, crum) / tumblercheck(t) -- tumblerwellformed(), but an
  * invalid tumbler (and the crum, if given) is dumped and gerror() aborts.
  */
-bool tumblercheckptr(tumbler *ptr, INT *crumptr) {
+bool tumblercheckptr(tumbler *ptr, typecorecrum *crumptr) {
     (void)crumptr;
     if (!tumblerwellformed(ptr, TRUE)) {
 #if DEBUG_TUMBLER
         dumptumbler(ptr);
         if (crumptr) {
-            dump((typecorecrum *)crumptr);
+            dump(crumptr);
         }
         fprintf(stderr, "\n\n invalid tumbler \n\n");
         if (crumptr) {
-            dumpwholetree((typecorecrum *)crumptr);
+            dumpwholetree(crumptr);
         }
 #endif
         gerror("  invalid tumbler\n");
@@ -392,7 +382,7 @@ bool tumblercheckptr(tumbler *ptr, INT *crumptr) {
 }
 
 bool tumblercheck(tumbler *ptr) {
-    return (tumblercheckptr(ptr, (INT *)NULL));
+    return (tumblercheckptr(ptr, NULL));
 }
 
 /* says whether there is no more than a single non-zero

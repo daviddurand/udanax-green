@@ -14,8 +14,6 @@
 #include "enf.h"
 #include "players.h"
 
-INT *taskalloc(typetask *taskptr, INT nbytes);
-
 bool appendpm(typetask *taskptr, typeisa *docisaptr, typetextset textset) {
     typeorgl orglptr;
     tumbler vsa;

@@ -12,13 +12,16 @@
 
 #include "common.h"
 
-#define typegranf INT * /* temp -- INT for alignment */
+/* The granfilade, the spanfilade and an orgl (a document's POOM) are each
+   held by their apex crum, a typecuc (enf.h). */
+struct structcuc;
+#define typegranf struct structcuc *
 extern typegranf granf;
 /* The account of backend's (single) user, 1.1.0.1 (entexit.c). */
 extern tumbler defaultaccount;
-#define typespanf INT * /* temp -- INT for alignment */
+#define typespanf struct structcuc *
 extern typespanf spanf;
-#define typeorgl INT * /* temp -- INT for alignment */
+#define typeorgl struct structcuc *
 
 #define typerequest INT
 #define NREQUESTS 40 /* number of requests */

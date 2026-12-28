@@ -351,11 +351,11 @@ void assertwidsarepositive(typecorecrum *ptr) {
         return;
     nstreams = widsize(enftype);
     for (i = 0; i < nstreams; ++i) {
-        tumblercheckptr(&(ptr->cwid.dsas[i]), (INT *)ptr);
+        tumblercheckptr(&(ptr->cwid.dsas[i]), (typecorecrum *)ptr);
     }
     nstreams = dspsize(enftype);
     for (i = 0; i < nstreams; ++i) {
-        tumblercheckptr(&(ptr->cdsp.dsas[i]), (INT *)ptr);
+        tumblercheckptr(&(ptr->cdsp.dsas[i]), (typecorecrum *)ptr);
     }
 }
 
