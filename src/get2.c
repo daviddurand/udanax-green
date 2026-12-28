@@ -118,24 +118,61 @@ bool getvsa(typetask *taskptr, tumbler *vsaptr) {
     return (gettumbler(taskptr, vsaptr));
 }
 
+/* xumain's help: the requests it has, by number, with their summaries
+   (init.c): first those the FEBE front ends have too, then its own. */
+static void printrequesthelp(typetask *taskptr) {
+    INT i;
+    int group;
+
+    for (group = 0; group < 2; ++group) {
+        fprintf(taskptr->outp, "%s\n",
+                group == 0
+                    ? "Requests (docs/operations.md); type the number, then answer the prompts:"
+                    : "xumain only (debugging):");
+        for (i = 0; i < NREQUESTS; ++i)
+            if (requestfns[i] != nullfun && requestisfebe(i) == (group == 0))
+                fprintf(taskptr->outp, "  %2" XU_PRId "  %-26s %s\n", i, requestname(i),
+                        requestsummary(i) ? requestsummary(i) : "");
+    }
+}
+
+/* Read a request number at the prompt.  "?" or "help" on a line of its own
+   prints the requests (printrequesthelp()) and prompts again. */
 bool getrequest(typetask *taskptr, typerequest *requestptr) {
     int c;
+    char line[8];
+    size_t n;
 
-    prompt(taskptr, "\nrequest? ");
-    c = getc(taskptr->inp);
-    /* REVIEW(c17): when inp already is stdin, EOF is never resolved: the
-       caller loops forever and xumain spins printing "endfile"/prompts
-       instead of exiting at end of input. */
-    if ((INT)c == EOF) {
-        fprintf(stderr, "endfile\n");
-        taskptr->inp = stdin;
-    } /* else if (c == ':') {
-     while ((c = getc (taskptr->inp)) != '\n');
-     return (FALSE);
-     }*/
-    ungetc(c, taskptr->inp);
+    for (;;) {
+        prompt(taskptr, "\nrequest? ");
+        c = getc(taskptr->inp);
+        /* REVIEW(c17): when inp already is stdin, EOF is never resolved: the
+           caller loops forever and xumain spins printing "endfile"/prompts
+           instead of exiting at end of input. */
+        if ((INT)c == EOF) {
+            fprintf(stderr, "endfile\n");
+            taskptr->inp = stdin;
+        } /* else if (c == ':') {
+         while ((c = getc (taskptr->inp)) != '\n');
+         return (FALSE);
+         }*/
+        if (c != '?' && c != 'h') {
+            ungetc(c, taskptr->inp);
+            break;
+        }
+        /* the rest of the line, as much as fits */
+        for (n = 0, line[n++] = (char)c; (c = getc(taskptr->inp)) != EOF && c != '\n';)
+            if (n + 1 < sizeof(line))
+                line[n++] = (char)c;
+        line[n] = '\0';
+        if (strcmp(line, "?") != 0 && strcmp(line, "help") != 0) {
+            xu_refuse(XU_EINPUT, "no request number (? or help lists them)");
+            return (FALSE);
+        }
+        printrequesthelp(taskptr);
+    }
     if (!getnumber(taskptr, requestptr)) {
-        xu_refuse(XU_EINPUT, "no request number");
+        xu_refuse(XU_EINPUT, "no request number (? or help lists them)");
         return (FALSE);
     }
     return (validrequest(taskptr, *requestptr));

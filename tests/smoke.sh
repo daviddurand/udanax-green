@@ -49,6 +49,23 @@ else
     echo "$out" | sed 's/^/    /'
 fi
 
+# --- xumain help: "?" and "help" list the requests, in two groups ------------
+# Neither is a request: no failure line; "hx" is not help and is refused.
+out=$(printf '?\nhelp\nhx\n16\n' | with_timeout 10 "$BUILD_DIR/xumain" 2>/dev/null)
+groups=$(echo "$out" | grep -c 'xumain only (debugging):')
+if [ "$groups" -eq 2 ] &&
+    echo "$out" | grep -q '^   0  INSERT  .*insert text' &&
+    echo "$out" | grep -q '^  38  CREATENODE_OR_ACCOUNT' &&
+    echo "$out" | grep -q '^  15  SETDEBUG' &&
+    [ "$(echo "$out" | grep -c '? [0-9] (')" -eq 1 ] &&
+    echo "$out" | grep -q '? 1 (bad input)' &&
+    echo "$out" | grep -q 'Good Bye'; then
+    pass "xumain lists its requests for ? and help"
+else
+    fail "xumain help"
+    echo "$out" | sed 's/^/    /'
+fi
+
 # --- xumain again: re-open the enf.enf written above -------------------------
 # retrieve text (5): one vspec on document 0.0.1, span 1.1 width 0.13.
 out=$(printf '5\ny\nn\n0.0.1\ny\n1.1\n0.13\nn\nn\n16\n' |

@@ -355,6 +355,8 @@ typevstuffset *ispan2vstuffset(typetask *taskptr, INT *fullcrumptr, typeispan *i
 /* init.c */
 void nullfun(typetask *taskptr);
 const char *requestname(INT request);
+const char *requestsummary(INT request);
+bool requestisfebe(INT request);
 void init(bool safe);
 FILE *openfebelog(const char *path);
 
