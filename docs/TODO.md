@@ -378,6 +378,33 @@ in place to protocol 2 (a new protocol was considered and not chosen).
     answers filtered against the current POOMs.  Independent of the
     storage work: copy-on-write handles spanfilade nodes like any
     other.
+56. **A request for where content was typed** (not urgent): which parts
+    of a document (within given V-spans) were typed into document D --
+    the parts whose I-addresses lie under D's text space, D.0.1.  Needs
+    nothing new stored: the I-address is the origin, and the lookup is
+    `retrieverestricted()` of the document's POOM restricted in I (as
+    `correspond.c` and `sporgl.c` already restrict).  A new FEBE request,
+    in protocol 2's numbering (`docs/design/protocol-2.md`); the answer
+    as V-spans of the document, per origin document, or as span pairs
+    like SHOWRELATIONOF2VERSIONS.
+57. **Record and query which document content was copied from** (not
+    urgent): a POOM bottom crum has a homedoc (`type2dbottomcruminfo`),
+    but only a link's POOM fills it in (the document each piece of an
+    end was made from); a document's crums all get 0, because COPY and
+    CREATENEWVERSION insert content as I-spans (`docopy()`,
+    `docopyinternal()`), losing the source.  If E copies from C what C
+    had copied from D, the I-address says D and the homedoc would say C.
+    Pass the source document through (the sporgls of
+    `specset2sporglset()` carry it), so that each crum records it -- the
+    field is already in `enf.enf` (packed, so a zero costs a byte; a
+    document address costs more, and fewer crums fit a node), and an
+    insert already extends a crum only if the homedocs match
+    (`insertnd.c`), so crums would also be split by source -- and add a FEBE
+    request answering "which parts of E came from C" with the homedoc
+    restriction of `retrieverestricted()`, which is implemented and
+    tested (`retrieve-restricted-by-homedoc` in `engine.txt`) but used by
+    no request (`docs/NOTES.md` note 18).  INSERT's own text would get
+    the document itself.
 
 ## Tooling and strictness
 

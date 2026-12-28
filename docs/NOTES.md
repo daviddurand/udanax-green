@@ -259,5 +259,5 @@ the TODO 18 section).
    it look up one version's pieces in the other's POOM by I-span instead
    of comparing every pair of pieces?
 11. **Keep or remove the paths no request takes** (note 18): the POOM
-    branch of `retrieve()`, the homedoc restriction, `takenephewnd()`,
-    the non-apex branch of `makecutsdownnd()`?
+    branch of `retrieve()`, `takenephewnd()`, the non-apex branch of
+    `makecutsdownnd()`?  (The homedoc restriction stays, for TODO 57.)
