@@ -6,8 +6,8 @@
 #
 # FORMAT as in disk.txt: "scenario NAME" ... "end" blocks, each run in its
 # own child process in a fresh empty directory; every step is a case;
-# prefixes "xfail REF", "w32"/"w64"; a last token "abort" means the step
-# must abort().  Strings cannot contain blanks: write \s for a space, \n
+# prefixes "xfail REF", "w32"/"w64"; "abort" after the arguments means the
+# step must abort(), with the message that follows it, if any.  Strings cannot contain blanks: write \s for a space, \n
 # for a newline, \\ for a backslash, \xHH for the byte HH (any byte).
 # Tumblers as in tumbler.txt.
 #
@@ -88,6 +88,16 @@
 #   pooms INLINE BLOCK       of the POOMs on disk, INLINE have their apex
 #                            node inline in their orgl crum, BLOCK in a
 #                            block of its own (TODO 41)
+#   corrupt TREE FIELD HEX   overwrite in enf.enf (not in memory) with the
+#                            bytes HEX the first FIELD of a node of TREE
+#                            (granf or spanf) on its leftmost path from the
+#                            top, and empty the block cache.  FIELDs:
+#                            height, enftype, sons, dsp, wid, sonblock (of
+#                            an upper node), homedoc (2-D), infotype,
+#                            textlength, apexheight, apexsonblock,
+#                            inlinelength (of an orgl crum's apex record),
+#                            and "inline." and a field of the first POOM
+#                            apex node inline in an orgl crum
 #   crummemory MAX           at most MAX bytes of crums in memory
 #   height WHICH MAX         the granfilade (granf), the spanfilade (spanf)
 #                            or a document's POOM (its address, 1.1.0.1.0.1
@@ -583,11 +593,11 @@ scenario v-positions-stay-in-range
     w32 febe 2~0.1.1.0.1.0.1~0.1.2147483647~1~s~0.1.1.0.1.0.1.0.1.1~8.2147483640~ ?2~
     w64 febe 2~0.1.1.0.1.0.1~0.1.9223372036854775807~1~s~0.1.1.0.1.0.1.0.1.1~8.9223372036854775800~ ?2~
     w32 febe 2~0.1.1.0.1.0.1~0.1.6~1~s~0.1.1.0.1.0.1.0.1.1~8.2147483640~ 2~
-    xfail src/tumbleari.c:197 w64 febe 2~0.1.1.0.1.0.1~0.1.6~1~s~0.1.1.0.1.0.1.0.1.1~8.9223372036854775800~ 2~
+    xfail src/tumbleari.c:229 w64 febe 2~0.1.1.0.1.0.1~0.1.6~1~s~0.1.1.0.1.0.1.0.1.1~8.9223372036854775800~ 2~
     febe 2~0.1.1.0.1.0.1~0.1.1~1~s~0.1.1.0.1.0.1.0.1.1~8.5~ ?2~
     febe 0~0.1.1.0.1.0.1~0.1.3~1~t2~ab~ ?2~
     w32 febe 1~0.1.1.0.1.0.1~ 1~1~0.1.1~1.2147483645~
-    xfail src/tumbleari.c:197 w64 febe 1~0.1.1.0.1.0.1~ 1~1~0.1.1~1.9223372036854775805~
+    xfail src/tumbleari.c:229 w64 febe 1~0.1.1.0.1.0.1~ 1~1~0.1.1~1.9223372036854775805~
 end
 scenario v-positions-stay-in-range-in-links
     init

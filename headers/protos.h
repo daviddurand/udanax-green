@@ -82,7 +82,7 @@ void context2vtext(typecontext *context, typeispan *ispanptr, typevstuffset vstu
 void initkluge(typecuc **granfptr, typecuc **spanfptr);
 void inloaf(typecuc *father);
 void inorgl(typecbc *granorglptr);
-void hgetinfo(typecbc *ptr, char **loafptrptr);
+void hgetinfo(typecbc *ptr, typepackreader *r);
 
 /* corediskout.c */
 void diskexit(void);
@@ -725,7 +725,9 @@ void beheadtumbler(tumbler *aptr, tumbler *bptr);
 void docidandvstream2tumbler(tumbler *docid, tumbler *vstream, tumbler *tumbleptr);
 
 /* tumbleari.c */
-INT tumblerptrtofixed(humber p, tumbler *tptr);
+_Noreturn void packedcorrupt(const char *what, const char *why);
+INT packedhumber(typepackreader *r, const char *what);
+void packedtumbler(typepackreader *r, tumbler *t, const char *what);
 INT tumblerfixedtoptr(tumbler *ptr, humber p);
 UINT tumblerpackedsize(tumbler *ptr);
 humber fooalloc(UINT size);

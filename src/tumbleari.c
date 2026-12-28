@@ -34,66 +34,98 @@
 #define mexponentof(x) (humber)((x) + mlengthoflength(x))
 
 /*
- * tumblerptrtofixed(p, t) -- decode the vartumbler at p into t; returns the
- * number of bytes it occupies.  Any kind (the kind follows from where the
- * tumbler was stored).
+ * The readers of packed data from enf.enf (docs/storage.md 2.4): each reads
+ * at r->p and steps past what it read, never at or past r->end (the end of
+ * the node's block, of an inline node or of a checkpoint slot).  Data that
+ * does not parse, runs past the end or is out of range is a corrupt
+ * enf.enf: gerror(), naming what (e.g. "node (son count)").
  */
-/* REVIEW(c17): nothing read here is range-checked, and callers on the
-   normal read path (hgetwiddsp(), hgetapex() in corediskin.c) do not check
-   either: a corrupt length (below 1, above MAXPACKEDTUMBLER, or 2^31 or
-   more, which is negative in temp with 32-bit INT) is returned and moves
-   the caller's read pointer anywhere, even backwards; an exponent above
-   32767 is truncated into the short exp; a digit of 2^31 or more, which
-   humberput() never writes, is accepted, and only fails when the crum is
-   next written (xu_fail(XU_ELIMIT) in humberput(), during a checkpoint, so
-   an abort reported as a limit rather than as corruption). */
-INT tumblerptrtofixed(humber p, tumbler *tptr) {
-    INT i;
-    INT temp;
-    humber humberEnd;
-    register humber mantissadigitptr;
-    humber tempexp;
-    tumblerclear(tptr);
-    temp = lengthoftumbler(p);
-    tempexp = mexponentof(p);
-    if (*tempexp <= 127) {
-        tptr->exp = -*tempexp;
-    }
-    else {
-        /* Fixed: the exponent read from enf.enf was not range-checked before
-           it was stored in a short (found by -Wconversion): a corrupt humber
-           beyond SHRT_MAX was truncated into a different, possibly
-           valid-looking, tumbler instead of being reported. */
-        INT e = functionintof(mexponentof(p));
+/* Fixed: nothing on the read path knew where a node ended, and nothing read
+   here was range-checked: a corrupt length -- below 1, above
+   MAXPACKEDTUMBLER, or 2^31 or more, which was negative with 32-bit INT --
+   moved the caller's read pointer anywhere, even backwards; humbers and
+   digits were read past the end of the block buffer; a digit's humber
+   could run past its tumbler's length.  Only the CHECK_DISK sweep
+   (disksweep.c) bounded its reads. */
 
-        if (e > SHRT_MAX)
-            gerror("tumblerptrtofixed: an exponent of more than SHRT_MAX (corrupt enf.enf)\n");
-        tptr->exp = (short)-e;
-    }
-    humberEnd = p + temp;
-    p += mlengthoflength(p);
-    if (*(p) < 128) { /* always the case */
-        mantissadigitptr = p + 1;
-    }
-    else {
-        mantissadigitptr = p + functionlengthof(p);
-    }
+/* corrupt enf.enf: what, why */
+_Noreturn void packedcorrupt(const char *what, const char *why) {
+    static char message[200];
+
+    snprintf(message, sizeof(message), "enf.enf: a corrupt %s: %s\n", what, why);
+    gerror(message);
+}
+
+/* The bytes of the humber at p, of which avail can be read; corrupt if it
+   is not one humberput() writes or does not fit. */
+static UINT humberbytes(const unsigned char *p, ptrdiff_t avail, const char *what) {
+    UINT n;
+
+    if (avail < 1)
+        packedcorrupt(what, "past the end");
+    if (*p < 128)
+        n = 1;
+    else if (*p >= 128 + 2 && *p <= 128 + MAXPACKEDHUMBER)
+        n = (UINT)(*p - 128);
+    else
+        packedcorrupt(what, "not a humber");
+    if ((ptrdiff_t)n > avail)
+        packedcorrupt(what, "past the end");
+    return n;
+}
+
+/*
+ * packedhumber(r, what) -- the humber at r->p: 0 .. 2^31-1 (a larger one is
+ * corrupt, functionintof()).
+ */
+INT packedhumber(typepackreader *r, const char *what) {
+    UINT n = humberbytes((const unsigned char *)r->p, r->end - r->p, what);
+    INT v = intof((humber)r->p);
+
+    r->p += n;
+    return v;
+}
+
+/*
+ * packedtumbler(r, t, what) -- decode the vartumbler at r->p into t (NULL:
+ * skip it).  Any kind (the kind follows from where the tumbler was stored).
+ * Its length must cover its length humber and exponent and fit before
+ * r->end, every digit must lie within it, there must be at most NPLACES
+ * digits and the exponent must fit in a short.
+ */
+void packedtumbler(typepackreader *r, tumbler *t, const char *what) {
+    tumbler scratch;
+    typepackreader in;
+    INT length, e, i;
+
+    if (!t)
+        t = &scratch;
+    in.p = r->p;
+    in.end = r->end;
+    length = packedhumber(&in, what);
+    if (length > MAXPACKEDTUMBLER || length > r->end - r->p)
+        packedcorrupt(what,
+                      length > MAXPACKEDTUMBLER ? "tumbler length out of range" : "past the end");
+    in.end = r->p + length; /* the tumbler's own bytes */
+    if (in.p >= in.end)
+        packedcorrupt(what, "tumbler length out of range");
+    tumblerclear(t);
+    /* Fixed: the exponent read from enf.enf was not range-checked before
+       it was stored in a short (found by -Wconversion): a corrupt humber
+       beyond SHRT_MAX was truncated into a different, possibly
+       valid-looking, tumbler instead of being reported. */
+    if ((e = packedhumber(&in, what)) > SHRT_MAX)
+        packedcorrupt(what, "exponent out of range");
+    t->exp = (short)-e;
     /* Fixed: a stored tumbler with more than NPLACES digits (written by a
-       build with a larger NPLACES, or corrupt data) was silently read as its
-       first NPLACES digits; it is now treated as corrupt (below). */
-    for (i = 0; i < NPLACES && mantissadigitptr < humberEnd; i++) {
-        if (mantissadigitptr[0] <= 127) { /* see intof*/
-            tptr->mantissa[i] = mantissadigitptr[0];
-            mantissadigitptr += 1;
-        }
-        else {
-            tptr->mantissa[i] = (tdigit)functionintof(mantissadigitptr);
-            mantissadigitptr += functionlengthof(mantissadigitptr);
-        }
+       build with a larger NPLACES, or corrupt data) was silently read as
+       its first NPLACES digits. */
+    for (i = 0; in.p < in.end; i++) {
+        if (i >= NPLACES)
+            packedcorrupt(what, "more than NPLACES digits");
+        t->mantissa[i] = (tdigit)packedhumber(&in, what); /* 0 .. 2^31-1 */
     }
-    if (mantissadigitptr < humberEnd)
-        gerror("tumblerptrtofixed: stored tumbler has more than NPLACES digits\n");
-    return (temp);
+    r->p += length;
 }
 
 /*

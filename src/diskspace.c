@@ -706,14 +706,17 @@ INT blocknodeoffset(typeuberrawdiskloaf *block) {
 
 /* The owner recorded in block; FALSE if it is corrupt. */
 bool blockowner(typeuberrawdiskloaf *block, typeblockowner *owner) {
-    char *p = block->rawdiskloaf;
+    typepackreader r;
 
     memset(owner, 0, sizeof(*owner));
     if (!blocknodeoffset(block))
         return FALSE;
-    owner->kind = (unsigned char)*p;
-    if (owner->kind == OWNERDOCUMENT)
-        (void)tumblerptrtofixed((humber)(p + 1), &owner->doc);
+    owner->kind = (unsigned char)block->rawdiskloaf[0];
+    if (owner->kind == OWNERDOCUMENT) {
+        r.p = block->rawdiskloaf + 1;
+        r.end = block->rawdiskloaf + sizeof(block->rawdiskloaf);
+        packedtumbler(&r, &owner->doc, "block owner (document)");
+    }
     return TRUE;
 }
 

@@ -523,10 +523,11 @@ static bool op_humber(char **in, char **out) {
     return ok;
 }
 
-/* tumblerfixedtoptr (encode) then tumblerptrtofixed (decode). */
+/* tumblerfixedtoptr (encode) then packedtumbler (decode). */
 static bool vartumbler(char **in, const char *expect) {
     unsigned char buf[HBUF];
     tumbler back;
+    typepackreader r;
     INT n, m;
     T(a, in[0]);
 
@@ -547,9 +548,12 @@ static bool vartumbler(char **in, const char *expect) {
                 n);
         return FALSE;
     }
-    m = tumblerptrtofixed(buf, &back);
+    r.p = (char *)buf;
+    r.end = (char *)buf + n;
+    packedtumbler(&r, &back, "test tumbler");
+    m = (INT)(r.p - (char *)buf); /* within buf: at most HBUF */
     if (m != n) {
-        tl_fail("tumblerptrtofixed returned length %" XU_PRId ", encoded %" XU_PRId, m, n);
+        tl_fail("packedtumbler read %" XU_PRId " bytes, encoded %" XU_PRId, m, n);
         return FALSE;
     }
     if (!tl_tumbler_same(&back, &a)) {
@@ -565,6 +569,58 @@ static bool vartumbler(char **in, const char *expect) {
 static bool op_packedsize(char **in, char **out) {
     T(a, in[0]);
     return want_int("tumblerpackedsize", (INT)tumblerpackedsize(&a), out[0]);
+}
+
+/* A reader of exactly the bytes HEX gives, in their own allocation (so that
+   the sanitizer sees a read past them); NULL if HEX is not hex. */
+static char *packedarg(const char *hex, typepackreader *r) {
+    unsigned char buf[HBUF];
+    int n = hexarg(hex, buf);
+    char *copy;
+
+    if (n <= 0)
+        return NULL;
+    copy = malloc((size_t)n);
+    if (!copy) {
+        tl_fail("out of memory");
+        return NULL;
+    }
+    memcpy(copy, buf, (size_t)n);
+    r->p = copy;
+    r->end = copy + n;
+    return copy;
+}
+
+/* packedhumber() of exactly the bytes HEX: the value and the bytes read. */
+static bool op_packedhumber(char **in, char **out) {
+    typepackreader r;
+    char *start = packedarg(in[0], &r);
+    INT v;
+    bool ok;
+
+    if (!start)
+        return FALSE;
+    v = packedhumber(&r, "test humber");
+    ok = !out[0] ||
+         (want_int("packedhumber", v, out[0]) & want_int("bytes read", r.p - start, out[1]));
+    free(start);
+    return ok;
+}
+
+/* packedtumbler() of exactly the bytes HEX: the tumbler and the bytes read. */
+static bool op_packedtumbler(char **in, char **out) {
+    typepackreader r;
+    char *start = packedarg(in[0], &r);
+    tumbler t;
+    bool ok;
+
+    if (!start)
+        return FALSE;
+    packedtumbler(&r, &t, "test tumbler");
+    ok = !out[0] ||
+         (want_tumbler("packedtumbler", &t, out[0]) & want_int("bytes read", r.p - start, out[1]));
+    free(start);
+    return ok;
 }
 
 static bool op_vartumbler(char **in, char **out) {
@@ -620,6 +676,8 @@ static const tl_op ops[] = {
     {"humber", 1, 0, op_humber, FALSE},
     {"vartumbler", 1, 1, op_vartumbler, FALSE},
     {"packedsize", 1, 1, op_packedsize, FALSE},
+    {"packedhumber", 1, 2, op_packedhumber, FALSE},
+    {"packedtumbler", 1, 2, op_packedtumbler, FALSE},
     {"vtround", 1, 0, op_vtround, FALSE},
     {NULL, 0, 0, NULL, FALSE},
 };

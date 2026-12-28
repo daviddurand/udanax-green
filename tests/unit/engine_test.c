@@ -617,6 +617,155 @@ static bool op_orphans(char **in, char **out) {
     return TRUE;
 }
 
+/* ---- corrupt TREE FIELD HEX: corrupt a field of a node on disk ---- */
+
+/* The fields of the node cf_node() parsed: the first of each name, and
+   where it starts (from the start of the block). */
+#define CF_MAXFIELDS 64
+static struct {
+    char name[32];
+    long offset;
+} cf_fields[CF_MAXFIELDS];
+static int cf_n;
+
+static void cf_note(const char *prefix, const char *name, const char *at, const char *block) {
+    char full[32];
+    int i;
+
+    snprintf(full, sizeof(full), "%s%s", prefix, name);
+    for (i = 0; i < cf_n; ++i)
+        if (!strcmp(cf_fields[i].name, full))
+            return;
+    if (cf_n < CF_MAXFIELDS) {
+        snprintf(cf_fields[cf_n].name, sizeof(cf_fields[cf_n].name), "%s", full);
+        cf_fields[cf_n++].offset = (long)(at - block);
+    }
+}
+
+/* Parse the node r reads (packnode()'s format), noting its fields (prefix
+   "inline." for those of a POOM apex node inline in it); its height, and
+   its first son's block. */
+static void cf_node(typepackreader r, const char *prefix, const char *block, INT *height,
+                    INT *firstson) {
+    INT enftype, nsons, i, k, nstreams, info, length, apexblock;
+    INT h, son;
+    typepackreader inl;
+    char inlprefix[16];
+
+    cf_note(prefix, "height", r.p, block);
+    *height = packedhumber(&r, "height");
+    cf_note(prefix, "enftype", r.p, block);
+    enftype = packedhumber(&r, "enftype");
+    cf_note(prefix, "sons", r.p, block);
+    nsons = packedhumber(&r, "sons");
+    nstreams = widsize(enftype);
+    *firstson = 0;
+    for (i = 0; i < nsons; ++i) {
+        cf_note(prefix, "dsp", r.p, block);
+        for (k = 0; k < nstreams; ++k)
+            packedtumbler(&r, NULL, "dsp");
+        cf_note(prefix, "wid", r.p, block);
+        for (k = 0; k < nstreams; ++k)
+            packedtumbler(&r, NULL, "wid");
+        if (*height != 0) {
+            cf_note(prefix, "sonblock", r.p, block);
+            son = packedhumber(&r, "sonblock");
+            if (i == 0)
+                *firstson = son;
+        }
+        else if (enftype != GRAN) {
+            cf_note(prefix, "homedoc", r.p, block);
+            packedtumbler(&r, NULL, "homedoc");
+        }
+        else {
+            cf_note(prefix, "infotype", r.p, block);
+            info = packedhumber(&r, "infotype");
+            if (info == GRANTEXT) {
+                cf_note(prefix, "textlength", r.p, block);
+                length = packedhumber(&r, "textlength");
+                r.p += length;
+            }
+            else if (info == GRANORGL) {
+                cf_note(prefix, "apexheight", r.p, block);
+                (void)packedhumber(&r, "apexheight");
+                cf_note(prefix, "apexdsp", r.p, block);
+                for (k = 0; k < 2 * widsize(POOM); ++k)
+                    packedtumbler(&r, NULL, "apex dsp and wid");
+                cf_note(prefix, "apexsonblock", r.p, block);
+                apexblock = packedhumber(&r, "apexsonblock");
+                if (apexblock == 0) {
+                    cf_note(prefix, "inlinelength", r.p, block);
+                    length = packedhumber(&r, "inlinelength");
+                    inl.p = r.p;
+                    inl.end = r.p + length;
+                    snprintf(inlprefix, sizeof(inlprefix), "%sinline.", prefix);
+                    cf_node(inl, inlprefix, block, &h, &son);
+                    r.p += length;
+                }
+            }
+        }
+    }
+}
+
+/* corrupt TREE FIELD HEX: overwrite with the bytes HEX the first FIELD
+   (cf_node()) in the nodes of TREE (granf or spanf) on its leftmost path
+   from the top -- in enf.enf, not in memory -- and empty the block cache,
+   so that the next read of the node reads them. */
+static bool op_corrupt(char **in, char **out) {
+    (void)out;
+    typeuberrawdiskloaf block;
+    typediskloafptr p;
+    unsigned char bytes[64];
+    char *node;
+    INT height, son;
+    int n, i;
+
+    if (!engineup) {
+        tl_fail("corrupt before init");
+        return FALSE;
+    }
+    if (!strcmp(in[0], "granf"))
+        p = granfroot.sonorigin;
+    else if (!strcmp(in[0], "spanf"))
+        p = spanfroot.sonorigin;
+    else {
+        tl_fail("corrupt: no tree %s (granf or spanf)", in[0]);
+        return FALSE;
+    }
+    if ((n = tl_parse_hex(in[2], bytes, (int)sizeof(bytes))) <= 0)
+        return FALSE;
+    for (;;) {
+        typepackreader r;
+
+        if (p.diskblocknumber < FIRSTDATABLOCK) {
+            tl_fail("corrupt: no %s in the nodes of %s", in[1], in[0]);
+            return FALSE;
+        }
+        node = readnodeblock(&block, p);
+        r.p = node;
+        r.end = block.rawdiskloaf + sizeof(block.rawdiskloaf);
+        cf_n = 0;
+        cf_node(r, "", block.rawdiskloaf, &height, &son);
+        for (i = 0; i < cf_n && strcmp(cf_fields[i].name, in[1]); ++i)
+            ;
+        if (i < cf_n)
+            break;
+        if (height == 0) {
+            tl_fail("corrupt: no %s in the nodes of %s", in[1], in[0]);
+            return FALSE;
+        }
+        p.diskblocknumber = son;
+    }
+    if (cf_fields[i].offset + n > NUMBYTESINLOAF ||
+        !writefully(enffiledes, (off_t)p.diskblocknumber * NUMBYTESINLOAF + cf_fields[i].offset,
+                    bytes, (size_t)n)) {
+        tl_fail("corrupt: cannot write block %" XU_PRId, p.diskblocknumber);
+        return FALSE;
+    }
+    inithash();
+    return TRUE;
+}
+
 /* pooms INLINE BLOCK: of the POOMs on disk (documents, links, accounts),
    INLINE have their apex node inline in their orgl crum and BLOCK in a
    block of its own (TODO 41; sweepdisk()). */
@@ -1134,6 +1283,7 @@ static const tl_op ops[] = {
     {"orphans", 1, 0, op_orphans, FALSE},
     {"owners", 1, 0, op_owners, FALSE},
     {"pooms", 2, 0, op_pooms, FALSE},
+    {"corrupt", 3, 0, op_corrupt, FALSE},
     {"mapgeometry", 2, 0, op_mapgeometry, FALSE},
     {"maplevel", 1, 0, op_maplevel, FALSE},
     {"mapwrites", 1, 0, op_mapwrites, FALSE},

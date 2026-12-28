@@ -14,8 +14,8 @@
 #include "crum.h"
 #include "coredisk.h"
 #include "alloc.h"
-static void varunpackloaf(char *node, typecuc *father);
-static void hgetwiddsp(typecuc *ptr, char **loafptrptr);
+static void varunpackloaf(char *node, const char *end, typecuc *father);
+static void hgetwiddsp(typecuc *ptr, typepackreader *r);
 
 /* Initialize thing from old enf.enf: the granfilade and spanfilade apexes
    from their records in the checkpoint slot (granfroot, spanfroot). */
@@ -53,24 +53,28 @@ static size_t slabextra(INT nsons) {
     return records > NUMBYTESINLOAF ? records : NUMBYTESINLOAF;
 }
 
-/* Read father's sons from node, the node in its block (readnodeblock()). */
-/* REVIEW(c17): nothing on this read path knows where the node ends: no
-   field read here, in hgetwiddsp(), hgetapex() or hgetinfo() is checked
-   against the end of the block (a text length only against
-   GRANTEXTLENGTH), so a corrupt node or a corrupt length makes the reads
-   run past the block buffer instead of failing with gerror().  Only the
-   CHECK_DISK sweep (sweephumber(), sweeptumbler() in disksweep.c) bounds
-   them, and a CHECK_ switch must not be what validates enf.enf. */
-static void varunpackloaf(char *node, typecuc *father) {
+/* Read father's sons from the node at node, which ends before end: in its
+   block (readnodeblock()), or inline in an apex record.  Every field is
+   checked against end and its range; a corrupt one is a gerror()
+   (packedcorrupt()). */
+/* Fixed: nothing on this read path knew where the node ended: no field read
+   here, in hgetwiddsp(), hgetapex() or hgetinfo() was checked against the
+   end of the block (a text length only against GRANTEXTLENGTH), so a
+   corrupt node or a corrupt length made the reads run past the block
+   buffer instead of failing with gerror().  Only the CHECK_DISK sweep
+   bounded them. */
+static void varunpackloaf(char *node, const char *end, typecuc *father) {
     typecuc *ptr;
-    char *loafp = node;
+    typepackreader r;
     INT numberofsonstoread;
     INT height, enftype;
 
     if (!node || !father || father->height <= 0) {
         gerror("bad varunpackloaf call\n");
     }
-    hgetfromloaf(&height, loafp);
+    r.p = node;
+    r.end = end;
+    height = packedhumber(&r, "node (height)");
 
     /* Fixed: reached with WORD_BITS=64 and a small crum budget when a
        second CREATELINK was made in another document: father was a crum
@@ -80,17 +84,15 @@ static void varunpackloaf(char *node, typecuc *father) {
 #if DEBUG_DISK
         dump((typecorecrum *)father);
         dumphexstuff(node);
-        fprintf(stderr, "next thing = %" XU_PRId "\n", intof((humber)loafp));
         fprintf(stderr, "father height = %d %" XU_PRId "\n", father->height, height);
 #endif
-        gerror("height mismatch in varunpackloaf\n");
+        packedcorrupt("node (height)", "not one less than its father's");
     }
-    hgetfromloaf(&enftype, loafp);
-
+    enftype = packedhumber(&r, "node (enftype)");
     if (enftype != father->cenftype) {
-        gerror("enftype mismatch in varunpackloaf\n");
+        packedcorrupt("node (enftype)", "not its father's");
     }
-    hgetfromloaf(&numberofsonstoread, loafp);
+    numberofsonstoread = packedhumber(&r, "node (son count)");
     /* Fixed: a negative son count from a corrupt enf.enf passed this
        check: functionintof() decoded five-byte humbers up to 2^32 - 2, which
        humberput() never writes (it stops at 2^31 - 1), and with 32-bit INT
@@ -99,7 +101,7 @@ static void varunpackloaf(char *node, typecuc *father) {
        gerror()s on such a humber. */
     /* No node that fits a block has more sons (diskformat.h). */
     if (numberofsonstoread > MAXSONSINLOAF)
-        gerror("varunpackloaf: more sons than a loaf can hold\n");
+        packedcorrupt("node (son count)", "more sons than a block can hold");
     /* The sons in one slab (credel.c), with room for their text, which is
        shorter than the block.  slabopen() is where memory.crum_max can stop
        the read (xu_fail()), before father has changed. */
@@ -109,29 +111,20 @@ static void varunpackloaf(char *node, typecuc *father) {
     while (numberofsonstoread--) {
         ptr = (typecuc *)createcrum(height, enftype);
         adopt((typecorecrum *)ptr, RIGHTMOSTSON, (typecorecrum *)father);
-        hgetwiddsp(ptr, &loafp);
+        hgetwiddsp(ptr, &r);
+        ptr->isapex = FALSE;
         if (height != 0) {
-            ptr->isapex = FALSE;
-            hgetfromloaf(&ptr->sonorigin.diskblocknumber, loafp);
-
-            if (ptr->sonorigin.diskblocknumber == 0) {
+            ptr->sonorigin.diskblocknumber = packedhumber(&r, "node (son block)");
+            if (ptr->sonorigin.diskblocknumber < FIRSTDATABLOCK) {
 #if DEBUG_DISK
-                dumphexstuff(loafp);
                 dump((typecorecrum *)ptr);
                 dumphexstuff(node);
 #endif
-                gerror("trying to read 0 block\n");
-            }
-            if (ptr->sonorigin.diskblocknumber == DISKPTRNULL) {
-#if DEBUG_DISK
-                dump((typecorecrum *)ptr);
-#endif
-                gerror("trying to read DISKPTRNULL block\n");
+                packedcorrupt("node (son block)", "a checkpoint slot");
             }
         }
         else {
-            ptr->isapex = FALSE;
-            hgetinfo((typecbc *)ptr, &loafp);
+            hgetinfo((typecbc *)ptr, &r);
         }
         ptr->modified = FALSE;
     }
@@ -155,14 +148,14 @@ void inloaf(typecuc *father) {
         record = ((typecbc *)father->leftbroorfather)->cinfo.granstuff.orglstuff.apex;
         if (!record || record->sonorigin.diskblocknumber != DISKPTRINLINE || !record->inlinenode)
             gerror("inloaf: an inline apex node that its record does not hold\n");
-        varunpackloaf(record->inlinenode, father);
+        varunpackloaf(record->inlinenode, record->inlinenode + record->inlinebytes, father);
         return;
     }
     node = readnodeblock(&block, father->sonorigin);
 #if CHECK_DISK
     checkblockowner(father->sonorigin, (typecorecrum *)father);
 #endif
-    varunpackloaf(node, father);
+    varunpackloaf(node, block.rawdiskloaf + sizeof(block.rawdiskloaf), father);
 }
 void inorgl(typecbc *granorglptr) {
     inorglinternal(granorglptr, (typeuberrawdiskloaf *)NULL);
@@ -207,75 +200,68 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     unreserve((typecorecrum *)ptr);
 }
 
-/* Read an apex record packed at *pp (hputapex(), corediskout.c), advancing
-   *pp; apex->enftype must be set (it says how many tumblers there are).  A
-   POOM's inline node (TODO 41) is left where it is: apex->inlinenode points
-   into *pp's buffer, and the caller copies it (hgetinfo()). */
-void hgetapex(char **pp, typeapexrecord *apex) {
-    INT i, nstreams = widsize(apex->enftype), length, n;
+/* Read an apex record packed at r (hputapex(), corediskout.c); apex->enftype
+   must be set (it says how many tumblers there are).  A POOM's inline node
+   (TODO 41) is left where it is: apex->inlinenode points into r's buffer,
+   and the caller copies it (hgetinfo()). */
+void hgetapex(typepackreader *r, typeapexrecord *apex) {
+    INT i, nstreams = widsize(apex->enftype), length;
 
-    hgetfromloaf(&apex->height, *pp);
+    apex->height = packedhumber(r, "apex record (height)");
     clear(&apex->cdsp, sizeof(apex->cdsp));
     clear(&apex->cwid, sizeof(apex->cwid));
-    for (i = 0; i < nstreams; ++i) {
-        n = tumblerptrtofixed((humber)*pp, &apex->cdsp.dsas[i]);
-        *pp += n;
-    }
-    for (i = 0; i < nstreams; ++i) {
-        n = tumblerptrtofixed((humber)*pp, &apex->cwid.dsas[i]);
-        *pp += n;
-    }
-    hgetfromloaf(&apex->sonorigin.diskblocknumber, *pp);
+    for (i = 0; i < nstreams; ++i)
+        packedtumbler(r, &apex->cdsp.dsas[i], "apex record (dsp)");
+    for (i = 0; i < nstreams; ++i)
+        packedtumbler(r, &apex->cwid.dsas[i], "apex record (wid)");
+    apex->sonorigin.diskblocknumber = packedhumber(r, "apex record (son block)");
     apex->inlinenode = NULL;
     apex->inlinebytes = 0;
-    if (apex->height >= 1 && apex->sonorigin.diskblocknumber == 0 && apex->enftype == POOM) {
-        hgetfromloaf(&length, *pp);
+    if (apex->height < 1)
+        packedcorrupt("apex record (height)", "out of range");
+    if (apex->sonorigin.diskblocknumber == 0 && apex->enftype == POOM) {
+        length = packedhumber(r, "apex record (inline node length)");
         if (length < 1 || length > INLINEAPEXBYTES)
-            gerror("enf.enf: a corrupt inline apex node\n");
+            packedcorrupt("apex record (inline node length)", "out of range");
+        if (length > r->end - r->p)
+            packedcorrupt("apex record (inline node)", "past the end");
         apex->sonorigin.diskblocknumber = DISKPTRINLINE;
-        apex->inlinenode = *pp;
+        apex->inlinenode = r->p;
         apex->inlinebytes = (unsigned)length;
-        *pp += length;
+        r->p += length;
         return;
     }
-    if (apex->height < 1 || apex->sonorigin.diskblocknumber < FIRSTDATABLOCK)
-        gerror("enf.enf: a corrupt apex record\n");
+    if (apex->sonorigin.diskblocknumber < FIRSTDATABLOCK)
+        packedcorrupt("apex record (son block)", "a checkpoint slot");
 }
 
-static void hgetwiddsp(typecuc *ptr, char **loafptrptr) {
+static void hgetwiddsp(typecuc *ptr, typepackreader *r) {
     int i, nstreams;
-    INT temp;
-    typewid *wptr;
+
     nstreams = widsize(ptr->cenftype);
-    wptr = &ptr->cdsp;
-    for (i = 0; i < nstreams; ++i) {
-        temp = tumblerptrtofixed((humber)*loafptrptr, &wptr->dsas[i]);
-        *loafptrptr += temp;
-    }
-    wptr = &ptr->cwid;
-    for (i = 0; i < nstreams; ++i) {
-        temp = tumblerptrtofixed((humber)*loafptrptr, &wptr->dsas[i]);
-        *loafptrptr += temp;
-    }
+    for (i = 0; i < nstreams; ++i)
+        packedtumbler(r, &ptr->cdsp.dsas[i], "node (dsp)");
+    for (i = 0; i < nstreams; ++i)
+        packedtumbler(r, &ptr->cwid.dsas[i], "node (wid)");
 }
 
-void hgetinfo(/*this assumes ptr crum is ok except for info*/
-              typecbc *ptr, char **loafptrptr) {
-    UINT temp;
+/* Read the info of bottom crum ptr (all but its info is read) at r: a
+   granfilade crum's infotype and its text or its POOM's apex record, a 2-D
+   crum's home document. */
+void hgetinfo(typecbc *ptr, typepackreader *r) {
     if (!is2dcrum((typecorecrum *)ptr)) {
-        hgetfromloaf(&ptr->cinfo.infotype, *loafptrptr);
-        /*  dump(ptr);*/
+        ptr->cinfo.infotype = packedhumber(r, "node (infotype)");
         if (ptr->cinfo.infotype == GRANTEXT) {
-            unsigned length = (unsigned)intof((humber)*loafptrptr);
+            INT length = packedhumber(r, "node (text length)");
 
-            (*loafptrptr) += lengthof((humber)*loafptrptr);
             /* Fixed: the length comes from disk and was not checked, so a corrupt
                value overflowed textstring. */
             if (length > GRANTEXTLENGTH)
-                gerror("hgetinfo: corrupt text length in enf.enf\n");
-            crumtextset(ptr, *loafptrptr, length);
-            (*loafptrptr) += length;
-            return;
+                packedcorrupt("node (text length)", "out of range");
+            if (length > r->end - r->p)
+                packedcorrupt("node (text)", "past the end");
+            crumtextset(ptr, r->p, (unsigned)length); /* 0 .. GRANTEXTLENGTH */
+            r->p += length;
         }
         else if (ptr->cinfo.infotype == GRANORGL) {
             /* Restored: a lost comment terminator in the original sources had
@@ -288,7 +274,7 @@ void hgetinfo(/*this assumes ptr crum is ok except for info*/
             unsigned n;
 
             apex->enftype = POOM;
-            hgetapex(loafptrptr, apex);
+            hgetapex(r, apex);
             /* an inline node is copied out of the block (TODO 41) */
             node = apex->inlinenode;
             n = apex->inlinebytes;
@@ -296,20 +282,14 @@ void hgetinfo(/*this assumes ptr crum is ok except for info*/
             apex->inlinebytes = 0;
             if (n)
                 crumapexsetinline(ptr, node, n);
-            return;
         }
-        else {
-            return;
+        else if (ptr->cinfo.infotype != GRANNULL) {
+            /* Fixed: an unknown infotype was accepted, and the crum read as
+               one with no info. */
+            packedcorrupt("node (infotype)", "out of range");
         }
     }
-    else {
-        if (ptr->height) {
-            /* looks like we got this all */
-        }
-        else {
-            temp =
-                (UINT)tumblerptrtofixed((humber)*loafptrptr, &((type2dcbc *)ptr)->c2dinfo.homedoc);
-            (*loafptrptr) += temp;
-        }
+    else if (ptr->height == 0) {
+        packedtumbler(r, &((type2dcbc *)ptr)->c2dinfo.homedoc, "node (home document)");
     }
 }

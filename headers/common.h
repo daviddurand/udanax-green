@@ -213,6 +213,17 @@ extern INT reservnumber;
 #define BERTMODECOPY 3
 
 /*
+ * A reader of packed data from enf.enf -- humbers and vartumblers
+ * (docs/storage.md 2.4): the next byte, and the end of what holds it (a
+ * node's block, an inline node, a checkpoint slot).  The readers
+ * (packedhumber(), packedtumbler(), tumbleari.c) never read at or past end.
+ */
+typedef struct {
+    char *p;
+    const char *end;
+} typepackreader;
+
+/*
  * intof(h), lengthof(h) -- the value (0 .. 2^31-1) and the length in bytes of
  * the humber at h; the one-byte case inline.
  * Fixed: a leading "(UINT)" cast applied only to the comparison result

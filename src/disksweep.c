@@ -31,66 +31,37 @@ static INT nreached;
 static bool descendorgls;             /* follow orgl crums into their POOMs */
 static INT ninlinepooms, nblockpooms; /* POOM apex nodes inline / in blocks */
 
-/* Read a humber at *pp, before end; damaged enf.enf if it does not fit. */
-static INT sweephumber(char **pp, const char *end) {
-    UINT len;
-    INT n;
-
-    if (*pp >= end || (len = lengthof((humber)*pp)) > (UINT)(end - *pp) || len > MAXPACKEDHUMBER)
-        gerror("sweep: a damaged node\n");
-    n = (INT)intof((humber)*pp);
-    *pp += len;
-    return n;
-}
-
-/* Read a packed tumbler at *pp into t (t may be NULL: skip it). */
-static void sweeptumbler(char **pp, const char *end, tumbler *t) {
-    tumbler scratch;
-    INT len;
-
-    if (*pp >= end || (len = intof((humber)*pp)) < 1 || len > end - *pp || len > MAXPACKEDTUMBLER)
-        gerror("sweep: a damaged node (tumbler)\n");
-    (void)tumblerptrtofixed((humber)*pp, t ? t : &scratch);
-    *pp += len;
-}
-
-/* Read the block at p; where its node starts, and *end the end of the
-   block. */
-static char *sweepblock(typeuberrawdiskloaf *block, typediskloafptr p, char **end) {
+/* Read the block at p; a reader of its node (after its owner), up to the
+   end of the block. */
+static typepackreader sweepblock(typeuberrawdiskloaf *block, typediskloafptr p) {
+    typepackreader r;
     INT offset;
 
     actuallyreadrawloaffromhash(block, p.diskblocknumber);
     if (!(offset = blocknodeoffset(block)))
         gerror("sweep: a block with a corrupt owner\n");
-    *end = block->rawdiskloaf + sizeof(*block);
-    return block->rawdiskloaf + offset;
+    r.p = block->rawdiskloaf + offset;
+    r.end = block->rawdiskloaf + sizeof(block->rawdiskloaf);
+    return r;
 }
 
-/* Skip an apex record packed at *lp (hputapex(), corediskout.c) of an
-   enfilade of nstreams dimensions; its son block -- or, for an inline
-   node (TODO 41), DISKPTRINLINE, with *node and *nodeend the node. */
-static typediskloafptr sweepapex(char **lp, const char *end, INT nstreams, char **node,
-                                 char **nodeend) {
-    typediskloafptr son;
-    INT k, length;
+/* Read the apex record of a POOM at r (hgetapex()): its son block -- or,
+   for an inline node (TODO 41), DISKPTRINLINE, with *node a reader of the
+   node. */
+static typediskloafptr sweepapex(typepackreader *r, typepackreader *node) {
+    typeapexrecord apex;
 
-    (void)sweephumber(lp, end);        /* height */
-    for (k = 0; k < 2 * nstreams; ++k) /* dsp and wid */
-        sweeptumbler(lp, end, NULL);
-    son.diskblocknumber = sweephumber(lp, end);
-    if (son.diskblocknumber == 0) {
-        length = sweephumber(lp, end);
-        if (length < 1 || length > INLINEAPEXBYTES || length > end - *lp)
-            gerror("sweep: a damaged inline apex node\n");
-        *node = *lp;
-        *nodeend = *lp + length;
-        *lp += length;
-        son.diskblocknumber = DISKPTRINLINE;
+    memset(&apex, 0, sizeof(apex));
+    apex.enftype = POOM;
+    hgetapex(r, &apex);
+    if (apex.sonorigin.diskblocknumber == DISKPTRINLINE) {
+        node->p = apex.inlinenode;
+        node->end = apex.inlinenode + apex.inlinebytes;
     }
-    return son;
+    return apex.sonorigin;
 }
 
-static void sweepnode(char *lp, char *end, const typeblockowner *owner, const tumbler *offset);
+static void sweepnode(typepackreader r, const typeblockowner *owner, const tumbler *offset);
 
 /*
  * Walk the node at p of owner's tree; offset is where the crum whose node
@@ -100,55 +71,55 @@ static void sweepnode(char *lp, char *end, const typeblockowner *owner, const tu
  */
 static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumbler *offset) {
     typeuberrawdiskloaf block;
-    char *lp, *end;
 
     spacereach(p, owner);
     ++nreached;
-    lp = sweepblock(&block, p, &end);
-    sweepnode(lp, end, owner, offset);
+    sweepnode(sweepblock(&block, p), owner, offset);
 }
 
-/* Walk the node at lp, ending before end: in a block (sweeploaf()), or a
-   POOM apex's node inline in its orgl crum's apex record (TODO 41), which
-   has no block to reach. */
-static void sweepnode(char *lp, char *end, const typeblockowner *owner, const tumbler *offset) {
+/* Walk the node r reads: in a block (sweeploaf()), or a POOM apex's node
+   inline in its orgl crum's apex record (TODO 41), which has no block to
+   reach. */
+static void sweepnode(typepackreader r, const typeblockowner *owner, const tumbler *offset) {
     INT height, enftype, nsons, i, k, nstreams, info;
     tumbler dsp, wid, here, pos;
     typediskloafptr son;
     typeblockowner docowner;
-    char *node = NULL, *nodeend = NULL;
+    typepackreader node;
 
-    height = sweephumber(&lp, end);
-    enftype = sweephumber(&lp, end);
-    nsons = sweephumber(&lp, end);
+    height = packedhumber(&r, "node (height)");
+    enftype = packedhumber(&r, "node (enftype)");
+    nsons = packedhumber(&r, "node (son count)");
     if (enftype != GRAN && enftype != POOM && enftype != SPAN)
-        gerror("sweep: a node of the wrong kind\n");
+        packedcorrupt("node (enftype)", "out of range");
     nstreams = widsize(enftype);
     pos = *offset; /* a sequential enfilade: sons follow one another */
     for (i = 0; i < nsons; ++i) {
-        sweeptumbler(&lp, end, &dsp);
+        packedtumbler(&r, &dsp, "node (dsp)");
         for (k = 1; k < nstreams; ++k)
-            sweeptumbler(&lp, end, NULL);
-        sweeptumbler(&lp, end, &wid);
+            packedtumbler(&r, NULL, "node (dsp)");
+        packedtumbler(&r, &wid, "node (wid)");
         for (k = 1; k < nstreams; ++k)
-            sweeptumbler(&lp, end, NULL);
+            packedtumbler(&r, NULL, "node (wid)");
         here = pos; /* the granfilade address where this son starts */
         tumbleradd(&pos, &wid, &pos);
         if (height != 0) {
-            son.diskblocknumber = sweephumber(&lp, end);
+            son.diskblocknumber = packedhumber(&r, "node (son block)");
             sweeploaf(son, owner, &here);
         }
         else if (enftype == GRAN) {
-            info = sweephumber(&lp, end);
+            info = packedhumber(&r, "node (infotype)");
             if (info == GRANTEXT) {
-                INT len = sweephumber(&lp, end);
+                INT len = packedhumber(&r, "node (text length)");
 
-                if (len < 0 || len > GRANTEXTLENGTH || len > end - lp)
-                    gerror("sweep: a damaged text crum\n");
-                lp += len;
+                if (len > GRANTEXTLENGTH)
+                    packedcorrupt("node (text length)", "out of range");
+                if (len > r.end - r.p)
+                    packedcorrupt("node (text)", "past the end");
+                r.p += len;
             }
             else if (info == GRANORGL) {
-                son = sweepapex(&lp, end, widsize(POOM), &node, &nodeend); /* its POOM's apex */
+                son = sweepapex(&r, &node); /* its POOM's apex */
                 memset(&docowner, 0, sizeof(docowner));
                 docowner.kind = OWNERDOCUMENT;
                 docowner.doc = here;
@@ -157,16 +128,16 @@ static void sweepnode(char *lp, char *end, const typeblockowner *owner, const tu
                 else
                     ++nblockpooms;
                 if (descendorgls && son.diskblocknumber == DISKPTRINLINE)
-                    sweepnode(node, nodeend, &docowner, &here);
+                    sweepnode(node, &docowner, &here);
                 else if (descendorgls)
                     sweeploaf(son, &docowner, &here);
             }
             else if (info != GRANNULL) {
-                gerror("sweep: a granfilade crum of a bad type\n");
+                packedcorrupt("node (infotype)", "out of range");
             }
         }
         else {
-            sweeptumbler(&lp, end, NULL); /* the homedoc */
+            packedtumbler(&r, NULL, "node (home document)");
         }
     }
 }
@@ -216,28 +187,28 @@ void sweeppooms(INT *inlinepooms, INT *blockpooms) {
  */
 static void killdisktree(typediskloafptr p) {
     typeuberrawdiskloaf block;
-    char *lp, *end;
+    typepackreader r;
     INT height, enftype, nsons, i, k, nstreams;
     typediskloafptr son;
 
     if (p.diskblocknumber == DISKPTRNULL)
         return;
-    lp = sweepblock(&block, p, &end);
-    height = sweephumber(&lp, end);
-    enftype = sweephumber(&lp, end);
-    nsons = sweephumber(&lp, end);
+    r = sweepblock(&block, p);
+    height = packedhumber(&r, "node (height)");
+    enftype = packedhumber(&r, "node (enftype)");
+    nsons = packedhumber(&r, "node (son count)");
     if (enftype != POOM && enftype != SPAN)
         gerror("releaseorphans: a node of the wrong kind\n");
     nstreams = widsize(enftype);
     for (i = 0; i < nsons; ++i) {
         for (k = 0; k < 2 * nstreams; ++k) /* dsp and wid */
-            sweeptumbler(&lp, end, NULL);
+            packedtumbler(&r, NULL, "node (dsp or wid)");
         if (height != 0) {
-            son.diskblocknumber = sweephumber(&lp, end);
+            son.diskblocknumber = packedhumber(&r, "node (son block)");
             killdisktree(son);
         }
         else {
-            sweeptumbler(&lp, end, NULL); /* the homedoc */
+            packedtumbler(&r, NULL, "node (home document)");
         }
     }
     spacekillblock(p);
