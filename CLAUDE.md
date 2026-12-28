@@ -62,7 +62,8 @@ carries the ground rules below (they apply to the sub-agent too).
   failures; use it to check that nothing *unexpected* broke.
 - Before committing code: `make check KNOWN_BUGS_OK=1` and
   `make WORD_BITS=64 check KNOWN_BUGS_OK=1`; for memory-related changes also
-  `make sanitize KNOWN_BUGS_OK=1`; for portability, protocol or disk-format
+  `make sanitize KNOWN_BUGS_OK=1` -- or all three at once with
+  `make check-all KNOWN_BUGS_OK=1`; for portability, protocol or disk-format
   changes also `make check-linux KNOWN_BUGS_OK=1` (gcc on Linux in Docker,
   native architecture, about as fast as a local check).
 - `make check32 KNOWN_BUGS_OK=1` (32-bit addresses: gcc on i386 in
