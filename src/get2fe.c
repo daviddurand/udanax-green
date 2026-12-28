@@ -134,6 +134,11 @@ static void readrequest(typetask *taskptr) {
     taskptr->framed = TRUE;
 }
 
+/* REVIEW(c17): the tumbler is not checked to be well formed: a first
+   digit 0 ("0.0.5~" is exponent 0 with the digits 0.5) leaves
+   mantissa[0] == 0, which iszerotumbler() takes for zero although other
+   digits follow, so the argument is zero to some code and not to other;
+   and a digit >= 2^31 is negative as an INT (tumblercheck()). */
 bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
     char c;
     INT i, num, value;
@@ -308,6 +313,11 @@ bool getspanset(typetask *taskptr, typespanset *spansetptr, int id) {
     return (TRUE);
 }
 
+/* REVIEW(c17): the span's tumblers are not checked for their kinds
+   (docs/tumblers.md section 2): a V-span may start at a V-address with
+   zero digits (1.0.1) and an I-span at an address with adjacent zeros
+   (1.1.0.0.1); they are used as given and find whatever lies at those
+   positions (a RETRIEVEV of 1.0.1 for 0.3 returns "he"). */
 bool getspan(typetask *taskptr, typespan *spanptr, int id) {
     /*fprintf (logfile, " span"); fprintf (taskptr->errp, "X getspan\n"); */
     spanptr->itemid = id;
@@ -428,6 +438,12 @@ bool validrequest(typetask *taskptr, typerequest request) {
     return (FALSE);
 }
 
+/* REVIEW(c17): any tumbler is accepted as an account.  XACCOUNT with a
+   document's address (1.1.0.1.0.1) makes the next new document
+   1.1.0.1.0.1.0.1 -- the prefix of that document's text atoms -- and text
+   inserted into it gets addresses with four zeros (1.1.0.1.0.1.0.1.0.1.1),
+   which are not I-addresses (docs/tumblers.md section 2.1).  A
+   displacement (0.0.5) is accepted too. */
 bool validaccount(typetask *taskptr, typeisa *accountptr) {
     return (TRUE);
 }

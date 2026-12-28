@@ -634,9 +634,53 @@ end
 # check that the document exists.
 scenario close-and-createnode-without-a-tumbler
     init
-    xfail src/get1fe.c:196 febe 36~ ?1~
-    xfail src/get1fe.c:176 febe 38~ ?1~
+    xfail src/get1fe.c:201 febe 36~ ?1~
+    xfail src/get1fe.c:181 febe 38~ ?1~
     xfail src/bert.c:290 febe 35~0.1.1.0.1.0.5~2~1~ ?4~
+end
+# Tumbler arguments of the wrong kind (docs/tumblers.md section 2) must be
+# refused (code 1): an INSERT at a V-address that is not subspace.position,
+# an account or a node that is not an I-address of one, a tumbler that is
+# not normalized, spans whose start is not of the span's kind.
+scenario arg-kind-insert-at-0.1
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    xfail src/do2.c:109 febe 0~0.1.1.0.1.0.1~1.1~1~t1~x~ ?1~
+end
+scenario arg-kind-insert-at-1.1.1
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    xfail src/do2.c:109 febe 0~0.1.1.0.1.0.1~0.1.1.1~1~t1~x~ ?1~
+end
+scenario arg-kind-insert-at-1
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    xfail src/do2.c:109 febe 0~0.1.1.0.1.0.1~0.1~1~t1~x~ ?1~
+end
+scenario arg-kind-unnormalized-document
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    xfail src/get2fe.c:137 febe 14~0.0.1.1.0.1.0.1~ ?1~
+end
+scenario arg-kind-vspan-with-zero
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    xfail src/get2fe.c:316 febe 5~1~v~0.1.1.0.1.0.1~1~0.1.0.1~1.3~ ?1~
+end
+scenario arg-kind-ispan-adjacent-zeros
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    xfail src/get2fe.c:316 febe 22~1~s~0.1.1.0.0.1~1.1~ ?1~
+end
+scenario arg-kind-node-displacement
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    xfail src/get1fe.c:172 febe 38~2.5~ ?1~
+end
+scenario arg-kind-account-document
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    xfail src/get2fe.c:441 febe 34~0.1.1.0.1.0.1~ ?1~
 end
 # SHOWENFILADES read its answer from the raw stream, past the framing: it
 # ate the next request's length prefix and the connection was dropped.

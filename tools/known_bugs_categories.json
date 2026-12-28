@@ -140,6 +140,11 @@
   "in intof/lengthof the leading \"(UINT)\" cast applies only to the compar": "Informational (not bugs)",
   "nothing on this read path knows where the node ends: no field read her": "Error handling / crash consistency",
   "a negative son count from a corrupt enf.enf passes this check: functio": "Error handling / crash consistency",
-  "nothing read here is range-checked, and callers on the normal read pat": "Error handling / crash consistency"
+  "nothing read here is range-checked, and callers on the normal read pat": "Error handling / crash consistency",
+  "INSERT and COPY accept any V-address: nothing checks that it is a V-po": "Server robustness / security",
+  "the tumbler is not checked to be an I-address of a node or an account:": "Server robustness / security",
+  "the tumbler is not checked to be well formed: a first digit 0 (\"0.0.5~": "Server robustness / security",
+  "the span's tumblers are not checked for their kinds (docs/tumblers.md ": "Server robustness / security",
+  "any tumbler is accepted as an account. XACCOUNT with a document's addr": "Server robustness / security"
  }
 }

@@ -169,6 +169,11 @@ bool getxaccount(typetask *taskptr, typeisa *accountptr) {
     return (TRUE);
 }
 
+/* REVIEW(c17): the tumbler is not checked to be an I-address of a node
+   or an account: "38~2.5~" creates the node 0.0.5 (a displacement), and
+   a document's or an atom's address is accepted too, so that documents
+   made under it (by an XACCOUNT to it) get addresses with more than three
+   zeros. */
 bool getcreatenode_or_account(typetask *taskptr, tumbler *tp) {
     logstuff = TRUE;
     if (interfaceinput)

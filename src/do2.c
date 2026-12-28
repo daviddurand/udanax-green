@@ -106,6 +106,11 @@ void validhint(typehint *hintptr) {
     }
 }
 
+/* REVIEW(c17): INSERT and COPY accept any V-address: nothing checks that
+   it is a V-position subspace.position (docs/tumblers.md section 2.2), so
+   text is inserted at 0.1, at 1.1.1 or at a position with leading zeros (a
+   smoke test inserts at one with 12), making POOM crums at V-addresses
+   that retrieval and rearrangement do not expect. */
 bool acceptablevsa(tumbler *vsaptr, typeorgl orglptr) {
     return (TRUE);
 }
