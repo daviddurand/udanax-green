@@ -152,7 +152,8 @@ change durable) and framed the same way: its results
 saying what kind of failure (1 bad input, 2 tumbler overflow, 3 limit,
 4 not found, 5 not permitted, 6 unknown request; `docs/protocol.md`
 section 1, each request's in `docs/operations.md`) and
-a message for people (`16:?6~no request 99`).  A request that fails has
+a message for people, `BASIC: DETAILS` (`22:?6~unknown request: 99`;
+a bad argument is named: `bad argument: text set, item 2: ...`).  A request that fails has
 changed nothing: each checks everything before its first change.  The debugging requests
 (SETDEBUG, SHOWENFILADES, ...) are xumain's only.  An I-address argument
 (a document, link or account) may be given relative to the session's base

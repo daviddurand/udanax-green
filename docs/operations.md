@@ -54,14 +54,18 @@ document.0.2.N; the text of a document is at document.0.1.N in I-space.
 A request that fails is answered `?CODE~MESSAGE` (`docs/protocol.md`
 sections 1 and 3) and has changed nothing: every request checks
 everything before its first change.  The message is text for people,
-not to be parsed.  The codes, and the messages any request can get --
-from malformed arguments, tumbler arithmetic and the limits of memory and
-`enf.enf`, extracted from the source by `tools/operations.py`; in them
-`NAME` is a constant of the build (`NPLACES` 16, `XU_INT_MAX` 2^31 - 1 by
-default) and *N* or *text* a value.  Each operation's own failures are
-listed with its example, from failing cases in
+not to be parsed: a basic message, a colon, and the details.  A bad
+argument is named as in the Arguments lists below, an item of a set by
+its number (`bad argument: spec set, item 2: ...`), and not found and
+not permitted name the address.  Below: the codes and their basic
+messages, then the details any request can get -- malformed arguments,
+tumbler arithmetic, the limits of memory and `enf.enf` -- extracted
+from the source by `tools/operations.py`; in them `NAME` is a constant
+of the build (`NPLACES` 16, `XU_INT_MAX` 2^31 - 1 by default), *N*,
+*text* and *address* values.  Each operation's own messages are listed
+with its example, from failing cases in
 `tests/unit/data/engine-operations.txt`; `make check` fails if a message
-is in neither list.
+is in neither list or does not start with a basic message of its code.
 
 <!-- generated: errors -->
 

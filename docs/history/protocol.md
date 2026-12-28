@@ -146,4 +146,12 @@ changes in `docs/design/protocol-2.md`.
   dropping a client whose reply cannot be written (the change is durable
   by then).  `docs/operations.md` gained its Errors section and each
   request's own failures, checked against the source's failure messages
-  by `tools/operations.py`.
+  by `tools/operations.py`.  The messages were then made uniform (decided
+  with the user, 2026-12-28): they had no common form -- some began with a
+  function's name (`tumbleradd: result needs more than 16 digits`), a
+  malformed argument was only `REQUEST: malformed arguments`, and none
+  named the address concerned; and the Errors section repeated every
+  message in full.  Now each is a basic message and details, a bad
+  argument is named (and the item of a set numbered), not found and not
+  permitted name the address, and the Errors section lists the basic
+  messages and the general details under them.

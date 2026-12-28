@@ -489,7 +489,7 @@ world".
 
 REARRANGE (`dorearrange()` -> `rearrangepm()` -> `rearrangend()`) takes
 three or four cuts, all V-positions in one subspace
-(`rearrangecutsok()`; others make the request fail).  The cuts are sorted
+(`checkcuts()`; others make the request fail).  The cuts are sorted
 (`sortknives()`), the tree is cut, and each apex son is moved by the
 offset of the section it is in (`rearrangecutsectionnd()`: the number of
 cuts at or before its start), computed by `makeoffsetsfor3or4cuts()`:

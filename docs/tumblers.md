@@ -357,7 +357,7 @@ under an account of at most two fields has at most three, and its atoms
 document's fields.  Without them an account set to a document's address
 would make documents that are the prefixes of that document's atom
 addresses, with atoms of four zeros (`docs/history/tumblers.md`).  The cuts of REARRANGE are checked by
-`rearrangecutsok()` (`do1.c`; code 1), the widths of a COPY's or
+`checkcuts()` (`do1.c`; code 1), the widths of a COPY's or
 CREATELINK's I-spans by `checkispanwidths()` (one-story; code 1).  The cases
 are in `tests/unit/data/engine.txt` (scenario `tumbler-argument-kinds`).
 
