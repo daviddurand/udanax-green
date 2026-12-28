@@ -49,6 +49,7 @@ static size_t unescape(const char *s, char *buf, size_t size) {
 /* COUNT ealloc()s of SIZE bytes, each written to, before any crum exists
    (so there is nothing for the grim reaper to reap). */
 static bool op_ealloc(char **in, char **out) {
+    (void)out;
     INT count, size, i;
     char *p;
 
@@ -67,6 +68,7 @@ static bool op_ealloc(char **in, char **out) {
    (and not free() TEXT2 as if it were its own allocation when it is in
    the first crum's slab). */
 static bool op_slabspill(char **in, char **out) {
+    (void)out;
     char text1[GRANTEXTLENGTH + 1], text2[GRANTEXTLENGTH + 1];
     size_t len1, len2, before = crummemoryinuse();
     INT extra;
@@ -122,15 +124,22 @@ static bool op_dumpinfo(char **in, char **out) {
     info->granstuff.textstuff.textstring = crumtext;
     info->granstuff.textstuff.textlength = (unsigned)textlen;
     fflush(stderr);
-    f = tmpfile();
-    saved = dup(2);
-    dup2(fileno(f), 2);
+    if (!(f = tmpfile())) {
+        tl_fail("op_dumpinfo: tmpfile");
+        free(info);
+        return FALSE;
+    }
+    if ((saved = dup(2)) < 0 || dup2(fileno(f), 2) < 0) {
+        tl_fail("op_dumpinfo: cannot redirect stderr");
+        fclose(f);
+        free(info);
+        return FALSE;
+    }
     dumpinfo(info, GRAN);
     fflush(stderr);
     dup2(saved, 2);
     close(saved);
-    rewind(f);
-    n = fread(buf, 1, sizeof(buf), f);
+    n = fseek(f, 0, SEEK_SET) == 0 ? fread(buf, 1, sizeof(buf), f) : 0;
     fclose(f);
     free(info);
     if (out[0]) {
@@ -177,7 +186,7 @@ static bool op_vtext(char **in, char **out) {
         ok = FALSE;
     }
     else {
-        len = unescape(out[0], text, sizeof(text));
+        unescape(out[0], text, sizeof(text));
         ok = want_str("context2vtext", t->string, (size_t)t->length, text);
     }
     free(t);
@@ -187,6 +196,8 @@ static bool op_vtext(char **in, char **out) {
 
 /* A POOM/SPAN context can be used as a whole typecontext. */
 static bool op_context2d(char **in, char **out) {
+    (void)in;
+    (void)out;
     typecontext *c = createcontext(POOM);
 
     memset(&c->contextinfo, 0x33, sizeof(c->contextinfo));
@@ -198,6 +209,7 @@ static bool op_context2d(char **in, char **out) {
 /* Change a setting (as -o KEY=VALUE does), e.g. a tiny crum budget; before
    init. */
 static bool op_set(char **in, char **out) {
+    (void)out;
     char msg[600];
 
     if (!settingsset(in[0], msg, sizeof(msg)) || !settingscheck(msg, sizeof(msg))) {
@@ -210,6 +222,7 @@ static bool op_set(char **in, char **out) {
 /* A setting that must be rejected (unknown, of the wrong type, out of
    range, or inconsistent with the others). */
 static bool op_badset(char **in, char **out) {
+    (void)out;
     char msg[600];
 
     if (settingsset(in[0], msg, sizeof(msg)) && settingscheck(msg, sizeof(msg))) {
@@ -244,6 +257,8 @@ static void envsettings(void) {
 }
 
 static bool op_init(char **in, char **out) {
+    (void)in;
+    (void)out;
 
     febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null", "a");
     debug = FALSE;
@@ -339,6 +354,7 @@ static bool runfebe(char **in, char **out, bool raw) {
     char req[16384], expect[16384], unframed[16384], *got = NULL;
     size_t reqlen, gotlen = 0;
     long len;
+    long pos;
     FILE *inp, *outp;
     int c;
     bool ok;
@@ -351,8 +367,14 @@ static bool runfebe(char **in, char **out, bool raw) {
     unescape(out[0] ? out[0] : "", expect, sizeof(expect));
     inp = tmpfile();
     outp = tmpfile();
-    fwrite(req, 1, reqlen, inp);
-    rewind(inp);
+    if (!inp || !outp || fwrite(req, 1, reqlen, inp) != reqlen || fseek(inp, 0, SEEK_SET) != 0) {
+        tl_fail("febe: cannot write the requests to a temporary file");
+        if (inp)
+            fclose(inp);
+        if (outp)
+            fclose(outp);
+        return FALSE;
+    }
     task.inp = inp;
     task.outp = outp;
     task.errp = stderr;
@@ -367,10 +389,15 @@ static bool runfebe(char **in, char **out, bool raw) {
         tfree(&task);
     }
     fflush(outp);
-    gotlen = (size_t)ftell(outp);
-    got = malloc(gotlen + 1);
-    rewind(outp);
-    gotlen = fread(got, 1, gotlen, outp);
+    if ((pos = ftell(outp)) < 0 || !(got = malloc((size_t)pos + 1)) ||
+        fseek(outp, 0, SEEK_SET) != 0) {
+        tl_fail("febe: cannot read the output");
+        free(got);
+        fclose(inp);
+        fclose(outp);
+        return FALSE;
+    }
+    gotlen = fread(got, 1, (size_t)pos, outp);
     if (raw || !out[0])
         ok = want_str("FEBE output", got, gotlen, out[0] ? expect : NULL);
     else if ((len = unframereplies(got, gotlen, unframed, sizeof(unframed))) < 0)
@@ -396,6 +423,8 @@ static bool op_feberaw(char **in, char **out) {
    enf.enf).  The process then ends; the scenario goes on in a new process,
    whose init reads enf.enf back. */
 static bool op_restart(char **in, char **out) {
+    (void)in;
+    (void)out;
     if (!engineup) {
         tl_fail("restart before init");
         return FALSE;
@@ -458,6 +487,7 @@ static void bw_observe(INT block) {
    checked): no checkpoint of theirs writes a block twice, and none writes
    more than MAX blocks (its loaves, space map and slot). */
 static bool op_blockwrites(char **in, char **out) {
+    (void)out;
     char *noout[1] = {NULL};
     INT max;
 
@@ -502,6 +532,7 @@ static bool op_febeoneof(char **in, char **out) {
 /* Run the grim reaper COUNT times: each run writes out (if modified) and
    frees one crum that may be reaped, so later requests read it back. */
 static bool op_reap(char **in, char **out) {
+    (void)out;
     INT count, i;
 
     if (!engineup) {
@@ -525,6 +556,8 @@ static INT blocksinuse(void) {
 /* Remember the number of blocks in use (in a file, so that it survives a
    restart). */
 static bool op_markblocks(char **in, char **out) {
+    (void)in;
+    (void)out;
     FILE *f;
 
     if (!engineup) {
@@ -545,6 +578,7 @@ static bool op_markblocks(char **in, char **out) {
 /* Walk the trees on disk (sweepdisk(); right after a flush, while they are
    complete): N node blocks are orphans, reached by no tree. */
 static bool op_orphans(char **in, char **out) {
+    (void)out;
     INT want, orphans;
 
     if (!engineup) {
@@ -565,6 +599,7 @@ static bool op_orphans(char **in, char **out) {
    INLINE have their apex node inline in their orgl crum and BLOCK in a
    block of its own (TODO 41; sweepdisk()). */
 static bool op_pooms(char **in, char **out) {
+    (void)out;
     INT inl, blk, orphans, nin, nblk;
 
     if (!engineup) {
@@ -590,6 +625,7 @@ static bool op_pooms(char **in, char **out) {
    blocks and index blocks of F children (before init; a reopened file
    keeps its own). */
 static bool op_mapgeometry(char **in, char **out) {
+    (void)out;
     INT l, f;
 
     if (!tl_parse_int(in[0], &l) || !tl_parse_int(in[1], &f))
@@ -601,6 +637,7 @@ static bool op_mapgeometry(char **in, char **out) {
 /* The level of the space map's root; the map blocks the last checkpoint
    wrote. */
 static bool op_maplevel(char **in, char **out) {
+    (void)out;
     INT want;
 
     if (!tl_parse_int(in[0], &want))
@@ -612,6 +649,7 @@ static bool op_maplevel(char **in, char **out) {
     return TRUE;
 }
 static bool op_mapwrites(char **in, char **out) {
+    (void)out;
     INT want;
 
     if (!tl_parse_int(in[0], &want))
@@ -625,6 +663,7 @@ static bool op_mapwrites(char **in, char **out) {
 }
 
 static bool op_owners(char **in, char **out) {
+    (void)out;
     INT want;
 
     if (!engineup) {
@@ -642,6 +681,7 @@ static bool op_owners(char **in, char **out) {
 }
 
 static bool op_blocksgrown(char **in, char **out) {
+    (void)out;
     long mark;
     INT max, n;
     FILE *f;
@@ -690,6 +730,8 @@ static void checkorglsin(typecorecrum *ptr) {
 }
 
 static bool op_checktrees(char **in, char **out) {
+    (void)in;
+    (void)out;
     if (!engineup) {
         tl_fail("checktrees before init");
         return FALSE;
@@ -705,6 +747,8 @@ static bool op_checktrees(char **in, char **out) {
 /* diskflush(): write everything, free all crums and reload the granf/spanf
    tops from disk. */
 static bool op_flush(char **in, char **out) {
+    (void)in;
+    (void)out;
     diskflush();
     return TRUE;
 }
@@ -712,6 +756,8 @@ static bool op_flush(char **in, char **out) {
 /* findleftson() of the granf apex while it is RESERVED and its sons are
    still on disk must load them (it used to abort in reserve()). */
 static bool op_reservedleftson(char **in, char **out) {
+    (void)in;
+    (void)out;
     typecuc *apex = (typecuc *)granf;
     typecorecrum *son;
 
@@ -738,6 +784,7 @@ static bool op_reservedleftson(char **in, char **out) {
 /* checkpoints N: N checkpoints have been made since init or the last
    "checkpoints", and nothing is left modified (every change is written). */
 static bool op_checkpoints(char **in, char **out) {
+    (void)out;
     INT n;
     uint64_t made = checkpointsequence - lastcheckpoint;
 
@@ -758,6 +805,7 @@ static bool op_checkpoints(char **in, char **out) {
 /* crummemory MAX: at most MAX bytes of crums in memory (between requests
    the reaper trims crum memory to memory.crum_budget). */
 static bool op_crummemory(char **in, char **out) {
+    (void)out;
     INT max;
 
     if (!tl_parse_int(in[0], &max))
@@ -803,6 +851,7 @@ static bool treefits(typecuc *c, INT *nodes) {
    POOM of a document (its address) is at most MAX high, and every node of
    it fits a loaf (the fan-out by bytes, TODO 36a). */
 static bool op_height(char **in, char **out) {
+    (void)out;
     typecuc *apex;
     tumbler doc;
     INT max, nodes = 0;
@@ -820,7 +869,7 @@ static bool op_height(char **in, char **out) {
     else {
         if (!tl_parse_tumbler(in[0], &doc))
             return FALSE;
-        if (!(apex = (typecuc *)fetchorglgr(&task, granf, &doc))) {
+        if (!(apex = (typecuc *)fetchorglgr(granf, &doc))) {
             tl_fail("no orgl at %s", in[0]);
             return FALSE;
         }
@@ -848,7 +897,7 @@ static typecuc *docpoom(const char *s) {
     }
     if (!tl_parse_tumbler(s, &doc))
         return NULL;
-    if (!(apex = (typecuc *)fetchorglgr(&task, granf, &doc)))
+    if (!(apex = (typecuc *)fetchorglgr(granf, &doc)))
         tl_fail("no orgl at %s", s);
     return apex;
 }
@@ -950,6 +999,8 @@ static void wr_request(typetask *taskptr) {
 
 /* writeinrequest: a write to enf.enf while a request runs aborts. */
 static bool op_writeinrequest(char **in, char **out) {
+    (void)in;
+    (void)out;
     (void)xu_runrequest(wr_request, &task);
     return TRUE;
 }
@@ -1038,41 +1089,41 @@ static bool op_xufail(char **in, char **out) {
 }
 
 static const tl_op ops[] = {
-    {"set", 1, 0, op_set},
-    {"badset", 1, 0, op_badset},
-    {"ealloc", 2, 0, op_ealloc},
-    {"slabspill", 3, 0, op_slabspill},
+    {"set", 1, 0, op_set, FALSE},
+    {"badset", 1, 0, op_badset, FALSE},
+    {"ealloc", 2, 0, op_ealloc, FALSE},
+    {"slabspill", 3, 0, op_slabspill, FALSE},
 
-    {"dumpinfo", 2, 1, op_dumpinfo},
-    {"vtext", 4, 1, op_vtext},
-    {"context2d", 0, 0, op_context2d},
-    {"init", 0, 0, op_init},
-    {"febe", 1, 1, op_febe},
-    {"feberaw", 1, 1, op_feberaw},
-    {"flush", 0, 0, op_flush},
+    {"dumpinfo", 2, 1, op_dumpinfo, FALSE},
+    {"vtext", 4, 1, op_vtext, FALSE},
+    {"context2d", 0, 0, op_context2d, FALSE},
+    {"init", 0, 0, op_init, FALSE},
+    {"febe", 1, 1, op_febe, FALSE},
+    {"feberaw", 1, 1, op_feberaw, FALSE},
+    {"flush", 0, 0, op_flush, FALSE},
     {"restart", 0, 0, op_restart, TRUE},
-    {"reap", 1, 0, op_reap},
+    {"reap", 1, 0, op_reap, FALSE},
     {"crash", 2, 0, op_crash, TRUE},
-    {"febeoneof", 1, 2, op_febeoneof},
-    {"blockwrites", 2, 0, op_blockwrites},
-    {"checktrees", 0, 0, op_checktrees},
-    {"markblocks", 0, 0, op_markblocks},
-    {"blocksgrown", 1, 0, op_blocksgrown},
-    {"orphans", 1, 0, op_orphans},
-    {"owners", 1, 0, op_owners},
-    {"pooms", 2, 0, op_pooms},
-    {"mapgeometry", 2, 0, op_mapgeometry},
-    {"maplevel", 1, 0, op_maplevel},
-    {"mapwrites", 1, 0, op_mapwrites},
-    {"reservedleftson", 0, 0, op_reservedleftson},
-    {"xufail", 2, 1, op_xufail},
-    {"checkpoints", 1, 0, op_checkpoints},
-    {"crummemory", 1, 0, op_crummemory},
-    {"height", 2, 0, op_height},
-    {"writeinrequest", 0, 0, op_writeinrequest},
-    {"retrievend", 3, 1, op_retrievend},
-    {"retrieverestricted", 4, 1, op_retrieverestricted},
-    {NULL, 0, 0, NULL},
+    {"febeoneof", 1, 2, op_febeoneof, FALSE},
+    {"blockwrites", 2, 0, op_blockwrites, FALSE},
+    {"checktrees", 0, 0, op_checktrees, FALSE},
+    {"markblocks", 0, 0, op_markblocks, FALSE},
+    {"blocksgrown", 1, 0, op_blocksgrown, FALSE},
+    {"orphans", 1, 0, op_orphans, FALSE},
+    {"owners", 1, 0, op_owners, FALSE},
+    {"pooms", 2, 0, op_pooms, FALSE},
+    {"mapgeometry", 2, 0, op_mapgeometry, FALSE},
+    {"maplevel", 1, 0, op_maplevel, FALSE},
+    {"mapwrites", 1, 0, op_mapwrites, FALSE},
+    {"reservedleftson", 0, 0, op_reservedleftson, FALSE},
+    {"xufail", 2, 1, op_xufail, FALSE},
+    {"checkpoints", 1, 0, op_checkpoints, FALSE},
+    {"crummemory", 1, 0, op_crummemory, FALSE},
+    {"height", 2, 0, op_height, FALSE},
+    {"writeinrequest", 0, 0, op_writeinrequest, FALSE},
+    {"retrievend", 3, 1, op_retrievend, FALSE},
+    {"retrieverestricted", 4, 1, op_retrieverestricted, FALSE},
+    {NULL, 0, 0, NULL, FALSE},
 };
 
 int main(int argc, char **argv) {

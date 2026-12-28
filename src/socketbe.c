@@ -105,7 +105,6 @@ void new_players(PLAYER players[], /* array of player info structures      */
                 close(s);
             }
             else {
-                block = FALSE;
 #if DEBUG_FEBE
                 fprintf(stderr, "accepted connection from %d ", s);
 #endif
@@ -219,8 +218,7 @@ void new_players(PLAYER players[], /* array of player info structures      */
                     dropconnection(p);
                     taskptr->inp = p->inp = devin;
                     taskptr->outp = p->outp = devout;
-                    s = fileno(devin);
-                    p->socket = s;
+                    p->socket = fileno(devin);
                 }
                 frontendeofjmp = NULL;
                 /* Fixed: a failed handshake left the connection open. */
@@ -231,10 +229,12 @@ void new_players(PLAYER players[], /* array of player info structures      */
                 }
                 p->wantsout = FALSE;
 
-                /* s < FD_SETSIZE, checked above. */
-                fdtoplayer[s] = (int)*n_playersp; /* a player index */
-                FD_SET(s, &inputfds);
-                nfds = max(s, nfds);
+                /* p->socket < FD_SETSIZE, checked above.  (Not s, which a
+                   longjmp() to loginfailed could clobber if it changed after
+                   the setjmp().) */
+                fdtoplayer[p->socket] = (int)*n_playersp; /* a player index */
+                FD_SET(p->socket, &inputfds);
+                nfds = max(p->socket, nfds);
                 (*n_playersp)++;
                 break;
             }
@@ -285,7 +285,7 @@ int open_sock(void) /* Open the main socket. */
        the port can act as any account -- open, edit and create documents
        in it. */
     sockaddr.sin_family = AF_INET;
-    sockaddr.sin_port = htons(portname);
+    sockaddr.sin_port = htons((uint16_t)portname); /* 1 .. 65535 (settings.c) */
     sockaddr.sin_addr.s_addr = /*inetaddr*/ INADDR_ANY;
 
     FD_ZERO(&inputfds);
@@ -299,6 +299,9 @@ int open_sock(void) /* Open the main socket. */
         perror("listen()");
         exit(1);
     }
+    /* clients may connect from here on (tests/smoke.sh waits for this) */
+    fprintf(stderr, "listening on port %d\n", portname);
+    fflush(stderr);
     return (s);
 }
 

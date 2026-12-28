@@ -14,8 +14,6 @@
 #include "enf.h"
 #include "players.h"
 
-INT *taskalloc(typetask *taskptr, INT nbytes);
-
 bool appendpm(typetask *taskptr, typeisa *docisaptr, typetextset textset) {
     typeorgl orglptr;
     tumbler vsa;
@@ -153,13 +151,13 @@ bool insertpm(typetask *taskptr, tumbler *orglisa, typeorgl orgl, tumbler *vsapt
     return (TRUE);
 }
 
-bool rearrangepm(typetask *taskptr, tumbler *docisaptr, typeorgl docorgl, typecutseq *cutseqptr) {
+bool rearrangepm(tumbler *docisaptr, typeorgl docorgl, typecutseq *cutseqptr) {
     rearrangend((typecuc *)docorgl, cutseqptr, V);
     logbertmodified(docisaptr, user);
     return (TRUE);
 }
 
-bool deletevspanpm(typetask *taskptr, tumbler *docisaptr, typeorgl docorgl, typevspan *vspanptr) {
+bool deletevspanpm(tumbler *docisaptr, typeorgl docorgl, typevspan *vspanptr) {
     if (iszerotumbler(&vspanptr->width))
         return (FALSE);
     deletend((typecuc *)docorgl, &vspanptr->stream, &vspanptr->width, V);
@@ -167,8 +165,7 @@ bool deletevspanpm(typetask *taskptr, tumbler *docisaptr, typeorgl docorgl, type
     return (TRUE);
 }
 
-bool retrievedocumentpartofvspanpm(typetask *taskptr, typeorgl orgl,
-                                   typevspan *vspanptr) { /* this is a kluge*/
+bool retrievedocumentpartofvspanpm(typeorgl orgl, typevspan *vspanptr) { /* this is a kluge*/
     vspanptr->next = NULL;
     vspanptr->itemid = VSPANID;
     movetumbler(&((typecuc *)orgl)->cdsp.dsas[V], &vspanptr->stream);
@@ -176,7 +173,7 @@ bool retrievedocumentpartofvspanpm(typetask *taskptr, typeorgl orgl,
     return (TRUE);
 }
 
-bool retrievevspanpm(typetask *taskptr, typeorgl orgl, typevspan *vspanptr) {
+bool retrievevspanpm(typeorgl orgl, typevspan *vspanptr) {
     vspanptr->next = NULL;
     vspanptr->itemid = VSPANID;
     movetumbler(&((typecuc *)orgl)->cdsp.dsas[V], &vspanptr->stream);
@@ -190,7 +187,7 @@ bool retrievevspansetpm(typetask *taskptr, typeorgl orgl, typevspanset *vspanset
     tumblerclear(&voffset);
     *vspansetptr = NULL;
     walkorglonvpm(taskptr, (typecorecrum *)orgl, &voffset, vspansetptr);
-    cleanupvspanlist(taskptr, vspansetptr);
+    cleanupvspanlist(vspansetptr);
     return (TRUE);
 }
 
@@ -226,7 +223,7 @@ typevspan *makevspan(typetask *taskptr, typevspan *spanptr, typevspan *nextspan)
     return (ret);
 }
 
-void cleanupvspanlist(typetask *taskptr, typevspanset *vspansetptr) {
+void cleanupvspanlist(typevspanset *vspansetptr) {
     typevspan *ptr;
     tumbler spanend;
 

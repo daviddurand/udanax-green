@@ -12,7 +12,7 @@
 #include "xanadu.h"
 #include "enf.h"
 
-typecrumcontext *retrievecrums(typecuc *fullcrumptr, tumbler *address, INT index) {
+typecrumcontext *retrievecrums(typecuc *fullcrumptr, tumbler *address) {
     typedsp offset;
     clear(&offset, sizeof(typedsp));
     if (fullcrumptr->cenftype == GRAN)
@@ -97,7 +97,7 @@ typecontext *retrieveinarea(typecuc *fullcrumptr, tumbler *span1start, tumbler *
     return (context);
 }
 
-typecontext *retrieveinspan(typecuc *fullcrumptr, tumbler *spanstart, tumbler *spanend, INT index) {
+typecontext *retrieveinspan(typecuc *fullcrumptr, tumbler *spanstart, tumbler *spanend) {
     typedsp offset;
     typecontext *context, *c;
 

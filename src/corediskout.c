@@ -9,6 +9,7 @@
 /* orglwrite() writes an orgl out and frees it (writeenfilades()); the
    checkpoint (checkpointenfilades()) writes what changed and keeps it. */
 
+#include <assert.h>
 #include "crum.h"
 #include "coredisk.h"
 #include "settings.h"
@@ -101,7 +102,7 @@ void writeenfilades(void) {
 
 static void hputwiddsp(typecuc *ptr, char **loafptrptr) {
     int i, nstreams;
-    UINT temp;
+    INT temp;
     typewid *wptr;
 
     nstreams = widsize(ptr->cenftype);
@@ -455,7 +456,8 @@ void hputinfo(typecbc *ptr, char **loafptrptr) {
             /* looks like we got this all*/
         }
         else {
-            temp = tumblerfixedtoptr(&((type2dcbc *)ptr)->c2dinfo.homedoc, (humber)*loafptrptr);
+            temp =
+                (UINT)tumblerfixedtoptr(&((type2dcbc *)ptr)->c2dinfo.homedoc, (humber)*loafptrptr);
             (*loafptrptr) += temp;
         }
     }
@@ -485,6 +487,7 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
         return;
     }
     if (infoptr->granstuff.orglstuff.orglincore) {
+        assert(orglptr); /* an orgl in core has its apex */
         reserve((typecorecrum *)orglcbcptr);
         fitsubtree(orglptr); /* every node fits */
         subtreewriterecurs(taskptr, orglptr);

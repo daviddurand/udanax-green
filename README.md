@@ -20,7 +20,8 @@ Requires GNU Make and a C17 compiler (clang or gcc).
     make check           # build, then run the smoke tests and unit tests
     make unit            # build and run only the unit tests (tests/unit/)
     make sanitize        # 'make check' built with -fsanitize=address,undefined
-    make check-all       # check, WORD_BITS=64 check and sanitize, at the same time
+    make check-all       # check, WORD_BITS=64 check, sanitize and analyze, at the same time
+    make analyze         # clang's static analyzer over src/ and tests/unit/
     make coverage        # the unit tests with clang's source coverage: report for src/
     make WORD_BITS=64    # 64-bit INT
     make PLACES=11       # tumblers of 11 digits (default 16)
@@ -95,7 +96,8 @@ every host: the checkpoint slots and the space-map blocks use fixed-width
 little-endian fields, and everything else is stored in the "humber"
 variable-length encoding, most significant byte first.  Humbers hold
 values up to 2^31 - 1, so with `WORD_BITS=64` values of 2^31 or more cannot be
-stored (see the REVIEW note in `tumbleari.c`).  A file can be moved between
+stored (`humberput()` refuses them, and one read back from a file is
+reported as corruption).  A file can be moved between
 big- and little-endian machines (but not between builds with another block
 size or number of tumbler places).
 
@@ -286,5 +288,9 @@ marked in the source with comments of the form
     /* REVIEW(c17): ... */
 
 List them with `grep -rn 'REVIEW(c17)' src headers`.  The build itself is
-warning-free (clang and gcc, both word sizes) with the warning set in the
-Makefile.
+warning-free (clang and gcc, both word sizes, with and without debugging
+output and checks) with the warning set in the Makefile -- `-Wall -Wextra
+-Wconversion -Wcast-align` and a few more, gcc adding `-Wcast-align=strict`
+(its plain `-Wcast-align` is silent on x86 and arm64) and clang
+`-Wshorten-64-to-32` and others -- and clang's static analyzer
+(`make analyze`, part of `make check-all`) has no findings.

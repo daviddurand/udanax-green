@@ -232,7 +232,7 @@ bool settingsreadfile(const char *path, char *errbuf, size_t errsize) {
         if (*p == '#' || *p == '\n' || *p == '\r' || !*p)
             continue;
         if (*p == '[') {
-            for (k = ++p, n = 0; iskeychar((unsigned char)*p) || *p == '.'; ++p)
+            for (k = ++p; iskeychar((unsigned char)*p) || *p == '.'; ++p)
                 ;
             n = (size_t)(p - k);
             if (*p != ']' || n == 0 || n >= sizeof(table)) {

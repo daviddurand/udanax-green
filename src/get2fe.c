@@ -24,7 +24,7 @@ void pushc(typetask *taskptr, int c) {
         error(taskptr, "charbuff occupied\n");
     else {
         taskptr->charinbuff = TRUE;
-        taskptr->charbuff = c;
+        taskptr->charbuff = (char)c; /* a character pullc() returned */
     }
 }
 
@@ -44,7 +44,7 @@ static char readbyte(typetask *taskptr) {
     if (febelog && febelog != nulllog) {
         putc(temp, febelog);
     }
-    return (temp);
+    return ((char)temp); /* 0 .. 127 */
 }
 
 /*
@@ -146,7 +146,16 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
     /*fprintf(taskptr->errp,"X gettumbler\n"); */
     tumblerclear(tumblerptr);
     getnum(taskptr, &num);
-    tumblerptr->exp = -num;
+    /* Fixed: exp is a short and num was not range-checked, so an exponent
+       beyond SHRT_MAX was silently truncated (found by -Wconversion):
+       "65537.1~" was read as exponent -65537 -> -1, the tumbler 0.1, and
+       "65536.1.1.0.1.0.1~" as exponent 0 -- a different address than the
+       client sent.  Such a tumbler is now refused (code 1). */
+    if (num > SHRT_MAX) {
+        xu_refuse(XU_EINPUT, "a tumbler exponent of more than %d", SHRT_MAX);
+        return (FALSE);
+    }
+    tumblerptr->exp = (short)-num;
     for (i = 0; gettdigit(taskptr, &value); i++) {
         /* Fixed: was "i > NPLACES", so a client sending NPLACES+1 digits wrote
            mantissa[NPLACES], one past the end of the tumbler. */
@@ -154,7 +163,7 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
             error(taskptr, "gettumbler overflow\n");
             return (FALSE);
         }
-        tumblerptr->mantissa[i] = value;
+        tumblerptr->mantissa[i] = (tdigit)value; /* >= 0: digits only */
     }
     /*fprintf (logfile, " "); puttumbler (logfile, tumblerptr); */
     if (!((c = pullc(taskptr)) == WORDELIM || c == '\n'))
@@ -193,7 +202,7 @@ bool getisa(typetask *taskptr, typeisa *isaptr) {
             xu_refuse(XU_EOVERFLOW, "a relative address longer than %d digits", NPLACES);
             return (FALSE);
         }
-        tail.mantissa[i] = value;
+        tail.mantissa[i] = (tdigit)value; /* >= 0: digits only */
     }
     if (!((c = pullc(taskptr)) == WORDELIM || c == '\n'))
         return (FALSE);
@@ -329,7 +338,7 @@ bool getspanset(typetask *taskptr, typespanset *spansetptr, int id) {
    digits (code 2). */
 bool getspan(typetask *taskptr, typespan *spanptr, int id) {
     /*fprintf (logfile, " span"); fprintf (taskptr->errp, "X getspan\n"); */
-    spanptr->itemid = id;
+    spanptr->itemid = (typeitemid)id;
     spanptr->next = NULL;
     /* an I-span's start is an I-address; V-addresses and widths are not */
     return ((id == ISPANID ? getisa(taskptr, &spanptr->stream)

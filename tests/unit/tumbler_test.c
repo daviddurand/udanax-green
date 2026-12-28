@@ -447,7 +447,7 @@ static int hexarg(const char *s, unsigned char *buf) {
 
 static bool op_intof(char **in, char **out) {
     unsigned char buf[HBUF];
-    UINT f, m;
+    INT f, m;
 
     if (hexarg(in[0], buf) <= 0)
         return FALSE;
@@ -455,7 +455,7 @@ static bool op_intof(char **in, char **out) {
     if (!out[0])
         return TRUE;
     m = intof(buf);
-    return want_uint("functionintof", f, out[0]) & want_uint("intof", m, out[0]);
+    return want_int("functionintof", f, out[0]) & want_int("intof", m, out[0]);
 }
 
 static bool op_lengthof(char **in, char **out) {
@@ -501,9 +501,10 @@ static bool op_totallength(char **in, char **out) {
 
 /* humberput, then decode with intof/lengthof: must give the value back. */
 static bool op_humber(char **in, char **out) {
+    (void)out;
     unsigned char buf[HBUF];
-    UINT len = 0, v;
-    INT i;
+    UINT len = 0;
+    INT i, v;
     bool ok = TRUE;
 
     if (!tl_parse_int(in[0], &i))
@@ -511,8 +512,8 @@ static bool op_humber(char **in, char **out) {
     memset(buf, 0, sizeof(buf));
     humberput(i, buf, &len);
     v = intof(buf);
-    if (v != (UINT)i) {
-        tl_fail("intof(humberput(%s)) = %" XU_PRIu, in[0], v);
+    if (v != i) {
+        tl_fail("intof(humberput(%s)) = %" XU_PRId, in[0], v);
         ok = FALSE;
     }
     if (lengthof(buf) != len) {
@@ -537,8 +538,8 @@ static bool vartumbler(char **in, const char *expect) {
     }
     if (expect && !want_bytes("tumblerfixedtoptr", buf, (int)n, expect))
         return FALSE;
-    if (intof(buf) != (UINT)n) {
-        tl_fail("length field %" XU_PRIu " != returned length %" XU_PRId, (UINT)intof(buf), n);
+    if (intof(buf) != n) {
+        tl_fail("length field %" XU_PRId " != returned length %" XU_PRId, intof(buf), n);
         return FALSE;
     }
     if (tumblerpackedsize(&a) != (UINT)n) {
@@ -571,55 +572,56 @@ static bool op_vartumbler(char **in, char **out) {
 }
 
 static bool op_vtround(char **in, char **out) {
+    (void)out;
     return vartumbler(in, NULL);
 }
 
 static const tl_op ops[] = {
-    {"cmp", 2, 1, op_cmp},
-    {"eq", 2, 1, op_eq},
-    {"accounteq", 2, 1, op_accounteq},
-    {"interval", 3, 1, op_interval},
-    {"max", 2, 1, op_max},
-    {"min", 2, 1, op_min},
-    {"add", 2, 1, op_add},
-    {"add1", 2, 1, op_add1},
-    {"sub", 2, 1, op_sub},
-    {"sub1", 2, 1, op_sub1},
-    {"absadd", 2, 1, op_absadd},
-    {"strongsub", 2, 1, op_strongsub},
-    {"weaksub", 2, 1, op_weaksub},
-    {"incr", 3, 1, op_incr},
-    {"intdiff", 2, 1, op_intdiff},
-    {"justify", 1, 1, op_justify},
-    {"partialjustify", 1, 1, op_partialjustify},
-    {"truncate", 2, 1, op_truncate},
-    {"prefix", 2, 1, op_prefix},
-    {"append", 2, 1, op_append},
-    {"behead", 1, 1, op_behead},
-    {"docvstream", 2, 1, op_docvstream},
-    {"is1story", 1, 1, op_is1story},
-    {"iaddress", 1, 1, op_iaddress},
-    {"vposition", 1, 1, op_vposition},
-    {"idisp", 1, 1, op_idisp},
-    {"vdisp", 1, 1, op_vdisp},
-    {"spankey", 1, 1, op_spankey},
-    {"subinverts", 2, 1, op_subinverts},
-    {"nstories", 1, 1, op_nstories},
-    {"length", 1, 1, op_length},
-    {"lastdigit", 1, 1, op_lastdigit},
-    {"check", 1, 1, op_check},
-    {"humberput", 1, 1, op_humberput},
-    {"humber3put", 1, 1, op_humber3put},
-    {"intof", 1, 1, op_intof},
-    {"lengthof", 1, 1, op_lengthof},
-    {"lengthoflength", 1, 1, op_lengthoflength},
-    {"intlengthoflength", 1, 1, op_intlengthoflength},
-    {"totallength", 1, 1, op_totallength},
-    {"humber", 1, 0, op_humber},
-    {"vartumbler", 1, 1, op_vartumbler},
-    {"packedsize", 1, 1, op_packedsize},
-    {"vtround", 1, 0, op_vtround},
-    {NULL, 0, 0, NULL},
+    {"cmp", 2, 1, op_cmp, FALSE},
+    {"eq", 2, 1, op_eq, FALSE},
+    {"accounteq", 2, 1, op_accounteq, FALSE},
+    {"interval", 3, 1, op_interval, FALSE},
+    {"max", 2, 1, op_max, FALSE},
+    {"min", 2, 1, op_min, FALSE},
+    {"add", 2, 1, op_add, FALSE},
+    {"add1", 2, 1, op_add1, FALSE},
+    {"sub", 2, 1, op_sub, FALSE},
+    {"sub1", 2, 1, op_sub1, FALSE},
+    {"absadd", 2, 1, op_absadd, FALSE},
+    {"strongsub", 2, 1, op_strongsub, FALSE},
+    {"weaksub", 2, 1, op_weaksub, FALSE},
+    {"incr", 3, 1, op_incr, FALSE},
+    {"intdiff", 2, 1, op_intdiff, FALSE},
+    {"justify", 1, 1, op_justify, FALSE},
+    {"partialjustify", 1, 1, op_partialjustify, FALSE},
+    {"truncate", 2, 1, op_truncate, FALSE},
+    {"prefix", 2, 1, op_prefix, FALSE},
+    {"append", 2, 1, op_append, FALSE},
+    {"behead", 1, 1, op_behead, FALSE},
+    {"docvstream", 2, 1, op_docvstream, FALSE},
+    {"is1story", 1, 1, op_is1story, FALSE},
+    {"iaddress", 1, 1, op_iaddress, FALSE},
+    {"vposition", 1, 1, op_vposition, FALSE},
+    {"idisp", 1, 1, op_idisp, FALSE},
+    {"vdisp", 1, 1, op_vdisp, FALSE},
+    {"spankey", 1, 1, op_spankey, FALSE},
+    {"subinverts", 2, 1, op_subinverts, FALSE},
+    {"nstories", 1, 1, op_nstories, FALSE},
+    {"length", 1, 1, op_length, FALSE},
+    {"lastdigit", 1, 1, op_lastdigit, FALSE},
+    {"check", 1, 1, op_check, FALSE},
+    {"humberput", 1, 1, op_humberput, FALSE},
+    {"humber3put", 1, 1, op_humber3put, FALSE},
+    {"intof", 1, 1, op_intof, FALSE},
+    {"lengthof", 1, 1, op_lengthof, FALSE},
+    {"lengthoflength", 1, 1, op_lengthoflength, FALSE},
+    {"intlengthoflength", 1, 1, op_intlengthoflength, FALSE},
+    {"totallength", 1, 1, op_totallength, FALSE},
+    {"humber", 1, 0, op_humber, FALSE},
+    {"vartumbler", 1, 1, op_vartumbler, FALSE},
+    {"packedsize", 1, 1, op_packedsize, FALSE},
+    {"vtround", 1, 0, op_vtround, FALSE},
+    {NULL, 0, 0, NULL, FALSE},
 };
 
 int main(int argc, char **argv) {

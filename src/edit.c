@@ -32,7 +32,7 @@ void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index) 
     knives.nblades = 2;
     knives.dimension = index;
     makecutsnd(fullcrumptr, &knives);
-    newfindintersectionnd(fullcrumptr, &knives, &father, &foffset);
+    newfindintersectionnd(fullcrumptr, &father, &foffset);
     prologuend((typecorecrum *)father, &foffset, &fgrasp, (typedsp *)NULL);
     for (ptr = (typecuc *)findleftson(father); ptr; ptr = next) {
         next = (typecuc *)findrightbro((typecorecrum *)ptr);
@@ -99,7 +99,7 @@ void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index) {
     }
 #endif
     makecutsnd(fullcrumptr, &knives);
-    newfindintersectionnd(fullcrumptr, &knives, &father, &foffset);
+    newfindintersectionnd(fullcrumptr, &father, &foffset);
     prologuend((typecorecrum *)father, &foffset, &fgrasp, (typedsp *)NULL);
     for (ptr = (typecuc *)findleftson(father); ptr;
          ptr = (typecuc *)findrightbro((typecorecrum *)ptr)) {

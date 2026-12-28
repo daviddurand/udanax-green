@@ -144,26 +144,6 @@ void dumpwholesubtree(typecuc *father) {
         dumpwholesubtree((typecuc *)ptr);
 }
 
-void assertspecisstring(typespecset specptr, char *string) {
-    typetask taskfoo;
-    typevstuffset vstuffset = NULL;
-    INT savedebug;
-    fprintf(stderr, "assertspecisstring entering \n");
-    savedebug = debug;
-    inittask(&taskfoo);
-    doretrievev(&taskfoo, specptr, &vstuffset);
-    /* Fixed: doretrievev()'s result was ignored and vstuffset could be
-       uninitialized or NULL; the text is printed with an explicit length
-       because typetext.string is not NUL-terminated. */
-    if (vstuffset)
-        fprintf(stderr, "in assertspecisstring string2 =%.*s %" XU_PRId "\n",
-                (int)vstuffset->xxxtext.length, vstuffset->xxxtext.string,
-                vstuffset->xxxtext.length);
-    tfree(&taskfoo);
-    debug = savedebug;
-    fprintf(stderr, "assertspecisstring leaving \n");
-}
-
 /*
  * Consistency checks of the enfilades (CHECK_ENF call sites; docs/TODO.md
  * item 11).  They look only at what is in core (leftson / rightbro, never
@@ -371,11 +351,11 @@ void assertwidsarepositive(typecorecrum *ptr) {
         return;
     nstreams = widsize(enftype);
     for (i = 0; i < nstreams; ++i) {
-        tumblercheckptr(&(ptr->cwid.dsas[i]), (INT *)ptr);
+        tumblercheckptr(&(ptr->cwid.dsas[i]), (typecorecrum *)ptr);
     }
     nstreams = dspsize(enftype);
     for (i = 0; i < nstreams; ++i) {
-        tumblercheckptr(&(ptr->cdsp.dsas[i]), (INT *)ptr);
+        tumblercheckptr(&(ptr->cdsp.dsas[i]), (typecorecrum *)ptr);
     }
 }
 
@@ -588,7 +568,7 @@ void displaycutspm(typeknives *knivesptr) {
 }
 
 void examine(typetask *taskptr) {
-    char c;
+    int c;
 
     prompt(taskptr, "\nspanf (s), orgl (o) or istream (i) ? ");
     c = getc(taskptr->inp);
@@ -796,7 +776,7 @@ void dumpistreamgr(typecuc *crumptr) {
 void dodumpistreamgr(typecuc *crumptr, tumbler *offsetptr) {
     typecorecrum *ptr;
     if (crumptr->height == 0) {
-        dumpmoleculegr(offsetptr, (typecbc *)crumptr);
+        dumpmoleculegr();
         tumbleradd(offsetptr, &crumptr->cwid.dsas[WIDTH], offsetptr);
         return;
     }
@@ -804,11 +784,12 @@ void dodumpistreamgr(typecuc *crumptr, tumbler *offsetptr) {
         dodumpistreamgr((typecuc *)ptr, offsetptr);
 }
 
-void dumpmoleculegr(tumbler *offsetptr, typecbc *cbcptr) {
+void dumpmoleculegr(void) {
 }
 
 void dumpisagr(tumbler *offsetptr) {
-    INT i, j, k;
+    INT i, j;
+    tdigit k;
     tumbler offset;
     movetumbler(offsetptr, &offset);
     i = nstories(&offset) - offset.exp;
@@ -827,7 +808,7 @@ void dumpisagr(tumbler *offsetptr) {
         fprintf(stderr, " ");
 }
 
-typecorecrum *checkenftypes(typecuc *father, char *message) {
+typecorecrum *checkenftypes(typecuc *father) {
     if (allcrums == NULL)
         fprintf(stderr, "allcrums tests null");
     return ((typecorecrum *)father);
@@ -1011,17 +992,18 @@ void dumpspan(typespan *spanptr) {
 }
 
 void dumptext(typetext *textptr) {
-    write(2, textptr->string, textptr->length);
+    write(2, textptr->string, (size_t)textptr->length);
 }
 
 void ioinfo(typetask *taskptr) {
+    (void)taskptr;
     fprintf(stderr, "Total reads = %" XU_PRId ",  total writes = %" XU_PRId "\n", nolread,
             nolwrote); /* Fixed: printed 'nowread', which was never incremented */
     return;
 }
 
 void showenfilades(typetask *taskptr) {
-    char c;
+    int c;
 
     prompt(taskptr, "\ngranf (g), spanf (s) or orgl (o) ? ");
     c = getc(taskptr->inp);
@@ -1052,7 +1034,8 @@ void checkitem(char *msg, typeitem *ptr) {
         fputs(msg, stderr);
         dumpitem(ptr);
     }
-    if (((typeitemheader *)ptr)->itemid < TEXTID || ((typeitemheader *)ptr)->itemid > SPORGLID) {
+    /* unsigned char: char may be unsigned, and TEXTID is 0 */
+    if ((unsigned char)((typeitemheader *)ptr)->itemid > SPORGLID) {
         fputs(msg, stderr);
         gerror("Bad itemtype\n");
     }

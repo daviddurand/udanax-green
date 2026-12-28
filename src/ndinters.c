@@ -33,8 +33,7 @@
  *ptrptr = ptr;
  // offset is already set appropriately //
  }*/
-void newfindintersectionnd(typecuc *fullcrumptr, typeknives *knives, typecuc **ptrptr,
-                           typewid *offset) {
+void newfindintersectionnd(typecuc *fullcrumptr, typecuc **ptrptr, typewid *offset) {
     *ptrptr = fullcrumptr;
     clear(offset, sizeof(*offset));
 }

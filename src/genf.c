@@ -275,7 +275,7 @@ void transferloaf(typecuc *from, typecuc *to) {
      from->sonorigin = DISKPTRNULL;
      */}
 
-void levelpull(typecuc *fullcrumptr) {
+void levelpull(void) {
     /*  typecuc *ptr; */
     return;
 }

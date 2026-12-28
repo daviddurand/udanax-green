@@ -16,7 +16,8 @@ bool findorgl(/*BERT*/
               typetask *taskptr, typegranf granfptr, typeisa *isaptr, typeorgl *orglptr, int type) {
     int temp;
 
-    if (/*backenddaemon &&*/ (temp = checkforopen(isaptr, type, user)) <= 0) {
+    temp = checkforopen(isaptr, type, user);
+    if (/*backenddaemon &&*/ temp <= 0) {
         if (!isxumain) {
 #if DEBUG_GRANF
             fprintf(stderr, "orgl for ");
@@ -28,7 +29,7 @@ bool findorgl(/*BERT*/
             return FALSE;
         }
     }
-    *orglptr = fetchorglgr(taskptr, granfptr, isaptr);
+    *orglptr = fetchorglgr(granfptr, isaptr);
     /* Fixed: the orgl was not protected from the grim reaper, so an
        allocation later in the request (any insert or copy into it) could
        write it out and free it -- the whole POOM -- while the request still
@@ -47,8 +48,9 @@ bool inserttextingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr,
 }
 
 bool createorglingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr, typeisa *isaptr) {
+    (void)taskptr;
 
-    return (createorglgr(taskptr, /*GRR not defd (typecuc*)*/ granfptr, hintptr, isaptr));
+    return (createorglgr(granfptr, hintptr, isaptr));
 }
 
 bool ispanset2vstuffset(typetask *taskptr, typegranf granfptr, typeispanset ispanset,

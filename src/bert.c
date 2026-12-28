@@ -89,7 +89,7 @@ int checkforopen(tumbler *tp, int type, int connection) {
     }
 }
 
-void logbertmodifiedforcrum(typecuc *crumptr, int connection) {
+void logbertmodifiedforcrum(void) {
 }
 
 void logbertmodified(tumbler *tp, int connection) {
@@ -140,7 +140,7 @@ void addtoopen(tumbler *tp, int connection, int created, int type) {
     tumblercopy(tp, &ptr->documentid);
     ptr->connection = connection;
     ptr->count = 1;
-    ptr->created = created;
+    ptr->created = (char)created; /* TRUE or FALSE */
     ptr->modified = 0;
     ptr->type = type;
     if ((consp = (conscell *)eallocwithtag(sizeof(conscell), BERTCONSCELLTAG)) == NULL)
@@ -329,7 +329,7 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
     }
 }
 
-bool doclose(typetask *taskptr, tumbler *tp, int connection) {
+bool doclose(tumbler *tp, int connection) {
 #if DEBUG_BERT
     fprintf(stderr, "doclose: user = %d  tp = ", connection);
     dumptumbler(tp);
@@ -351,6 +351,7 @@ void dobertexit(int connection) {
 }
 
 void deleteversion(tumbler *tp) {
+    (void)tp;
 #if DEBUG_BERT
     fprintf(stderr, "deleteversion: tp = ");
     dumptumbler(tp);

@@ -18,8 +18,9 @@
 #define MSGSIZE 400
 
 typedef struct {
-    int line;   /* line number in the data file */
-    char *text; /* the case as written (comment stripped) */
+    int line;    /* line number in the data file */
+    char *text;  /* the case as written (comment stripped) */
+    char *words; /* the copy of the line that tokens and xfail point into */
     char *tokens[MAXTOKENS];
     int ntokens; /* tokens after the prefixes; tokens[0] is the op */
     const tl_op *op;
@@ -33,6 +34,7 @@ typedef struct {
     int first, count; /* steps[first .. first+count-1] */
     int line;         /* line of the "scenario" keyword, or of the case */
     const char *name; /* scenario name or NULL for a single case */
+    char *words;      /* the copy of the line that name points into */
     bool skip;
 } unit;
 
@@ -340,7 +342,7 @@ static int readdata(const char *path, const tl_op *ops) {
         perror(path);
         return -1;
     }
-    while ((len = getline(&buf, &cap, f)) >= 0) {
+    while (getline(&buf, &cap, f) >= 0) {
         ++line;
         if ((p = strchr(buf, '#')))
             *p = '\0';
@@ -383,10 +385,12 @@ static int readdata(const char *path, const tl_op *ops) {
                     ++errors;
                 }
                 scen = newunit(line, nsteps, t + 1 < ntok ? tok[t + 1] : "?");
+                scen->words = text;
                 scen->skip = skip;
                 continue;
             }
             if (t < ntok && !strcmp(tok[t], "end") && t + 1 == ntok) {
+                free(text);
                 if (!scen) {
                     fprintf(stderr, "%s:%d: 'end' outside a scenario\n", path, line);
                     ++errors;
@@ -399,6 +403,7 @@ static int readdata(const char *path, const tl_op *ops) {
             }
             {
                 step *s = newstep(line, buf + (size_t)(strspn(buf, " \t")));
+                s->words = text;
                 s->skip = skip || (scen && scen->skip);
                 s->xfail = xfail;
                 s->ntokens = ntok - t;
@@ -485,7 +490,7 @@ static void runchild(int from, int to, int fd, void (*setup)(void)) {
         sendrec(fd, REC_BEGIN, i, 0);
         if (s->expect_abort) {
             static char *noexpect[MAXTOKENS];
-            ok = s->op->fn(s->tokens + 1, noexpect);
+            (void)s->op->fn(s->tokens + 1, noexpect);
             tl_fail("expected abort, but the operation returned");
             ok = FALSE;
         }
@@ -542,7 +547,8 @@ static void dumpstderr(FILE *errf) {
     int limit = all && !strcmp(all, "all") ? -1 : 30;
 
     fflush(errf);
-    rewind(errf);
+    if (fseek(errf, 0, SEEK_SET) != 0)
+        return;
     while (fgets(line, sizeof(line), errf)) {
         if (++n > limit && limit >= 0) {
             printf("    | ...\n");
@@ -660,6 +666,7 @@ static int rununit(const unit *u, bool use_tmpdir, void (*setup)(void)) {
                 state[i] = DONE;
                 okv[i] = r.ok;
                 r.msg[sizeof(r.msg) - 1] = '\0';
+                free(msgs[i]); /* a step reported twice keeps its last report */
                 msgs[i] = xstrdup(r.msg);
             }
         }
@@ -672,6 +679,7 @@ static int rununit(const unit *u, bool use_tmpdir, void (*setup)(void)) {
             state[to - 1 - u->first] == STARTED) {
             state[to - 1 - u->first] = DONE;
             okv[to - 1 - u->first] = 1;
+            free(msgs[to - 1 - u->first]);
             msgs[to - 1 - u->first] = xstrdup("");
             status = 0;
         }
@@ -688,8 +696,10 @@ static int rununit(const unit *u, bool use_tmpdir, void (*setup)(void)) {
 
     for (i = 0; i < u->count; ++i) {
         step *s = &steps[u->first + i];
-        if (s->error || s->skip)
+        if (s->error || s->skip) {
+            free(msgs[i]);
             continue;
+        }
         if (state[i] == DONE) {
             if (okv[i] && !s->xfail) {
                 ++npass;

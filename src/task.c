@@ -10,7 +10,7 @@
 
 #include "xanadu.h"
 
-INT *talloc(typetask *taskptr, INT nbytes);
+void *talloc(typetask *taskptr, INT nbytes);
 
 void inittask(typetask *taskptr) {
 
@@ -149,23 +149,23 @@ bool spanarg(typespan *spanptr) {
     return (TRUE);
 }
 
-INT *taskalloc(typetask *taskptr, INT nbytes) {
+void *taskalloc(typetask *taskptr, INT nbytes) {
     return (talloc(taskptr, nbytes));
 }
 
-/* lint will go crazy */ INT *talloc(typetask *taskptr, INT nbytes) {
+void *talloc(typetask *taskptr, INT nbytes) {
     typetthingheader *this, *head;
 
     head = taskptr->tempspacehead;
-    this =
-        (typetthingheader *)eallocwithtag((unsigned)(sizeof(typetthingheader) + nbytes), TASKEDTAG);
+    this = (typetthingheader *)eallocwithtag((unsigned)(sizeof(typetthingheader) + (size_t)nbytes),
+                                             TASKEDTAG);
     this->tnext = head;
     this->tlast = NULL;
     if (head)
         head->tlast = this;
     taskptr->tempspacehead = this;
     ++this;
-    return ((INT *)this);
+    return this;
 }
 
 void tfree(typetask *taskptr) {
@@ -204,7 +204,7 @@ void unpinorgls(typetask *taskptr) {
     }
 }
 
-void tfreeexplicit(typetask *taskptr, char *ptr) {
+void tfreeexplicit(typetask *taskptr, void *ptr) {
     typetthingheader *header;
 
 #if CHECK_ALLOC
@@ -234,6 +234,6 @@ void tfreeitemset(typetask *taskptr, typeitemset itemset) {
         nextitem = (typeitem *)((typeitemheader *)itemset)->next;
         if (((typeitemheader *)itemset)->itemid == VSPECID)
             tfreeitemset(taskptr, (typeitemset)((typevspec *)itemset)->vspanset);
-        tfreeexplicit(taskptr, (char *)itemset);
+        tfreeexplicit(taskptr, itemset);
     }
 }

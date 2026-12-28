@@ -14,6 +14,7 @@
 void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origin is vsa fo crum*/
               typewid *width, /* and in deletend they're single tumblers */
               type2dbottomcruminfo *infoptr, INT index) {
+    (void)taskptr;
     INT bothertorecombine;
     INT oldheight;
 
@@ -26,7 +27,7 @@ void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
     switch (fullcrumptr->cenftype) {
 
         case POOM:
-            makegappm(taskptr, fullcrumptr, origin, width);
+            makegappm(fullcrumptr, origin, width);
             setwispupwards(fullcrumptr, 0);
             bothertorecombine = doinsertnd(fullcrumptr, origin, width, infoptr, index);
             setwispupwards(fullcrumptr, 1);
@@ -55,7 +56,7 @@ void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
     }
 }
 
-void makegappm(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid *width) {
+void makegappm(typecuc *fullcrumptr, typewid *origin, typewid *width) {
     typeknives knives;
     typewid offset, grasp, reach;
     typecuc *father;
@@ -81,7 +82,7 @@ void makegappm(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid
     knives.nblades = /*1*/ 2;
     knives.dimension = V;
     makecutsnd(fullcrumptr, &knives);
-    newfindintersectionnd(fullcrumptr, &knives, &father, &foffset);
+    newfindintersectionnd(fullcrumptr, &father, &foffset);
     prologuend((typecorecrum *)father, &foffset, &fgrasp, (typedsp *)NULL);
     for (ptr = findleftson(father); ptr; ptr = findrightbro(ptr)) {
         i = insertcutsectionnd(ptr, &fgrasp, &knives);

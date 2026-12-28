@@ -48,7 +48,7 @@ bool insertspanf(typetask *taskptr, typespanf spanfptr, typeisa *isaptr, typespo
 
             /*create lwidth out of sporglset->length*/
             tumblerclear(&lwidth);
-            lwidth.mantissa[1] = ((typetext *)sporglset)->length;
+            lwidth.mantissa[1] = (tdigit)((typetext *)sporglset)->length;
             tumblerjustify(&lwidth);
 
             movetumbler(isaptr, &linfo.homedoc);
@@ -219,7 +219,7 @@ static typespan *copyspan(typetask *taskptr, typespan *span, INT itemid) {
     new = (typespan *)taskalloc(taskptr, sizeof(typespan));
     movetumbler(&span->stream, &new->stream);
     movetumbler(&span->width, &new->width);
-    new->itemid = itemid;
+    new->itemid = (typeitemid)itemid;
     new->next = NULL;
     return (new);
 }
@@ -257,7 +257,7 @@ static typespanset endhits(typetask *taskptr, typespan *q, INT spantype) {
     typespanset hits = NULL, *tail = &hits;
 
     clear(&space, sizeof(typespan));
-    space.stream.mantissa[0] = spantype;
+    space.stream.mantissa[0] = (tdigit)spantype;
     space.width.mantissa[0] = 1;
     context =
         retrieverestricted((typecuc *)spanf, q, SPANRANGE, &space, ORGLRANGE, (typeisa *)NULL);

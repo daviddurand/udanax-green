@@ -18,7 +18,7 @@ void makecutsnd(typecuc *fullcrumptr, typeknives *knives) {
        count, which a granfilade or spanfilade crum is not. */
     if (fullcrumptr->cenftype != POOM)
         gerror("makecutsnd: cuts are made only in POOMs\n");
-    logbertmodifiedforcrum(fullcrumptr, user);
+    logbertmodifiedforcrum();
     clear(&offset, sizeof(offset));
     makecutsdownnd(fullcrumptr, &offset, knives);
     clear(&offset, sizeof(offset));
@@ -107,7 +107,7 @@ void makecutsbackuptohere(typecuc *ptr, typewid *offset, typeknives *knives) {
 #if DEBUG_ENF
                 fprintf(stderr, "toomanysons peel\n");
 #endif
-                peeloffcorrectson((typecorecrum *)ptr, knives);
+                peeloffcorrectson((typecorecrum *)ptr);
             }
 #if DEBUG_ENF
             fprintf(stderr, "calling makecutsbackuptohere\n");
@@ -188,7 +188,7 @@ void cutsons(typecuc *ptr, typewid *offset, typeknives *knives) {
     }
 }
 
-int peeloffcorrectson(typecorecrum *ptr, typeknives *knives) {
+int peeloffcorrectson(typecorecrum *ptr) {
     typecorecrum *bro, *uncle;
 
     if (toomanysons((typecuc *)ptr)) {
@@ -242,7 +242,7 @@ void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle) {
      dumpwid(&origin);
      */
 #if CHECK_ENF
-    (void)tumblercheckptr((tumbler *)&origin, (INT *)ptr);
+    (void)tumblercheckptr((tumbler *)&origin, (typecorecrum *)ptr);
 #endif
 
     makeroomonleftnd((typecuc *)newuncle, &offset, &origin, &grasp);
@@ -256,7 +256,7 @@ void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle) {
      dumpwid(&temp);
      */
 #if CHECK_ENF
-    (void)tumblercheckptr((tumbler *)&temp, (INT *)ptr);
+    (void)tumblercheckptr((tumbler *)&temp, (typecorecrum *)ptr);
 #endif
 
     dspsub(&temp, &newuncle->cdsp, &ptr->cdsp, (INT)ptr->cenftype);
@@ -267,7 +267,7 @@ void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle) {
      dump(ptr);
      */
 #if CHECK_ENF
-    (void)tumblercheckptr((tumbler *)&ptr->cdsp, (INT *)ptr);
+    (void)tumblercheckptr((tumbler *)&ptr->cdsp, (typecorecrum *)ptr);
 #endif
 
     ivemodified(ptr);

@@ -124,7 +124,7 @@ void validhint(typehint *hintptr) {
    that retrieval and rearrangement do not expect.  The front ends refuse
    such a V-address (vpositionarg(), task.c); this is for checks against
    the document (none yet). */
-bool acceptablevsa(tumbler *vsaptr, typeorgl orglptr) {
+bool acceptablevsa(void) {
     return (TRUE);
 }
 
