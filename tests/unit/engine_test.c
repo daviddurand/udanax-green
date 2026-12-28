@@ -19,29 +19,58 @@ extern tumbler *stubuseraccount; /* stubs.c */
 static bool engineup;
 static uint64_t lastcheckpoint; /* checkpointsequence at the last "checkpoints" */
 
-static bool want_str(const char *what, const char *got, size_t gotlen, const char *expect) {
-    if (!expect || (strlen(expect) == gotlen && !memcmp(got, expect, gotlen)))
+/* GOT matches EXPECT, EXPLEN bytes (which may include NULs: \x00); a NULL
+   EXPECT matches anything. */
+static bool want_bytes(const char *what, const char *got, size_t gotlen, const char *expect,
+                       size_t explen) {
+    if (!expect || (explen == gotlen && !memcmp(got, expect, gotlen)))
         return TRUE;
-    tl_fail("%s: got \"%.*s\", expected \"%s\"", what, (int)gotlen, got, expect);
+    tl_fail("%s: got \"%.*s\", expected \"%.*s\"", what, (int)gotlen, got, (int)explen, expect);
     return FALSE;
 }
 
-/* Data-file strings cannot hold blanks: \s is a space, \n a newline, \\ a
-   backslash.  Returns the length of the decoded string in buf. */
-static size_t unescape(const char *s, char *buf, size_t size) {
-    size_t n = 0;
+static bool want_str(const char *what, const char *got, size_t gotlen, const char *expect) {
+    return want_bytes(what, got, gotlen, expect, expect ? strlen(expect) : 0);
+}
 
-    for (; *s && n + 1 < size; ++s) {
-        if (*s == '\\' && s[1]) {
-            ++s;
-            buf[n++] = *s == 's' ? ' ' : *s == 'n' ? '\n' : *s;
+static int hexdigit(char c) {
+    return isdigit((unsigned char)c) ? c - '0'
+           : c >= 'a' && c <= 'f'    ? c - 'a' + 10
+           : c >= 'A' && c <= 'F'    ? c - 'A' + 10
+                                     : -1;
+}
+
+/* Data-file strings cannot hold blanks: \s is a space, \n a newline, \\ a
+   backslash, \xHH the byte HH (two hex digits; any byte, NUL included),
+   and \ before any other character that character.  Decodes S up to its
+   end or an unescaped STOP character ('\0' for none) into BUF, sets *ENDP
+   (if not NULL) to where it stopped, and returns the decoded length. */
+static size_t unescapeto(const char *s, char stop, char *buf, size_t size, const char **endp) {
+    size_t n = 0;
+    int hi, lo;
+
+    for (; *s && *s != stop && n + 1 < size; ++s) {
+        if (*s != '\\' || !s[1]) {
+            buf[n++] = *s;
+            continue;
+        }
+        ++s; /* the escaped character, not NUL */
+        if (*s == 'x' && (hi = hexdigit(s[1])) >= 0 && (lo = hexdigit(s[2])) >= 0) {
+            buf[n++] = (char)(hi * 16 + lo); /* a byte, 0 .. 255 */
+            s += 2;
         }
         else {
-            buf[n++] = *s;
+            buf[n++] = *s == 's' ? ' ' : *s == 'n' ? '\n' : *s;
         }
     }
     buf[n] = '\0';
+    if (endp)
+        *endp = s;
     return n;
+}
+
+static size_t unescape(const char *s, char *buf, size_t size) {
+    return unescapeto(s, '\0', buf, size, NULL);
 }
 
 /* ---------------- the allocator ---------------- */
@@ -276,20 +305,13 @@ static bool op_init(char **in, char **out) {
 /* Build the FEBE input for REQUESTS: requests separated by '|' (a literal
    '|' is written \|), each unescaped and sent as "LENGTH:request". */
 static size_t framerequests(const char *requests, char *buf, size_t size) {
-    char piece[16384], body[16384];
-    size_t n = 0, len, plen;
+    char body[16384];
+    size_t n = 0, len;
     const char *s = requests;
 
     buf[0] = '\0';
     for (;;) {
-        plen = 0;
-        for (; *s && *s != '|' && plen + 2 < sizeof(piece); ++s) {
-            if (*s == '\\' && s[1])
-                piece[plen++] = *s++;
-            piece[plen++] = *s;
-        }
-        piece[plen] = '\0';
-        len = unescape(piece, body, sizeof(body));
+        len = unescapeto(s, '|', body, sizeof(body), &s);
         if (n + len + 24 >= size)
             break;
         n += (size_t)snprintf(buf + n, size - n, "%zu:", len);
@@ -352,7 +374,7 @@ static long unframereplies(const char *got, size_t gotlen, char *buf, size_t siz
    framing itself. */
 static bool runfebe(char **in, char **out, bool raw) {
     char req[16384], expect[16384], unframed[16384], *got = NULL;
-    size_t reqlen, gotlen = 0;
+    size_t reqlen, explen, gotlen = 0;
     long len;
     long pos;
     FILE *inp, *outp;
@@ -364,7 +386,7 @@ static bool runfebe(char **in, char **out, bool raw) {
         return FALSE;
     }
     reqlen = raw ? unescape(in[0], req, sizeof(req)) : framerequests(in[0], req, sizeof(req));
-    unescape(out[0] ? out[0] : "", expect, sizeof(expect));
+    explen = unescape(out[0] ? out[0] : "", expect, sizeof(expect));
     inp = tmpfile();
     outp = tmpfile();
     if (!inp || !outp || fwrite(req, 1, reqlen, inp) != reqlen || fseek(inp, 0, SEEK_SET) != 0) {
@@ -399,11 +421,11 @@ static bool runfebe(char **in, char **out, bool raw) {
     }
     gotlen = fread(got, 1, (size_t)pos, outp);
     if (raw || !out[0])
-        ok = want_str("FEBE output", got, gotlen, out[0] ? expect : NULL);
+        ok = want_bytes("FEBE output", got, gotlen, out[0] ? expect : NULL, explen);
     else if ((len = unframereplies(got, gotlen, unframed, sizeof(unframed))) < 0)
         ok = FALSE;
     else
-        ok = want_str("FEBE replies", unframed, (size_t)len, expect);
+        ok = want_bytes("FEBE replies", unframed, (size_t)len, expect, explen);
     free(got);
     fclose(inp);
     fclose(outp);

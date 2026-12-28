@@ -8,7 +8,8 @@
 # own child process in a fresh empty directory; every step is a case;
 # prefixes "xfail REF", "w32"/"w64"; a last token "abort" means the step
 # must abort().  Strings cannot contain blanks: write \s for a space, \n
-# for a newline, \\ for a backslash.  Tumblers as in tumbler.txt.
+# for a newline, \\ for a backslash, \xHH for the byte HH (any byte).
+# Tumblers as in tumbler.txt.
 #
 # OPERATIONS
 #   set KEY=VALUE            change a setting (as -o KEY=VALUE, settings.h),
