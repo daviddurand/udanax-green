@@ -75,26 +75,28 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     tumbler lsa, spanorigin;
     typegranbottomcruminfo locinfo;
     typeispan *ispanptr;
+    typetextset t;
 
-    /* REVIEW(c17): a client can abort the backend by inserting text into a
+    /* Fixed: a client could abort the backend by inserting text into a
        document whose address has more than NPLACES - 3 digits: the text's
        I-address doc.0.1.N does not fit, and findisatoinsertmolecule()'s
-       tumblerincrement() calls xu_fail(XU_EOVERFLOW), which aborts because
-       INSERT has no read phase (docs/TODO.md item 3), although nothing has
-       changed yet.  Such documents are easy to make: CREATENEWVERSION of a
-       version of a version ... -- with NPLACES 16 the 8th version in a
-       chain from 1.1.0.1.0.1 has 14 digits -- and they can never hold text
-       (nor links, doc.0.2.N).  Decided: the allocation refuses such
-       addresses, before anything changes (docs/TODO.md item 3). */
+       tumblerincrement() called xu_fail(XU_EOVERFLOW), which aborted
+       because INSERT had no read phase, although nothing had changed yet.
+       INSERT is in its read phase until the xu_changephase() below, so the
+       request fails with code 2. */
     if (!findisatoinsertgr((typecuc *)fullcrumptr, hintptr, &lsa))
         return (FALSE);
     movetumbler(&lsa, &spanorigin);
+    /* Fixed: the length was not checked against GRANTEXTLENGTH, so a longer
+     * one overran the stack-allocated locinfo.textstring.  (Both front ends
+     * limit text items to GRANTEXTLENGTH; this is a backstop, before the
+     * first change.) */
+    for (t = textset; t; t = t->next) {
+        if (t->length < 0 || t->length > GRANTEXTLENGTH)
+            xu_fail(XU_EINPUT, "a text item of more than %d bytes", GRANTEXTLENGTH);
+    }
+    (void)xu_changephase(); /* the checks are done; now insert */
     for (; textset; textset = textset->next) {
-        /* Fixed: the length was not checked against GRANTEXTLENGTH, so a longer
-         * one overran the stack-allocated locinfo.textstring.  (Both front ends
-         * now limit text items to GRANTEXTLENGTH; this is a backstop.) */
-        if (textset->length < 0 || textset->length > GRANTEXTLENGTH)
-            return (FALSE);
         locinfo.infotype = GRANTEXT;
         locinfo.granstuff.textstuff.textlength = (unsigned)textset->length;
         locinfo.granstuff.textstuff.textstring = textset->string; /* borrowed */
@@ -141,10 +143,9 @@ bool findisatoinsertgr(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr)
 #endif
             return (TRUE);
         }
-#if DEBUG_GRANF
-        fprintf(stderr, "nothing at hintisa\n");
-#endif
-        return (FALSE);
+        /* the account of a new document, the document of a new version or
+           atom (whose existence the requests check before, requireorgl()) */
+        xu_fail(XU_ENOTFOUND, "no such %s", hintptr->supertype == ACCOUNT ? "account" : "document");
     }
 
     if (hintptr->subtype == ATOM)

@@ -47,8 +47,9 @@ static bool rearrangecutsok(typecutseq *cutseqptr) {
    (COPY, the endsets of CREATELINK): each width must be positive and
    one-story, the count of a run of addresses at one level, since a POOM
    crum's V width is made from it (insertpm()).  V-specs are not checked:
-   they are converted to I-spans through the POOM, one-story already. */
-static bool ispanwidthsok(typespecset specset) {
+   they are converted to I-spans through the POOM, one-story already.  A
+   request with another width fails (code 1). */
+static void checkispanwidths(typespecset specset) {
     typespan *span;
 
     for (; specset; specset = (typespecset)((typeitemheader *)specset)->next) {
@@ -56,33 +57,33 @@ static bool ispanwidthsok(typespecset specset) {
             continue;
         span = (typespan *)specset;
         if (span->width.sign || iszerotumbler(&span->width) || !is1story(&span->width))
-            return (FALSE);
+            xu_fail(XU_EINPUT, "an I-span whose width is zero or reaches across levels");
     }
-    return (TRUE);
 }
 
 /* Fixed: the cuts were not checked.  A cut before the text (1, i.e. 1.0),
    at 0, a displacement (0.5) or in another subspace (2.1, the link
    subspace) moved text there and left the document corrupt; a cut below a
    character (1.5.3) aborted the backend in slicecbcpm().  Such a request
-   now fails (code 7) and leaves the document alone; rearranging across
+   now fails (code 1) and leaves the document alone; rearranging across
    subspaces is not supported. */
 bool dorearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr) {
     typeorgl docorgl;
-    ;
 
-    return (rearrangecutsok(cutseqptr) &&
-            findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
-            rearrangepm(docisaptr, docorgl, cutseqptr)
-            /*&& TRUE*/ /* ht stuff */);
+    if (!rearrangecutsok(cutseqptr))
+        xu_fail(XU_EINPUT, "a cut that is not a V-position subspace.position in the subspace of "
+                           "the first");
+    docorgl = requireorgl(taskptr, docisaptr, WRITEBERT, "document");
+    (void)xu_changephase(); /* the checks are done */
+    return (rearrangepm(docisaptr, docorgl, cutseqptr) /*&& TRUE*/ /* ht stuff */);
 }
 
 /* Fixed: the widths of I-spans in the specset were not checked, so an
    I-span reaching across levels (from a document's text into its links,
    say) made a POOM crum whose V width was only the last digit of its I
    width (an abort under CHECK_ENF, a corrupt document otherwise), and a
-   zero width aborted the backend.  Such a request now fails (code 7) before
-   anything changes; see ispanwidthsok(). */
+   zero width aborted the backend.  Such a request now fails (code 1) before
+   anything changes; see checkispanwidths(). */
 bool docopy(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset specset) {
     typeispanset ispanset;
     /*  typeisa htisa;      */ typeorgl docorgl;
@@ -101,9 +102,11 @@ bool docopy(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset 
        phase (assertpointsareok() under CHECK_ENF; a wrapped digit
        otherwise).  The request should be refused (code 2) before anything
        changes (docs/TODO.md item 3). */
-    return (ispanwidthsok(specset) &&
-            specset2ispanset(taskptr, specset, &ispanset, NOBERTREQUIRED) &&
-            findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) && acceptablevsa() &&
+    checkispanwidths(specset);
+    (void)specset2ispanset(taskptr, specset, &ispanset, NOBERTREQUIRED);
+    docorgl = requireorgl(taskptr, docisaptr, WRITEBERT, "document");
+    (void)xu_changephase(); /* the checks are done; now insert */
+    return (acceptablevsa() &&
             (!CHECK_ENF || asserttreeisok((typecorecrum *)docorgl))
 
             /* the meat of docopy: */
@@ -132,7 +135,6 @@ bool docopyinternal(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, type
 bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextset textset) {
     typehint hint;
     typespanset ispanset;
-    typeorgl docorgl;
 
     makehint(DOCUMENT, ATOM, TEXTATOM, docisaptr, &hint);
     /* Fixed: an INSERT into a document this connection did not have open
@@ -141,8 +143,8 @@ bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextse
        failed, but the text stayed (and was checkpointed) at I-addresses no
        document referred to, and the next INSERT into the document got the
        addresses after it.  The document is looked up first. */
-    return (findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
-            inserttextingranf(taskptr, granf, &hint, textset, &ispanset) &&
+    (void)requireorgl(taskptr, docisaptr, WRITEBERT, "document");
+    return (inserttextingranf(taskptr, granf, &hint, textset, &ispanset) &&
             docopy(taskptr, docisaptr, vsaptr, (typespecset)ispanset)
             /* no ht stuff here, 'cause it's taken care of in */
             /*   docopy */);
@@ -154,9 +156,11 @@ bool dodeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
     /* Fixed: as in docopy(): a span whose end overflows (width 16.1~)
        aborted the backend from deletevspanpm(); DELETEVSPAN has no read
        phase.  spanarg() refuses it (code 2). */
-    return (findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
-            deletevspanpm(docisaptr, docorgl, vspanptr)
-            /*&& TRUE*/ /* ht stuff */);
+    if (iszerotumbler(&vspanptr->width))
+        xu_fail(XU_EINPUT, "a V-span of width 0");
+    docorgl = requireorgl(taskptr, docisaptr, WRITEBERT, "document");
+    (void)xu_changephase(); /* the checks are done */
+    return (deletevspanpm(docisaptr, docorgl, vspanptr) /*&& TRUE*/ /* ht stuff */);
 }
 
 bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset,
@@ -168,7 +172,6 @@ bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset
     typesporglset tosporglset;
     typesporglset threesporglset;
     typeorgl link;
-    typeorgl docorgl;
 
     makehint(DOCUMENT, ATOM, LINKATOM, docisaptr, &hint);
     /* Fixed: an endset span whose end overflows (width 16.1~) was found
@@ -185,10 +188,11 @@ bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset
        Both are checked first now, the endsets converted to sporgls before
        the link is made (the conversion only reads; the endsets' I-addresses
        are the same before and after). */
-    return (ispanwidthsok(fromspecset) && ispanwidthsok(tospecset) &&
-            ispanwidthsok(threespecset) && /* as for docopy(), before any change */
-            findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
-            specset2sporglset(taskptr, fromspecset, &fromsporglset, NOBERTREQUIRED) &&
+    checkispanwidths(fromspecset); /* as for docopy(), before any change */
+    checkispanwidths(tospecset);
+    checkispanwidths(threespecset);
+    (void)requireorgl(taskptr, docisaptr, WRITEBERT, "document");
+    return (specset2sporglset(taskptr, fromspecset, &fromsporglset, NOBERTREQUIRED) &&
             specset2sporglset(taskptr, tospecset, &tosporglset, NOBERTREQUIRED) &&
             specset2sporglset(taskptr, threespecset, &threesporglset, NOBERTREQUIRED) &&
             createorglingranf(taskptr, granf, &hint, linkisaptr) &&
@@ -250,8 +254,7 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
        allocated, so a version of another account's document that did not
        exist failed but left a new, empty document under the requester's
        account (checkpointed).  It is looked up first. */
-    if (!findorgl(taskptr, granf, isaptr, &docorgl, NOBERTREQUIRED))
-        return FALSE;
+    docorgl = requireorgl(taskptr, isaptr, NOBERTREQUIRED, "document");
     if (!createorglingranf(taskptr, granf, &hint, newisaptr)) {
         return (FALSE);
     }
@@ -316,15 +319,21 @@ bool doretrievedocvspanfoo(
 bool doretrievedocvspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
     typeorgl docorgl;
 
-    return findorgl(taskptr, granf, docisaptr, &docorgl, READBERT) &&
-           retrievevspanpm(docorgl, vspanptr);
+    docorgl = requireorgl(taskptr, docisaptr, READBERT, "document");
+    return (retrievevspanpm(docorgl, vspanptr));
 }
 
 bool doretrievedocvspanset(typetask *taskptr, typeisa *docisaptr, typevspanset *vspansetptr) {
     typeorgl docorgl;
 
-    return findorgl(taskptr, granf, docisaptr, &docorgl, READBERT) && !isemptyorgl(docorgl) &&
-           retrievevspansetpm(taskptr, docorgl, vspansetptr);
+    /* Fixed: an empty document was a failure; its V-span set is empty
+       (behaviour change). */
+    docorgl = requireorgl(taskptr, docisaptr, READBERT, "document");
+    if (isemptyorgl(docorgl)) {
+        *vspansetptr = NULL;
+        return (TRUE);
+    }
+    return (retrievevspansetpm(taskptr, docorgl, vspansetptr));
 }
 
 bool doretrievev(typetask *taskptr, typespecset specset, typevstuffset *vstuffsetptr) {

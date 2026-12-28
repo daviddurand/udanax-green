@@ -335,6 +335,7 @@ bool gettdigit(typetask *taskptr, INT *valueptr);
 
 /* granf1.c */
 bool findorgl(typetask *taskptr, typegranf granfptr, typeisa *isaptr, typeorgl *orglptr, int type);
+typeorgl requireorgl(typetask *taskptr, typeisa *isaptr, int type, const char *what);
 bool inserttextingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr,
                        typetextset textset, typeispanset *ispansetptr);
 bool createorglingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr, typeisa *isaptr);

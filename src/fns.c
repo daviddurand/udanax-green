@@ -45,6 +45,7 @@ void copy(typetask *taskptr) {
     typeisa docisa, vsa;
     typespecset localspecset;
 
+    xu_readphase(); /* until the copy is inserted (docopy()) */
     if (!getcopy(taskptr, &docisa, &vsa, &localspecset))
         malformed(COPY);
     else if (docopy(taskptr, &docisa, &vsa, localspecset))
@@ -57,6 +58,7 @@ void insert(typetask *taskptr) {
     typeisa docisa, vsa;
     typetextset textset;
 
+    xu_readphase(); /* until the text is stored (inserttextgr()) */
     /* Fixed: a getinsert() failure was ignored and the request carried out on
        uninitialized arguments (and reported as successful). */
     /* Fixed: the success reply was written before doinsert() ran, so an
@@ -116,6 +118,7 @@ void rearrange(/* speed hack for unix */
     typeisa docisa;
     typecutseq cutseq;
 
+    xu_readphase(); /* until the rearrangement (dorearrange()) */
     /* Fixed: a getrearrange() failure was ignored and the request carried out on
        uninitialized arguments (and reported as successful). */
     if (!getrearrange(taskptr, &docisa, &cutseq)) {
@@ -267,6 +270,7 @@ void deletevspan(typetask *taskptr) {
     typeisa docisa;
     typespan vspan;
 
+    xu_readphase(); /* until the deletion (dodeletevspan()) */
     /* Fixed: a getdeletevspan() failure was ignored and the request carried out on
        uninitialized arguments (and reported as successful). */
     /* Fixed: the success reply was written before dodeletevspan() ran, so a

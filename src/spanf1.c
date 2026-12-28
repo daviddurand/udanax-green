@@ -298,9 +298,7 @@ static bool endsetofspecset(typetask *taskptr, typespecset specset, INT spantype
         }
         if (((typeitemheader *)specset)->itemid != VSPECID)
             continue;
-        if (iszerotumbler(&((typevspec *)specset)->docisa) ||
-            !findorgl(taskptr, granf, &((typevspec *)specset)->docisa, &orgl, NOBERTREQUIRED))
-            return (FALSE);
+        orgl = requireorgl(taskptr, &((typevspec *)specset)->docisa, NOBERTREQUIRED, "document");
         for (specptr = &vspecs; *specptr; specptr = &(*specptr)->next) {
             if (tumblereq(&(*specptr)->docisa, &((typevspec *)specset)->docisa))
                 break;
