@@ -385,6 +385,3 @@ in place to protocol 2 (a new protocol was considered and not chosen).
     stores).
 21. **`.clangd` configuration** to silence clangd's "unused include"
     warning for the `xanadu.h` umbrella header.
-
-## Review and clean-up
-
