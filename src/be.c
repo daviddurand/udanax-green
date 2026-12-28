@@ -144,9 +144,12 @@ bool establishprotocol(FILE *inp, FILE *outp) {
         ;
     while ((ch = pullc(&temptask)) == '\n')
         ;
-    /* Protocol 1: requests are length-prefixed (see readrequest()). */
-    if (ch == 'P' && pullc(&temptask) == '1' && pullc(&temptask) == '~') {
-        xuputstring("\nP1~", temptask.outp);
+    /* Protocol 2: requests and replies are framed, "LENGTH:" and the
+       request or reply (readrequest(), dorequest()); a failure reply is
+       "?CODE~MESSAGE".  Protocol 1, whose replies were not framed, is
+       gone (docs/protocol.md section 1). */
+    if (ch == 'P' && pullc(&temptask) == '2' && pullc(&temptask) == '~') {
+        xuputstring("\nP2~", temptask.outp);
         sendresultoutput(&temptask);
         return TRUE;
     }

@@ -354,6 +354,7 @@ typevstuffset *ispan2vstuffset(typetask *taskptr, INT *fullcrumptr, typeispan *i
 
 /* init.c */
 void nullfun(typetask *taskptr);
+const char *requestname(INT request);
 void init(bool safe);
 FILE *openfebelog(const char *path);
 
@@ -470,7 +471,7 @@ void putinsert(typetask *taskptr);
 void putcopy(typetask *taskptr);
 void putdeletevspan(typetask *taskptr);
 void putrearrange(typetask *taskptr);
-void putrequestfailed(typetask *taskptr);
+void putrequestfailed(typetask *taskptr, xu_status code, const char *message);
 void putxaccount(typetask *taskptr);
 void putcreatenode_or_account(typetask *taskptr, tumbler *tp);
 void putopen(typetask *taskptr, tumbler *tp);
@@ -479,7 +480,7 @@ void putquitxanadu(typetask *taskptr);
 
 /* putfe.c -- FEBE front end; alternates define the same functions */
 void xuputc(int c, FILE *fd);
-void xuputstring(char *string, FILE *fd);
+void xuputstring(const char *string, FILE *fd);
 void sendresultoutput(typetask *taskptr);
 void putnumber(FILE *outfile, INT num);
 void puttextset(typetask *taskptr, typetext **textptrptr);

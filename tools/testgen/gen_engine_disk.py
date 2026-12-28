@@ -23,7 +23,7 @@ def runs(m):
 def stat(m, x=''):
     r=['    %schecktrees'%x]
     if not m:
-        r.append('    %sfebe 1~%s~ ?'%(x,V)); return r
+        r.append('    %sfebe 1~%s~ ?7~'%(x,V)); return r
     lo,hi=min(m),max(m)
     r.append('    %sfebe 1~%s~ 1~1~0.1.%d~1.%d~'%(x,V,lo,hi-lo+1))
     reqs=[];outs=[]

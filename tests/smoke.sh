@@ -60,16 +60,18 @@ else
     echo "$out" | sed 's/^/    /'
 fi
 
-# fr REQUEST: REQUEST with its FEBE length prefix ("LENGTH:REQUEST").
+# fr REQUEST: REQUEST with its FEBE length prefix ("LENGTH:REQUEST"); a
+# reply is framed the same way.
 fr() {
     printf '%d:%s' "${#1}" "$1"
 }
 
 # --- backend: FEBE protocol on stdin/stdout ---------------------------------
-# handshake (P1~), create document (11~), quit (16~)
+# handshake (P2~), create document (11~), quit (16~); the replies are
+# framed like the requests.
 mkdir "$TMP/backend" && cd "$TMP/backend" || exit 1
-out=$(printf '\nP1~%s%s' "$(fr 11~)" "$(fr 16~)" | with_timeout 10 "$BUILD_DIR/backend" 2>&1)
-if [ "$out" = "$(printf '\nP1~11~0.1.1.0.1.0.1~16~')" ]; then
+out=$(printf '\nP2~%s%s' "$(fr 11~)" "$(fr 16~)" | with_timeout 10 "$BUILD_DIR/backend" 2>&1)
+if [ "$out" = "$(printf '\nP2~%s%s' "$(fr 11~0.1.1.0.1.0.1~)" "$(fr 16~)")" ]; then
     pass "backend completes FEBE handshake and creates a document"
 else
     fail "backend (got: $(printf '%s' "$out" | od -c | head -3))"
@@ -78,12 +80,22 @@ fi
 # The front end gone in the middle of the handshake: a clean exit, no enf.enf
 # (it used to crash in diskexit(), before init()).
 mkdir "$TMP/handshake" && cd "$TMP/handshake" || exit 1
-printf '\nP1' | with_timeout 10 "$BUILD_DIR/backend" >/dev/null 2>&1
+printf '\nP2' | with_timeout 10 "$BUILD_DIR/backend" >/dev/null 2>&1
 st=$?
 if [ $st -eq 0 ] && [ ! -e enf.enf ]; then
     pass "backend exits cleanly when the front end closes during the handshake"
 else
     fail "backend, front end gone during the handshake (status $st)"
+fi
+
+# Protocol 1 is gone: its handshake is refused ("\nP?~") and the backend
+# exits without making enf.enf.
+mkdir "$TMP/protocol1" && cd "$TMP/protocol1" || exit 1
+out=$(printf '\nP1~%s' "$(fr 11~)" | with_timeout 10 "$BUILD_DIR/backend" 2>/dev/null)
+if [ "$out" = "$(printf '\nP?~')" ] && [ ! -e enf.enf ]; then
+    pass "backend refuses the protocol 1 handshake"
+else
+    fail "backend, protocol 1 handshake (got: $(printf '%s' "$out" | od -c | head -3))"
 fi
 
 # --- backend: configuration (xanadu.toml, -c FILE, -o KEY=VALUE) -------------
@@ -124,9 +136,9 @@ else
     fail "backend -c nosuch.toml (status $st, got: $out)"
 fi
 printf '# a small crum budget\n[memory]\ncrum_budget = 65_536  # bytes\n' >small.toml
-out=$(printf '\nP1~%s%s' "$(fr 11~)" "$(fr 16~)" |
+out=$(printf '\nP2~%s%s' "$(fr 11~)" "$(fr 16~)" |
     with_timeout 10 "$BUILD_DIR/backend" -c small.toml -o memory.crum_max=1048576 2>&1)
-if [ "$out" = "$(printf '\nP1~11~0.1.1.0.1.0.1~16~')" ]; then
+if [ "$out" = "$(printf '\nP2~%s%s' "$(fr 11~0.1.1.0.1.0.1~)" "$(fr 16~)")" ]; then
     pass "backend runs with -c FILE and -o overrides"
 else
     fail "backend -c small.toml -o ... (got: $(printf '%s' "$out" | od -c | head -3))"
@@ -134,7 +146,7 @@ fi
 
 # --- backend -l: protocol transcript -----------------------------------------
 mkdir "$TMP/backendlog" && cd "$TMP/backendlog" || exit 1
-printf '\nP1~%s%s' "$(fr 11~)" "$(fr 16~)" |
+printf '\nP2~%s%s' "$(fr 11~)" "$(fr 16~)" |
     with_timeout 10 "$BUILD_DIR/backend" -l transcript >/dev/null 2>&1
 if grep -q '^fe:' transcript 2>/dev/null && grep -q '^be:' transcript &&
    grep -q '0\.1\.1\.0\.1\.0\.1~' transcript; then
@@ -146,18 +158,24 @@ fi
 # --- backend: an address overflow reaches the request dispatcher ------------
 # Versions of versions of 1.1.0.1.0.1 (the first document) until the next
 # one would need PLACES + 1 digits.  The overflow is detected in the
-# request's read phase: dorequest() answers '?' and the backend goes on (a
-# document is still made, then QUIT is answered).
+# request's read phase: dorequest() answers with a failure reply, code 2
+# and a message, and the backend goes on (a document is still made, then
+# QUIT is answered).
 mkdir "$TMP/backend3" && cd "$TMP/backend3" || exit 1
 d=0.1.1.0.1.0.1
 req="$(fr 11~)"
 k=0
 while [ $k -lt $((PLACES - 5)) ]; do req="$req$(fr "13~$d~")"; d="$d.1"; k=$((k + 1)); done
-out=$(printf '\nP1~%s%s%s' "$req" "$(fr 11~)" "$(fr 16~)" |
+out=$(printf '\nP2~%s%s%s' "$req" "$(fr 11~)" "$(fr 16~)" |
     with_timeout 10 "$BUILD_DIR/backend" 2>/dev/null)
+tail=$(printf '%s%s' "$(fr 11~0.1.1.0.1.0.2~)" "$(fr 16~)")
+case ${out%"$tail"} in
+    *:\?2~?*) failed=yes ;;
+    *) failed=no ;;
+esac
 if grep -q 'request 13 failed (tumbler overflow)' backenderror 2>/dev/null &&
-    [ "${out%\?11~0.1.1.0.1.0.2~16~}" != "$out" ]; then
-    pass "backend answers an address overflow with '?' and goes on"
+    [ "${out%"$tail"}" != "$out" ] && [ $failed = yes ]; then
+    pass "backend answers an address overflow with code 2 and goes on"
 else
     fail "backend overflow (got: ...$(printf '%s' "$out" | tail -c 40); backenderror: $(tail -2 backenderror 2>&1))"
 fi
@@ -165,16 +183,18 @@ fi
 # --- backend: insert and retrieve, and a retrieve with document 0 -----------
 # create (11~), open it for writing (35~ doc~2~1~), insert "hello world" at
 # 1.1, retrieve 1.3 width 0.4, past the end, the whole text; then a
-# retrieve whose vspec names document 0, which must fail ('?') instead of
-# aborting the backend (do2.c), and quit.
+# retrieve whose vspec names document 0, which must fail (code 7) instead
+# of aborting the backend (do2.c), and quit.
 mkdir "$TMP/backend2" && cd "$TMP/backend2" || exit 1
 d=0.1.1.0.1.0.1~
-out=$( (printf '\nP1~'
+out=$( (printf '\nP2~'
     fr 11~; fr "35~${d}2~1~"; fr "0~${d}0.1.1~1~t11~hello world"
     fr "5~1~v~${d}1~0.1.3~1.4~"; fr "5~1~v~${d}1~0.1.20~1.3~"; fr "5~1~v~${d}1~0.1.1~1.30~"
     fr 5~1~v~0~1~0.1.1~1.13~; fr 16~) |
     with_timeout 10 "$BUILD_DIR/backend" 2>&1)
-expect=$(printf '\nP1~11~%s35~%s0~5~1~t4~llo 5~0~5~1~t11~hello world?16~' "$d" "$d")
+expect=$(printf '\nP2~'
+    fr "11~$d"; fr "35~$d"; fr 0~; fr "5~1~t4~llo "; fr 5~0~; fr "5~1~t11~hello world"
+    fr '?7~RETRIEVEV failed'; fr 16~)
 if [ "$out" = "$expect" ]; then
     pass "backend inserts and retrieves text, fails a retrieve from document 0"
 else
@@ -187,7 +207,7 @@ fi
 # the free space, and the shape of the trees; the replies
 # are unchanged.
 mkdir "$TMP/backend-stats" && cd "$TMP/backend-stats" || exit 1
-out=$( (printf '\nP1~'
+out=$( (printf '\nP2~'
     fr 11~; fr "35~${d}2~1~"; fr "0~${d}0.1.1~1~t11~hello world"
     fr "5~1~v~${d}1~0.1.3~1.4~"; fr "5~1~v~${d}1~0.1.20~1.3~"; fr "5~1~v~${d}1~0.1.1~1.30~"
     fr 5~1~v~0~1~0.1.1~1.13~; fr 16~) |
@@ -207,13 +227,15 @@ else
 fi
 
 # --- xumain: document 0, and printing a deep address -------------------------
-# Retrieve (5) from document 0 must fail, not abort.  Then insert at a
+# Retrieve (5) from document 0 must fail, not abort (xumain prints the
+# code, its name and the message).  Then insert at a
 # V-address with 12 leading zeros and show the document's vspan (14):
 # printing it used to recurse forever (put.c).
 mkdir "$TMP/xumain2" && cd "$TMP/xumain2" || exit 1
 out=$(printf '11\n5\ny\nn\n0\ny\n1.1\n0.13\nn\nn\n0\nhello\n\n0.0.1\n0.0.0.0.0.0.0.0.0.0.0.0.1\n14\n0.0.1\n16\n' |
     with_timeout 10 "$BUILD_DIR/xumain" 2>&1)
-if echo "$out" | grep -q 'span address: <-12:1\.' && echo "$out" | grep -q 'Good Bye'; then
+if echo "$out" | grep -q '? 7 (failed): RETRIEVEV failed' &&
+    echo "$out" | grep -q 'span address: <-12:1\.' && echo "$out" | grep -q 'Good Bye'; then
     pass "xumain fails a retrieve from document 0 and prints a deep address"
 else
     fail "xumain document 0 / deep address"
@@ -246,8 +268,8 @@ if command -v nc >/dev/null 2>&1; then
     # daemon select()s on the raw socket but reads through stdio, so requests
     # that arrive together sit unseen in the FILE buffer (see the
     # REVIEW(c17) note in bed.c).
-    # The OPEN (35~) with type 7 is invalid and must just fail ('?').
-    out=$( (printf 'SOCKET\n%s\n\nP1~' "$(fr 34~0.1.1.0.1~)"; sleep 1; fr 11~; sleep 1
+    # The OPEN (35~) with type 7 is invalid and must just fail (code 7).
+    out=$( (printf 'SOCKET\n%s\n\nP2~' "$(fr 34~0.1.1.0.1~)"; sleep 1; fr 11~; sleep 1
         fr 35~0.1.1.0.1.0.1~7~1~; sleep 1; fr 16~; sleep 1) |
         with_timeout 10 nc localhost "$port" 2>&1)
     if kill -0 "$pid" 2>/dev/null; then
@@ -257,7 +279,8 @@ if command -v nc >/dev/null 2>&1; then
     fi
     kill "$pid" 2>/dev/null
     wait "$pid" 2>/dev/null
-    if [ "$alive" = yes ] && [ "$out" = "$(printf '\nP1~11~0.1.1.0.1.0.1~?16~')" ]; then
+    if [ "$alive" = yes ] &&
+        [ "$out" = "$(printf '\nP2~%s%s%s' "$(fr 11~0.1.1.0.1.0.1~)" "$(fr '?7~OPEN failed')" "$(fr 16~)")" ]; then
         pass "backenddaemon accepts a client, creates a document, rejects a bad OPEN"
     else
         fail "backenddaemon (alive=$alive, got: $(printf '%s' "$out" | od -c | head -3))"
@@ -328,10 +351,10 @@ start_daemon() {
 
 # A normal, paced session: login, handshake, create a document, quit.
 daemon_works() {
-    out=$(febe "$port" "s:SOCKET\\n$(fr 34~0.1.1.0.1~)\\n\\nP1~" 'r:1' "s:$(fr 11~)" 'r:2' \
+    out=$(febe "$port" "s:SOCKET\\n$(fr 34~0.1.1.0.1~)\\n\\nP2~" 'r:1' "s:$(fr 11~)" 'r:2' \
         "s:$(fr 16~)" 'r:2')
     case $out in
-        "$(printf '\nP1~11~')"*16~) return 0 ;;
+        "$(printf '\nP2~17:11~')"*:16~) return 0 ;;
     esac
     return 1
 }
@@ -345,7 +368,7 @@ stop_daemon() {
 # the daemon down or hanging it.
 for bad in 'login:s:SOCKET\n' \
     "handshake:s:SOCKET\\n$(fr 34~0.1.1.0.1~)" \
-    "request:s:SOCKET\\n$(fr 34~0.1.1.0.1~)\\n\\nP1~$(fr 11~)"; do
+    "request:s:SOCKET\\n$(fr 34~0.1.1.0.1~)\\n\\nP2~$(fr 11~)"; do
     what=${bad%%:*}
     start_daemon "daemon-eof-$what"
     febe "$port" "${bad#*:}" c >/dev/null

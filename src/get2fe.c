@@ -369,17 +369,24 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
     /* Fixed: when this failed (a request number out of range or not a
        number, or an empty request) no front end replied at all, so the
        client waited forever for the answer to a well-framed request.
-       dorequest(), which calls this, now sends the failure reply. */
-    return (flag && (c == WORDELIM || c == '\n') && validrequest(taskptr, *requestptr));
-}
-
-bool validrequest(typetask *taskptr, typerequest request) {
-    if (request >= 0 && request < NREQUESTS && requestfns[request] != NULL)
-        return (TRUE);
-    else {
-        fprintf(taskptr->errp, "invalid request: %" XU_PRId "\n", request);
+       dorequest(), which calls this, now sends the failure reply: code 1
+       for a request that does not start with a number, 6 for a number that
+       is not a request (validrequest()). */
+    if (!flag || !(c == WORDELIM || c == '\n')) {
+        xu_refuse(XU_EINPUT, taskptr->reqlen == 0 ? "empty request" : "no request number");
         return (FALSE);
     }
+    return (validrequest(taskptr, *requestptr));
+}
+
+/* A request number that has a handler in this front end; otherwise the
+   request is refused as unknown (code 6). */
+bool validrequest(typetask *taskptr, typerequest request) {
+    (void)taskptr;
+    if (request >= 0 && request < NREQUESTS && requestfns[request] != nullfun)
+        return (TRUE);
+    xu_refuse(XU_EUNKNOWN, "no request %" XU_PRId, request);
+    return (FALSE);
 }
 
 bool validaccount(typetask *taskptr, typeisa *accountptr) {

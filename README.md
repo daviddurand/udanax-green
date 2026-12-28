@@ -135,20 +135,25 @@ talk: `SOCKET` (use the TCP connection) or a device such as a tty.  A device
 is accepted only if it is exactly the `-d DEVICE` given at startup; anything
 else is refused and the client disconnected.
 
-FEBE requests (protocol 1): after the handshake -- the front end sends a
-newline and `P1~`, the backend answers `\nP1~` -- every request is sent as
-its length in bytes, a colon and the request itself: `3:11~` creates a
+FEBE (protocol 2): after the handshake -- the front end sends a newline
+and `P2~`, the backend answers `\nP2~` -- every request is sent as its
+length in bytes, a colon and the request itself: `3:11~` creates a
 document.  Newlines between requests are ignored.  The backend reads a whole
 request before parsing it and discards whatever the request's handler does
 not read, so a malformed request (or one with extra arguments) fails without
 affecting the next.  A request without a length prefix, or longer than 1 MB
 (`MAXREQUESTSIZE` in `headers/common.h`), ends the connection.  Every
 request gets exactly one reply, sent once the request is over (and its
-change durable): its results, or `?` if it failed -- an unknown or
-malformed request too.  Replies are not framed.  The debugging requests
-(SETDEBUG, SHOWENFILADES, ...) are xumain's only.  The daemon's login (`XACCOUNT`, `34~`) is a framed request
-too.  `docs/protocol.md` describes the protocol, the request cycle, errors and
-the daemon in full; the planned protocol 2 is in
+change durable) and framed the same way: its results
+(`17:11~0.1.1.0.1.0.1~`), or, if it failed, `?CODE~MESSAGE` -- a number
+saying what kind of failure (1 bad input, 2 tumbler overflow, 3 limit,
+6 unknown request, 7 not classified yet; `docs/protocol.md` section 1) and
+a message for people (`16:?6~no request 99`).  The debugging requests
+(SETDEBUG, SHOWENFILADES, ...) are xumain's only.  The daemon's login
+(`XACCOUNT`, `34~`, before the handshake) is a framed request too, with no
+reply.  `docs/protocol.md` describes the protocol, the request cycle, errors
+and the daemon in full; the rest of protocol 2 (8-bit text, checked
+numbers, the login after the handshake) is planned in
 `docs/design/protocol-2.md`.
 
 All other files in `src/` are the engine proper and are linked into every

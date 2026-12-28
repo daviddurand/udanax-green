@@ -41,8 +41,51 @@ FILE *openfebelog(const char *path) {
     return fp;
 }
 
+/* The handler of the request numbers that have none; validrequest()
+   refuses them before they run, so this is only a safety net. */
 void nullfun(typetask *taskptr) {
-    putrequestfailed(taskptr);
+    (void)taskptr;
+    xu_refuse(XU_EUNKNOWN, "no such request");
+}
+
+/* The name of a request, for messages. */
+const char *requestname(INT request) {
+    static const char *const names[NREQUESTS] = {
+        [INSERT] = "INSERT",
+        [RETRIEVEDOCVSPANSET] = "RETRIEVEDOCVSPANSET",
+        [COPY] = "COPY",
+        [REARRANGE] = "REARRANGE",
+        [RETRIEVEV] = "RETRIEVEV",
+        [NAVIGATEONHT] = "NAVIGATEONHT",
+        [SHOWRELATIONOF2VERSIONS] = "SHOWRELATIONOF2VERSIONS",
+        [CREATENEWDOCUMENT] = "CREATENEWDOCUMENT",
+        [DELETEVSPAN] = "DELETEVSPAN",
+        [CREATENEWVERSION] = "CREATENEWVERSION",
+        [RETRIEVEDOCVSPAN] = "RETRIEVEDOCVSPAN",
+        [SETDEBUG] = "SETDEBUG",
+        [QUIT] = "QUIT",
+        [SHOWENFILADES] = "SHOWENFILADES",
+        [FOLLOWLINK] = "FOLLOWLINK",
+        [EXAMINE] = "EXAMINE",
+        [SOURCEUNIXCOMMAND] = "SOURCEUNIXCOMMAND",
+        [FINDDOCSCONTAINING] = "FINDDOCSCONTAINING",
+        [DUMPGRANFWIDS] = "DUMPGRANFWIDS",
+        [IOINFO] = "IOINFO",
+        [CREATELINK] = "CREATELINK",
+        [RETRIEVEENDSETS] = "RETRIEVEENDSETS",
+        [FINDNUMOFLINKSFROMTOTHREE] = "FINDNUMOFLINKSFROMTOTHREE",
+        [FINDLINKSFROMTOTHREE] = "FINDLINKSFROMTOTHREE",
+        [FINDNEXTNLINKSFROMTOTHREE] = "FINDNEXTNLINKSFROMTOTHREE",
+        [SETMAXIMUMSETUPSIZE] = "SETMAXIMUMSETUPSIZE",
+        [XACCOUNT] = "XACCOUNT",
+        [OPEN] = "OPEN",
+        [CLOSE] = "CLOSE",
+        [CREATENODE_OR_ACCOUNT] = "CREATENODE_OR_ACCOUNT",
+    };
+
+    if (request >= 0 && request < NREQUESTS && names[request])
+        return names[request];
+    return "request";
 }
 
 void init(bool safe) {
@@ -59,7 +102,7 @@ void init(bool safe) {
        the daemon, blocking every user); they wrote their prompts into the
        reply; DUMPGRANFWIDS abort()ed on a client's 'a'; and SETDEBUG let any
        client turn the debugging output on.  They are xumain's only now
-       (xumain.c); over FEBE they are unknown requests ('?'). */
+       (xumain.c); over FEBE they are unknown requests (code 6). */
     requestfns[INSERT] = insert;
     /* Fixed: COPY was missing (in the original too), so copy() was never
        called and a COPY request got nullfun()'s "?". */

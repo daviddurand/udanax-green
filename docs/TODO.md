@@ -22,12 +22,12 @@ disk store is copy-on-write with atomic checkpoints, one at the end of
 every changing request, with no disk writes in the middle of a request
 (`docs/storage.md` sections 2.7 and 2.10).  What remains, in order:
 
-3. **Stop and audit error statuses** (after item 26, so that a
-   read-phase failure reaches the client as a failure reply with a
-   code; design in `docs/design/protocol-2.md`): every operation
-   -- above all the known bugs and the overflow conditions (results
-   needing more than `NPLACES` digits are silently truncated in several
-   places and abort in another; see "Overflow / silent truncation" in
+3. **Stop and audit error statuses** (design in
+   `docs/design/protocol-2.md` section 3; a read-phase failure reaches the
+   client as a failure reply with a code, `docs/protocol.md` section 3):
+   every operation -- above all the known bugs and the overflow
+   conditions (results needing more than `NPLACES` digits are silently
+   truncated in several places and abort in another; see "Overflow / silent truncation" in
    `docs/KNOWN_BUGS.md` and the `NEW-tumble.c:overflow` xfail cases) --
    must return a status that says what happened, so that we can tell a
    request that failed cleanly from one that aborted.  The rule: a request
@@ -42,8 +42,9 @@ every changing request, with no disk writes in the middle of a request
    phases with `xu_readphase()` / `xu_changephase()`; unmarked requests
    (INSERT, COPY, REARRANGE, DELETEVSPAN, XACCOUNT, OPEN, CLOSE, QUIT) are
    entirely "change phase", so `xu_fail()` aborts in them.  Each FALSE
-   return that item 26 answers with code 7 ("failed, not classified")
-   becomes an `xu_fail()` with its proper code (not found, not permitted,
+   return of a `do*` function, answered with code 7 ("failed, not
+   classified": `failed()` in `src/fns.c`), becomes an `xu_fail()` with its
+   proper code (not found, not permitted,
    bad input, ...) in the read phase, or an internal error after it; the
    `gerror()`s clients can reach (`do1.c` createnewversion, the
    `tumble.c` note), the ignored `docopyinternal()` result (`do1.c`)
@@ -222,7 +223,7 @@ into Xanadu's directory, never referenced in place.
     recorded in the slot (`docs/design/large-data.md` section 2, decision 9).
     Keep `docs/tumblers.md` and the contracts in `src/tumble.c` and
     `src/tumbleari.c` in sync.  Changes the format.
-43. **Content outside the trees** (after 42 and protocol 2, items 26 and 50):
+43. **Content outside the trees** (after 42 and protocol 2's requests, item 50):
     granfilade text crums become extent crums holding a stream address
     instead of the bytes; a segment table (a copy-on-write structure in
     `enf.enf`, committed by the checkpoint) maps stream addresses to
@@ -295,17 +296,7 @@ into Xanadu's directory, never referenced in place.
 The protocol's design is in `docs/design/protocol-2.md`: FEBE evolves
 in place to protocol 2 (a new protocol was considered and not chosen).
 
-26. **Protocol 2, replies**: handshake `P2~`, protocol 1
-    dropped; replies framed like requests (`LENGTH:` and the reply); a
-    failure reply is `?CODE~MESSAGE` (the code table in
-    `docs/design/protocol-2.md`; `xu_status` extended; FALSE returns of the
-    `do*` functions answer code 7, "failed, not classified", until item
-    3).  `engine_test` frames and unframes for the data files, so their
-    cases change only where they expect a failure (with an operation
-    that matches the code, not the message); smoke tests and the perl
-    client follow.  Tests: framing of replies (raw cases), each code that
-    can be produced today.
-50. **Protocol 2, requests** (after item 26): text 8-bit clean (the
+50. **Protocol 2, requests**: text 8-bit clean (the
     `get2fe.c` bit-7 note); numbers checked, an overflow is bad input (the
     `get2fe.c` overflow note); the daemon's login after the handshake, as
     an ordinary XACCOUNT request with a reply (the `socketbe.c`

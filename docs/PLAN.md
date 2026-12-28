@@ -10,7 +10,6 @@ ones go to `docs/history/storage.md`) and revisit the default sizes.
 
 Protocol and server (agreed 2026-12-27; design in `docs/design/protocol-2.md`):
 
-3. Protocol 2, replies: framed replies, failure replies with a code and a message (TODO 26)
 4. Protocol 2, requests: 8-bit text, checked numbers, the daemon's login after the handshake (TODO 50)
 5. Stop: audit error statuses so clean failures and aborts can be told apart (TODO 3)
 6. Request log with replay; less frequent checkpoints (TODO 4)

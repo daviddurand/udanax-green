@@ -1,7 +1,7 @@
 # Design: FEBE protocol 2, the request log and the daemon
 
 The changes to the protocol and the server agreed on 2026-12-27, not yet
-built (TODO 26, 50, 3, 4, 51, 52, 15, 53, 54, 19; their order is in
+built (TODO 50, 3, 4, 51, 52, 15, 53, 54, 19; their order is in
 `docs/PLAN.md`).  How things work today is in `docs/protocol.md`.  As
 each part is built, its description moves into `docs/protocol.md` and the
 part is removed here (`docs/design/README.md`).
@@ -12,36 +12,20 @@ log early, group commit after the event loop; a failure answers a code and a
 message; protocol tests driven by a C client and data files; the daemon
 listens on the loopback interface (and optionally a Unix-domain socket) now,
 authentication later.  (Section 1, the dispatcher owning the reply, is
-built: `docs/protocol.md` sections 2 and 3; the section numbers below are
-kept.)
+built: `docs/protocol.md` sections 2 and 3; so are protocol 2's handshake,
+framed replies and failure replies, TODO 26: `docs/protocol.md` section 1.
+The section numbers below are kept.)
 
-## 2. FEBE protocol 2 (TODO 26, 50)
+## 2. FEBE protocol 2, requests (TODO 50)
 
-The handshake becomes `P2~` / `\nP2~`; protocol 1 is dropped (no other
-clients).
-
-* **Framed replies** (TODO 26): `LENGTH:` and the reply, like requests.
-* **Failure replies** (TODO 26): `?CODE~MESSAGE`, where CODE is a number
-  and MESSAGE the rest of the frame, for people and logs (framing makes
-  escaping unnecessary).  The codes, extended from `xu_status`:
-
-  | Code | Meaning |
-  |---|---|
-  | 1 | bad input: malformed request, invalid argument |
-  | 2 | tumbler overflow: a result needs more than `NPLACES` digits |
-  | 3 | limit: some other size or address-space limit |
-  | 4 | not found: no such document, version or link |
-  | 5 | not permitted: not open, open in the wrong mode, another account's |
-  | 6 | unknown request |
-  | 7 | failed, not yet classified (until TODO 3 has been through every case) |
-
-  A success reply is unchanged: the request number, then the results.
-* **Requests** (TODO 50): text is 8-bit clean (no stripping; tumblers and
-  numbers stay ASCII); numbers are checked and an overflow is bad input; the
-  daemon's login moves after the handshake and becomes an ordinary
-  XACCOUNT request answered like any other (a refused account is a failure
-  reply, then the connection is closed); the remaining FEBE reader notes
-  (OPEN's argument checks, the login's unchecked `getrequest()`).
+The handshake (`P2~`), the framed replies and the failure replies with a
+code are built (`docs/protocol.md` section 1).  Left for the requests:
+text is 8-bit clean (no stripping; tumblers and numbers stay ASCII);
+numbers are checked and an overflow is bad input (code 1); the daemon's
+login moves after the handshake and becomes an ordinary XACCOUNT request
+answered like any other (a refused account is a failure reply, then the
+connection is closed); the remaining FEBE reader notes (OPEN's argument
+checks, the login's unchecked `getrequest()`).
 
 ## 3. Error statuses (TODO 3)
 
@@ -50,7 +34,7 @@ failure found before anything changed is an `xu_fail()` with its code in
 the read phase, and reaches the client as a failure reply; one found after
 state has started to change is an internal error and aborts (the request
 log or the checkpoint makes that safe).  This replaces the FALSE returns
-that now answer code 7, and covers the `gerror()`s that clients can reach
+that answer code 7 today, and covers the `gerror()`s that clients can reach
 (`do1.c`, `tumble.c`) and the ignored results (`docopyinternal()`).
 
 ## 4. The request log and recovery (TODO 4, 51)

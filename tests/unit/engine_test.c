@@ -286,12 +286,58 @@ static size_t framerequests(const char *requests, char *buf, size_t size) {
     return n;
 }
 
+/* Unframe the replies in GOT (GOTLEN bytes): each is "LENGTH:" and the
+   reply.  A success reply is copied as it is; a failure reply,
+   "?CODE~MESSAGE", becomes "?CODE~" (the cases check the code, not the
+   message, which must not be empty).  Returns the length of the result in
+   BUF, or -1 (after tl_fail()) if GOT is not a sequence of well-formed
+   replies. */
+static long unframereplies(const char *got, size_t gotlen, char *buf, size_t size) {
+    size_t pos = 0, n = 0, len, body, keep, k;
+
+    while (pos < gotlen) {
+        len = 0;
+        for (body = pos; body < gotlen && isdigit((unsigned char)got[body]); ++body) {
+            len = len * 10 + (size_t)(got[body] - '0');
+            if (len > gotlen)
+                break;
+        }
+        if (body == pos || body >= gotlen || got[body] != ':' || len > gotlen - body - 1) {
+            tl_fail("reply not framed at byte %zu: \"%.*s\"", pos,
+                    (int)(gotlen - pos > 200 ? 200 : gotlen - pos), got + pos);
+            return -1;
+        }
+        ++body; /* the reply is got[body .. body + len) */
+        keep = len;
+        if (len > 0 && got[body] == '?') {
+            for (k = body + 1; k < body + len && isdigit((unsigned char)got[k]); ++k)
+                ;
+            if (k == body + 1 || k + 1 >= body + len || got[k] != '~') {
+                tl_fail("malformed failure reply \"%.*s\"", (int)len, got + body);
+                return -1;
+            }
+            keep = k + 1 - body; /* "?CODE~" */
+        }
+        if (n + keep >= size) {
+            tl_fail("replies too long");
+            return -1;
+        }
+        memcpy(buf + n, got + body, keep);
+        n += keep;
+        pos = body + len;
+    }
+    return (long)n;
+}
+
 /* Run the FEBE requests REQ and expect the output OUT; febe frames each
-   request (see framerequests()), feberaw sends REQ (escaped as above) as it
-   is, to test the framing itself. */
+   request (see framerequests()) and unframes the replies
+   (unframereplies()); feberaw sends REQ (escaped as above) as it is and
+   compares the output as it is, framing and messages included, to test the
+   framing itself. */
 static bool runfebe(char **in, char **out, bool raw) {
-    char req[16384], expect[16384], *got = NULL;
+    char req[16384], expect[16384], unframed[16384], *got = NULL;
     size_t reqlen, gotlen = 0;
+    long len;
     FILE *inp, *outp;
     int c;
     bool ok;
@@ -324,7 +370,12 @@ static bool runfebe(char **in, char **out, bool raw) {
     got = malloc(gotlen + 1);
     rewind(outp);
     gotlen = fread(got, 1, gotlen, outp);
-    ok = want_str("FEBE output", got, gotlen, out[0] ? expect : NULL);
+    if (raw || !out[0])
+        ok = want_str("FEBE output", got, gotlen, out[0] ? expect : NULL);
+    else if ((len = unframereplies(got, gotlen, unframed, sizeof(unframed))) < 0)
+        ok = FALSE;
+    else
+        ok = want_str("FEBE replies", unframed, (size_t)len, expect);
     free(got);
     fclose(inp);
     fclose(outp);

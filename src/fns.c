@@ -13,27 +13,44 @@
 #include "players.h"
 #include "requests.h"
 
+/*
+ * A handler answers with its put*() function when the request succeeds.
+ * Otherwise it refuses the request (xu_refuse(), dorequest() sends the
+ * failure reply): code 1 when its get*() function finds the arguments
+ * malformed, code 7 when its do*() function returns FALSE (TODO 3 will give
+ * those failures their own codes).
+ */
+static void malformed(INT request) {
+    xu_refuse(XU_EINPUT, "%s: malformed arguments", requestname(request));
+}
+
+static void failed(INT request) {
+    xu_refuse(XU_EFAILED, "%s failed", requestname(request));
+}
+
 void finddocscontaining(typetask *taskptr) {
     typespecset specset;
     typelinkset addressset;
 
     xu_readphase(); /* reads and checks only; no change */
-    if (getfinddocscontaining(taskptr, &specset) &&
-        dofinddocscontaining(taskptr, specset, &addressset))
+    if (!getfinddocscontaining(taskptr, &specset))
+        malformed(FINDDOCSCONTAINING);
+    else if (dofinddocscontaining(taskptr, specset, &addressset))
         putfinddocscontaining(taskptr, (typeitemset)addressset);
     else
-        putrequestfailed(taskptr);
+        failed(FINDDOCSCONTAINING);
 }
 
 void copy(typetask *taskptr) {
     typeisa docisa, vsa;
     typespecset localspecset;
 
-    if (getcopy(taskptr, &docisa, &vsa, &localspecset) &&
-        docopy(taskptr, &docisa, &vsa, localspecset))
+    if (!getcopy(taskptr, &docisa, &vsa, &localspecset))
+        malformed(COPY);
+    else if (docopy(taskptr, &docisa, &vsa, localspecset))
         putcopy(taskptr);
     else
-        putrequestfailed(taskptr);
+        failed(COPY);
 }
 
 void insert(typetask *taskptr) {
@@ -46,10 +63,12 @@ void insert(typetask *taskptr) {
        insert that failed (no such document, not open for writing) was
        reported as done ("0~"); with replies collected by dorequest() there
        is no speed to gain by answering first (docs/TODO.md item 25). */
-    if (getinsert(taskptr, &docisa, &vsa, &textset) && doinsert(taskptr, &docisa, &vsa, textset))
+    if (!getinsert(taskptr, &docisa, &vsa, &textset))
+        malformed(INSERT);
+    else if (doinsert(taskptr, &docisa, &vsa, textset))
         putinsert(taskptr);
     else
-        putrequestfailed(taskptr);
+        failed(INSERT);
 }
 
 void createlink(typetask *taskptr) {
@@ -57,12 +76,12 @@ void createlink(typetask *taskptr) {
     typespecset fromspecset, tospecset, threespecset;
 
     xu_readphase(); /* until the new address is known (createorglgr()) */
-    if (getcreatelink(taskptr, &docisa, &fromspecset, &tospecset, &threespecset) &&
-        docreatelink(taskptr, &docisa, fromspecset, tospecset, threespecset, &linkisa)) {
+    if (!getcreatelink(taskptr, &docisa, &fromspecset, &tospecset, &threespecset))
+        malformed(CREATELINK);
+    else if (docreatelink(taskptr, &docisa, fromspecset, tospecset, threespecset, &linkisa))
         putcreatelink(taskptr, &linkisa);
-    }
     else
-        putrequestfailed(taskptr);
+        failed(CREATELINK);
 }
 
 void followlink(typetask *taskptr) {
@@ -71,12 +90,12 @@ void followlink(typetask *taskptr) {
     INT whichend;
 
     xu_readphase(); /* reads and checks only; no change */
-    if (getfollowlink(taskptr, &linkisa, &whichend) &&
-        dofollowlink(taskptr, &linkisa, &specset, whichend)) {
+    if (!getfollowlink(taskptr, &linkisa, &whichend))
+        malformed(FOLLOWLINK);
+    else if (dofollowlink(taskptr, &linkisa, &specset, whichend))
         putfollowlink(taskptr, specset);
-    }
     else
-        putrequestfailed(taskptr);
+        failed(FOLLOWLINK);
 }
 
 void retrievedocvspanset(typetask *taskptr) {
@@ -84,11 +103,12 @@ void retrievedocvspanset(typetask *taskptr) {
     typevspanset vspanset;
 
     xu_readphase(); /* reads and checks only; no change */
-    if (getretrievedocvspanset(taskptr, &docisa) &&
-        doretrievedocvspanset(taskptr, &docisa, &vspanset))
+    if (!getretrievedocvspanset(taskptr, &docisa))
+        malformed(RETRIEVEDOCVSPANSET);
+    else if (doretrievedocvspanset(taskptr, &docisa, &vspanset))
         putretrievedocvspanset(taskptr, &vspanset);
     else
-        putrequestfailed(taskptr);
+        failed(RETRIEVEDOCVSPANSET);
 }
 
 void rearrange(/* speed hack for unix */
@@ -99,7 +119,7 @@ void rearrange(/* speed hack for unix */
     /* Fixed: a getrearrange() failure was ignored and the request carried out on
        uninitialized arguments (and reported as successful). */
     if (!getrearrange(taskptr, &docisa, &cutseq)) {
-        putrequestfailed(taskptr);
+        malformed(REARRANGE);
         return;
     }
     /* Fixed: the success reply went out before dorearrange() ran, so a
@@ -112,7 +132,7 @@ void rearrange(/* speed hack for unix */
 #if DEBUG_FEBE
         fprintf(stderr, "rearrange failed \n");
 #endif
-        putrequestfailed(taskptr);
+        failed(REARRANGE);
     }
 }
 
@@ -121,10 +141,12 @@ void retrievev(typetask *taskptr) {
     typevstuffset vstuffset;
 
     xu_readphase(); /* reads and checks only; no change */
-    if (getretrievev(taskptr, &specset) && doretrievev(taskptr, specset, &vstuffset))
+    if (!getretrievev(taskptr, &specset))
+        malformed(RETRIEVEV);
+    else if (doretrievev(taskptr, specset, &vstuffset))
         putretrievev(taskptr, &vstuffset);
     else
-        putrequestfailed(taskptr);
+        failed(RETRIEVEV);
 }
 
 void findlinksfromtothree(typetask *taskptr) {
@@ -133,11 +155,13 @@ void findlinksfromtothree(typetask *taskptr) {
     typelinkset linkset;
 
     xu_readphase(); /* reads and checks only; no change */
-    if (getfindlinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset, &homeset) &&
-        dofindlinksfromtothree(taskptr, fromvspecset, tovspecset, threevspecset, homeset, &linkset))
+    if (!getfindlinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset, &homeset))
+        malformed(FINDLINKSFROMTOTHREE);
+    else if (dofindlinksfromtothree(taskptr, fromvspecset, tovspecset, threevspecset, homeset,
+                                    &linkset))
         putfindlinksfromtothree(taskptr, linkset);
     else
-        putrequestfailed(taskptr);
+        failed(FINDLINKSFROMTOTHREE);
 }
 
 void findnumoflinksfromtothree(typetask *taskptr) {
@@ -146,13 +170,15 @@ void findnumoflinksfromtothree(typetask *taskptr) {
     INT numberoflinks;
 
     xu_readphase(); /* reads and checks only; no change */
-    if (getfindnumoflinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset,
-                                     &homeset) &&
-        dofindnumoflinksfromtothree(taskptr, (typespecset *)fromvspecset, (typespecset *)tovspecset,
-                                    (typespecset *)threevspecset, homeset, &numberoflinks))
+    if (!getfindnumoflinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset,
+                                      &homeset))
+        malformed(FINDNUMOFLINKSFROMTOTHREE);
+    else if (dofindnumoflinksfromtothree(taskptr, (typespecset *)fromvspecset,
+                                         (typespecset *)tovspecset, (typespecset *)threevspecset,
+                                         homeset, &numberoflinks))
         putfindnumoflinksfromtothree(taskptr, numberoflinks);
     else
-        putrequestfailed(taskptr);
+        failed(FINDNUMOFLINKSFROMTOTHREE);
 }
 
 void findnextnlinksfromtothree(typetask *taskptr) {
@@ -163,14 +189,15 @@ void findnextnlinksfromtothree(typetask *taskptr) {
     INT n;
 
     xu_readphase(); /* reads and checks only; no change */
-    if (getfindnextnlinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset, &homeset,
-                                     &lastlink, &n) &&
-        dofindnextnlinksfromtothree(taskptr, (typevspec *)fromvspecset, (typevspec *)tovspecset,
-                                    (typevspec *)threevspecset, homeset, &lastlink, &nextlinkset,
-                                    &n))
+    if (!getfindnextnlinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset, &homeset,
+                                      &lastlink, &n))
+        malformed(FINDNEXTNLINKSFROMTOTHREE);
+    else if (dofindnextnlinksfromtothree(taskptr, (typevspec *)fromvspecset,
+                                         (typevspec *)tovspecset, (typevspec *)threevspecset,
+                                         homeset, &lastlink, &nextlinkset, &n))
         putfindnextnlinksfromtothree(taskptr, n, nextlinkset);
     else
-        putrequestfailed(taskptr);
+        failed(FINDNEXTNLINKSFROMTOTHREE);
 }
 
 void navigateonht(typetask *taskptr) {
@@ -184,11 +211,12 @@ void showrelationof2versions(typetask *taskptr) {
     typespanpairset relation;
 
     xu_readphase(); /* reads and checks only; no change */
-    if (getshowrelationof2versions(taskptr, &version1, &version2) &&
-        doshowrelationof2versions(taskptr, version1, version2, &relation))
+    if (!getshowrelationof2versions(taskptr, &version1, &version2))
+        malformed(SHOWRELATIONOF2VERSIONS);
+    else if (doshowrelationof2versions(taskptr, version1, version2, &relation))
         putshowrelationof2versions(taskptr, relation);
     else
-        putrequestfailed(taskptr);
+        failed(SHOWRELATIONOF2VERSIONS);
 }
 
 void createnewdocument(typetask *taskptr) {
@@ -199,7 +227,7 @@ void createnewdocument(typetask *taskptr) {
     if (docreatenewdocument(taskptr, &newdocisa))
         putcreatenewdocument(taskptr, &newdocisa);
     else
-        putrequestfailed(taskptr);
+        failed(CREATENEWDOCUMENT);
 }
 
 void createnewversion(typetask *taskptr) {
@@ -213,11 +241,12 @@ void createnewversion(typetask *taskptr) {
        doopen() failed and the backend aborted.  The version now goes under
        the requester's account (a version of one's own document still goes
        under the document). */
-    if (getcreatenewversion(taskptr, &originaldocisa) &&
-        docreatenewversion(taskptr, &originaldocisa, &taskptr->account, &newdocisa))
+    if (!getcreatenewversion(taskptr, &originaldocisa))
+        malformed(CREATENEWVERSION);
+    else if (docreatenewversion(taskptr, &originaldocisa, &taskptr->account, &newdocisa))
         putcreatenewversion(taskptr, &newdocisa);
     else
-        putrequestfailed(taskptr);
+        failed(CREATENEWVERSION);
 }
 
 void retrievedocvspan(typetask *taskptr) {
@@ -225,10 +254,12 @@ void retrievedocvspan(typetask *taskptr) {
     typevspan vspan;
 
     xu_readphase(); /* reads and checks only; no change */
-    if (getretrievedocvspan(taskptr, &docisa) && doretrievedocvspan(taskptr, &docisa, &vspan))
+    if (!getretrievedocvspan(taskptr, &docisa))
+        malformed(RETRIEVEDOCVSPAN);
+    else if (doretrievedocvspan(taskptr, &docisa, &vspan))
         putretrievedocvspan(taskptr, &vspan);
     else
-        putrequestfailed(taskptr);
+        failed(RETRIEVEDOCVSPAN);
 }
 
 void deletevspan(typetask *taskptr) {
@@ -240,69 +271,67 @@ void deletevspan(typetask *taskptr) {
     /* Fixed: the success reply was written before dodeletevspan() ran, so a
        deletion that failed (no such document, not open for writing) was
        reported as done ("12~"). */
-    if (getdeletevspan(taskptr, &docisa, &vspan) && dodeletevspan(taskptr, &docisa, &vspan))
+    if (!getdeletevspan(taskptr, &docisa, &vspan))
+        malformed(DELETEVSPAN);
+    else if (dodeletevspan(taskptr, &docisa, &vspan))
         putdeletevspan(taskptr);
     else
-        putrequestfailed(taskptr);
+        failed(DELETEVSPAN);
 }
 
 void retrieveendsets(typetask *taskptr) {
     typespecset specset, fromset, toset, threeset;
 
     xu_readphase(); /* reads and checks only; no change */
-    if (getretrieveendsets(taskptr, &specset) &&
-        doretrieveendsets(taskptr, specset, &fromset, &toset, &threeset)) {
-
+    if (!getretrieveendsets(taskptr, &specset))
+        malformed(RETRIEVEENDSETS);
+    else if (doretrieveendsets(taskptr, specset, &fromset, &toset, &threeset))
         putretrieveendsets(taskptr, fromset, toset, threeset);
-    }
     else
-        putrequestfailed(taskptr);
+        failed(RETRIEVEENDSETS);
 }
 
 void xaccount(typetask *taskptr) {
 
-    if (getxaccount(taskptr, &(player[user].account))) {
+    if (getxaccount(taskptr, &(player[user].account)))
         putxaccount(taskptr);
-    }
-    else {
-        putrequestfailed(taskptr);
-    }
+    else
+        malformed(XACCOUNT);
 }
 
 void createnode_or_account(typetask *taskptr) {
     tumbler t;
 
     xu_readphase(); /* until the new address is known (createorglgr()) */
-    if (getcreatenode_or_account(taskptr, &t) && docreatenode_or_account(taskptr, &t)) {
+    if (!getcreatenode_or_account(taskptr, &t))
+        malformed(CREATENODE_OR_ACCOUNT);
+    else if (docreatenode_or_account(taskptr, &t))
         putcreatenode_or_account(taskptr, &t);
-    }
-    else {
-        putrequestfailed(taskptr);
-    }
+    else
+        failed(CREATENODE_OR_ACCOUNT);
 }
 
 void myopen(typetask *taskptr) {
     tumbler t, newt;
     INT type, mode;
 
-    if (getopen(taskptr, &t, &type, &mode) &&
-        doopen(taskptr, &t, &newt, (int)type, (int)mode, user)) {
+    if (!getopen(taskptr, &t, &type, &mode))
+        malformed(OPEN);
+    else if (doopen(taskptr, &t, &newt, (int)type, (int)mode, user))
         putopen(taskptr, &newt);
-    }
-    else {
-        putrequestfailed(taskptr);
-    }
+    else
+        failed(OPEN);
 }
 
 void myclose(typetask *taskptr) {
     tumbler t;
 
-    if (getclose(taskptr, &t) && doclose(taskptr, &t, user)) {
+    if (!getclose(taskptr, &t))
+        malformed(CLOSE);
+    else if (doclose(taskptr, &t, user))
         putclose(taskptr);
-    }
-    else {
-        putrequestfailed(taskptr);
-    }
+    else
+        failed(CLOSE);
 }
 
 /* The front end ends the session once the reply is out (be.c, bed.c,

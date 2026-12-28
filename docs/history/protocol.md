@@ -35,3 +35,26 @@ changes in `docs/design/protocol-2.md`.
   leave behind is released at once (every reserved crum, every live
   context, the slab) rather than at each site; `memory.crum_max` is
   checked once per node read from disk.
+* **Protocol 2's replies** (2026-12-27, TODO 26).  In protocol 1 (the
+  handshake `P1~` / `\nP1~`) requests were framed but replies were not:
+  a client found the end of a reply only by parsing it, and any failure
+  was answered `?` alone, saying nothing about what went wrong (each
+  handler wrote the `?` itself, `putrequestfailed()`).  The design (then
+  `docs/design/protocol-2.md` section 2): the handshake becomes `P2~` /
+  `\nP2~` and protocol 1 is dropped (no other clients); replies are framed
+  like requests (`LENGTH:` and the reply); a failure reply is
+  `?CODE~MESSAGE`, CODE a number and MESSAGE the rest of the frame, for
+  people and logs (framing makes escaping unnecessary), with the codes
+  extended from `xu_status`: 1 bad input, 2 tumbler overflow, 3 limit,
+  4 not found, 5 not permitted, 6 unknown request, 7 failed, not yet
+  classified (until TODO 3); a success reply unchanged.  Decided with the
+  user while building it: a `get*()` function that rejects a request's
+  arguments answers code 1 (only `do*()` FALSE returns are 7); handlers
+  refuse a request with `xu_refuse()`, which records the code and message
+  and returns, and `dorequest()` writes every failure reply; xumain prints
+  a failure as a readable line (`? 7 (failed): RETRIEVEV failed`), not in
+  the wire format; the engine tests unframe the replies and show a failure
+  as `?CODE~` (the code is checked, not the message), while `feberaw`
+  compares the framed output as it is; the clients brought along are the
+  smoke tests' (including the Perl `febe()` client in `tests/smoke.sh`)
+  and `tools/bench.py`.

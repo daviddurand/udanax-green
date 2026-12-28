@@ -28,7 +28,7 @@ void xuputc(int c, FILE *fd) {
     putc(c, fd);
 }
 
-void xuputstring(char *string, FILE *fd) {
+void xuputstring(const char *string, FILE *fd) {
     fwrite(string, 1, strlen(string), fd);
 }
 
@@ -297,8 +297,12 @@ void putretrieveendsets(typetask *taskptr, typespecset fromset, typespecset tose
     putitemset(taskptr, (typeitemset)threeset);
 }
 
-void putrequestfailed(typetask *taskptr) {
+/* A failure reply: "?CODE~MESSAGE", the message running to the end of the
+   frame (dorequest(), xuerror.c, frames it). */
+void putrequestfailed(typetask *taskptr, xu_status code, const char *message) {
     xuputc(FAILFLAG, taskptr->outp);
+    putnumber(taskptr->outp, (INT)code);
+    xuputstring(message, taskptr->outp);
 }
 
 void putxaccount(typetask *taskptr) {
