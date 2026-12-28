@@ -195,7 +195,8 @@ is to fix each (line numbers as in `docs/KNOWN_BUGS.md` on that date):
 Not in any step: the xumain-only notes `get2.c:126` (EOF loop),
 `put.c:127` (`write()` past the stdio buffer) and `xumain.c:94`
 (`sourceunixcommand()`'s uninitialized file name; the request is off in
-safe mode, which every front end uses), since xumain is a debugging tool
+safe mode, which every front end uses) and `xumain.c:49` (account 0,
+found with TODO 55c, 2026-12-27), since xumain is a debugging tool
 and not part of the protocol; and the informational
 `headers/common.h:197`.
 

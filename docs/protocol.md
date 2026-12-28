@@ -17,6 +17,11 @@ here with framing and failure codes.  Its syntax:
 * **Number**: decimal digits ending in `~` (or a newline): `11~`.
 * **Tumbler**: the number of leading zero places, then `.digit` for each
   place, then `~`: `0.1.1.0.1.0.1~` is 1.1.0.1.0.1, `2.5~` is 0.0.5.
+* **Relative address**: an I-address argument (below) may instead be `+`,
+  then `.digit` for each further digit, then `~`: the session's base
+  address followed by those digits.  With the base 1.1.0.1, `+.0.1~` is
+  1.1.0.1.0.1, `+.0.1.1~` its first version, `+.0.1.0.2.1~` its first
+  link, and `+~` the base itself.
 * **Span**: two tumblers, start and width.
 * **Span set**: a count, then that many spans.
 * **Spec set**: a count, then items: `s~` and a span (an I-span), or `v~`, a
@@ -59,6 +64,32 @@ logs, never empty, with no syntax of its own (`3:99~` is answered
 
 A success reply is the request number and the results, as listed above.
 
+**The base address.**  Each session has a base address for relative
+addresses (`typetask.base`; `getisa()` in `src/get2fe.c` reads an
+I-address argument, `resolverelative()` in `src/task.c` resolves it with
+`tumblerappend()`).  A relative address is accepted wherever the argument
+is an I-address: the document of INSERT, COPY, REARRANGE, DELETEVSPAN,
+CREATELINK, CREATENEWVERSION, RETRIEVEDOCVSPAN(SET), OPEN and CLOSE, the
+document of a V-spec, the start of an I-span, FOLLOWLINK's link,
+FINDNEXTNLINKSFROMTOTHREE's last link, and the addresses of XACCOUNT and
+CREATENODE_OR_ACCOUNT.  Elsewhere -- V-addresses, cuts, widths -- `+` is
+bad input (code 1), and I-span widths keep their absolute level (`8.5~`).
+The base starts as the session's account (1.1.0.1 in `backend`; the login
+account in the daemon) and XACCOUNT sets it to the new account.  BASE
+(37) sets it to its argument, a full or relative I-address (no leading
+zeros: `2.5~` is bad input), clears it with `0~`, or, with `+~`, leaves it
+as it is; it answers the new base (`37~0.0~` when cleared).  A relative
+address with no base set is bad input (code 1); one that makes more than
+`NPLACES` digits is a tumbler overflow (code 2).  Replies always give
+addresses in full.  So, with D1 = 1.1.0.1.0.1:
+
+    35~0.1.1.0.1.0.1~2~1~                    OPEN D1, in full
+    35~+.0.1~2~1~                            the same, relative to 1.1.0.1
+    37~+.0.1~       ->  37~0.1.1.0.1.0.1~    the base moves down to D1
+    5~1~v~+~1~0.1.1~1.5~                     RETRIEVEV of D1's 1.1 to 1.5
+    13~+~           ->  13~0.1.1.0.1.0.1.1~  a new version of D1 ("+.1")
+    37~0~           ->  37~0.0~              no base: "+" is refused
+
 **Limits of the format.**  Input bytes have bit 7 stripped
 (`readbyte()`), so text is 7-bit.  Numbers are not checked for overflow.
 There are no request ids: replies come in the order of the requests, one
@@ -83,7 +114,7 @@ requests it has (`src/get2.c`), from the same table.
 |---|---|---|---|
 | `backend` | `be.c` | stdin / stdout | the default account |
 | `backenddaemon` | `bed.c`, `socketbe.c` | TCP, all interfaces, `daemon.port` | named by the client at login |
-| `xumain` | `xumain.c` | a terminal, prompts (`get1.c`, `get2.c`, `put.c`) | the default account |
+| `xumain` | `xumain.c` | a terminal, prompts (`get1.c`, `get2.c`, `put.c`) | account 0, not the default account (a known bug, `src/xumain.c`) |
 | `engine_test` | `tests/unit/engine_test.c` | a temporary file (the `febe` cases) | the default account |
 
 All of them run a request the same way: `dorequest()` (`src/xuerror.c`)
@@ -117,7 +148,9 @@ exits (`backend`, xumain) or drops the client (the daemon).  xumain's
 handlers prompt for their arguments on its terminal, so in xumain
 (`task.interactive`) they write to it as they run, unframed, and a failure
 prints a line with the code, its name and the message (`? 7 (failed):
-RETRIEVEV failed`) after whatever they printed.
+RETRIEVEV failed`) after whatever they printed.  Its I-address prompts take
+relative addresses too (`+.0.1`); since xumain's account is 0, it starts
+without a base address, and BASE has to set one first.
 
 **The daemon** (`bed.c`, `socketbe.c`).  Login: the client sends a line
 naming the device to talk over (`SOCKET`, or the one `-d DEVICE`), then a
@@ -127,7 +160,10 @@ each ready one, copies that player's streams and account into the one shared
 task and runs one request with **blocking stdio**; between rounds it polls
 for new connections.  EOF or a framing error while a request is read
 `longjmp()`s back to `xanadu()`, which drops that client (nothing can have
-changed yet); an output error drops it after the request.  The open
+changed yet); an output error drops it after the request.  The account and
+the base address are per connection (`PLAYER.account`, `PLAYER.base`),
+copied into the task for each request; XACCOUNT and BASE write them back.
+The open
 documents (bert, `bert.c`) are keyed by the player's slot.  The daemon also
 writes an edit log, `ln<month>.<day>.<hour>:<minute>`, of the requests as
 they are read (failed ones too), without context or sync.

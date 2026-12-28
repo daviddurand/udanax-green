@@ -44,7 +44,11 @@ that answer code 7 today, and covers the `gerror()`s that clients can reach
 number, the account, the connection, the raw framed request bytes and a
 checksum -- syncs the log, then lets the reply go.  A request that fails or
 aborts is never logged, so replay cannot fail on it again.  Read-only
-requests are not logged.
+requests are not logged.  A request may give relative addresses, resolved
+against its connection's base address (`docs/protocol.md` section 1),
+which BASE and XACCOUNT change without changing anything persistent: so a
+record carries the connection's base too (or BASE and XACCOUNT are logged
+per connection), and replay resolves relative addresses as they were.
 
 **Checkpoints** become rare: every N logged requests, every so many log
 bytes, after so many idle seconds, at a clean shutdown, and when the crum

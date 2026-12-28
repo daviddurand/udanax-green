@@ -24,11 +24,18 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
+| Logic errors | 1 |
 | Server robustness / security | 17 |
 | Error handling / crash consistency | 10 |
 | Undefined arithmetic | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **29** |
+| **Total** | **30** |
+
+## Logic errors (1)
+
+Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
+
+- `src/xumain.c:49` -- getaccount() clears the account, so xumain works in account 0, not in the default account 1.1.0.1 as backend does (and docs/protocol.md and docs/operations.md say): its first new document is 0.0.1, and documents made ...
 
 ## Server robustness / security (17)
 
@@ -36,21 +43,21 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 
 - `src/bed.c:115` -- unchecked -- if the log cannot be created (e.g. an unwritable current directory) interfaceinput is NULL, and the unguarded fprintf(interfaceinput, ...) calls in get1fe.c crash the daemon on the first editing request.
 - `src/bed.c:153` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
-- `src/bed.c:179` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
-- `src/bed.c:224` -- the reply is written with blocking stdio (here, and whenever the BUFSIZ buffer fills as dorequest() writes it): a client that stops reading its replies hangs the whole daemon, for every user, once its socket's send bu...
-- `src/bed.c:248` -- this handler calls stdio, close() and exit(), which (apart from close()) are not async-signal-safe; it can corrupt state if the signal arrives in the middle of a malloc.
+- `src/bed.c:181` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
+- `src/bed.c:226` -- the reply is written with blocking stdio (here, and whenever the BUFSIZ buffer fills as dorequest() writes it): a client that stops reading its replies hangs the whole daemon, for every user, once its socket's send bu...
+- `src/bed.c:250` -- this handler calls stdio, close() and exit(), which (apart from close()) are not async-signal-safe; it can corrupt state if the signal arrives in the middle of a malloc.
 - `src/bert.c:290` -- -- nothing checks that the document exists: an OPEN of any tumbler (a document never made, a node, 0) succeeds and is recorded in bert until CLOSE, so a client can fill bert with entries for nothing.
 - `src/do1.c:251` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
-- `src/get1fe.c:175` -- the gettumbler() result is ignored, so a request without (or with a malformed) tumbler is carried out on what was parsed of it: "38~" alone creates the node 0.0 and answers "38~0.0~" instead of failing.
-- `src/get1fe.c:194` -- as in getcreatenode_or_account(): the gettumbler() result is ignored, so "36~" alone is a CLOSE of document 0, answered "36~" (doclose() succeeds for a document that is not open, too).
-- `src/get2fe.c:40` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
+- `src/get1fe.c:176` -- the getisa() result is ignored, so a request without (or with a malformed) tumbler is carried out on what was parsed of it: "38~" alone creates the node 0.0 and answers "38~0.0~" instead of failing.
+- `src/get1fe.c:196` -- as in getcreatenode_or_account(): the getisa() result is ignored, so "36~" alone is a CLOSE of document 0, answered "36~" (doclose() succeeds for a document that is not open, too).
+- `src/get2fe.c:41` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
 - `src/socketbe.c:141` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
 - `src/socketbe.c:154` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
-- `src/socketbe.c:255` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
-- `src/socketbe.c:276` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (XACCOUNT, new_players()) is taken as is, so anyone who can reach the port can act as any account -...
-- `src/socketbe.c:303` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
-- `src/tumble.c:681` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
-- `src/xumain.c:99` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
+- `src/socketbe.c:261` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
+- `src/socketbe.c:282` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (XACCOUNT, new_players()) is taken as is, so anyone who can reach the port can act as any account -...
+- `src/socketbe.c:309` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
+- `src/tumble.c:683` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
+- `src/xumain.c:104` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
 ## Error handling / crash consistency (10)
 
@@ -62,8 +69,8 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/do1.c:145` -- as in docopy(): a span whose arithmetic overflows (width 16.1~) aborts the backend from deletevspanpm(); DELETEVSPAN has no read phase (docs/TODO.md item 3).
 - `src/do1.c:164` -- an endset span whose arithmetic overflows (width 16.1~) is found only by specset2sporglset(), after createorglingranf() has entered the change phase, so the xu_fail() aborts the backend instead of being answered with ...
 - `src/do1.c:265` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
-- `src/get1fe.c:210` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
-- `src/get2.c:149` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
+- `src/get1fe.c:212` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
+- `src/get2.c:175` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
 - `src/tumbleari.c:41` -- nothing read here is range-checked, and callers on the normal read path (hgetwiddsp(), hgetapex() in corediskin.c) do not check either: a corrupt length (below 1, above MAXPACKEDTUMBLER, or 2^31 or more, which is nega...
 
@@ -71,10 +78,10 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 
 Signed overflow or invalid shifts.
 
-- `src/get2fe.c:172` -- no overflow check, here or in getnumber() and getrequest(): a client that sends more digits than an INT holds causes signed overflow (undefined behaviour; in practice the number wraps, so a huge tumbler digit, count o...
+- `src/get2fe.c:208` -- no overflow check, here or in getnumber() and getrequest(): a client that sends more digits than an INT holds causes signed overflow (undefined behaviour; in practice the number wraps, so a huge tumbler digit, count o...
 
 ## Informational (not bugs) (1)
 
 Notes recording a porting decision.
 
-- `headers/common.h:200` -- in intof/lengthof the leading "(UINT)" cast applies only to the comparison result (casts bind tighter than ?:), not to the value of the whole expression as was presumably intended.
+- `headers/common.h:204` -- in intof/lengthof the leading "(UINT)" cast applies only to the comparison result (casts bind tighter than ?:), not to the value of the whole expression as was presumably intended.

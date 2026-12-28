@@ -280,6 +280,25 @@ scenario CLOSE
     febe 36~0.1.1.0.1.0.1~ 36~
 end
 
+scenario BASE
+    # args: the new base address for relative addresses: an I-address,
+    #   full or itself relative to the current base; 0 clears it, and "+"
+    #   (the base itself) leaves it as it is, to report it
+    # reply: the new base address (0.0 when cleared)
+    # given: D1 created; the base is the account 1.1.0.1, as at the start of
+    #   a session
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    # example
+    # (relative to the account, D1 is "+.0.1"; the base moves down to D1,
+    # "+"; a new version of it, which is then "+.1", opened; the base
+    # reported)
+    febe 37~+.0.1~ 37~0.1.1.0.1.0.1~
+    febe 13~+~ 13~0.1.1.0.1.0.1.1~
+    febe 35~+.1~1~1~ 35~0.1.1.0.1.0.1.1~
+    febe 37~+~ 37~0.1.1.0.1.0.1~
+end
+
 scenario CREATENODE_OR_ACCOUNT
     # args: an address
     # reply: the node or account created

@@ -105,6 +105,10 @@ typedef struct structtask {
     typetthingheader *tempspacehead; /* doubly linked talloc space so */
     typetthingheader *tempspacetail; /* that single items can be freed */
     tumbler account;
+    /* The session's base address, for relative I-addresses in requests
+       ("+.0.1", getisa()); hasbase is FALSE after BASE cleared it. */
+    tumbler base;
+    bool hasbase;
     bool charinbuff;
     char charbuff;
     /* The FEBE request being parsed (getrequest() reads a whole

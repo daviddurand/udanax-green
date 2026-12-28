@@ -43,6 +43,9 @@
 #   justify A C                    tumblerjustify; partialjustify A C
 #   truncate A N C                 tumblertruncate: keep the first N places
 #   prefix A N C                   prefixtumbler: C = N.A
+#   append A B C|none              tumblerappend: C = A.B (B's leading zeros
+#                                  are digits); none: the result would need
+#                                  more than NPLACES digits
 #   behead A C                     beheadtumbler: drop the first place
 #   docvstream DOC V C             docidandvstream2tumbler: C = DOC.0.V
 #   is1story A BOOL, nstories A N, length A N, lastdigit A N
@@ -421,6 +424,23 @@ p11 prefix 1.1.0.1.0.1.1.1.0.2.6 1 abort
 p16 prefix 1.1.0.1.0.1.1.1.0.2.5 1 1.1.1.0.1.0.1.1.1.0.2.5
 p16 prefix 1.1.0.1.0.1.1.1.0.2.6 1 1.1.1.0.1.0.1.1.1.0.2.6
 p16 prefix 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16 1 abort
+# tumblerappend: a relative address (B) after the session's base (A)
+append 1.1.0.1 0.1 1.1.0.1.0.1
+append 1.1.0.1 0.1.1 1.1.0.1.0.1.1
+append 1.1.0.1.0.1 1 1.1.0.1.0.1.1
+append 1.1.0.1.0.1 0.2.1 1.1.0.1.0.1.0.2.1
+append 1.1.0.1.0.1 0.1.5 1.1.0.1.0.1.0.1.5
+append 1.1.0.1 0.0.5 1.1.0.1.0.0.5
+append 1.1.0.1 0 1.1.0.1
+append 1 2.3 1.2.3
+p11 append 1.2.3.4.5.6.7.8.9.10 11 1.2.3.4.5.6.7.8.9.10.11
+p11 append 1.2.3.4.5.6.7.8.9.10 11.12 none
+p11 append 1.2.3.4.5.6.7.8.9.10 0.12 none
+p16 append 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15 16 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16
+p16 append 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15 16.17 none
+p16 append 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15 0.17 none
+append 0 1 abort
+append 0.0.1 1 abort
 behead 1.2.3 2.3
 behead 1 0
 behead 1.0.3 0.3

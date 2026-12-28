@@ -22,6 +22,8 @@
  * validators and debug assertions (docs/tumblers.md section 7) would check.
  */
 
+#include <assert.h>
+
 #include "xanadu.h"
 /* EXTERNAL VARIABLE BEWARE!!*/
 tumbler ZEROTUMBLERvar;
@@ -744,6 +746,36 @@ void prefixtumbler(tumbler *aptr, INT bint, tumbler *cptr) {
     if (!iszerotumbler(&temp2)) /* yuckh! */
         temp2.exp -= 1;
     tumbleradd(&temp1, &temp2, cptr);
+}
+
+/*
+ * tumblerappend(a, b, c) -- c = a.b: a's digits followed by b's, b's
+ * leading zeros included (they are digits here, not a level), so
+ * 1.1.0.1 . 0.2 = 1.1.0.1.0.2 and 1.1.0.1.0.1 . 1 = 1.1.0.1.0.1.1.
+ * Kinds: IA (not zero, exp 0), the digits of a relative address -> IA; a
+ * zero b gives a.  Used for relative addresses (the session's base address,
+ * task.c).  A construction, not arithmetic.  Returns FALSE, leaving c
+ * alone, when the result would need more than NPLACES digits.
+ */
+bool tumblerappend(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
+    tumbler answer;
+    INT alen, blen, i;
+
+    assert(aptr->exp == 0 && !aptr->sign && !iszerotumbler(aptr) && !bptr->sign);
+    alen = tumblerlength(aptr);
+    if (iszerotumbler(bptr)) {
+        movetumbler(aptr, cptr);
+        return (TRUE);
+    }
+    blen = tumblerlength(bptr);
+    if (alen + blen > NPLACES)
+        return (FALSE);
+    movetumbler(aptr, &answer);
+    /* b's -exp leading zeros are already 0 in answer */
+    for (i = 0; i < blen + bptr->exp; ++i)
+        answer.mantissa[alen - bptr->exp + i] = bptr->mantissa[i];
+    movetumbler(&answer, cptr);
+    return (TRUE);
 }
 
 /*

@@ -235,6 +235,7 @@ void xaccount(typetask *taskptr);
 void createnode_or_account(typetask *taskptr);
 void myopen(typetask *taskptr);
 void myclose(typetask *taskptr);
+void sessionbase(typetask *taskptr);
 void quitxanadu(typetask *taskptr);
 
 /* genf.c */
@@ -302,6 +303,7 @@ bool getxaccount(typetask *taskptr, typeisa *accountptr);
 bool getcreatenode_or_account(typetask *taskptr, tumbler *tp);
 int getopen(typetask *taskptr, tumbler *tp, INT *typep, INT *modep);
 int getclose(typetask *taskptr, tumbler *tp);
+bool getbase(typetask *taskptr, tumbler *baseptr);
 
 /* get1fe.c -- FEBE front end; alternates define the same functions */
 bool kluge(void);
@@ -478,6 +480,7 @@ void putxaccount(typetask *taskptr);
 void putcreatenode_or_account(typetask *taskptr, tumbler *tp);
 void putopen(typetask *taskptr, tumbler *tp);
 void putclose(typetask *taskptr);
+void putbase(typetask *taskptr, tumbler *baseptr);
 void putquitxanadu(typetask *taskptr);
 
 /* putfe.c -- FEBE front end; alternates define the same functions */
@@ -595,6 +598,8 @@ void sporglset2linksetinrange(typetask *taskptr, typecuc *spanfptr, typesporglse
 /* task.c */
 void inittask(typetask *taskptr);
 bool getaccount(typetask *taskptr, typeisa *accountptr);
+void setbase(typetask *taskptr, tumbler *baseptr);
+bool resolverelative(typetask *taskptr, tumbler *tailptr, tumbler *resultptr);
 INT *taskalloc(typetask *taskptr, INT nbytes);
 INT *talloc(typetask *taskptr, INT nbytes);
 void tfree(typetask *taskptr);
@@ -693,6 +698,7 @@ INT tumblerintdiff(tumbler *aptr, tumbler *bptr);
 void tumblerincrement(tumbler *aptr, INT rightshift, INT bint, tumbler *cptr);
 void tumblertruncate(tumbler *aptr, INT bint, tumbler *cptr);
 void prefixtumbler(tumbler *aptr, INT bint, tumbler *cptr);
+bool tumblerappend(tumbler *aptr, tumbler *bptr, tumbler *cptr);
 void beheadtumbler(tumbler *aptr, tumbler *bptr);
 void docidandvstream2tumbler(tumbler *docid, tumbler *vstream, tumbler *tumbleptr);
 

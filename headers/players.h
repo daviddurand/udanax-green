@@ -25,6 +25,8 @@ typedef struct _player {
     FILE *inp;
     FILE *outp;
     tumbler account; /* xanadu host and account tumbler */
+    tumbler base;    /* the connection's base address (typetask.base) */
+    bool hasbase;
 } PLAYER;
 
 extern PLAYER player[];

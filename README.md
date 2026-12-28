@@ -153,7 +153,12 @@ change durable) and framed the same way: its results
 saying what kind of failure (1 bad input, 2 tumbler overflow, 3 limit,
 6 unknown request, 7 not classified yet; `docs/protocol.md` section 1) and
 a message for people (`16:?6~no request 99`).  The debugging requests
-(SETDEBUG, SHOWENFILADES, ...) are xumain's only.  The daemon's login
+(SETDEBUG, SHOWENFILADES, ...) are xumain's only.  An I-address argument
+(a document, link or account) may be given relative to the session's base
+address: `+` and the digits to append, so that with the base 1.1.0.1 (the
+account, where every session starts) `35~+.0.1~2~1~` opens 1.1.0.1.0.1;
+BASE (`37~`) sets, clears or reports the base, and replies are always in
+full.  The daemon's login
 (`XACCOUNT`, `34~`, before the handshake) is a framed request too, with no
 reply.  `docs/protocol.md` describes the protocol, the request cycle, errors
 and the daemon in full, and `docs/operations.md` lists the requests, each

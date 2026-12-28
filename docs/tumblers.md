@@ -150,7 +150,7 @@ and text lengths become I- and V-widths through them.
 
 | Place | Kind |
 |---|---|
-| Request arguments: document, account, link, node ids | IA |
+| Request arguments: document, account, link, node ids | IA (full, or relative to the session's base: `docs/protocol.md` section 1) |
 | Request arguments: V-spans (`typevspan`: stream, width) | VP, VD |
 | I-spans (`typeispan`) | IA, ID |
 | Sporgls (`typesporgl`): origin, width, address | IA, ID, IA |
@@ -251,6 +251,7 @@ is common, e.g. applying rearrangement offsets.
 | `tumbleraccounteq(doc, account)` | IA, IA -> bool | same node and account fields |
 | `tumblertruncate(t, n)` | IA -> IA | keep the first `n` digits (address allocation) |
 | `prefixtumbler(t, n)` | IA -> SK; D -> D (`n` = 0) | prepend digit `n`; implemented by addition, but it is construction |
+| `tumblerappend(a, b, c)` | IA, digits -> IA | `a.b`: `b`'s digits, its leading zeros included, after `a`'s (`1.1.0.1 . 0.2 = 1.1.0.1.0.2`); a relative address after the session's base (`resolverelative()`, `task.c`); FALSE if more than `NPLACES` digits |
 | `beheadtumbler(t)` | SK -> IA; VP -> count-at-level-0 | drop the first digit |
 | `docidandvstream2tumbler(doc, vp)` | IA, VP -> DK | `doc.0.vp` |
 | `tumblercheck`, `tumblercheckptr` | any | structural check (normalization, digit signs); aborts |

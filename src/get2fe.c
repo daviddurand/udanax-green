@@ -17,6 +17,7 @@
 #define SPANFLAG 's'
 #define VSPECFLAG 'v'
 #define TEXTFLAG 't'
+#define RELATIVEFLAG '+'
 
 void pushc(typetask *taskptr, int c) {
     if (taskptr->charinbuff)
@@ -153,6 +154,41 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
     return ((c = pullc(taskptr)) == WORDELIM || c == '\n');
 }
 
+/*
+ * getisa(taskptr, isaptr) -- an I-address argument (a document, link,
+ * account or node, the start of an I-span): a full tumbler, or a relative
+ * address, "+" followed by ".digit" for each further digit and "~", which
+ * stands for the session's base address followed by those digits
+ * (resolverelative()): with the base 1.1.0.1, "+.0.1~" is 1.1.0.1.0.1 and
+ * "+~" the base itself.  Other arguments (V-addresses, widths) are read with
+ * gettumbler(), which does not accept "+".
+ */
+bool getisa(typetask *taskptr, typeisa *isaptr) {
+    char c;
+    INT i, value;
+    tumbler tail;
+
+    if ((c = pullc(taskptr)) != RELATIVEFLAG) {
+        pushc(taskptr, c);
+        return (gettumbler(taskptr, isaptr));
+    }
+    /* zero on failure: getopen(), getclose() and getcreatenode_or_account()
+       carry on with what they read (their REVIEW notes) */
+    tumblerclear(isaptr);
+    tumblerclear(&tail);
+    for (i = 0; gettdigit(taskptr, &value); i++) {
+        if (i >= NPLACES) {
+            xu_refuse(XU_EOVERFLOW, "a relative address longer than %d digits", NPLACES);
+            return (FALSE);
+        }
+        tail.mantissa[i] = value;
+    }
+    if (!((c = pullc(taskptr)) == WORDELIM || c == '\n'))
+        return (FALSE);
+    tumblerjustify(&tail); /* leading zero digits are kept, as the exponent */
+    return (resolverelative(taskptr, &tail, isaptr));
+}
+
 bool gettdigit(typetask *taskptr, INT *valueptr) {
     char c;
     if ((c = pullc(taskptr)) != TUMDELIM) {
@@ -249,7 +285,7 @@ bool getvspec(typetask *taskptr, typevspec *vspecptr) {
     /*fprintf (logfile, " vspec"); fprintf (taskptr->errp, "X getvspec\n"); */
     vspecptr->itemid = VSPECID;
     vspecptr->next = NULL;
-    return (gettumbler(taskptr, &vspecptr->docisa) &&
+    return (getisa(taskptr, &vspecptr->docisa) &&
             getspanset(taskptr, &vspecptr->vspanset, VSPANID));
 }
 
@@ -276,7 +312,10 @@ bool getspan(typetask *taskptr, typespan *spanptr, int id) {
     /*fprintf (logfile, " span"); fprintf (taskptr->errp, "X getspan\n"); */
     spanptr->itemid = id;
     spanptr->next = NULL;
-    return (gettumbler(taskptr, &spanptr->stream) && gettumbler(taskptr, &spanptr->width));
+    /* an I-span's start is an I-address; V-addresses and widths are not */
+    return ((id == ISPANID ? getisa(taskptr, &spanptr->stream)
+                           : gettumbler(taskptr, &spanptr->stream)) &&
+            gettumbler(taskptr, &spanptr->width));
 }
 
 /* Fixed: when a request's arguments did not parse (here: a count other

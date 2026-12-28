@@ -293,10 +293,29 @@ void retrieveendsets(typetask *taskptr) {
 
 void xaccount(typetask *taskptr) {
 
-    if (getxaccount(taskptr, &(player[user].account)))
+    if (getxaccount(taskptr, &(player[user].account))) {
+        player[user].base = taskptr->base; /* the account (getxaccount()) */
+        player[user].hasbase = taskptr->hasbase;
         putxaccount(taskptr);
+    }
     else
         malformed(XACCOUNT);
+}
+
+/* BASE: set (or clear, with 0) the session's base address for relative
+   addresses, and answer the new base; "+" reports it unchanged. */
+void sessionbase(typetask *taskptr) {
+    tumbler t;
+
+    xu_readphase(); /* changes only the session */
+    if (!getbase(taskptr, &t))
+        malformed(BASE);
+    else {
+        setbase(taskptr, &t);
+        player[user].base = taskptr->base;
+        player[user].hasbase = taskptr->hasbase;
+        putbase(taskptr, &t);
+    }
 }
 
 void createnode_or_account(typetask *taskptr) {

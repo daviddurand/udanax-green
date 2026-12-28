@@ -409,6 +409,27 @@ else
 fi
 stop_daemon
 
+# The base address (BASE, 37) is per connection: it starts as the login
+# account, and one client's BASE does not change another's.  A sets its
+# base, B logs in (another account) and reports its own, then A reports.
+start_daemon daemon-base
+febe "$port" "s:SOCKET\\n$(fr 34~0.1.1.0.1~)\\n\\nP2~" 'r:1' "s:$(fr '37~+.0.1~')" 'r:1' \
+    'p:2' "s:$(fr '37~+~')" 'r:1' "s:$(fr 16~)" 'r:1' >base-a.out &
+apid=$!
+sleep 1.5
+bout=$(febe "$port" "s:SOCKET\\n$(fr 34~0.1.1.0.2~)\\n\\nP2~" 'r:1' "s:$(fr '37~+~')" 'r:1' \
+    "s:$(fr 16~)" 'r:1')
+wait "$apid"
+aout=$(cat base-a.out)
+if [ "$aout" = "$(printf '\nP2~')17:37~0.1.1.0.1.0.1~17:37~0.1.1.0.1.0.1~3:16~" ] &&
+    [ "$bout" = "$(printf '\nP2~')13:37~0.1.1.0.2~3:16~" ]; then
+    pass "backenddaemon keeps a base address per connection"
+else
+    fail "backenddaemon base address per connection (A got: $aout; B got: $bout)"
+    sed 's/^/    /' backenderror 2>/dev/null | tail -20
+fi
+stop_daemon
+
 if [ "$failures" -ne 0 ]; then
     echo "$failures smoke test(s) failed"
     exit 1

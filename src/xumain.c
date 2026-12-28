@@ -46,7 +46,12 @@ int main(void) /* inside temporary */
     task.interactive = TRUE; /* prompts and answers go to the terminal */
     initmagicktricks();
     taskptrx = &task;
+    /* REVIEW(c17): getaccount() clears the account, so xumain works in
+       account 0, not in the default account 1.1.0.1 as backend does (and
+       docs/protocol.md and docs/operations.md say): its first new document
+       is 0.0.1, and documents made by backend are another account's. */
     getaccount(&task, &task.account);
+    setbase(&task, &task.account);
     for (;;) {
         ntaskorcommand++;
         /*

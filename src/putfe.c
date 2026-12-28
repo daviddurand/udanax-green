@@ -319,6 +319,11 @@ void putopen(typetask *taskptr, tumbler *tp) {
     puttumbler(taskptr->outp, tp);
 }
 
+void putbase(typetask *taskptr, tumbler *baseptr) {
+    putnumber(taskptr->outp, BASE);
+    puttumbler(taskptr->outp, baseptr);
+}
+
 void putclose(typetask *taskptr) {
     putnumber(taskptr->outp, CLOSE);
 }

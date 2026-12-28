@@ -293,21 +293,6 @@ into Xanadu's directory, never referenced in place.
 
 ## Protocol
 
-55. **Usability clean-up** (asked for by the user, 2026-12-27; ahead of
-    the rest of the protocol work):
-    c. *A session base address*: every request takes full tumblers,
-       which mostly share a long prefix (`1.1.0.1.0.1...`).  A request
-       that sets a base address for the session, changeable at any time,
-       so that later requests can give addresses relative to it.  To
-       decide with the user: how a relative address is written and
-       combined with the base (prefix concatenation or tumbler addition),
-       whether replies are also given relative to the base, whether the
-       base is per connection in the daemon (TODO 52's per-connection
-       state), and how it fits protocol 2's requests (TODO 50).  Tests in
-       the data files and the protocol tests (an example in
-       `tests/unit/data/engine-operations.txt`, `make operations`);
-       docs/protocol.md and `docs/operations.md` describe it.
-
 The protocol's design is in `docs/design/protocol-2.md`: FEBE evolves
 in place to protocol 2 (a new protocol was considered and not chosen).
 
