@@ -3,18 +3,18 @@
 This is a model of how the engine uses tumblers, reconstructed from the
 callers of the operations in `src/tumble.c` and `src/tumbleari.c`.  The
 arithmetic itself does not say what a tumbler *means*; the code that calls
-it does.  The model is meant to be the specification for
+it does.  The model is the specification for
 
-* comments on every tumbler function (its expected argument and result
-  kinds), and
-* validator functions and debug assertions (section 7) that check those
-  expectations at run time,
+* the comments on every tumbler function (its expected argument and result
+  kinds),
+* the kind validators, the checks of client arguments and the debug
+  assertions (section 7) that check those expectations at run time,
 
-and it is the basis for the expectations in `tests/unit/data/tumbler.txt`.
+and the basis for the expectations in `tests/unit/data/tumbler.txt`.
 
-Function and file names refer to the sources at the time of writing;
-section 8 lists what is inferred rather than certain.  Bugs in the
-arithmetic that have been fixed are in `docs/history/tumblers.md`.
+Section 8 lists what is inferred rather than certain.  Bugs in the
+arithmetic that have been fixed, and the specification section 7 was
+built from, are in `docs/history/tumblers.md`.
 
 ## 1. Representation
 
@@ -106,9 +106,12 @@ exceed `NPLACES`.
 Within a document the first digit selects a subspace -- `1` text, `2`
 links -- and the second is the position, counted from 1.  A link's own
 V-space holds its endsets at `1.1` (from), `2.1` (to), `3.1` (three)
-(`setlinkvsas()`).  No zero digits.  In practice V-positions have exactly
-two digits: `makegappm()` (`insertnd.c`) relies on it (see `tumblerincrement`
-with shift -1 below).
+(`setlinkvsas()`).  No zero digits.  The positions stored in a POOM have
+exactly two digits: a client's insertion point must have two
+(`vpositionarg()`, section 7.2), and `makegappm()` (`insertnd.c`) relies
+on it (see `tumblerincrement` with shift -1 below).  A V-span in a
+retrieval may start at any V-position (`1`, `1.2.3`); it finds nothing
+below the second digit.
 
 ### 2.3 Displacements (ID, VD)
 
@@ -222,15 +225,19 @@ mapping and `insertpm()`'s explicit width conversion.  Comparisons
 same kind.
 
 **Round-trip invariant.**  For every subtraction `d = a - b` the code relies
-on `b + d == a`.  This holds for `a >= b`.  For `a < b` it holds when `a`
-has no digits below the first place where it differs from `b`:
-`1.2 - 1.5 = -0.3` and `1.5 + -0.3 = 1.2`.  Otherwise subtraction has
-dropped them and the move back cannot restore them: `1.2.4 - 1.5 = -0.3`
-but `1.5 + -0.3 = 1.2`, and `1.7 - 2.3 = -1.3` but `2.3 + -1.3 = 1`.
+on `b + d == a`.  This holds when `a` and `b` have the same sign and
+`|a| >= |b|`.  For `|a| < |b|` it holds when `a` has no digits below the
+first place where it differs from `b`: `1.2 - 1.5 = -0.3` and
+`1.5 + -0.3 = 1.2`.  Otherwise subtraction has dropped them and the move
+back cannot restore them: `1.2.4 - 1.5 = -0.3` but `1.5 + -0.3 = 1.2`, and
+`1.7 - 2.3 = -1.3` but `2.3 + -1.3 = 1`.  Nor does it hold in general for
+operands of different signs: `1.2.4 - -0.3 = 1.5` but `-0.3 + 1.5 = 1.2`.
 Displacements at one level (plain counts, such as rearrangement offsets
 within a document's text) and V-positions within one subspace always
-qualify.  `tumbleradd(&x, &d, &x)` (result aliased to the first operand)
-is common, e.g. applying rearrangement offsets.
+qualify.  `tumblersub()` asserts the round trip wherever it is guaranteed
+(section 7.3); no subtraction in the engine's tests is of the other kind.
+`tumbleradd(&x, &d, &x)` (result aliased to the first operand) is common,
+e.g. applying rearrangement offsets.
 
 ## 5. Operations by kind
 
@@ -244,7 +251,7 @@ is common, e.g. applying rearrangement offsets.
 | `tumblersub` | P,P -> D; P,D -> P; D,D -> D | section 4 |
 | `absadd`, `strongsub`, `weaksub` | internal | magnitude helpers of add/sub; callers outside `tumble.c` should not use them |
 | `tumblerincrement(t, shift, n)` | see below | adds count `n` at level `lastlevel(t) + shift` |
-| `tumblerintdiff(a, b)` | P, P -> count | first digit of `a - b`, exponent ignored: only meaningful when `a - b` is one-story, i.e. `a` and `b` differ only at one level |
+| `tumblerintdiff(a, b)` | P, P -> count | first digit of `a - b`, exponent ignored: only meaningful when `a - b` is one-story, i.e. `a` and `b` differ only at one level (asserted, section 7.3) |
 | `is1story` | D -> bool | is the displacement a single digit |
 | `nstories`, `tumblerlength`, `lastdigitintumbler` | any -> count | digit-position queries; `lastdigitintumbler` of a one-story D is its count |
 | `tumblerjustify`, `partialtumblerjustify` | any | normalization after construction |
@@ -255,6 +262,11 @@ is common, e.g. applying rearrangement offsets.
 | `beheadtumbler(t)` | SK -> IA; VP -> count-at-level-0 | drop the first digit |
 | `docidandvstream2tumbler(doc, vp)` | IA, VP -> DK | `doc.0.vp` |
 | `tumblercheck`, `tumblercheckptr` | any | structural check (normalization, digit signs); aborts |
+| `tumblerisvalid` | any -> bool | the same structural check, without aborting |
+| `isvalidiaddress`, `isvalidvposition`, `isvalididisplacement`, `isvalidvdisplacement`, `isvalidspankey` | any -> bool | kind validators (section 7.1) |
+| `iaddressfields(t)` | IA -> count | the number of fields: 1 node, 2 account, 3 document, 4 atom; 0 for zero |
+| `tumbleraddfits(a, d)` | P, D (not negative) -> bool | whether `tumbleradd(a, d)` has a result (no `XU_EOVERFLOW`) |
+| `tumblerassertfailed` | message, any | a failed `asserttumbler()` (section 7.3); aborts |
 | `humberput`, `intof`, `lengthof`, `tumblerfixedtoptr`, `tumblerptrtofixed` | digit / any tumbler | disk encoding; digits must be < 2^31 |
 
 `tumblerincrement(t, shift, n)` covers several distinct uses, which a
@@ -264,11 +276,15 @@ validator would distinguish by the caller's intent:
 |---|---|---|---|
 | 0 | advance a point by `n` at its last level | P -> P | `doc.0.1.5 -> doc.0.1.18` after 13 characters |
 | 1 | first child in the same field (version, sub-node) | IA -> IA | `1.1.0.1.0.1 -> 1.1.0.1.0.1.1` |
+| 1 | first position of a subspace | VP -> VP | `1 -> 1.1`, `2 -> 2.1` (`setlinkvsas()`, `findnextlinkvsa()`, `makegappm()`) |
 | 2 | first child across a field boundary (adds a separator) | IA -> IA | `1.1.0.1 -> 1.1.0.1.0.1` |
 | `length - 1` from zero | make a one-story displacement at a given level | count -> D | `insertpm()`, `tumbler2spanset()` |
 | -1 | step the subspace digit of a V-position | VP -> VP | `makegappm()`: `1.5 -> 2.5` |
 
 The target level `lastlevel(t) + shift` must be in `0 .. NPLACES-1`.
+`tumblerincrement()` itself does not know the use, so the kinds are
+checked by its callers: the new addresses of allocation (section 7.3)
+and `makegappm()`'s argument for shift -1.
 
 ## 6. Conversions
 
@@ -284,41 +300,119 @@ The target level `lastlevel(t) + shift` must be in `0 .. NPLACES-1`.
   `fetchorglgr()` compares the granfilade root's width directly with an
   address on that basis.
 
-## 7. Validators and assertions (specification)
+## 7. Validators and assertions
 
-Proposed validator predicates, each accepting zero:
+Three layers check the kinds of section 2 at run time.  The validators
+(7.1) are predicates, always compiled.  The front ends use them to refuse
+a client's tumblers of the wrong kind (7.2), in every build.  Debug
+assertions (7.3), under `CHECK_TUMBLER` and `CHECK_ENF`
+(`headers/debug.h`), check the engine's own values; with 7.2 in place no
+client request reaches them, so one that fails is an internal error.
+
+### 7.1 Validators
+
+In `src/tumble.c`; each accepts zero (the origin and the null
+displacement), rejects a tumbler that is not well formed
+(`tumblerwellformed()`: normalized, no negative zero, no digit negative as
+an `INT`), and never aborts.  Zero digits are counted among the
+significant digits only; leading zeros are the exponent.
 
 | Predicate | Checks |
 |---|---|
-| `isvalidiaddress(t)` | not negative, normalized, `exp == 0`, no two adjacent zeros, at most 3 zeros, does not end in 0 |
-| `isvalidvposition(t)` | not negative, `exp == 0`, no zero digits (in practice 2 digits; subspace 1..3) |
-| `isvaliddisplacement(t)` | normalized; for VD: no zero after the first significant digit |
-| `isonestory(t)` | (`is1story`) a single significant digit |
-| `isvalidspankey(t)` | first digit 1..4, rest a valid IA |
+| `isvalidiaddress(t)` | IA: not negative, `exp == 0`, at most 3 zeros, never two adjacent |
+| `isvalidvposition(t)` | VP: not negative, `exp == 0`, no zero digits (any number of digits) |
+| `isvalididisplacement(t)` | ID: any sign (section 8), at most 3 zeros after the first significant digit, never two adjacent |
+| `isvalidvdisplacement(t)` | VD: any sign, no zero after the first significant digit |
+| `isvalidspankey(t)` | SK: not negative, `exp == 0`, first digit 1..4, then nothing or a valid IA (no separator after the span type) |
+| `is1story(t)` | a single significant digit |
 
-Proposed assertion points (debug builds and tests):
+The cases are in `tests/unit/data/tumbler.txt` (operations `iaddress`,
+`vposition`, `idisp`, `vdisp`, `spankey`).
 
-1. **Request boundaries** (`get1fe.c`/`get2fe.c` and `get1.c`/`get2.c`):
-   document and account ids are IA; V-spans are (VP, VD) -- reject the
-   request otherwise instead of failing deep inside.
-2. **Address allocation** (`granf2.c`): every allocated address is a valid
-   IA and lies under its hint (`tumbleraccounteq` / prefix check).
-3. **Arithmetic**: after `tumblersub(a, b, d)` assert `b + d == a`; after
-   `tumbleradd` of a point, the result is a valid point of the same space;
-   points are never negative.
-4. **`tumblerintdiff`**: assert `a - b` is one-story.
-5. **`insertpm` conversion**: assert the I-width is one-story and the POOM
-   invariant (equal I and V counts) for the new crum.
-6. **`tumblerincrement`**: target level in range; for shift 1 or 2 the
-   argument is an IA; for shift -1 a VP.
-7. **Enfilade consistency** (cheap enough for debug builds, ideal for
-   tests): for every node, `cwid` equals the composition of its children's
-   `cwid`s; POOM bottom crums satisfy the I/V count invariant.
+### 7.2 Client arguments
+
+The `get*()` functions of both front ends (`src/get1fe.c`,
+`src/get2fe.c` for FEBE; `src/get1.c`, `src/get2.c` for xumain) check
+every tumbler as they read it, with the functions of `src/task.c`; one of
+the wrong kind is refused with `xu_refuse()` (section 3 of
+`docs/protocol.md`), and the `get*()` function fails:
+
+| Argument | Rule | Function | Code |
+|---|---|---|---|
+| any tumbler | well formed (FEBE: no first digit 0) | `gettumbler()` | 1 |
+| any I-address (documents, links, the base, V-spec documents, I-span starts, ...) | `isvalidiaddress` | `iaddressarg()` (in `getisa()`) | 1 |
+| an account or node: XACCOUNT, CREATENODE_OR_ACCOUNT | an IA of at most 2 fields, not zero | `accountarg()` | 1 |
+| a document to make addresses under: INSERT, CREATELINK, CREATENEWVERSION | an IA of at most 3 fields, not zero | `documentarg()` | 1 |
+| the V-position of INSERT and COPY | a VP of exactly two digits | `vpositionarg()` | 1 |
+| an I-span / a V-span | start IA / VP, width ID / VD and not negative, end (start + width) IA / VP | `spanarg()` | 1 |
+| a span whose end needs more than `NPLACES` digits | | `spanarg()` (`tumbleraddfits()`) | 2 |
+
+The limits on fields keep every new address an I-address: a document
+under an account of at most two fields has at most three, and its atoms
+(`doc.0.atomtype.N`) at most four; a version (`doc.N`) keeps its
+document's fields.  Without them an account set to a document's address
+would make documents that are the prefixes of that document's atom
+addresses, with atoms of four zeros (`docs/history/tumblers.md`).  The cuts of REARRANGE are checked by
+`rearrangecutsok()` (`do1.c`; code 7), the widths of a COPY's or
+CREATELINK's I-spans by `ispanwidthsok()` (one-story; code 7).  The cases
+are in `tests/unit/data/engine.txt` (scenario `tumbler-argument-kinds`).
+
+### 7.3 Assertions
+
+`asserttumbler(ok, t, what)` (`headers/common.h`) calls
+`tumblerassertfailed()` when `ok` is false: it prints the place, what was
+expected and `t`, and aborts with `gerror()`.  Under `CHECK_TUMBLER`:
+
+| Where | Asserts |
+|---|---|
+| `tumblersub()` | `b + (a - b) == a` where section 4 guarantees it (`subinverts()`) |
+| `tumblerintdiff()` | `a - b` is one-story |
+| `findisatoinsertgr()` (`granf2.c`) | a new address is a valid IA, under and not equal to the hint's address; a new node or account at a missing address is a valid IA |
+| `insertpm()` (`orglinks.c`) | the V-position has two digits, the I-span start is an IA, the I-width is one-story and not negative, and the new crum's I- and V-widths count alike (the POOM invariant) |
+| `findaddressofsecondcutforinsert()` (`makegappm()`, `insertnd.c`) | the position has two digits (shift -1 steps the subspace digit) |
+
+Under `CHECK_GRANF`, `findisatoinsertgr()` checks its hint with
+`validhint()` (`do2.c`): a type pair `makehint()` can make, an atom type
+exactly for atoms, and an I-address.
+
+Under `CHECK_ENF`, `assertsubtreeisok()` (`test.c`; through
+`asserttreeisok()`, which checks the whole enfilade at every insertion
+into a POOM or the spanfilade (`insertnd()`), after cuts and splits and
+around COPY's insertion, and in the engine tests' `checktrees`), given a
+full crum, also walks the tree
+with absolute offsets: every crum's widths are displacements of their
+dimension's space, not negative, and its grasp and reach are points of
+their dimension's kind (section 3: GRAN and POOM I and SPAN SPANRANGE
+I-addresses, POOM V V-positions of at most two digits, SPAN ORGLRANGE
+span keys).  Besides, it checks that each father's width is what its sons
+make it and the POOM invariant for every bottom crum.  The check that a point stays a point
+of its space after an addition is done there, on the points the trees
+hold, rather than in `tumbleradd()`, which does not know the kinds.
+
+The tests run with every check on (`tumbler.txt` has cases where
+`tumblerintdiff()`'s assertion aborts).
+
+**Cost** (2026-12-28, commit 6dd32b7): CPU seconds of `tools/bench.py`
+sessions (2 KB blocks, 64 MB crum budget), built with `DEBUG=none` and the
+`CHECK` setting shown; "enf, no point walk" is `CHECK=enf` without the
+walk above (the commit before TODO 6):
+
+| Session (requests) | `CHECK=none` | `CHECK=tumbler` | `CHECK=enf`, no point walk | `CHECK=enf` |
+|---|---|---|---|---|
+| medium load (35,201) | 3.5 | 3.7 | 45.6 | 161.9 |
+| medium edit (11,294) | 1.5 | 1.6 | 19.6 | 57.5 |
+| long (16,003) | 1.9 | 2.0 | 95.5 | 257.6 |
+
+The `CHECK_TUMBLER` assertions cost about 5%.  `asserttreeisok()` walks
+the whole enfilade at every insertion, so `CHECK_ENF` grows with the
+size of the trees, and the point walk makes it about three times as
+expensive; the retrieval sessions are not affected.  `make check` takes
+the same time with and without the new checks (about 35 s), its trees
+being small.  Production-size runs use `CHECK=none` (as `tools/bench.py`
+does).
 
 ## 8. Open questions
 
-* Whether V-positions are always exactly two digits, or deeper
-  V-positions (`1.2.3`) were meant to be allowed; `makegappm()` assumes two.
 * Whether I-displacements are ever legitimately negative (V-displacements
   are, in rearrangement).
 * `nstories(0)` is 1 and `tumblerlength(0)` follows from it; callers

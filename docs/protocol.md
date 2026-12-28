@@ -54,8 +54,8 @@ logs, never empty, with no syntax of its own (`3:99~` is answered
 
 | Code | Meaning | Produced by |
 |---|---|---|
-| 1 | bad input: malformed request, invalid argument | a request that does not start with a number, the empty request `0:`, a handler's `get*()` function that rejects the arguments, `xu_fail(XU_EINPUT)` |
-| 2 | tumbler overflow: a result needs more than `NPLACES` digits | `xu_fail()` in address arithmetic on the client's tumblers (read phase) |
+| 1 | bad input: malformed request, invalid argument | a request that does not start with a number, the empty request `0:`, a handler's `get*()` function that rejects the arguments (among them a tumbler of the wrong kind, below), `xu_fail(XU_EINPUT)` |
+| 2 | tumbler overflow: a result needs more than `NPLACES` digits | a span whose end needs more than `NPLACES` digits (`spanarg()`), `xu_fail()` in address arithmetic on the client's tumblers (read phase) |
 | 3 | limit: some other size or address-space limit | `memory.crum_max` reached while a retrieval reads nodes from disk |
 | 4 | not found: no such document, version or link | not produced yet (TODO 3) |
 | 5 | not permitted: not open, open in the wrong mode, another account's | not produced yet (TODO 3) |
@@ -74,10 +74,12 @@ document of a V-spec, the start of an I-span, FOLLOWLINK's link,
 FINDNEXTNLINKSFROMTOTHREE's last link, and the addresses of XACCOUNT and
 CREATENODE_OR_ACCOUNT.  Elsewhere -- V-addresses, cuts, widths -- `+` is
 bad input (code 1), and I-span widths keep their absolute level (`8.5~`).
+A relative address is checked like a full one once resolved (argument
+kinds, below).
 The base starts as the session's account (1.1.0.1 in `backend`; the login
 account in the daemon) and XACCOUNT sets it to the new account.  BASE
-(37) sets it to its argument, a full or relative I-address (no leading
-zeros: `2.5~` is bad input), clears it with `0~`, or, with `+~`, leaves it
+(37) sets it to its argument, a full or relative I-address (`2.5~` is
+bad input), clears it with `0~`, or, with `+~`, leaves it
 as it is; it answers the new base (`37~0.0~` when cleared).  A relative
 address with no base set is bad input (code 1); one that makes more than
 `NPLACES` digits is a tumbler overflow (code 2).  Replies always give
@@ -89,6 +91,22 @@ addresses in full.  So, with D1 = 1.1.0.1.0.1:
     5~1~v~+~1~0.1.1~1.5~                     RETRIEVEV of D1's 1.1 to 1.5
     13~+~           ->  13~0.1.1.0.1.0.1.1~  a new version of D1 ("+.1")
     37~0~           ->  37~0.0~              no base: "+" is refused
+
+**Argument kinds.**  Each tumbler argument must be of its kind
+(`docs/tumblers.md` sections 2 and 7.2; `src/task.c`), or the request is
+refused with code 1: a tumbler must be normalized (`0.0.5~` -- a first
+digit 0 -- is refused; `2.5~` is 0.0.5); an I-address argument must be an
+I-address (`2.5~` and `0.1.1.0.0.1~` are not); the address of XACCOUNT
+and CREATENODE_OR_ACCOUNT must be an account or node, at most two fields
+(`1.1.0.1`), not zero; the document of INSERT, CREATELINK and
+CREATENEWVERSION, under which they make new addresses, at most three
+fields (`1.1.0.1.0.1`), not zero; the V-address of INSERT and COPY
+exactly two non-zero digits, subspace.position (`0.1.5~` is 1.5); an
+I-span is an I-address and an I-displacement whose sum is an I-address,
+a V-span a V-position and a V-displacement whose sum is a V-position
+(`0.1.1~3.1~`, from 1.1 for 0.0.0.1, ends at 1.1.0.1 and is refused).  A
+span whose end needs more than `NPLACES` digits is a tumbler overflow
+(code 2).
 
 **Limits of the format.**  Input bytes have bit 7 stripped
 (`readbyte()`), so text is 7-bit.  Numbers are not checked for overflow.
@@ -114,7 +132,7 @@ requests it has (`src/get2.c`), from the same table.
 |---|---|---|---|
 | `backend` | `be.c` | stdin / stdout | the default account |
 | `backenddaemon` | `bed.c`, `socketbe.c` | TCP, all interfaces, `daemon.port` | named by the client at login |
-| `xumain` | `xumain.c` | a terminal, prompts (`get1.c`, `get2.c`, `put.c`) | account 0, not the default account (a known bug, `src/xumain.c`) |
+| `xumain` | `xumain.c` | a terminal, prompts (`get1.c`, `get2.c`, `put.c`) | the default account |
 | `engine_test` | `tests/unit/engine_test.c` | a temporary file (the `febe` cases) | the default account |
 
 All of them run a request the same way: `dorequest()` (`src/xuerror.c`)
@@ -149,8 +167,9 @@ handlers prompt for their arguments on its terminal, so in xumain
 (`task.interactive`) they write to it as they run, unframed, and a failure
 prints a line with the code, its name and the message (`? 7 (failed):
 RETRIEVEV failed`) after whatever they printed.  Its I-address prompts take
-relative addresses too (`+.0.1`); since xumain's account is 0, it starts
-without a base address, and BASE has to set one first.
+relative addresses too (`+.0.1`), relative to the account 1.1.0.1 at
+first, as in `backend`; its prompts check the argument kinds as FEBE does
+(section 1).
 
 **The daemon** (`bed.c`, `socketbe.c`).  Login: the client sends a line
 naming the device to talk over (`SOCKET`, or the one `-d DEVICE`), then a
@@ -212,6 +231,9 @@ Every failure reaches the client as a failure reply, `?CODE~MESSAGE`
   QUIT) that is all of it -- and `gerror()` or `assert()` anywhere abort.
   In the daemon an abort ends every client's session; the restart opens
   the last checkpoint.  Some aborts can be caused by a client (the
-  "Error handling" notes of `docs/KNOWN_BUGS.md`, such as a COPY of a span
-  whose arithmetic overflows); TODO 3 moves each failure condition into
-  the read phase or makes it an internal error.
+  "Error handling" notes of `docs/KNOWN_BUGS.md`, such as an insertion
+  into a document whose atom addresses overflow); TODO 3 moves each
+  failure condition into the read phase or makes it an internal error.
+  The debug assertions on tumbler kinds (`CHECK_TUMBLER`, `CHECK_ENF`;
+  `docs/tumblers.md` section 7.3) are not reachable from a client: the
+  argument checks (section 1) refuse what would fail them.

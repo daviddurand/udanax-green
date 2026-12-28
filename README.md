@@ -160,7 +160,10 @@ a message for people (`16:?6~no request 99`).  The debugging requests
 address: `+` and the digits to append, so that with the base 1.1.0.1 (the
 account, where every session starts) `35~+.0.1~2~1~` opens 1.1.0.1.0.1;
 BASE (`37~`) sets, clears or reports the base, and replies are always in
-full.  The daemon's login
+full.  Every tumbler argument must be of its kind (an I-address, an
+account, a two-digit V-position to insert at, a span that ends at a point
+of its space; `docs/tumblers.md` section 7.2), or the request fails with
+code 1.  The daemon's login
 (`XACCOUNT`, `34~`, before the handshake) is a framed request too, with no
 reply.  `docs/protocol.md` describes the protocol, the request cycle, errors
 and the daemon in full, and `docs/operations.md` lists the requests, each

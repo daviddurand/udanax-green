@@ -48,7 +48,7 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/socketbe.c:261` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
 - `src/socketbe.c:282` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (XACCOUNT, new_players()) is taken as is, so anyone who can reach the port can act as any account -...
 - `src/socketbe.c:309` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
-- `src/tumble.c:833` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
+- `src/tumble.c:888` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:104` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
 ## Error handling / crash consistency (9)
@@ -75,4 +75,4 @@ Signed overflow or invalid shifts.
 
 Notes recording a porting decision.
 
-- `headers/common.h:204` -- in intof/lengthof the leading "(UINT)" cast applies only to the comparison result (casts bind tighter than ?:), not to the value of the whole expression as was presumably intended.
+- `headers/common.h:213` -- in intof/lengthof the leading "(UINT)" cast applies only to the comparison result (casts bind tighter than ?:), not to the value of the whole expression as was presumably intended.
