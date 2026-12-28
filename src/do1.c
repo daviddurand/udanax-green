@@ -168,6 +168,7 @@ bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset
     typesporglset tosporglset;
     typesporglset threesporglset;
     typeorgl link;
+    typeorgl docorgl;
 
     makehint(DOCUMENT, ATOM, LINKATOM, docisaptr, &hint);
     /* Fixed: an endset span whose end overflows (width 16.1~) was found
@@ -175,25 +176,27 @@ bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset
        the change phase, so the xu_fail() aborted the backend instead of
        being answered with code 2.  spanarg() refuses it when the request
        is read (code 2). */
-    /* REVIEW(c17): the link's orgl is allocated (createorglingranf())
-       before anything checks that the document is open for writing
+    /* Fixed: the link's orgl was allocated (createorglingranf()) before
+       anything checked that the document was open for writing
        (findnextlinkvsa()'s READBERT, docopy()'s WRITEBERT) or that the
-       documents of the endsets exist (specset2sporglset()): when one of
-       those fails, the request fails (code 7) but the link orgl stays and
-       is checkpointed, and the document's next link gets the next address
-       (doc.0.2.2).  The checks belong before any change (docs/TODO.md
-       item 3). */
+       documents of the endsets existed (specset2sporglset()): when one of
+       those failed, the request failed but the link orgl stayed and was
+       checkpointed, and the document's next link got the next address.
+       Both are checked first now, the endsets converted to sporgls before
+       the link is made (the conversion only reads; the endsets' I-addresses
+       are the same before and after). */
     return (ispanwidthsok(fromspecset) && ispanwidthsok(tospecset) &&
             ispanwidthsok(threespecset) && /* as for docopy(), before any change */
+            findorgl(taskptr, granf, docisaptr, &docorgl, WRITEBERT) &&
+            specset2sporglset(taskptr, fromspecset, &fromsporglset, NOBERTREQUIRED) &&
+            specset2sporglset(taskptr, tospecset, &tosporglset, NOBERTREQUIRED) &&
+            specset2sporglset(taskptr, threespecset, &threesporglset, NOBERTREQUIRED) &&
             createorglingranf(taskptr, granf, &hint, linkisaptr) &&
             tumbler2spanset(taskptr, linkisaptr, &ispanset) &&
             findnextlinkvsa(taskptr, docisaptr, &linkvsa) &&
             docopy(taskptr, docisaptr, &linkvsa, (typespecset)ispanset) &&
             findorgl(taskptr, granf, linkisaptr, &link, /*WRITEBERT ECH 7-1*/
                      NOBERTREQUIRED) &&
-            specset2sporglset(taskptr, fromspecset, &fromsporglset, NOBERTREQUIRED) &&
-            specset2sporglset(taskptr, tospecset, &tosporglset, NOBERTREQUIRED) &&
-            specset2sporglset(taskptr, threespecset, &threesporglset, NOBERTREQUIRED) &&
             setlinkvsas(&fromvsa, &tovsa, &threevsa) &&
             insertendsetsinorgl(taskptr, linkisaptr, link, &fromvsa, fromsporglset, &tovsa,
                                 tosporglset, &threevsa, threesporglset) &&
