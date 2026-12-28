@@ -686,7 +686,7 @@ INT ownersize(const typeblockowner *owner) {
    corrupt. */
 INT blocknodeoffset(typeuberrawdiskloaf *block) {
     unsigned char *p = (unsigned char *)block->rawdiskloaf;
-    UINT n;
+    INT n;
 
     switch (*p) {
         case OWNERGRANF:
@@ -698,7 +698,7 @@ INT blocknodeoffset(typeuberrawdiskloaf *block) {
             n = intof((humber)(p + 1)); /* the packed tumbler's length */
             if (n < 1 || n > MAXPACKEDTUMBLER)
                 return 0;
-            return 1 + (INT)n;
+            return 1 + n;
         default:
             return 0;
     }

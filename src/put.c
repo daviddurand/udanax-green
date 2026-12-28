@@ -51,7 +51,7 @@ void puttumbler(FILE *outfile, tumbler *tumblerptr) {
     }
     while (place > 0 && tumblerptr->mantissa[place] == 0);
     for (i = 0; i <= place; ++i) {
-        putnum(outfile, tumblerptr->mantissa[i]);
+        putnum(outfile, (INT)tumblerptr->mantissa[i]); /* < 2^31 in a valid tumbler */
         if (i < place)
             putc('.', outfile);
     }
@@ -127,7 +127,7 @@ void puttext(typetask *taskptr, typetext *textptr) {
     /* REVIEW(c17): write() to the fd bypasses the stdio buffer that all other
        output uses, so text can appear before earlier, still-buffered
        fprintf output (always when outp is a pipe/file).  Also unchecked. */
-    write(fileno(taskptr->outp), textptr->string, textptr->length);
+    write(fileno(taskptr->outp), textptr->string, (size_t)textptr->length);
 }
 
 void putspanpairset(typetask *taskptr, typespanpairset spanpairset) {

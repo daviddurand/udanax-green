@@ -35,7 +35,7 @@ void *eallocwithtag(unsigned nbytes, tagtype tag) {
             gerror("eallocwithtag: out of memory\n");
         ret += TAGSLOTSIZE;
     }
-    *(ret - TAGSLOTSIZE) = tag;
+    *(ret - TAGSLOTSIZE) = (char)tag; /* tags are small (common.h) */
     return ret;
 }
 
@@ -853,7 +853,7 @@ typecuc *createenf(INT enftype) {
     typecorecrum *ptr;
 
     fullcrumptr = (typecuc *)createcrum(1, enftype);
-    fullcrumptr->cenftype = enftype;
+    fullcrumptr->cenftype = (unsigned char)enftype;
     fullcrumptr->isapex = TRUE;
     fullcrumptr->isleftmost = TRUE;
     adopt(ptr = createcrum(0, enftype), SON, (typecorecrum *)fullcrumptr);
@@ -914,9 +914,10 @@ typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allo
     else {
         ptr = allocated;
     }
-    ptr->height = crumheight;
+    assert(crumheight >= 0 && crumheight <= UCHAR_MAX);
+    ptr->height = (unsigned char)crumheight;
     ptr->isapex = FALSE;
-    ptr->cenftype = enftype;
+    ptr->cenftype = (unsigned char)enftype; /* GRAN, SPAN or POOM */
     ptr->modified = TRUE /*FALSE*/;
     ptr->isleftmost = FALSE;
     ptr->reserved = FALSE;

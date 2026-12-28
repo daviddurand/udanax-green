@@ -285,7 +285,7 @@ int open_sock(void) /* Open the main socket. */
        the port can act as any account -- open, edit and create documents
        in it. */
     sockaddr.sin_family = AF_INET;
-    sockaddr.sin_port = htons(portname);
+    sockaddr.sin_port = htons((uint16_t)portname); /* 1 .. 65535 (settings.c) */
     sockaddr.sin_addr.s_addr = /*inetaddr*/ INADDR_ANY;
 
     FD_ZERO(&inputfds);

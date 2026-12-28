@@ -439,7 +439,7 @@ INT lastdigitintumbler(tumbler *tumblerptr) {
     INT n, digit;
 
     n = nstories(tumblerptr);
-    digit = tumblerptr->mantissa[n - 1];
+    digit = (INT)tumblerptr->mantissa[n - 1]; /* < 2^31 in a valid tumbler */
     return (digit);
 }
 
@@ -551,7 +551,7 @@ void tumblermax(register tumbler *aptr, register tumbler *bptr, register tumbler
 void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
                         /*tightened somewhat */
                         register tumbler *aptr, register tumbler *bptr, register tumbler *cptr) {
-    unsigned asign, bsign;
+    char asign, bsign;
 
     if (iszerotumbler(bptr)) {
         movetumbler(aptr, cptr);
@@ -645,7 +645,7 @@ bool subinverts(tumbler *aptr, tumbler *bptr) {
 }
 
 void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler *cptr) {
-    unsigned asign = aptr->sign;
+    char asign = aptr->sign;
 #if CHECK_TUMBLER
     tumbler a = *aptr, b = *bptr, back; /* cptr may alias either */
 #endif
@@ -852,7 +852,7 @@ INT tumblerintdiff(tumbler *aptr, tumbler *bptr) {
 #if CHECK_TUMBLER
     asserttumbler(is1story(&c), &c, "a one-story difference (tumblerintdiff)");
 #endif
-    return (c.mantissa[0]);
+    return ((INT)c.mantissa[0]); /* < 2^31 in a valid tumbler */
 }
 
 /*
@@ -924,7 +924,7 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
     if (bint >= 0 ? cptr->mantissa[idx + rightshift] > (tdigit)-1 - (tdigit)bint
                   : cptr->mantissa[idx + rightshift] < (tdigit)-bint)
         xu_fail(XU_EOVERFLOW, "tumblerincrement: digit out of range");
-    cptr->mantissa[idx + rightshift] += bint;
+    cptr->mantissa[idx + rightshift] += (tdigit)bint; /* modulo: a negative bint subtracts */
     tumblerjustify(cptr);
 }
 
@@ -966,7 +966,7 @@ void prefixtumbler(tumbler *aptr, INT bint, tumbler *cptr) {
        both got the span key 1.1.1.0.1.0.1.1.1.0.2, so the spanfilade
        confused their endsets.  tumbleradd() now fails with XU_EOVERFLOW. */
     tumblerclear(&temp1);
-    temp1.mantissa[0] = bint;
+    temp1.mantissa[0] = (tdigit)bint; /* >= 0 (see above) */
     movetumbler(aptr, &temp2);
     if (!iszerotumbler(&temp2)) /* yuckh! */
         temp2.exp = justifiedexp(&temp2, 1);

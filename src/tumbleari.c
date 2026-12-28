@@ -64,11 +64,11 @@ INT tumblerptrtofixed(humber p, tumbler *tptr) {
            it was stored in a short (found by -Wconversion): a corrupt humber
            beyond SHRT_MAX was truncated into a different, possibly
            valid-looking, tumbler instead of being reported. */
-        UINT e = functionintof(mexponentof(p));
+        INT e = functionintof(mexponentof(p));
 
         if (e > SHRT_MAX)
             gerror("tumblerptrtofixed: an exponent of more than SHRT_MAX (corrupt enf.enf)\n");
-        tptr->exp = (short)-(INT)e;
+        tptr->exp = (short)-e;
     }
     humberEnd = p + temp;
     p += mlengthoflength(p);
@@ -87,7 +87,7 @@ INT tumblerptrtofixed(humber p, tumbler *tptr) {
             mantissadigitptr += 1;
         }
         else {
-            tptr->mantissa[i] = functionintof(mantissadigitptr);
+            tptr->mantissa[i] = (tdigit)functionintof(mantissadigitptr);
             mantissadigitptr += functionlengthof(mantissadigitptr);
         }
     }
@@ -118,7 +118,7 @@ INT tumblerfixedtoptr(tumbler *ptr, humber p) {
     humberput(-ptr->exp, p, &lengthofexponent);
     p += lengthofexponent;
     tumblerlength += lengthofexponent;
-    numberofsignificantdigits = nstories(ptr);
+    numberofsignificantdigits = (UINT)nstories(ptr); /* 0 .. NPLACES */
     for (i = 0; i < numberofsignificantdigits; i++) {
         humberput((INT)ptr->mantissa[i], p, &digitlength);
         p += digitlength;
@@ -128,7 +128,7 @@ INT tumblerfixedtoptr(tumbler *ptr, humber p) {
     lengthlength = intlengthoflength(totallength);
     movmem(op, op + ptr->sign + lengthlength, tumblerlength);
     humberput((INT)totallength, op + ptr->sign, &lengthlength);
-    return (totallength);
+    return ((INT)totallength); /* a few bytes */
 }
 
 /*
@@ -143,7 +143,7 @@ UINT tumblerpackedsize(tumbler *ptr) {
     UINT body, i, n;
 
     body = intlengthoflength((UINT)-ptr->exp);
-    n = nstories(ptr);
+    n = (UINT)nstories(ptr); /* 0 .. NPLACES */
     for (i = 0; i < n; i++)
         body += ptr->mantissa[i] > INT32_MAX ? MAXPACKEDHUMBER
                                              : intlengthoflength((UINT)ptr->mantissa[i]);
@@ -196,9 +196,10 @@ humber humberput(
     }
     if (i > INT32_MAX)
         xu_fail(XU_ELIMIT, "humberput: %" XU_PRId " does not fit in a humber", i);
+    /* each (unsigned char) below takes one byte of i, 0 .. 2^31-1 */
     if (i < 128) {
         *lengthofhumberptr = 1;
-        *humberfoo = i;
+        *humberfoo = (unsigned char)i;
     }
     else /*if(i<256*256*256*256) impossible for a 32 bit int */ {
         /* NOTE zzz check to see that compiler does the 256*256 at compile time */
@@ -206,28 +207,28 @@ humber humberput(
         if (i < FIRSTCHAR) {
             *lengthofhumberptr = 2;
             *(humberfoo) = 128 + 2;
-            *(humberfoo + 1) = i;
+            *(humberfoo + 1) = (unsigned char)i;
         }
         else if (i < SECONDCHAR) {
             *lengthofhumberptr = 3;
             *(humberfoo) = 128 + 3;
-            *(humberfoo + 1) = i >> 8;
-            *(humberfoo + 2) = i & 0xff;
+            *(humberfoo + 1) = (unsigned char)(i >> 8);
+            *(humberfoo + 2) = (unsigned char)(i & 0xff);
         }
         else if (i < THIRDCHAR) {
             *lengthofhumberptr = 4;
             *(humberfoo) = 128 + 4;
-            *(humberfoo + 1) = i >> 16;
-            *(humberfoo + 2) = i >> 8 & 0xff;
-            *(humberfoo + 3) = i & 0xff;
+            *(humberfoo + 1) = (unsigned char)(i >> 16);
+            *(humberfoo + 2) = (unsigned char)(i >> 8 & 0xff);
+            *(humberfoo + 3) = (unsigned char)(i & 0xff);
         }
         else {
             *lengthofhumberptr = 5;
             *(humberfoo) = 128 + 5;
-            *(humberfoo + 1) = i >> 24;
-            *(humberfoo + 2) = i >> 16 & 0xff;
-            *(humberfoo + 3) = i >> 8 & 0xff;
-            *(humberfoo + 4) = i & 0xff;
+            *(humberfoo + 1) = (unsigned char)(i >> 24);
+            *(humberfoo + 2) = (unsigned char)(i >> 16 & 0xff);
+            *(humberfoo + 3) = (unsigned char)(i >> 8 & 0xff);
+            *(humberfoo + 4) = (unsigned char)(i & 0xff);
         }
     }
     /*fprintf(stderr,"humberput puts %d\n",i);*/
@@ -249,8 +250,8 @@ humber humber3put(
     if (i < SECONDCHAR) {
         *lengthofhumberptr = 3;
         *(humberfoo) = 128 + 3;
-        *(humberfoo + 1) = i >> 8;
-        *(humberfoo + 2) = i & 0xff;
+        *(humberfoo + 1) = (unsigned char)(i >> 8);
+        *(humberfoo + 2) = (unsigned char)(i & 0xff);
     }
     else {
         fprintf(stderr, "in humber3put i = %" XU_PRId "\n", i);

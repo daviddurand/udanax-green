@@ -568,7 +568,7 @@ void displaycutspm(typeknives *knivesptr) {
 }
 
 void examine(typetask *taskptr) {
-    char c;
+    int c;
 
     prompt(taskptr, "\nspanf (s), orgl (o) or istream (i) ? ");
     c = getc(taskptr->inp);
@@ -788,7 +788,8 @@ void dumpmoleculegr(void) {
 }
 
 void dumpisagr(tumbler *offsetptr) {
-    INT i, j, k;
+    INT i, j;
+    tdigit k;
     tumbler offset;
     movetumbler(offsetptr, &offset);
     i = nstories(&offset) - offset.exp;
@@ -991,7 +992,7 @@ void dumpspan(typespan *spanptr) {
 }
 
 void dumptext(typetext *textptr) {
-    write(2, textptr->string, textptr->length);
+    write(2, textptr->string, (size_t)textptr->length);
 }
 
 void ioinfo(typetask *taskptr) {
@@ -1002,7 +1003,7 @@ void ioinfo(typetask *taskptr) {
 }
 
 void showenfilades(typetask *taskptr) {
-    char c;
+    int c;
 
     prompt(taskptr, "\ngranf (g), spanf (s) or orgl (o) ? ");
     c = getc(taskptr->inp);

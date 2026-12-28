@@ -101,7 +101,7 @@ void writeenfilades(void) {
 
 static void hputwiddsp(typecuc *ptr, char **loafptrptr) {
     int i, nstreams;
-    UINT temp;
+    INT temp;
     typewid *wptr;
 
     nstreams = widsize(ptr->cenftype);
@@ -455,7 +455,8 @@ void hputinfo(typecbc *ptr, char **loafptrptr) {
             /* looks like we got this all*/
         }
         else {
-            temp = tumblerfixedtoptr(&((type2dcbc *)ptr)->c2dinfo.homedoc, (humber)*loafptrptr);
+            temp =
+                (UINT)tumblerfixedtoptr(&((type2dcbc *)ptr)->c2dinfo.homedoc, (humber)*loafptrptr);
             (*loafptrptr) += temp;
         }
     }

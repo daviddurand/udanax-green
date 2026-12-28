@@ -157,8 +157,8 @@ void *talloc(typetask *taskptr, INT nbytes) {
     typetthingheader *this, *head;
 
     head = taskptr->tempspacehead;
-    this =
-        (typetthingheader *)eallocwithtag((unsigned)(sizeof(typetthingheader) + nbytes), TASKEDTAG);
+    this = (typetthingheader *)eallocwithtag((unsigned)(sizeof(typetthingheader) + (size_t)nbytes),
+                                             TASKEDTAG);
     this->tnext = head;
     this->tlast = NULL;
     if (head)

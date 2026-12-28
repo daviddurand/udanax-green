@@ -266,7 +266,7 @@ void context2span(typecontext *context, typespan *restrictionspanptr, INT idx1,
     movetumbler(&grasp.dsas[idx2], &foundspanptr->stream);
     tumblersub(&reach.dsas[idx2], &grasp.dsas[idx2], &foundspanptr->width);
     /*footumbler("foundspanwidth = \n",&foundspanptr->width);*/
-    foundspanptr->itemid = index2itemid(idx2, context);
+    foundspanptr->itemid = (typeitemid)index2itemid(idx2, context);
     foundspanptr->next = NULL;
     /*foospanset("leaving context2span with foundspan =  \n",foundspanptr);*/
 }
@@ -349,7 +349,8 @@ void context2vtext(typecontext *context, typeispan *ispanptr, typevstuffset vstu
     movetumbler(&ispanptr->stream, &ispanstart);
     tumbleradd(&ispanstart, &ispanptr->width, &ispanend);
     i = 0;
-    vtlength = context->contextinfo.granbottomcruminfo.granstuff.textstuff.textlength;
+    vtlength = (INT)context->contextinfo.granbottomcruminfo.granstuff.textstuff
+                   .textlength; /* at most GRANTEXTLENGTH */
     if (tumblercmp(&crumistart, &ispanstart) == LESS) {
 #if DEBUG_ENF
         foo("first if\n\ti = tumblerintdiff (&ispanstart, &crumistart)\n");

@@ -140,7 +140,7 @@ void addtoopen(tumbler *tp, int connection, int created, int type) {
     tumblercopy(tp, &ptr->documentid);
     ptr->connection = connection;
     ptr->count = 1;
-    ptr->created = created;
+    ptr->created = (char)created; /* TRUE or FALSE */
     ptr->modified = 0;
     ptr->type = type;
     if ((consp = (conscell *)eallocwithtag(sizeof(conscell), BERTCONSCELLTAG)) == NULL)

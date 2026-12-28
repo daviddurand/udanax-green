@@ -11,6 +11,6 @@
 
 void setmem(register char *addr, register unsigned count, int byte) {
     while (count--) {
-        *addr++ = byte;
+        *addr++ = (char)byte;
     }
 }

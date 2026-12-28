@@ -46,10 +46,9 @@ static INT sweephumber(char **pp, const char *end) {
 /* Read a packed tumbler at *pp into t (t may be NULL: skip it). */
 static void sweeptumbler(char **pp, const char *end, tumbler *t) {
     tumbler scratch;
-    UINT len;
+    INT len;
 
-    if (*pp >= end || (len = intof((humber)*pp)) < 1 || len > (UINT)(end - *pp) ||
-        len > MAXPACKEDTUMBLER)
+    if (*pp >= end || (len = intof((humber)*pp)) < 1 || len > end - *pp || len > MAXPACKEDTUMBLER)
         gerror("sweep: a damaged node (tumbler)\n");
     (void)tumblerptrtofixed((humber)*pp, t ? t : &scratch);
     *pp += len;

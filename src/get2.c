@@ -291,7 +291,7 @@ bool getspan(typetask *taskptr, typespan *spanptr, int id) {
     /* an I-span's start is an I-address; V-addresses and widths are not */
     if (!(id == ISPANID ? getisa(taskptr, &spanptr->stream) : getvsa(taskptr, &spanptr->stream)))
         return (FALSE);
-    spanptr->itemid = id;
+    spanptr->itemid = (typeitemid)id;
     prompt(taskptr, "\twidth=> ");
     if (!(gettumbler(taskptr, &spanptr->width)))
         return (FALSE);
