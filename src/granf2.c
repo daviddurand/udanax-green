@@ -90,15 +90,15 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
         return (FALSE);
     movetumbler(&lsa, &spanorigin);
     /* Fixed: the length was not checked against GRANTEXTLENGTH, so a longer
-     * one overran the stack-allocated locinfo.textstring.  (Both front ends
-     * limit text items to GRANTEXTLENGTH; this is a backstop, before the
-     * first change.) */
+     * one overran the stack-allocated locinfo.textstring.  Both front ends
+     * limit text items to GRANTEXTLENGTH, so a longer one here is an
+     * internal error. */
     /* The text's I-addresses, doc.0.1.N on, need digits up to XU_INT_MAX
        (tumblerincrement() below would only stop at the tdigit's wrap). */
     room = XU_INT_MAX - lastdigitintumbler(&lsa);
     for (t = textset; t; t = t->next) {
         if (t->length < 0 || t->length > GRANTEXTLENGTH)
-            xu_fail(XU_EINPUT, "a text item of more than %d bytes", GRANTEXTLENGTH);
+            gerror("inserttextgr: a text item longer than GRANTEXTLENGTH\n");
         if (t->length > room)
             /* failure: any request */
             xu_fail(XU_EOVERFLOW, "no I-addresses left in the document for the text");
