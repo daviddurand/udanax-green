@@ -237,7 +237,7 @@ void putrearrange(typetask *taskptr) {
 }
 
 void putrequestfailed(typetask *taskptr, xu_status code, const char *message) {
-    fprintf(taskptr->outp, "? %d (%s): %s\n", (int)code, xu_statusname(code), message);
+    fprintf(taskptr->outp, "? %d: %s\n", (int)code, message);
 }
 bool kluge(void) {
     return (TRUE);

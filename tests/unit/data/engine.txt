@@ -468,11 +468,11 @@ end
 scenario framing-raw
     init
     feberaw 3:11~\n\n3:11~ 17:11~0.1.1.0.1.0.1~17:11~0.1.1.0.1.0.2~   # newlines between
-    feberaw 0:3:11~ 16:?1~empty\srequest17:11~0.1.1.0.1.0.3~        # an empty request fails
-    feberaw 3:99~ 16:?6~no\srequest\s99
-    feberaw 2:x~ 20:?1~no\srequest\snumber
-    feberaw 6:5~1~v~ 33:?1~RETRIEVEV:\smalformed\sarguments
-    feberaw 16:1~0.1.1.0.1.0.9~ 20:?5~document\snot\sopen
+    feberaw 0:3:11~ 27:?1~malformed\srequest:\sempty17:11~0.1.1.0.1.0.3~        # an empty request fails
+    feberaw 3:99~ 22:?6~unknown\srequest:\s99
+    feberaw 2:x~ 39:?1~malformed\srequest:\sno\srequest\snumber
+    feberaw 6:5~1~v~ 55:?1~bad\sargument:\sspec\sset,\sitem\s1:\smissing\sor\smalformed
+    feberaw 16:1~0.1.1.0.1.0.9~ 47:?5~not\spermitted:\sdocument\s1.1.0.1.0.9\snot\sopen
 end
 # A reply is found by its length, whatever it holds: text with colons and
 # digits in it.
@@ -719,7 +719,7 @@ scenario close-and-createnode-without-a-tumbler
     febe 36~x~ ?1~
     febe 38~ ?1~
     febe 35~0.1.1.0.1.0.5~2~1~ ?4~                 # never made
-    febe 35~0~0~1~ ?4~
+    febe 35~0~0~1~ ?1~
     febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~ ?1~                     # no type or mode
     febe 35~0.1.1.0.1.0.1~2~ ?1~                   # no mode

@@ -321,8 +321,10 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
                not classified"); it is not permitted, and nothing has changed
                yet. */
             if (openState == -1 || type == WRITEBERT || openState == WRITEBERT)
-                xu_fail(XU_EDENIED, "OPEN: not permitted without a new version, which "
-                                    "BERTMODEONLY does not make");
+                xu_fail(XU_EDENIED,
+                        "not permitted: document %s cannot be opened so without a new "
+                        "version, which BERTMODEONLY does not make",
+                        tumblerstring(tp));
             else {
                 (void)xu_changephase();
                 incrementopen(tp, connection);
@@ -357,7 +359,7 @@ bool doclose(tumbler *tp, int connection) {
        twice, was not told.  It fails as not permitted (code 5), before
        anything changes. */
     if (!isopenby(tp, connection))
-        xu_fail(XU_EDENIED, "CLOSE: document not open");
+        xu_fail(XU_EDENIED, "not permitted: document %s not open", tumblerstring(tp));
     (void)xu_changephase();
     if (!removefromopen(tp, connection))
         gerror("doclose: the bert entry went away\n");

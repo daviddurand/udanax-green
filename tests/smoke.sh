@@ -57,8 +57,8 @@ if [ "$groups" -eq 2 ] &&
     echo "$out" | grep -q '^   0  INSERT  .*insert text' &&
     echo "$out" | grep -q '^  38  CREATENODE_OR_ACCOUNT' &&
     echo "$out" | grep -q '^  15  SETDEBUG' &&
-    [ "$(echo "$out" | grep -c '? [0-9] (')" -eq 1 ] &&
-    echo "$out" | grep -q '? 1 (bad input)' &&
+    [ "$(echo "$out" | grep -c '? [0-9]: ')" -eq 1 ] &&
+    echo "$out" | grep -q '? 1: malformed request' &&
     echo "$out" | grep -q 'Good Bye'; then
     pass "xumain lists its requests for ? and help"
 else
@@ -211,7 +211,7 @@ out=$( (printf '\nP2~'
     with_timeout 10 "$BUILD_DIR/backend" 2>&1)
 expect=$(printf '\nP2~'
     fr "11~$d"; fr "35~$d"; fr 0~; fr "5~1~t4~llo "; fr 5~0~; fr "5~1~t11~hello world"
-    fr '?1~document 0'; fr 16~)
+    fr '?1~bad argument: spec set, item 1: 0, which names nothing'; fr 16~)
 if [ "$out" = "$expect" ]; then
     pass "backend inserts and retrieves text, fails a retrieve from document 0"
 else
@@ -255,7 +255,7 @@ a=1.1.1.1.1.1.1.0.1
 w=0.0.0.0.0.0.0.0.0.0.0.0.0.2
 out=$(printf '11\n5\ny\nn\n0\ny\n1.1\n0.13\nn\nn\n38\n%s\n34\n%s\n11\n0\nhello\n\n%s.0.1\n1.1\n27\n%s.0.1\ny\ny\n%s.0.1.0.1.1\n%s\nn\ny\ny\n%s.0.1.0.1.3\n%s\nn\nn\n18\n%s.0.1.0.2.1\n1\n16\n' \
     $a $a $a $a $a $w $a $w $a | with_timeout 10 "$BUILD_DIR/xumain" 2>&1)
-if echo "$out" | grep -q '? 1 (bad input): document 0' &&
+if echo "$out" | grep -q '? 1: bad argument: document 0' &&
     echo "$out" | grep -q 'span width: <-13:2\.' && echo "$out" | grep -q 'Good Bye'; then
     pass "xumain fails a retrieve from document 0 and prints a deep address"
 else
@@ -333,7 +333,7 @@ if command -v nc >/dev/null 2>&1; then
     kill "$pid" 2>/dev/null
     wait "$pid" 2>/dev/null
     if [ "$alive" = yes ] &&
-        [ "$out" = "$(printf '\nP2~%s%s%s%s' "$(fr 34~)" "$(fr 11~0.1.1.0.1.0.1~)" "$(fr '?1~OPEN type 7 (0 to 2) or mode 1 (1 to 3) out of range')" "$(fr 16~)")" ]; then
+        [ "$out" = "$(printf '\nP2~%s%s%s%s' "$(fr 34~)" "$(fr 11~0.1.1.0.1.0.1~)" "$(fr '?1~bad argument: type: 7, not 0 to 2')" "$(fr 16~)")" ]; then
         pass "backenddaemon logs a client in, creates a document, rejects a bad OPEN"
     else
         fail "backenddaemon (alive=$alive, got: $(printf '%s' "$out" | od -c | head -3))"

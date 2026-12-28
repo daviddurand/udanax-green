@@ -101,7 +101,9 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
             gerror("inserttextgr: a text item longer than GRANTEXTLENGTH\n");
         if (t->length > room)
             /* failure: any request */
-            xu_fail(XU_EOVERFLOW, "no I-addresses left in the document for the text");
+            xu_fail(XU_EOVERFLOW,
+                    "tumbler overflow: no I-addresses left in document %s for the text",
+                    tumblerstring(&hintptr->hintisa));
         room -= t->length;
     }
     (void)xu_changephase(); /* the checks are done; now insert */
@@ -135,8 +137,8 @@ bool createorglgr(typegranf fullcrumptr, typehint *hintptr, typeisa *isaptr) {
        2026-12-27, docs/history/protocol.md). */
     if (hintptr->subtype == DOCUMENT && tumblerlength(isaptr) > NPLACES - 3)
         xu_fail(XU_EOVERFLOW,
-                "a new document of %" XU_PRId " digits: more than %d leave no room "
-                "for its content's addresses",
+                "tumbler overflow: a new document of %" XU_PRId " digits, more than %d, would "
+                "have no room for its content's addresses",
                 tumblerlength(isaptr), NPLACES - 3);
     (void)xu_changephase(); /* the new address is known; now insert it */
     locinfo.infotype = GRANORGL;
@@ -166,7 +168,9 @@ bool findisatoinsertgr(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr)
         }
         /* the account of a new document, the document of a new version or
            atom (whose existence the requests check before, requireorgl()) */
-        xu_fail(XU_ENOTFOUND, "no such %s", hintptr->supertype == ACCOUNT ? "account" : "document");
+        xu_fail(XU_ENOTFOUND, "not found: no such %s %s",
+                hintptr->supertype == ACCOUNT ? "account" : "document",
+                tumblerstring(&hintptr->hintisa));
     }
 
     if (hintptr->subtype == ATOM)

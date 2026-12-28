@@ -46,6 +46,14 @@ SRC = os.path.join(ROOT, 'src')
 # xumain's front end: its failures are not FEBE replies
 NOT_BACKEND = {'get1.c', 'get2.c', 'put.c', 'xumain.c'}
 GENERAL = 'failure: any request'
+XUMAIN = 'failure: xumain only'  # not a FEBE reply: not listed
+# Every message is "BASIC: DETAILS"; the basic messages of each code.
+BASICS = {1: ('malformed request', 'bad argument'), 2: ('tumbler overflow',),
+          3: ('limit exceeded',), 4: ('not found',), 5: ('not permitted',),
+          6: ('unknown request',)}
+# refusearg() (src/task.c) prefixes "BASIC: ARGUMENT[, item N]: " to its format
+REFUSEARG_BASIC = {'XU_EINPUT': 'bad argument', 'XU_EOVERFLOW': 'tumbler overflow',
+                   'XU_ELIMIT': 'limit exceeded'}
 
 
 class Error(Exception):
@@ -175,7 +183,7 @@ def failure_calls():
             offsets.append(pos)
             pos += len(text)
         import bisect
-        for m in re.finditer(r'(?<![\w.>])(xu_fail|xu_refuse)\s*\(', code):
+        for m in re.finditer(r'(?<![\w.>])(xu_fail|xu_refuse|refusearg)\s*\(', code):
             k = bisect.bisect_right(offsets, m.start()) - 1
             if toks[k][0] != 'code':
                 continue
@@ -207,9 +215,17 @@ def failure_calls():
             p = k - 1
             while p >= 0 and toks[p][0] == 'code' and toks[p][1].isspace():
                 p -= 1
-            general = p >= 0 and toks[p][0] == 'comment' and GENERAL in toks[p][1]
+            marker = toks[p][1] if p >= 0 and toks[p][0] == 'comment' else ''
+            if XUMAIN in marker:
+                continue
+            byarg = m.group(1) == 'refusearg'
+            if byarg:
+                if args[0] not in REFUSEARG_BASIC:
+                    raise Error('%s: refusearg() with %s' % (where, args[0]))
+                formats = ['%s: %s' % (REFUSEARG_BASIC[args[0]], f) for f in formats]
             calls.append({'file': fname, 'line': line, 'where': where, 'code': args[0],
-                          'formats': formats, 'args': args[2:], 'general': general})
+                          'formats': formats, 'args': args[2:], 'general': GENERAL in marker,
+                          'byarg': byarg})
     return calls
 
 
@@ -235,6 +251,8 @@ def render(fmt, args):
             out.append('`%s`' % bare)
         elif bare.startswith('requestname('):
             out.append('*request*')
+        elif bare.startswith('tumblerstring('):
+            out.append('*address*')
         elif m.group(1) == 's' and re.search(r'\?\s*"', bare):
             out.append(' or '.join('*%s*' % a for a in c_literals(bare)))
         elif m.group(1) == 's':
@@ -245,9 +263,13 @@ def render(fmt, args):
     return ''.join(out)
 
 
-def pattern(fmt):
-    """A regular expression for the messages a format can make."""
+def pattern(fmt, byarg=False):
+    """A regular expression for the messages a format can make; with byarg,
+    of refusearg(), the argument's name after the basic message."""
     out, last = [], 0
+    if byarg:
+        basic, fmt = fmt.split(': ', 1)
+        out.append(re.escape(basic + ': ') + '(?:[^:]*: )?')
     for m in CONV.finditer(fmt):
         out.append(re.escape(fmt[last:m.start()]))
         last = m.end()
@@ -378,7 +400,7 @@ def gen_examples(table, scens, statusnames):
         out += ['```', '']
         if s['failures']:
             out += ['Its own failures (the general ones are under [Errors](#errors)):', '']
-            out += ['* %d %s: %s -- `> %s`' % (code, statusnames[code], message, frame(request))
+            out += ['* %d: %s -- `> %s`' % (code, message, frame(request))
                     for request, code, message, _ in sorted(s['failures'], key=lambda f: f[1])]
             out += ['']
     while out and out[-1] == '':
@@ -387,22 +409,25 @@ def gen_examples(table, scens, statusnames):
 
 
 def gen_errors(stats, calls):
-    out = ['| Code | Name | Meaning |', '|---:|---|---|']
-    out += ['| %d | %s | %s |' % (code, name, meaning) for code, _, name, meaning in stats]
-    out += ['', 'The messages any request can get (an operation\'s own are listed with it):', '']
-    bymacro = {macro: (code, name) for code, macro, name, _ in stats}
-    seen = set()
-    rows = []
+    bymacro = {macro: code for code, macro, _, _ in stats}
+    out = ['| Code | Name | Basic messages | Meaning |', '|---:|---|---|---|']
+    out += ['| %d | %s | %s | %s |' % (code, name, ', '.join('`%s`' % b for b in BASICS[code]),
+                                      meaning) for code, _, name, meaning in stats]
+    out += ['', 'The details any request can get, by basic message (*argument* names the '
+            'argument, and the item of a set: `text set, item 2`):', '']
+    details = {}
     for c in calls:
         if not c['general']:
             continue
         for f in c['formats']:
-            code, name = bymacro[c['code']]
-            row = (code, render(f, c['args']))
-            if row not in seen:
-                seen.add(row)
-                rows.append((code, name, row[1]))
-    out += ['* %d %s: %s' % row for row in sorted(rows)]
+            basic, rest = f.split(': ', 1)
+            d = ('*argument*: ' if c['byarg'] else '') + render(rest, c['args'])
+            details.setdefault((bymacro[c['code']], basic), [])
+            if d not in details[(bymacro[c['code']], basic)]:
+                details[(bymacro[c['code']], basic)].append(d)
+    for (code, basic), ds in sorted(details.items()):
+        out.append('* %d `%s:`' % (code, basic))
+        out += ['  * %s' % d for d in sorted(ds, key=lambda d: (not d.startswith('*argument*'), d))]
     return out
 
 
@@ -416,15 +441,21 @@ def check_failures(stats, calls, scens):
         if c['code'] not in bymacro:
             problems.append('%s: %s is not a failure code' % (c['where'], c['code']))
             continue
+        for f in c['formats']:
+            basic = f.split(': ', 1)[0] if ': ' in f else None
+            if basic not in BASICS.get(bymacro[c['code']], ()):
+                problems.append('%s: "%s" does not start with a basic message of code %d (%s)'
+                                % (c['where'], f, bymacro[c['code']],
+                                   ', '.join(BASICS.get(bymacro[c['code']], ()))))
         if c['general']:
             continue
         for f in c['formats']:
-            if not any(code == bymacro[c['code']] and pattern(f).fullmatch(msg)
+            if not any(code == bymacro[c['code']] and pattern(f, c['byarg']).fullmatch(msg)
                        for _, code, msg, _ in cases):
                 problems.append('%s: "%s" is neither marked "/* %s */" nor shown by a failure '
                                 'case of %s' % (c['where'], f, GENERAL, DATA_REL))
     for request, code, msg, where in cases:
-        if not any(bymacro.get(c['code']) == code and pattern(f).fullmatch(msg)
+        if not any(bymacro.get(c['code']) == code and pattern(f, c['byarg']).fullmatch(msg)
                    for c in calls for f in c['formats']):
             problems.append('%s: no failure call with code %d makes "%s"' % (where, code, msg))
     if problems:

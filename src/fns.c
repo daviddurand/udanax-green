@@ -22,9 +22,11 @@
  * once the arguments are parsed it returns TRUE: FALSE is an internal
  * error (failed()).
  */
-static void malformed(INT request) {
+/* Unless a reader refused it already (the first refusal counts): the
+   argument being read is missing or does not parse. */
+static void malformed(void) {
     /* failure: any request */
-    xu_refuse(XU_EINPUT, "%s: malformed arguments", requestname(request));
+    refusearg(XU_EINPUT, "missing or malformed");
 }
 
 _Noreturn static void failed(INT request) {
@@ -38,7 +40,7 @@ void finddocscontaining(typetask *taskptr) {
 
     xu_readphase(); /* reads and checks only; no change */
     if (!getfinddocscontaining(taskptr, &specset))
-        malformed(FINDDOCSCONTAINING);
+        malformed();
     else if (dofinddocscontaining(taskptr, specset, &addressset))
         putfinddocscontaining(taskptr, (typeitemset)addressset);
     else
@@ -51,7 +53,7 @@ void copy(typetask *taskptr) {
 
     xu_readphase(); /* until the copy is inserted (docopy()) */
     if (!getcopy(taskptr, &docisa, &vsa, &localspecset))
-        malformed(COPY);
+        malformed();
     else if (docopy(taskptr, &docisa, &vsa, localspecset))
         putcopy(taskptr);
     else
@@ -70,7 +72,7 @@ void insert(typetask *taskptr) {
        reported as done ("0~"); with replies collected by dorequest() there
        is no speed to gain by answering first (docs/TODO.md item 25). */
     if (!getinsert(taskptr, &docisa, &vsa, &textset))
-        malformed(INSERT);
+        malformed();
     else if (doinsert(taskptr, &docisa, &vsa, textset))
         putinsert(taskptr);
     else
@@ -83,7 +85,7 @@ void createlink(typetask *taskptr) {
 
     xu_readphase(); /* until the new address is known (createorglgr()) */
     if (!getcreatelink(taskptr, &docisa, &fromspecset, &tospecset, &threespecset))
-        malformed(CREATELINK);
+        malformed();
     else if (docreatelink(taskptr, &docisa, fromspecset, tospecset, threespecset, &linkisa))
         putcreatelink(taskptr, &linkisa);
     else
@@ -97,7 +99,7 @@ void followlink(typetask *taskptr) {
 
     xu_readphase(); /* reads and checks only; no change */
     if (!getfollowlink(taskptr, &linkisa, &whichend))
-        malformed(FOLLOWLINK);
+        malformed();
     else if (dofollowlink(taskptr, &linkisa, &specset, whichend))
         putfollowlink(taskptr, specset);
     else
@@ -110,7 +112,7 @@ void retrievedocvspanset(typetask *taskptr) {
 
     xu_readphase(); /* reads and checks only; no change */
     if (!getretrievedocvspanset(taskptr, &docisa))
-        malformed(RETRIEVEDOCVSPANSET);
+        malformed();
     else if (doretrievedocvspanset(taskptr, &docisa, &vspanset))
         putretrievedocvspanset(taskptr, &vspanset);
     else
@@ -126,7 +128,7 @@ void rearrange(/* speed hack for unix */
     /* Fixed: a getrearrange() failure was ignored and the request carried out on
        uninitialized arguments (and reported as successful). */
     if (!getrearrange(taskptr, &docisa, &cutseq)) {
-        malformed(REARRANGE);
+        malformed();
         return;
     }
     /* Fixed: the success reply went out before dorearrange() ran, so a
@@ -149,7 +151,7 @@ void retrievev(typetask *taskptr) {
 
     xu_readphase(); /* reads and checks only; no change */
     if (!getretrievev(taskptr, &specset))
-        malformed(RETRIEVEV);
+        malformed();
     else if (doretrievev(taskptr, specset, &vstuffset))
         putretrievev(taskptr, &vstuffset);
     else
@@ -163,7 +165,7 @@ void findlinksfromtothree(typetask *taskptr) {
 
     xu_readphase(); /* reads and checks only; no change */
     if (!getfindlinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset, &homeset))
-        malformed(FINDLINKSFROMTOTHREE);
+        malformed();
     else if (dofindlinksfromtothree(taskptr, fromvspecset, tovspecset, threevspecset, homeset,
                                     &linkset))
         putfindlinksfromtothree(taskptr, linkset);
@@ -179,7 +181,7 @@ void findnumoflinksfromtothree(typetask *taskptr) {
     xu_readphase(); /* reads and checks only; no change */
     if (!getfindnumoflinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset,
                                       &homeset))
-        malformed(FINDNUMOFLINKSFROMTOTHREE);
+        malformed();
     else if (dofindnumoflinksfromtothree(taskptr, (typespecset *)fromvspecset,
                                          (typespecset *)tovspecset, (typespecset *)threevspecset,
                                          homeset, &numberoflinks))
@@ -198,7 +200,7 @@ void findnextnlinksfromtothree(typetask *taskptr) {
     xu_readphase(); /* reads and checks only; no change */
     if (!getfindnextnlinksfromtothree(taskptr, &fromvspecset, &tovspecset, &threevspecset, &homeset,
                                       &lastlink, &n))
-        malformed(FINDNEXTNLINKSFROMTOTHREE);
+        malformed();
     else if (dofindnextnlinksfromtothree(taskptr, (typevspec *)fromvspecset,
                                          (typevspec *)tovspecset, (typevspec *)threevspecset,
                                          homeset, &lastlink, &nextlinkset, &n))
@@ -220,7 +222,7 @@ void showrelationof2versions(typetask *taskptr) {
 
     xu_readphase(); /* reads and checks only; no change */
     if (!getshowrelationof2versions(taskptr, &version1, &version2))
-        malformed(SHOWRELATIONOF2VERSIONS);
+        malformed();
     else if (doshowrelationof2versions(taskptr, version1, version2, &relation))
         putshowrelationof2versions(taskptr, relation);
     else
@@ -250,7 +252,7 @@ void createnewversion(typetask *taskptr) {
        the requester's account (a version of one's own document still goes
        under the document). */
     if (!getcreatenewversion(taskptr, &originaldocisa))
-        malformed(CREATENEWVERSION);
+        malformed();
     else if (docreatenewversion(taskptr, &originaldocisa, &taskptr->account, &newdocisa))
         putcreatenewversion(taskptr, &newdocisa);
     else
@@ -263,7 +265,7 @@ void retrievedocvspan(typetask *taskptr) {
 
     xu_readphase(); /* reads and checks only; no change */
     if (!getretrievedocvspan(taskptr, &docisa))
-        malformed(RETRIEVEDOCVSPAN);
+        malformed();
     else if (doretrievedocvspan(taskptr, &docisa, &vspan))
         putretrievedocvspan(taskptr, &vspan);
     else
@@ -281,7 +283,7 @@ void deletevspan(typetask *taskptr) {
        deletion that failed (no such document, not open for writing) was
        reported as done ("12~"). */
     if (!getdeletevspan(taskptr, &docisa, &vspan))
-        malformed(DELETEVSPAN);
+        malformed();
     else if (dodeletevspan(taskptr, &docisa, &vspan))
         putdeletevspan(taskptr);
     else
@@ -293,7 +295,7 @@ void retrieveendsets(typetask *taskptr) {
 
     xu_readphase(); /* reads and checks only; no change */
     if (!getretrieveendsets(taskptr, &specset))
-        malformed(RETRIEVEENDSETS);
+        malformed();
     else if (doretrieveendsets(taskptr, specset, &fromset, &toset, &threeset))
         putretrieveendsets(taskptr, fromset, toset, threeset);
     else
@@ -310,7 +312,7 @@ void xaccount(typetask *taskptr) {
         putxaccount(taskptr);
     }
     else
-        malformed(XACCOUNT);
+        malformed();
 }
 
 /* BASE: set (or clear, with 0) the session's base address for relative
@@ -320,7 +322,7 @@ void sessionbase(typetask *taskptr) {
 
     xu_readphase(); /* changes only the session */
     if (!getbase(taskptr, &t))
-        malformed(BASE);
+        malformed();
     else {
         setbase(taskptr, &t);
         player[user].base = taskptr->base;
@@ -334,7 +336,7 @@ void createnode_or_account(typetask *taskptr) {
 
     xu_readphase(); /* until the new address is known (createorglgr()) */
     if (!getcreatenode_or_account(taskptr, &t))
-        malformed(CREATENODE_OR_ACCOUNT);
+        malformed();
     else if (docreatenode_or_account(taskptr, &t))
         putcreatenode_or_account(taskptr, &t);
     else
@@ -347,7 +349,7 @@ void myopen(typetask *taskptr) {
 
     xu_readphase(); /* until doopen() changes bert or makes a version */
     if (!getopen(taskptr, &t, &type, &mode)) {
-        malformed(OPEN);
+        malformed();
         return;
     }
     /* Fixed: nothing checked that the document exists: an OPEN of any
@@ -356,7 +358,7 @@ void myopen(typetask *taskptr) {
        An address with no orgl is now refused (code 4).  (A node or an
        account has an orgl, like a document, and can be opened.) */
     if (fetchorglgr(granf, &t) == NULL)
-        xu_fail(XU_ENOTFOUND, "OPEN: no such document");
+        xu_fail(XU_ENOTFOUND, "not found: no such document %s", tumblerstring(&t));
     /* type and mode are in range (openarg()), so the casts keep them */
     if (doopen(taskptr, &t, &newt, (int)type, (int)mode, user))
         putopen(taskptr, &newt);
@@ -369,7 +371,7 @@ void myclose(typetask *taskptr) {
 
     xu_readphase(); /* until doclose() removes the bert entry */
     if (!getclose(taskptr, &t))
-        malformed(CLOSE);
+        malformed();
     else if (doclose(&t, user))
         putclose(taskptr);
     else

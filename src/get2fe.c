@@ -155,7 +155,7 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
        client sent.  Such a tumbler is now refused (code 1). */
     if (num > SHRT_MAX) {
         /* failure: any request */
-        xu_refuse(XU_EINPUT, "a tumbler exponent of more than %d", SHRT_MAX);
+        refusearg(XU_EINPUT, "a tumbler exponent above %d", SHRT_MAX);
         return (FALSE);
     }
     tumblerptr->exp = (short)-num;
@@ -163,7 +163,8 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
         /* Fixed: was "i > NPLACES", so a client sending NPLACES+1 digits wrote
            mantissa[NPLACES], one past the end of the tumbler. */
         if (i >= NPLACES) {
-            error(taskptr, "gettumbler overflow\n");
+            /* failure: any request */
+            refusearg(XU_EOVERFLOW, "a tumbler of more than %d digits", NPLACES);
             return (FALSE);
         }
         tumblerptr->mantissa[i] = (tdigit)value; /* >= 0: digits only */
@@ -173,7 +174,7 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
         return (FALSE);
     if (!tumblerisvalid(tumblerptr)) {
         /* failure: any request */
-        xu_refuse(XU_EINPUT, "a tumbler that is not normalized");
+        refusearg(XU_EINPUT, "a tumbler that is not normalized");
         return (FALSE);
     }
     return (TRUE);
@@ -204,7 +205,7 @@ bool getisa(typetask *taskptr, typeisa *isaptr) {
     for (i = 0; gettdigit(taskptr, &value); i++) {
         if (i >= NPLACES) {
             /* failure: any request */
-            xu_refuse(XU_EOVERFLOW, "a relative address longer than %d digits", NPLACES);
+            refusearg(XU_EOVERFLOW, "a relative address of more than %d digits", NPLACES);
             return (FALSE);
         }
         tail.mantissa[i] = (tdigit)value; /* >= 0: digits only */
@@ -225,19 +226,17 @@ bool gettdigit(typetask *taskptr, INT *valueptr) {
 }
 
 /*
- * appenddigit(nump, c) -- append the decimal digit c to *nump, or refuse the
- * request (code 1) and return FALSE if the number would exceed XU_INT_MAX.
+ * appenddigit(nump, c) -- append the decimal digit c to *nump, or return
+ * FALSE if the number would exceed XU_INT_MAX (the caller refuses the
+ * request, code 1).
  * The readers below stop at such a digit and leave it unread, so the
  * argument it belongs to does not parse (no syntax has a digit there).
  */
 static bool appenddigit(INT *nump, char c) {
     INT d = c - '0';
 
-    if (*nump > (XU_INT_MAX - d) / 10) {
-        /* failure: any request */
-        xu_refuse(XU_EINPUT, "a number larger than %" XU_PRId, (INT)XU_INT_MAX);
+    if (*nump > (XU_INT_MAX - d) / 10)
         return (FALSE);
-    }
     *nump = *nump * 10 + d;
     return (TRUE);
 }
@@ -257,6 +256,8 @@ bool getnum(typetask *taskptr, INT *numptr) {
        refused (code 1; appenddigit()). */
     while ((c = pullc(taskptr)) /* && putc (c,taskptr->errp) */ && isdigit((unsigned char)c)) {
         if (!appenddigit(&num, c)) {
+            /* failure: any request */
+            refusearg(XU_EINPUT, "a number larger than %" XU_PRId, (INT)XU_INT_MAX);
             flag = FALSE;
             break;
         }
@@ -275,8 +276,11 @@ bool getnumber(typetask *taskptr, INT *numptr) {
     num = 0;
     flag = FALSE;
     while ((c = pullc(taskptr)) && isdigit((unsigned char)c)) {
-        if (!appenddigit(&num, c))
+        if (!appenddigit(&num, c)) {
+            /* failure: any request */
+            refusearg(XU_EINPUT, "a number larger than %" XU_PRId, (INT)XU_INT_MAX);
             return (FALSE);
+        }
         flag = TRUE;
     }
     *numptr = num;
@@ -301,6 +305,8 @@ bool getspecset(typetask *taskptr, typespecset *specsetptr) {
     char c, c1;
     typespecset specset;
 
+    INT outer = argumentitems() == 0, i = 0;
+
     *specsetptr = NULL;
     if (!getnumber(taskptr, &num)) {
         return (FALSE);
@@ -308,9 +314,13 @@ bool getspecset(typetask *taskptr, typespecset *specsetptr) {
     if (num == 0)
         return (TRUE);
     while (num--) {
+        argumentitem(outer, ++i);
         c = pullc(taskptr);
-        if ((c != SPANFLAG) && (c != VSPECFLAG))
+        if ((c != SPANFLAG) && (c != VSPECFLAG)) {
+            /* failure: any request */
+            refusearg(XU_EINPUT, "an item that is neither s nor v");
             return (FALSE);
+        }
         /*mightn't work*/ if ((c1 = pullc(taskptr)) != WORDELIM && c1 != '\n')
             return (FALSE);
 
@@ -334,19 +344,20 @@ bool getvspec(typetask *taskptr, typevspec *vspecptr) {
     /*fprintf (logfile, " vspec"); fprintf (taskptr->errp, "X getvspec\n"); */
     vspecptr->itemid = VSPECID;
     vspecptr->next = NULL;
-    return (getisa(taskptr, &vspecptr->docisa) &&
+    return (getisa(taskptr, &vspecptr->docisa) && lookuparg(&vspecptr->docisa) &&
             getspanset(taskptr, &vspecptr->vspanset, VSPANID));
 }
 
 bool getspanset(typetask *taskptr, typespanset *spansetptr, int id) {
     typespanset spanset;
-    INT num;
+    INT num, outer = argumentitems() == 0, i = 0;
     /*fprintf (logfile, " spanset"); fprintf (taskptr->errp, "X getspanset\n"); */
     *spansetptr = NULL;
     if (!getnumber(taskptr, &num))
         return (FALSE);
     /* fprintf (taskptr->errp, "X nspans %d\n", num); fprintf (logfile, " {");*/
     while (num--) {
+        argumentitem(outer, ++i);
         spanset = (typespanset)taskalloc(taskptr, sizeof(typespan));
         if (!getspan(taskptr, spanset, id))
             return (FALSE);
@@ -381,11 +392,16 @@ bool getspan(typetask *taskptr, typespan *spanptr, int id) {
 bool getcutseq(typetask *taskptr, typecutseq *cutseqptr) {
     INT ncuts, i;
     /*fprintf (logfile, " cutseq"); */
-    if (!(getnumber(taskptr, &ncuts) && (ncuts == 3 || ncuts == 4)))
+    if (!getnumber(taskptr, &ncuts))
         return (FALSE);
+    if (ncuts != 3 && ncuts != 4) {
+        refusearg(XU_EINPUT, "%" XU_PRId " cuts, not 3 or 4", ncuts);
+        return (FALSE);
+    }
     /*fprintf (logfile, " {"); */
     cutseqptr->numberofcuts = ncuts;
     for (i = 0; i < ncuts; ++i) {
+        argumentitem(TRUE, i + 1);
         if (!gettumbler(taskptr, &cutseqptr->cutsarray[i]))
             return (FALSE);
     }
@@ -395,13 +411,14 @@ bool getcutseq(typetask *taskptr, typecutseq *cutseqptr) {
 
 bool gettextset(typetask *taskptr, typetextset *textsetptr) {
     typetextset textset;
-    INT num;
+    INT num, i = 0;
     /*fprintf (logfile, " textset"); fprintf (taskptr->errp, "X gettextset\n"); */
     *textsetptr = NULL;
     if (!getnumber(taskptr, &num))
         return (FALSE);
     /* fprintf (taskptr->errp, "X number of texts is %d\n", num); fprintf (logfile, " {"); */
     while (num--) {
+        argumentitem(TRUE, ++i);
         textset = (typetextset)taskalloc(taskptr, sizeof(typetext));
         if (!gettext(taskptr, textset))
             return (FALSE);
@@ -431,15 +448,17 @@ bool gettext(typetask *taskptr, typetext *textptr) {
        inserted ("t5~abc" at the end of a request inserted "abc\0\0").  Now
        that text is 8-bit clean NUL is a byte like any other, so such a text
        is refused (code 1). */
-    if (taskptr->framed &&
-        textptr->length > taskptr->reqlen - taskptr->reqpos + (taskptr->charinbuff ? 1 : 0)) {
-        /* failure: any request */
-        xu_refuse(XU_EINPUT, "a text of %" XU_PRId " bytes, longer than the rest of its request",
+    if (textptr->length < 0 || textptr->length > GRANTEXTLENGTH) {
+        /* (GRANTEXTLENGTH depends on the block size: not in the message) */
+        refusearg(XU_ELIMIT, "a text of %" XU_PRId " bytes, more than a text item holds",
                   textptr->length);
         return (FALSE);
     }
-    if (textptr->length < 0 || textptr->length > GRANTEXTLENGTH) {
-        fprintf(taskptr->errp, "gettext: text length %" XU_PRId " out of range\n", textptr->length);
+    if (taskptr->framed &&
+        textptr->length > taskptr->reqlen - taskptr->reqpos + (taskptr->charinbuff ? 1 : 0)) {
+        /* failure: any request */
+        refusearg(XU_EINPUT, "a text of %" XU_PRId " bytes, longer than the rest of the request",
+                  textptr->length);
         return (FALSE);
     }
     for (i = 0; i < textptr->length; ++i) {
@@ -459,14 +478,19 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
 
     /*fprintf (logfile, "\nrequest "); */
     readrequest(taskptr);
+    argumentclear();
     num = 0;
     flag = FALSE;
     while (c = pullc(taskptr)) {
         fprintf(logfile, "%c", c);
         if (!isdigit((unsigned char)c))
             break;
-        if (!appenddigit(&num, c))
+        if (!appenddigit(&num, c)) {
+            /* failure: any request */
+            xu_refuse(XU_EINPUT, "malformed request: a request number larger than %" XU_PRId,
+                      (INT)XU_INT_MAX);
             return (FALSE);
+        }
         flag = TRUE;
     }
     *requestptr = num;
@@ -478,7 +502,8 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
        is not a request (validrequest()). */
     if (!flag || !(c == WORDELIM || c == '\n')) {
         /* failure: any request */
-        xu_refuse(XU_EINPUT, taskptr->reqlen == 0 ? "empty request" : "no request number");
+        xu_refuse(XU_EINPUT, taskptr->reqlen == 0 ? "malformed request: empty"
+                                                  : "malformed request: no request number");
         return (FALSE);
     }
     return (validrequest(taskptr, *requestptr));
@@ -490,12 +515,12 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
 bool validrequest(typetask *taskptr, typerequest request) {
     if (!(request >= 0 && request < NREQUESTS && requestfns[request] != nullfun)) {
         /* failure: any request */
-        xu_refuse(XU_EUNKNOWN, "no request %" XU_PRId, request);
+        xu_refuse(XU_EUNKNOWN, "unknown request: %" XU_PRId, request);
         return (FALSE);
     }
     if (taskptr->loginrequired && request != XACCOUNT) {
         /* failure: any request */
-        xu_refuse(XU_EDENIED, "not logged in: the first request must be XACCOUNT");
+        xu_refuse(XU_EDENIED, "not permitted: not logged in; the first request must be XACCOUNT");
         return (FALSE);
     }
     return (TRUE);

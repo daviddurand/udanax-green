@@ -48,7 +48,7 @@ bool findorgl(/*BERT*/
  * this connection
  * must have open as type asks (as for findorgl(): NOBERTREQUIRED asks
  * nothing).  Never NULL: it fails the request with xu_fail() -- code 1 for
- * the zero address, 5 (not permitted) when the connection does not have
+ * the zero address (xumain's; the FEBE readers refuse it, lookuparg()), 5 (not permitted) when the connection does not have
  * the address open as asked, 4 (not found) when there is no orgl there.
  * Permission is checked first, so a connection is not told whether an
  * address it may not use exists.  In a request's read phase that is a
@@ -59,11 +59,13 @@ typeorgl requireorgl(typetask *taskptr, typeisa *isaptr, int type, const char *w
     typeorgl orgl;
 
     if (iszerotumbler(isaptr))
-        xu_fail(XU_EINPUT, "%s 0", what);
+        /* failure: xumain only (the FEBE readers refuse 0, lookuparg()) */
+        xu_fail(XU_EINPUT, "bad argument: %s 0", what);
     if (checkforopen(isaptr, type, user) <= 0 && !isxumain)
-        xu_fail(XU_EDENIED, "%s not open%s", what, type == WRITEBERT ? " for writing" : "");
+        xu_fail(XU_EDENIED, "not permitted: %s %s not open%s", what, tumblerstring(isaptr),
+                type == WRITEBERT ? " for writing" : "");
     if ((orgl = fetchorglgr(granf, isaptr)) == NULL)
-        xu_fail(XU_ENOTFOUND, "no such %s", what);
+        xu_fail(XU_ENOTFOUND, "not found: no such %s %s", what, tumblerstring(isaptr));
     pinorgl(taskptr, (typecorecrum *)orgl); /* as in findorgl() */
     return (orgl);
 }

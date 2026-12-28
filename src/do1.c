@@ -30,8 +30,8 @@ bool doappend(typetask *taskptr, typeisa *docptr, typetextset textset) {
 /* Whether the cuts of a rearrangement are V-positions of one subspace:
    not negative, no leading zeros, exactly two nonzero digits (subspace and
    position).  Cuts past the end of the text are allowed (docs/TODO.md item
-   27). */
-static bool rearrangecutsok(typecutseq *cutseqptr) {
+   27).  The request fails on another (code 1). */
+static void checkcuts(typecutseq *cutseqptr) {
     INT i;
     tumbler *c;
 
@@ -39,9 +39,11 @@ static bool rearrangecutsok(typecutseq *cutseqptr) {
         c = &cutseqptr->cutsarray[i];
         if (c->sign || c->exp != 0 || nstories(c) != 2 || c->mantissa[0] == 0 ||
             c->mantissa[1] == 0 || c->mantissa[0] != cutseqptr->cutsarray[0].mantissa[0])
-            return (FALSE);
+            xu_fail(XU_EINPUT,
+                    "bad argument: cuts, item %" XU_PRId ": not a V-position subspace.position "
+                    "in the first cut's subspace",
+                    i + 1);
     }
-    return (TRUE);
 }
 
 /* The I-spans of a client's specset that are to be inserted into a POOM
@@ -49,16 +51,21 @@ static bool rearrangecutsok(typecutseq *cutseqptr) {
    one-story, the count of a run of addresses at one level, since a POOM
    crum's V width is made from it (insertpm()).  V-specs are not checked:
    they are converted to I-spans through the POOM, one-story already.  A
-   request with another width fails (code 1). */
-static void checkispanwidths(typespecset specset) {
+   request with another width fails (code 1); `what` names the argument. */
+static void checkispanwidths(typespecset specset, const char *what) {
     typespan *span;
+    INT i = 0;
 
     for (; specset; specset = (typespecset)((typeitemheader *)specset)->next) {
+        ++i;
         if (((typeitemheader *)specset)->itemid != ISPANID)
             continue;
         span = (typespan *)specset;
         if (span->width.sign || iszerotumbler(&span->width) || !is1story(&span->width))
-            xu_fail(XU_EINPUT, "an I-span whose width is zero or reaches across levels");
+            xu_fail(XU_EINPUT,
+                    "bad argument: %s, item %" XU_PRId ": an I-span whose width is zero or "
+                    "reaches across levels",
+                    what, i);
     }
 }
 
@@ -76,7 +83,8 @@ static INT totalwidth(typesporglset set) {
         n = lastdigitintumbler(w);
         if (n > XU_INT_MAX - total)
             /* failure: any request */
-            xu_fail(XU_EOVERFLOW, "an insertion of more than %" XU_PRId " atoms", (INT)XU_INT_MAX);
+            xu_fail(XU_EOVERFLOW, "tumbler overflow: an insertion of more than %" XU_PRId " atoms",
+                    (INT)XU_INT_MAX);
         total += n;
     }
     return (total);
@@ -105,8 +113,16 @@ static void checkvroom(typetask *taskptr, typeorgl orgl, tumbler *vsaptr, INT wi
             reach = (INT)end.mantissa[1];
     }
     if (width > XU_INT_MAX - reach)
-        xu_fail(XU_EOVERFLOW, "an insertion that would put content past V-position %" XU_PRId,
+        xu_fail(XU_EOVERFLOW, "tumbler overflow: an insertion past V-position %" XU_PRId,
                 (INT)XU_INT_MAX);
+}
+
+/* An end of a new link goes in at subspace.1 (setlinkvsas()); refuse one
+   that would reach past V-position XU_INT_MAX (code 2). */
+static void checkendroom(typesporglset set, const char *what) {
+    if (totalwidth(set) > XU_INT_MAX - 1)
+        xu_fail(XU_EOVERFLOW, "tumbler overflow: the %s would reach past V-position %" XU_PRId,
+                what, (INT)XU_INT_MAX);
 }
 
 /* Fixed: the cuts were not checked.  A cut before the text (1, i.e. 1.0),
@@ -118,9 +134,7 @@ static void checkvroom(typetask *taskptr, typeorgl orgl, tumbler *vsaptr, INT wi
 bool dorearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr) {
     typeorgl docorgl;
 
-    if (!rearrangecutsok(cutseqptr))
-        xu_fail(XU_EINPUT, "a cut that is not a V-position subspace.position in the subspace of "
-                           "the first");
+    checkcuts(cutseqptr);
     docorgl = requireorgl(taskptr, docisaptr, WRITEBERT, "document");
     (void)xu_changephase(); /* the checks are done */
     return (rearrangepm(docisaptr, docorgl, cutseqptr) /*&& TRUE*/ /* ht stuff */);
@@ -148,7 +162,7 @@ bool docopy(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset 
        endsets of CREATELINK likewise) made V digits beyond XU_INT_MAX,
        which no V-position may have, and the backend aborted in the change
        phase.  checkvroom() refuses it (code 2) before anything changes. */
-    checkispanwidths(specset);
+    checkispanwidths(specset, "spec set"); /* COPY's; INSERT's and CREATELINK's own are fine */
     (void)specset2ispanset(taskptr, specset, &ispanset, NOBERTREQUIRED);
     docorgl = requireorgl(taskptr, docisaptr, WRITEBERT, "document");
     checkvroom(taskptr, docorgl, vsaptr, totalwidth((typesporglset)ispanset));
@@ -197,7 +211,8 @@ bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextse
     for (t = textset; t; t = t->next) {
         if (t->length > XU_INT_MAX - total)
             /* failure: any request */
-            xu_fail(XU_EOVERFLOW, "an insertion of more than %" XU_PRId " bytes", (INT)XU_INT_MAX);
+            xu_fail(XU_EOVERFLOW, "tumbler overflow: an insertion of more than %" XU_PRId " bytes",
+                    (INT)XU_INT_MAX);
         total += t->length;
     }
     checkvroom(taskptr, docorgl, vsaptr, total); /* as in docopy(), before the text is stored */
@@ -214,7 +229,7 @@ bool dodeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
        aborted the backend from deletevspanpm(); DELETEVSPAN has no read
        phase.  spanarg() refuses it (code 2). */
     if (iszerotumbler(&vspanptr->width))
-        xu_fail(XU_EINPUT, "a V-span of width 0");
+        xu_fail(XU_EINPUT, "bad argument: V-span: width 0");
     docorgl = requireorgl(taskptr, docisaptr, WRITEBERT, "document");
     (void)xu_changephase(); /* the checks are done */
     return (deletevspanpm(docisaptr, docorgl, vspanptr) /*&& TRUE*/ /* ht stuff */);
@@ -246,19 +261,18 @@ bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset
        Both are checked first now, the endsets converted to sporgls before
        the link is made (the conversion only reads; the endsets' I-addresses
        are the same before and after). */
-    checkispanwidths(fromspecset); /* as for docopy(), before any change */
-    checkispanwidths(tospecset);
-    checkispanwidths(threespecset);
+    checkispanwidths(fromspecset, "from-set"); /* as for docopy(), before any change */
+    checkispanwidths(tospecset, "to-set");
+    checkispanwidths(threespecset, "three-set");
     docorgl = requireorgl(taskptr, docisaptr, WRITEBERT, "document");
     (void)specset2sporglset(taskptr, fromspecset, &fromsporglset, NOBERTREQUIRED);
     (void)specset2sporglset(taskptr, tospecset, &tosporglset, NOBERTREQUIRED);
     (void)specset2sporglset(taskptr, threespecset, &threesporglset, NOBERTREQUIRED);
     /* each end goes into the new link at subspace.1; the link's reference
        into the document's link subspace (as checkvroom() in docopy()) */
-    if (totalwidth(fromsporglset) > XU_INT_MAX - 1 || totalwidth(tosporglset) > XU_INT_MAX - 1 ||
-        totalwidth(threesporglset) > XU_INT_MAX - 1)
-        xu_fail(XU_EOVERFLOW, "a link end that would reach past V-position %" XU_PRId,
-                (INT)XU_INT_MAX);
+    checkendroom(fromsporglset, "from-set");
+    checkendroom(tosporglset, "to-set");
+    checkendroom(threesporglset, "three-set");
     (void)findnextlinkvsa(taskptr, docisaptr, &linkvsa);
     checkvroom(taskptr, docorgl, &linkvsa, 1);
     return (createorglingranf(taskptr, granf, &hint, linkisaptr) &&
