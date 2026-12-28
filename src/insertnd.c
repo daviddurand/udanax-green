@@ -123,6 +123,11 @@ void findaddressofsecondcutforinsert(
     tumbler zero, intpart;
 
     tumblerclear(&zero);
+#if CHECK_TUMBLER
+    /* shift -1 steps the subspace digit: position must be subspace.position */
+    asserttumbler(isvalidvposition(position) && tumblerlength(position) == 2, position,
+                  "a V-position subspace.position");
+#endif
     tumblerincrement(position, -1, 1, secondcut);
     beheadtumbler(position, &intpart);
     tumblerincrement(secondcut, 0, -tumblerintdiff(&intpart, &zero), secondcut);

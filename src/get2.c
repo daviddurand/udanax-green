@@ -85,7 +85,13 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
     if (i == NPLACES)
         tumblerptr->exp = 0;
 
-    return (needchar(taskptr, '\n'));
+    if (!needchar(taskptr, '\n'))
+        return (FALSE);
+    if (!tumblerisvalid(tumblerptr)) { /* a digit >= 2^31 with a 32-bit INT, -0 */
+        xu_refuse(XU_EINPUT, "a tumbler that is not normalized");
+        return (FALSE);
+    }
+    return (TRUE);
 }
 
 bool getbool(typetask *taskptr, bool *boolptr) {
@@ -122,7 +128,7 @@ bool getisa(typetask *taskptr, typeisa *isaptr) {
     tumbler tail;
 
     if (!eatchar(taskptr, '+'))
-        return (gettumbler(taskptr, isaptr));
+        return (gettumbler(taskptr, isaptr) && iaddressarg(isaptr));
     tumblerclear(isaptr);
     tumblerclear(&tail);
     for (i = 0; eatchar(taskptr, '.'); ++i) {
@@ -137,7 +143,7 @@ bool getisa(typetask *taskptr, typeisa *isaptr) {
     if (!needchar(taskptr, '\n'))
         return (FALSE);
     tumblerjustify(&tail); /* leading zero digits are kept, as the exponent */
-    return (resolverelative(taskptr, &tail, isaptr));
+    return (resolverelative(taskptr, &tail, isaptr) && iaddressarg(isaptr));
 }
 
 bool getvsa(typetask *taskptr, tumbler *vsaptr) {
@@ -215,7 +221,8 @@ bool validrequest(typetask *taskptr, typerequest request) {
 }
 
 bool validaccount(typetask *taskptr, typeisa *accountptr) {
-    return (TRUE);
+    (void)taskptr;
+    return (accountarg(accountptr));
 }
 
 bool getspecset(typetask *taskptr, typespecset *specsetptr) {
@@ -288,7 +295,7 @@ bool getspan(typetask *taskptr, typespan *spanptr, int id) {
     prompt(taskptr, "\twidth=> ");
     if (!(gettumbler(taskptr, &spanptr->width)))
         return (FALSE);
-    return (TRUE);
+    return (spanarg(spanptr));
 }
 
 bool gettextset(typetask *taskptr, typetextset *textsetptr) {

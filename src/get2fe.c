@@ -134,6 +134,12 @@ static void readrequest(typetask *taskptr) {
     taskptr->framed = TRUE;
 }
 
+/* Fixed: the tumbler was not checked to be well formed: a first digit 0
+   ("0.0.5~" is exponent 0 with the digits 0.5) left mantissa[0] == 0,
+   which iszerotumbler() takes for zero although other digits follow, so
+   the argument was zero to some code and not to other; and a digit >= 2^31
+   is negative as an INT (tumblercheck()).  Such a tumbler is now refused
+   (code 1). */
 bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
     char c;
     INT i, num, value;
@@ -151,7 +157,13 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
         tumblerptr->mantissa[i] = value;
     }
     /*fprintf (logfile, " "); puttumbler (logfile, tumblerptr); */
-    return ((c = pullc(taskptr)) == WORDELIM || c == '\n');
+    if (!((c = pullc(taskptr)) == WORDELIM || c == '\n'))
+        return (FALSE);
+    if (!tumblerisvalid(tumblerptr)) {
+        xu_refuse(XU_EINPUT, "a tumbler that is not normalized");
+        return (FALSE);
+    }
+    return (TRUE);
 }
 
 /*
@@ -170,7 +182,7 @@ bool getisa(typetask *taskptr, typeisa *isaptr) {
 
     if ((c = pullc(taskptr)) != RELATIVEFLAG) {
         pushc(taskptr, c);
-        return (gettumbler(taskptr, isaptr));
+        return (gettumbler(taskptr, isaptr) && iaddressarg(isaptr));
     }
     /* zero on failure: getopen(), getclose() and getcreatenode_or_account()
        carry on with what they read (their REVIEW notes) */
@@ -186,7 +198,7 @@ bool getisa(typetask *taskptr, typeisa *isaptr) {
     if (!((c = pullc(taskptr)) == WORDELIM || c == '\n'))
         return (FALSE);
     tumblerjustify(&tail); /* leading zero digits are kept, as the exponent */
-    return (resolverelative(taskptr, &tail, isaptr));
+    return (resolverelative(taskptr, &tail, isaptr) && iaddressarg(isaptr));
 }
 
 bool gettdigit(typetask *taskptr, INT *valueptr) {
@@ -308,6 +320,13 @@ bool getspanset(typetask *taskptr, typespanset *spansetptr, int id) {
     return (TRUE);
 }
 
+/* Fixed: the span's tumblers were not checked for their kinds
+   (docs/tumblers.md section 2): a V-span could start at a V-address with
+   zero digits (1.0.1) and an I-span at an address with adjacent zeros
+   (1.1.0.0.1); they were used as given and found whatever lay at those
+   positions (a RETRIEVEV of 1.0.1 for 0.3 returned "he").  spanarg()
+   refuses them (code 1), and a span whose end needs more than NPLACES
+   digits (code 2). */
 bool getspan(typetask *taskptr, typespan *spanptr, int id) {
     /*fprintf (logfile, " span"); fprintf (taskptr->errp, "X getspan\n"); */
     spanptr->itemid = id;
@@ -315,7 +334,7 @@ bool getspan(typetask *taskptr, typespan *spanptr, int id) {
     /* an I-span's start is an I-address; V-addresses and widths are not */
     return ((id == ISPANID ? getisa(taskptr, &spanptr->stream)
                            : gettumbler(taskptr, &spanptr->stream)) &&
-            gettumbler(taskptr, &spanptr->width));
+            gettumbler(taskptr, &spanptr->width) && spanarg(spanptr));
 }
 
 /* Fixed: when a request's arguments did not parse (here: a count other
@@ -428,6 +447,13 @@ bool validrequest(typetask *taskptr, typerequest request) {
     return (FALSE);
 }
 
+/* Fixed: any tumbler was accepted as an account.  XACCOUNT with a
+   document's address (1.1.0.1.0.1) made the next new document
+   1.1.0.1.0.1.0.1 -- the prefix of that document's text atoms -- and text
+   inserted into it got addresses with four zeros (1.1.0.1.0.1.0.1.0.1.1),
+   which are not I-addresses (docs/tumblers.md section 2.1); a
+   displacement (0.0.5) was accepted too.  accountarg() refuses them. */
 bool validaccount(typetask *taskptr, typeisa *accountptr) {
-    return (TRUE);
+    (void)taskptr;
+    return (accountarg(accountptr));
 }

@@ -183,11 +183,96 @@ bool asserttreeisok(typecorecrum *ptr) {
     return (TRUE);
 }
 
+/*
+ * The kinds of an enfilade dimension's points (grasps and reaches) and
+ * widths (docs/tumblers.md section 3): GRAN WIDTH: I-addresses; POOM I:
+ * I-addresses, V: V-positions of at most two digits (subspace.position:
+ * insertion points have two, vpositionarg()); SPAN ORGLRANGE: span keys,
+ * SPANRANGE: I-addresses.  Widths are displacements of the same space, not
+ * negative.
+ */
+static bool isvalidpointof(INT enftype, INT index, tumbler *t) {
+    if (enftype == POOM && index == V)
+        return (isvalidvposition(t) && tumblerlength(t) <= 2);
+    if (enftype == SPAN && index == ORGLRANGE)
+        return (isvalidspankey(t));
+    return (isvalidiaddress(t));
+}
+
+static bool isvalidwidthof(INT enftype, INT index, tumbler *t) {
+    if (t->sign)
+        return (FALSE);
+    if (enftype == POOM && index == V)
+        return (isvalidvdisplacement(t));
+    return (isvalididisplacement(t));
+}
+
+/*
+ * assertpointsareok(ptr, offset) -- for ptr and its sons in core: its
+ * widths, and its grasp (offset + cdsp; in the granfilade, whose dsps are
+ * not stored, offset itself) and reach (grasp + cwid) in every dimension,
+ * are of their dimension's kinds.  offset is the sum of the dsps above
+ * ptr; zero for the full crum.  gerror() with a dump otherwise.
+ */
+static void assertpointsareok(typecorecrum *ptr, typedsp *offset) {
+    typecorecrum *son;
+    typedsp grasp, reach, sonoffset;
+    INT i, n, dim = 0, enftype = ptr->cenftype;
+    const char *wrong = NULL;
+    tumbler *bad = NULL;
+
+    n = widsize(enftype);
+    if (enftype == GRAN)
+        movewisp(offset, &grasp);
+    else
+        dspadd(offset, &ptr->cdsp, &grasp, enftype);
+    for (i = 0; i < n && !bad; ++i) {
+        dim = i;
+        if (!isvalidwidthof(enftype, i, &ptr->cwid.dsas[i])) {
+            wrong = "width";
+            bad = &ptr->cwid.dsas[i];
+            break;
+        }
+        tumbleradd(&grasp.dsas[i], &ptr->cwid.dsas[i], &reach.dsas[i]);
+        if (!isvalidpointof(enftype, i, &grasp.dsas[i])) {
+            wrong = "grasp";
+            bad = &grasp.dsas[i];
+        }
+        else if (!isvalidpointof(enftype, i, &reach.dsas[i])) {
+            wrong = "reach";
+            bad = &reach.dsas[i];
+        }
+    }
+    if (bad) {
+#if DEBUG_ENF
+        dump(ptr);
+        dumpwholetree(ptr);
+#endif
+        fprintf(stderr, "a crum's %s in dimension %" XU_PRId " is not of its kind: ", wrong, dim);
+        printtumbler(stderr, bad);
+        fprintf(stderr, "\n");
+        gerror("assertpointsareok: a point or width of the wrong kind\n");
+    }
+    if (ptr->height == 0)
+        return;
+    movewisp(&grasp, &sonoffset);
+    for (son = ((typecuc *)ptr)->leftson; son; son = son->rightbro) {
+        assertpointsareok(son, &sonoffset);
+        if (enftype == GRAN)
+            tumbleradd(&sonoffset.dsas[WIDTH], &son->cwid.dsas[WIDTH], &sonoffset.dsas[WIDTH]);
+    }
+}
+
 void assertsubtreeisok(typecorecrum *ptr) {
     typecorecrum *son;
+    typedsp zero;
 
     if (!ptr) {
         gerror("assertsubtreeok failed null ptr\n");
+    }
+    if (isfullcrum(ptr)) { /* points are absolute from the full crum down */
+        clear(&zero, sizeof(zero));
+        assertpointsareok(ptr, &zero);
     }
     assertwidsarepositive(ptr);
     if (!reservnumber) {

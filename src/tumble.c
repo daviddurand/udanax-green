@@ -18,8 +18,9 @@
  *   SK  span key (spantype.IA), DK doc-V key (IA.0.VP)
  *   P / D  any point / any displacement; X  any kind
  *   count  a plain integer
- * "Same space" means both I or both V.  These are the expectations that
- * validators and debug assertions (docs/tumblers.md section 7) would check.
+ * "Same space" means both I or both V.  The kind validators below
+ * (isvalidiaddress() ...) and the debug assertions built on them check
+ * these expectations (docs/tumblers.md section 7).
  */
 
 #include <assert.h>
@@ -155,7 +156,7 @@ INT intervalcmp(tumbler *left, tumbler *right, tumbler *address) {
  * tumblerwellformed(t, verbose) -- structural validity, any kind.
  * Normalized (mantissa[0] != 0 unless zero), exp <= 0, no negative zero, no
  * digit that is negative as an INT.  Says nothing about the kind; the kind
- * validators of docs/tumblers.md section 7 would build on this.
+ * validators (isvalidiaddress() and the others, below) build on this.
  */
 static bool tumblerwellformed(tumbler *ptr, bool verbose) {
     bool wrong;
@@ -196,6 +197,167 @@ static bool tumblerwellformed(tumbler *ptr, bool verbose) {
         }
     }
     return (!wrong);
+}
+
+/* ------- Kind validators (docs/tumblers.md sections 2 and 7) ------- */
+
+/*
+ * zerodigits(t, adjacent) -- the number of zero digits among t's
+ * significant digits (from mantissa[0] to the last non-zero one; leading
+ * zeros are the exponent and not counted), and whether two of them are
+ * adjacent.  0 for zero.
+ */
+static INT zerodigits(tumbler *t, bool *adjacent) {
+    INT i, n, zeros;
+
+    *adjacent = FALSE;
+    if (iszerotumbler(t))
+        return (0);
+    n = nstories(t);
+    zeros = 0;
+    for (i = 1; i < n; ++i) {
+        if (t->mantissa[i] == 0) {
+            ++zeros;
+            if (t->mantissa[i - 1] == 0)
+                *adjacent = TRUE;
+        }
+    }
+    return (zeros);
+}
+
+/*
+ * The kind validators: whether t is a well-formed tumbler of one kind.
+ * Each accepts zero (the origin of a space and the null displacement) and
+ * never aborts.  They check the shape only, not that an address exists or
+ * fits a context; the request code uses them to refuse client arguments
+ * (task.c) and CHECK_TUMBLER / CHECK_ENF assertions to check the engine's
+ * own values (docs/tumblers.md section 7).
+ *
+ * isvalidiaddress(t) -- an I-address (IA): not negative, no leading zeros
+ * (exp 0), at most three zero digits, never two adjacent (single zeros
+ * separate the fields node.0.account.0.document.0.atomtype.position).
+ */
+bool isvalidiaddress(tumbler *t) {
+    bool adjacent;
+
+    if (!tumblerwellformed(t, FALSE))
+        return (FALSE);
+    if (iszerotumbler(t))
+        return (TRUE);
+    return (!t->sign && t->exp == 0 && zerodigits(t, &adjacent) <= 3 && !adjacent);
+}
+
+/*
+ * isvalidvposition(t) -- a V-position (VP): not negative, no leading zeros,
+ * no zero digits.  Any number of digits; the request code requires exactly
+ * two (subspace.position) where a client names a position to insert at.
+ */
+bool isvalidvposition(tumbler *t) {
+    bool adjacent;
+
+    if (!tumblerwellformed(t, FALSE))
+        return (FALSE);
+    if (iszerotumbler(t))
+        return (TRUE);
+    return (!t->sign && t->exp == 0 && zerodigits(t, &adjacent) == 0);
+}
+
+/*
+ * isvalididisplacement(t) -- an I-displacement (ID): any sign (whether an
+ * I-displacement can be negative is open, docs/tumblers.md section 8),
+ * leading zeros are its level; after its first significant digit, digits
+ * taken from an address: at most three zeros, never two adjacent.
+ */
+bool isvalididisplacement(tumbler *t) {
+    bool adjacent;
+
+    if (!tumblerwellformed(t, FALSE))
+        return (FALSE);
+    return (zerodigits(t, &adjacent) <= 3 && !adjacent);
+}
+
+/*
+ * isvalidvdisplacement(t) -- a V-displacement (VD): any sign, leading zeros
+ * are its level, no zero digit after the first significant one.
+ */
+bool isvalidvdisplacement(tumbler *t) {
+    bool adjacent;
+
+    if (!tumblerwellformed(t, FALSE))
+        return (FALSE);
+    return (zerodigits(t, &adjacent) == 0);
+}
+
+/*
+ * isvalidspankey(t) -- a span key (SK, the spanfilade's ORGLRANGE points):
+ * spantype.IA with the span type 1..4 (LINKFROMSPAN .. DOCISPAN) and the
+ * I-address following without a separator; the span type alone is the
+ * start of its range.
+ */
+bool isvalidspankey(tumbler *t) {
+    tumbler rest;
+
+    if (!tumblerwellformed(t, FALSE))
+        return (FALSE);
+    if (iszerotumbler(t))
+        return (TRUE);
+    if (t->sign || t->exp != 0 || t->mantissa[0] < LINKFROMSPAN || t->mantissa[0] > DOCISPAN)
+        return (FALSE);
+    if (nstories(t) == 1)
+        return (TRUE);
+    if (t->mantissa[1] == 0)
+        return (FALSE); /* a separator after the span type */
+    beheadtumbler(t, &rest);
+    return (isvalidiaddress(&rest));
+}
+
+/*
+ * iaddressfields(t) -- the number of fields of an I-address: its zero
+ * digits (separators) plus one, so 1 for a node (1.1), 2 for an account
+ * (1.1.0.1), 3 for a document (1.1.0.1.0.1) and 4 for an atom; 0 for zero.
+ * Kinds: IA -> count (meaningless for other kinds).
+ */
+INT iaddressfields(tumbler *t) {
+    bool adjacent;
+
+    if (iszerotumbler(t))
+        return (0);
+    return (zerodigits(t, &adjacent) + 1);
+}
+
+/*
+ * tumbleraddfits(a, d) -- whether tumbleradd(a, d) has a result, i.e. does
+ * not fail with XU_EOVERFLOW: d's digits fit after a's digits above d's
+ * level (docs/tumblers.md section 4) and the digit sum fits in a tdigit.
+ * Kinds: P, D (or D, D), neither negative.  For checking client spans
+ * before anything is computed with them (spanarg(), task.c).
+ */
+bool tumbleraddfits(tumbler *aptr, tumbler *dptr) {
+    INT i, temp;
+
+    assert(!aptr->sign && !dptr->sign);
+    if (iszerotumbler(aptr) || iszerotumbler(dptr) || aptr->exp < dptr->exp)
+        return (TRUE);            /* the result is one of them */
+    temp = aptr->exp - dptr->exp; /* d's first digit adds to a's digit temp */
+    if (temp >= NPLACES)
+        return (FALSE);
+    for (i = NPLACES - temp; i < NPLACES; ++i) {
+        if (dptr->mantissa[i] != 0)
+            return (FALSE);
+    }
+    return (aptr->mantissa[temp] <= (tdigit)-1 - dptr->mantissa[0]);
+}
+
+/*
+ * tumblerassertfailed(what, t, file, line) -- an assertion about t failed
+ * (asserttumbler(), headers/common.h): prints where, what was expected and
+ * t, and aborts with gerror() -- an internal error, never bad input.
+ */
+_Noreturn void tumblerassertfailed(const char *what, tumbler *t, const char *file, int line) {
+    fprintf(stderr, "%s:%d: tumbler assertion failed: %s: ", file, line, what);
+    printtumbler(stderr, t);
+    fprintf(stderr, "\n");
+    gerror("tumbler assertion failed\n");
 }
 
 /* tumblercheckptr() without the abort (for printing; see put.c). */
@@ -440,17 +602,48 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
  * tumblersub(a, b, c) -- c = the displacement with b + c == a.
  * Kinds: P - P -> D; P - D -> P; D - D -> D, within one space.
  * 1.14 - 1.1 = 0.13, 2.1 - 1.5 = 1.1, 1.5 - 0.3 = 1.5 (since 0.3 + 1.5 =
- * 1.5), 1.2 - 1.5 = -(1.5 - 1.2) = -0.3, 1.7 - 2.3 = -1.3.  For a >= b,
- * tumbleradd(b, c) == a; for a < b it holds when a has no digits below the
- * first place where it differs from b (docs/tumblers.md section 4).  c may
- * alias a or b.  Result normalized.
+ * 1.5), 1.2 - 1.5 = -(1.5 - 1.2) = -0.3, 1.7 - 2.3 = -1.3.  For a and b
+ * of the same sign and |a| >= |b|, tumbleradd(b, c) == a; for |a| < |b| it
+ * holds when a has no digits below the first place where it differs from b
+ * (docs/tumblers.md section 4; subinverts()), and CHECK_TUMBLER asserts it
+ * wherever it holds.  c may alias a or b.  Result normalized.
  */
 /* Fixed: this computed a + (-b), which went through weaksub() (then
    wrong) for |a| < |b|, so 1.2 - 1.5 gave 0; and with a + -d now a move
    backwards, a + (-b) is no longer the difference.  The difference is now
    computed directly: strongsub() for like signs, absadd() for unlike. */
+/*
+ * subinverts(a, b) -- whether tumbleradd(b, a - b) == a is guaranteed
+ * (docs/tumblers.md section 4): a or b zero; same signs and |a| >= |b|; or
+ * same signs, |a| < |b| at the same level, and a without digits below the
+ * first place where it differs from b.  For tumblersub()'s CHECK_TUMBLER
+ * assertion.
+ */
+bool subinverts(tumbler *aptr, tumbler *bptr) {
+    INT i;
+
+    if (iszerotumbler(aptr) || iszerotumbler(bptr))
+        return (TRUE);
+    if (aptr->sign != bptr->sign)
+        return (FALSE);
+    if (abscmp(aptr, bptr) != LESS)
+        return (TRUE);
+    if (aptr->exp != bptr->exp)
+        return (FALSE);
+    for (i = 0; i < NPLACES && aptr->mantissa[i] == bptr->mantissa[i]; ++i)
+        ;
+    for (++i; i < NPLACES; ++i) {
+        if (aptr->mantissa[i] != 0)
+            return (FALSE);
+    }
+    return (TRUE);
+}
+
 void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler *cptr) {
     unsigned asign = aptr->sign;
+#if CHECK_TUMBLER
+    tumbler a = *aptr, b = *bptr, back; /* cptr may alias either */
+#endif
 
     if (iszerotumbler(bptr))
         movetumbler(aptr, cptr);
@@ -473,7 +666,13 @@ void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler
         cptr->sign = !asign;
     }
     tumblerjustify(cptr);
-    /*  tumblercheck (cptr);*/
+#if CHECK_TUMBLER
+    /* the round trip b + (a - b) == a, where it holds */
+    if (subinverts(&a, &b)) {
+        tumbleradd(&b, cptr, &back);
+        asserttumbler(tumblereq(&back, &a), cptr, "b + (a - b) == a");
+    }
+#endif
 }
 
 /* x + y for two digits; xu_fail(XU_EOVERFLOW) if the sum does not fit. */
@@ -638,12 +837,16 @@ void weaksub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
  * significant digit of a - b, its level ignored.
  * Kinds: P, P -> count (or D, D).  Meaningful only when a - b is one-story,
  * i.e. a and b differ at a single level (two positions in one text span,
- * or I-width minus zero); otherwise the lower digits are silently lost.
+ * or I-width minus zero); otherwise the lower digits would be lost, and
+ * CHECK_TUMBLER asserts it.
  */
 INT tumblerintdiff(tumbler *aptr, tumbler *bptr) {
     tumbler c;
 
     tumblersub(aptr, bptr, &c);
+#if CHECK_TUMBLER
+    asserttumbler(is1story(&c), &c, "a one-story difference (tumblerintdiff)");
+#endif
     return (c.mantissa[0]);
 }
 
@@ -653,13 +856,15 @@ INT tumblerintdiff(tumbler *aptr, tumbler *bptr) {
  * is n at level shift (count -> one-story D).  n may be negative.  Distinct
  * uses, by shift:
  *   0   advance a point by n at its last level (P -> P)
- *   1   first child in the same field: a version, a sub-node (IA -> IA)
+ *   1   first child in the same field: a version, a sub-node (IA -> IA);
+ *       or the first position of a subspace, 1 -> 1.1 (VP -> VP)
  *   2   first child across a field boundary, leaving a separator (IA -> IA)
  *   -1  step the subspace digit of a V-position (VP -> VP, makegappm())
  *   k from zero: a one-story displacement at level k (insertpm(),
  *       tumbler2spanset())
  * The target level must be in 0..NPLACES-1; otherwise
- * xu_fail(XU_EOVERFLOW).
+ * xu_fail(XU_EOVERFLOW).  The kinds are the callers' to check (the new
+ * addresses in findisatoinsertgr(), makegappm()'s shift -1).
  */
 void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register tumbler *cptr) {
     register INT idx;

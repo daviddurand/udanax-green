@@ -65,8 +65,87 @@ bool resolverelative(typetask *taskptr, tumbler *tailptr, tumbler *resultptr) {
     return (TRUE);
 }
 
-bool getaccount(typetask *taskptr, typeisa *accountptr) {
-    tumblerclear(accountptr);
+/*
+ * Request arguments.  The get*() functions of both front ends check the
+ * kind of every tumbler a client sends (docs/tumblers.md section 7) with
+ * these: one that is not of its kind is refused -- code 1, or 2 for a span
+ * whose end does not fit in NPLACES digits -- and the function returns
+ * FALSE, so that the caller's get*() function fails.  Everything computed
+ * from the arguments then has the kinds the engine's assertions expect.
+ */
+
+/* iaddressarg(t) -- any I-address argument (a document, link or node, the
+   base, a version, the last link of FINDNEXTNLINKSFROMTOTHREE); zero is
+   accepted (the requests that look it up fail on it). */
+bool iaddressarg(tumbler *t) {
+    if (isvalidiaddress(t))
+        return (TRUE);
+    xu_refuse(XU_EINPUT, "an I-address argument that is not an I-address");
+    return (FALSE);
+}
+
+/* accountarg(t) -- an account or node (XACCOUNT, CREATENODE_OR_ACCOUNT):
+   documents are made under it, so it must be an I-address of at most two
+   fields (node.0.account), not zero. */
+bool accountarg(tumbler *t) {
+    if (!iaddressarg(t))
+        return (FALSE);
+    if (!iszerotumbler(t) && iaddressfields(t) <= 2)
+        return (TRUE);
+    xu_refuse(XU_EINPUT, "not the address of an account or node");
+    return (FALSE);
+}
+
+/* documentarg(t) -- a document that a request makes new addresses under
+   (INSERT: text atoms, CREATELINK: link atoms, CREATENEWVERSION: the
+   version): an I-address of at most three fields (node.0.account.0.doc),
+   not zero, so that the new addresses (doc.0.atomtype.N, doc.N) are
+   I-addresses. */
+bool documentarg(tumbler *t) {
+    if (!iaddressarg(t))
+        return (FALSE);
+    if (!iszerotumbler(t) && iaddressfields(t) <= 3)
+        return (TRUE);
+    xu_refuse(XU_EINPUT, "not the address of a document");
+    return (FALSE);
+}
+
+/* vpositionarg(t) -- the V-position to insert or copy at (INSERT, COPY):
+   exactly two digits, subspace.position, neither zero; the same rule as
+   for the cuts of REARRANGE (rearrangecutsok(), do1.c). */
+bool vpositionarg(tumbler *t) {
+    if (isvalidvposition(t) && !iszerotumbler(t) && nstories(t) == 2)
+        return (TRUE);
+    xu_refuse(XU_EINPUT, "a V-position argument that is not subspace.position");
+    return (FALSE);
+}
+
+/* spanarg(span) -- an I-span (start an I-address, width an
+   I-displacement) or a V-span (a V-position and a V-displacement): the
+   width not negative, and the end, start + width, a point of the same
+   kind, so that it does not need more than NPLACES digits (code 2) and
+   does not fall between addresses (1.1 + 0.0.0.1 = 1.1.0.1 for a V-span). */
+bool spanarg(typespan *spanptr) {
+    tumbler end;
+    bool ispan = spanptr->itemid == ISPANID;
+
+    if (!(ispan ? isvalidiaddress(&spanptr->stream) && isvalididisplacement(&spanptr->width)
+                : isvalidvposition(&spanptr->stream) && isvalidvdisplacement(&spanptr->width)) ||
+        spanptr->width.sign) {
+        xu_refuse(XU_EINPUT, "%s whose start or width is of the wrong kind",
+                  ispan ? "an I-span" : "a V-span");
+        return (FALSE);
+    }
+    if (!tumbleraddfits(&spanptr->stream, &spanptr->width)) {
+        xu_refuse(XU_EOVERFLOW, "a span whose end needs more than %d digits", NPLACES);
+        return (FALSE);
+    }
+    tumbleradd(&spanptr->stream, &spanptr->width, &end);
+    if (!(ispan ? isvalidiaddress(&end) : isvalidvposition(&end))) {
+        xu_refuse(XU_EINPUT, "%s that ends between %s", ispan ? "an I-span" : "a V-span",
+                  ispan ? "I-addresses" : "V-positions");
+        return (FALSE);
+    }
     return (TRUE);
 }
 

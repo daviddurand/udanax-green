@@ -321,6 +321,37 @@ static bool op_is1story(char **in, char **out) {
     return want_bool("is1story", is1story(&a), out[0]);
 }
 
+static bool op_iaddress(char **in, char **out) {
+    T(a, in[0]);
+    return want_bool("isvalidiaddress", isvalidiaddress(&a), out[0]);
+}
+
+static bool op_vposition(char **in, char **out) {
+    T(a, in[0]);
+    return want_bool("isvalidvposition", isvalidvposition(&a), out[0]);
+}
+
+static bool op_idisp(char **in, char **out) {
+    T(a, in[0]);
+    return want_bool("isvalididisplacement", isvalididisplacement(&a), out[0]);
+}
+
+static bool op_vdisp(char **in, char **out) {
+    T(a, in[0]);
+    return want_bool("isvalidvdisplacement", isvalidvdisplacement(&a), out[0]);
+}
+
+static bool op_subinverts(char **in, char **out) {
+    T(a, in[0]);
+    T(b, in[1]);
+    return want_bool("subinverts", subinverts(&a, &b), out[0]);
+}
+
+static bool op_spankey(char **in, char **out) {
+    T(a, in[0]);
+    return want_bool("isvalidspankey", isvalidspankey(&a), out[0]);
+}
+
 static bool op_nstories(char **in, char **out) {
     T(a, in[0]);
     return want_int("nstories", nstories(&a), out[0]);
@@ -567,6 +598,12 @@ static const tl_op ops[] = {
     {"behead", 1, 1, op_behead},
     {"docvstream", 2, 1, op_docvstream},
     {"is1story", 1, 1, op_is1story},
+    {"iaddress", 1, 1, op_iaddress},
+    {"vposition", 1, 1, op_vposition},
+    {"idisp", 1, 1, op_idisp},
+    {"vdisp", 1, 1, op_vdisp},
+    {"spankey", 1, 1, op_spankey},
+    {"subinverts", 2, 1, op_subinverts},
     {"nstories", 1, 1, op_nstories},
     {"length", 1, 1, op_length},
     {"lastdigit", 1, 1, op_lastdigit},

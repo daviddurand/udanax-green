@@ -205,8 +205,7 @@ is to fix each (line numbers as in `docs/KNOWN_BUGS.md` on that date):
 | `socketbe.c:154` (login's unchecked `getrequest()`) | TODO 50 |
 | `do1.c:236`, `tumble.c:681` (`gerror()` / abort reachable from clients) | TODO 3 |
 | `do1.c:250` (`docopyinternal()` result ignored) | TODO 3 |
-| `do1.c:90`, `do1.c:145`, `do1.c:164` (COPY, DELETEVSPAN, CREATELINK abort on an overflowing span; found with TODO 25) | TODO 3 |
-| `get1fe.c:175`, `get1fe.c:194` (CREATENODE_OR_ACCOUNT, CLOSE ignore a malformed tumbler; found with TODO 25) | TODO 50 |
+| `get1fe.c:194` (CLOSE ignores a malformed tumbler; found with TODO 25) | TODO 50 |
 | `bert.c:290` (OPEN of a document that does not exist; found with TODO 25) | TODO 50 |
 | `bed.c:115` (edit log's unchecked `fopen()`) | TODO 4 (the edit log goes) |
 | `socketbe.c:255` (bert keyed by player slot) | TODO 52 |
@@ -217,8 +216,7 @@ is to fix each (line numbers as in `docs/KNOWN_BUGS.md` on that date):
 Not in any step: the xumain-only notes `get2.c:126` (EOF loop),
 `put.c:127` (`write()` past the stdio buffer) and `xumain.c:94`
 (`sourceunixcommand()`'s uninitialized file name; the request is off in
-safe mode, which every front end uses) and `xumain.c:49` (account 0,
-found with TODO 55c, 2026-12-27), since xumain is a debugging tool
+safe mode, which every front end uses), since xumain is a debugging tool
 and not part of the protocol; and the informational
 `headers/common.h:197`.
 

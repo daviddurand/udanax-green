@@ -597,9 +597,13 @@ void sporglset2linksetinrange(typetask *taskptr, typecuc *spanfptr, typesporglse
 
 /* task.c */
 void inittask(typetask *taskptr);
-bool getaccount(typetask *taskptr, typeisa *accountptr);
 void setbase(typetask *taskptr, tumbler *baseptr);
 bool resolverelative(typetask *taskptr, tumbler *tailptr, tumbler *resultptr);
+bool iaddressarg(tumbler *t);
+bool accountarg(tumbler *t);
+bool documentarg(tumbler *t);
+bool vpositionarg(tumbler *t);
+bool spanarg(typespan *spanptr);
 INT *taskalloc(typetask *taskptr, INT nbytes);
 INT *talloc(typetask *taskptr, INT nbytes);
 void tfree(typetask *taskptr);
@@ -682,6 +686,15 @@ bool tumblercheckptr(tumbler *ptr, INT *crumptr);
 bool tumblercheck(tumbler *ptr);
 bool tumblerisvalid(tumbler *ptr);
 bool is1story(tumbler *tumblerptr);
+bool isvalidiaddress(tumbler *t);
+bool isvalidvposition(tumbler *t);
+bool isvalididisplacement(tumbler *t);
+bool isvalidvdisplacement(tumbler *t);
+bool isvalidspankey(tumbler *t);
+INT iaddressfields(tumbler *t);
+bool subinverts(tumbler *aptr, tumbler *bptr);
+bool tumbleraddfits(tumbler *aptr, tumbler *dptr);
+_Noreturn void tumblerassertfailed(const char *what, tumbler *t, const char *file, int line);
 INT nstories(tumbler *tumblerptr);
 INT tumblerlength(tumbler *tumblerptr);
 INT lastdigitintumbler(tumbler *tumblerptr);

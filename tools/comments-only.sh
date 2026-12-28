@@ -3,13 +3,16 @@
 # and whitespace: compares the preprocessed, whitespace-free text of every C
 # file (src/ and tests/unit/) with the same file at REV.
 #
+# __LINE__ is pinned to 0, so that macros which expand it (asserttumbler(),
+# headers/common.h) do not count a comment that moves lines as a change.
+#
 # Usage: tools/comments-only.sh [REV]      (default REV: HEAD)
 # Exit status 0 if no code changed, 1 otherwise (the changed files are listed).
 # Run from the top of the repository.
 
 set -u
 REV=${1:-HEAD}
-FLAGS="-E -P -std=c17 -Iheaders -DXU_WORD_BITS=32 -D_XOPEN_SOURCE=700"
+FLAGS="-E -P -std=c17 -Iheaders -DXU_WORD_BITS=32 -D_XOPEN_SOURCE=700 -Wno-builtin-macro-redefined -D__LINE__=0"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/comments-only.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM

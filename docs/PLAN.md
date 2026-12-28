@@ -10,25 +10,24 @@ ones go to `docs/history/storage.md`) and revisit the default sizes.
 
 Groundwork (scheduled 2026-12-27):
 
-1. Tumbler validators and debug assertions (TODO 6)
-2. More compiler checks and the static analyzer's findings (TODO 20)
+1. More compiler checks and the static analyzer's findings (TODO 20)
 
 Protocol and server (agreed 2026-12-27; design in `docs/design/protocol-2.md`):
 
-3. Protocol 2, requests: 8-bit text, checked numbers, the daemon's login after the handshake (TODO 50)
-4. Stop: audit error statuses so clean failures and aborts can be told apart (TODO 3)
-5. Request log with replay; less frequent checkpoints (TODO 4)
-6. Protocol-level tests: a C FEBE client and session files for backend and backenddaemon (TODO 19)
-7. The daemon: per-connection state, bert by connection, safe signal handlers (TODO 52)
-8. The daemon as a poll() event loop with per-connection buffers (TODO 15)
-9. Group commit: one log sync per round of requests (TODO 51)
-10. Daemon access: loopback by default, optional Unix-domain socket (TODO 53)
+2. Protocol 2, requests: 8-bit text, checked numbers, the daemon's login after the handshake (TODO 50)
+3. Stop: audit error statuses so clean failures and aborts can be told apart (TODO 3)
+4. Request log with replay; less frequent checkpoints (TODO 4)
+5. Protocol-level tests: a C FEBE client and session files for backend and backenddaemon (TODO 19)
+6. The daemon: per-connection state, bert by connection, safe signal handlers (TODO 52)
+7. The daemon as a poll() event loop with per-connection buffers (TODO 15)
+8. Group commit: one log sync per round of requests (TODO 51)
+9. Daemon access: loopback by default, optional Unix-domain socket (TODO 53)
 
 Large data (scheduled 2026-12-27; design in `docs/design/large-data.md`):
 
-11. 64-bit humbers and tumbler digits (TODO 42)
-12. Content outside the trees, in segment files; bytes as atoms (TODO 43, 46)
-13. Segment rewrites: sealing, compression (TODO 44)
-14. Imports: cloned or copied files, streamed uploads (TODO 45)
-15. Backup and copying a live store (TODO 48)
-16. Large-scale tests (TODO 49)
+10. 64-bit humbers and tumbler digits (TODO 42)
+11. Content outside the trees, in segment files; bytes as atoms (TODO 43, 46)
+12. Segment rewrites: sealing, compression (TODO 44)
+13. Imports: cloned or copied files, streamed uploads (TODO 45)
+14. Backup and copying a live store (TODO 48)
+15. Large-scale tests (TODO 49)

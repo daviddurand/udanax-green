@@ -73,6 +73,15 @@ extern tumbler ZEROTUMBLERvar; /* EXTERNAL BEWARE */
  *   macrotumblermax/min(a, b, c)  c = max/min(a, b), same kind
  *   tumbleradd(a, d, c) functiontumbleradd(): point/displacement + displacement
  */
+/*
+ * asserttumbler(ok, t, what) -- a debug assertion about tumbler t (its kind,
+ * docs/tumblers.md section 7): if ok is false, tumblerassertfailed() reports
+ * what was expected, t and the place, and aborts (an internal error).  Use
+ * it under #if CHECK_TUMBLER (or another CHECK_ switch), never for client
+ * input or enf.enf contents.
+ */
+#define asserttumbler(ok, t, what)                                                                 \
+    ((ok) ? (void)0 : tumblerassertfailed((what), (t), __FILE__, __LINE__))
 #define tumblerclear(tumblerptr) ((*(tumblerptr)) = ZEROTUMBLERvar)
 #define iszerotumbler(tumblerptr) (!((tumblerptr)->mantissa[0]))
 #define movetumbler(A, B) (*((tumbler *)(B)) = *((tumbler *)(A)))

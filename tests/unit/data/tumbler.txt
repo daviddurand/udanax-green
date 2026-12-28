@@ -39,7 +39,8 @@
 #   sub A B C                      tumblersub: C = A - B (ditto)
 #   absadd / strongsub / weaksub A B C   the low-level helpers (ditto)
 #   incr A SHIFT N C               tumblerincrement(A, SHIFT, N) (also in place)
-#   intdiff A B N                  tumblerintdiff
+#   intdiff A B N                  tumblerintdiff (aborts unless A - B is
+#                                  one-story)
 #   justify A C                    tumblerjustify; partialjustify A C
 #   truncate A N C                 tumblertruncate: keep the first N places
 #   prefix A N C                   prefixtumbler: C = N.A
@@ -50,6 +51,11 @@
 #   docvstream DOC V C             docidandvstream2tumbler: C = DOC.0.V
 #   is1story A BOOL, nstories A N, length A N, lastdigit A N
 #   check A BOOL                   tumblercheck (aborts on an invalid tumbler)
+#   iaddress A BOOL, vposition A BOOL, idisp A BOOL, vdisp A BOOL,
+#   spankey A BOOL                 the kind validators isvalidiaddress,
+#                                  isvalidvposition, isvalididisplacement,
+#                                  isvalidvdisplacement, isvalidspankey
+#   subinverts A B BOOL            whether B + (A - B) == A is guaranteed
 #   humberput N HEX                humberput encoding (and its length)
 #   humber3put N HEX               humber3put (always 3 bytes)
 #   humber N                       humberput then intof/lengthof give N back
@@ -359,6 +365,10 @@ intdiff 10 3 7
 intdiff 1.1 1.1 0
 intdiff 5 0 5
 intdiff 2000000000 1 1999999999
+# a - b must be one-story (CHECK_TUMBLER; tests run with the checks on):
+# 2.1 - 1.5 = 1.1 would lose its lower digit
+intdiff 2.1 1.5 abort
+intdiff 1.1.0.1.0.2.0.1.5 1.1.0.1.0.1 abort       # 0.0.0.0.0.1.0.1.5
 
 # ------------------------------------------------------ justification
 justify 1.1 1.1
@@ -383,6 +393,74 @@ is1story 0.0.5 true
 is1story 1.1 false
 is1story 1.0.0.1 false
 is1story 1.0.0.0.0.0.0.0.0.0.1 false
+
+# ------------------------------------------ kind validators (tumblers.md 7)
+# Each accepts zero; none accepts a tumbler that is not normalized.
+iaddress 0 true
+iaddress 1 true
+iaddress 1.1.0.1 true
+iaddress 1.1.0.1.0.1 true
+iaddress 1.1.0.1.0.1.1.1 true                  # versions
+iaddress 1.1.0.1.0.1.0.1.13 true               # an atom: three zeros
+iaddress 1.1.0.1.0.1.0.1.0.1 false             # four zeros
+iaddress 1.1.0.0.1 false                       # adjacent zeros
+iaddress 0.1 false                             # a displacement
+iaddress 0.0.1.0.1 false
+iaddress -1.1 false
+iaddress @0:0.5 false                          # not normalized
+iaddress @-1:0.5 false
+w32 iaddress 1.0x80000000 false                # a digit negative as an INT
+w64 iaddress 1.0x80000000 true
+vposition 0 true
+vposition 1.1 true
+vposition 2.13 true
+vposition 1 true
+vposition 1.2.3 true                           # any length here
+vposition 1.0.1 false
+vposition 0.13 false
+vposition -1.1 false
+vposition @0:0.1.1 false
+idisp 0 true
+idisp 0.13 true
+idisp 0.0.0.0.0.0.0.0.13 true
+idisp 0.0.0.1.0.1 true                         # digits from an address
+idisp 1.1 true
+idisp -0.3 true                                # (section 8: may be negative)
+idisp 0.0.1.0.0.1 false
+idisp 0.1.0.1.0.1.0.1.0.1 false                # four zeros
+idisp @-1:0.5 false
+vdisp 0 true
+vdisp 0.13 true
+vdisp 1.1 true
+vdisp -0.3 true
+vdisp -1.3 true
+vdisp 0.0.0.0.0.0.0.0.0.0.0.0.1 true
+vdisp 0.1.0.1 false
+vdisp @0:0.13 false
+spankey 0 true
+spankey 1 true
+spankey 4 true
+spankey 1.1.1.0.1.0.1.0.2.1 true               # LINKFROMSPAN . a link
+spankey 4.1.1.0.1.0.1 true                     # DOCISPAN . a document
+spankey 5 false
+spankey 5.1.1.0.1 false
+spankey 1.0.1.1 false                          # separator after the type
+spankey 4.1.1.0.0.1 false
+spankey 0.4.1 false
+spankey -4.1 false
+
+# subinverts: where tumblersub() asserts its round trip (tumblers.md 4)
+subinverts 1.14 1.1 true
+subinverts 2.1 1.5 true
+subinverts 1.5 0.3 true
+subinverts 1.2 1.5 true                        # a stops where it differs
+subinverts 1.2.4 1.5 false                     # 1.2.4 - 1.5 = -0.3; 1.5 + -0.3 = 1.2
+subinverts 1.7 2.3 false
+subinverts 1.2.4 -0.3 false                    # signs differ
+subinverts -1.5 -1.2 true
+subinverts 0 1.5 true
+subinverts 1.5 0 true
+subinverts 0.3 1.5 false                       # lower level: 0.3 - 1.5 = -1.5
 nstories 0 1                        # the zero tumbler counts as one place
 nstories 1 1
 nstories 1.1 2

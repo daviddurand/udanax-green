@@ -21,7 +21,7 @@ bool getcopy(typetask *taskptr, typeisa *docisaptr, typeisa *vsaptr, typespecset
     if (!getisa(taskptr, docisaptr))
         return (FALSE);
     prompt(taskptr, "at this address=> ");
-    if (!(getvsa(taskptr, vsaptr) && getspecset(taskptr, localspecsetptr)))
+    if (!(getvsa(taskptr, vsaptr) && vpositionarg(vsaptr) && getspecset(taskptr, localspecsetptr)))
         return (FALSE);
     return (TRUE);
 }
@@ -31,10 +31,10 @@ bool getinsert(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetexts
     if (!gettextset(taskptr, textsetptr))
         return (FALSE);
     prompt(taskptr, "document=> ");
-    if (!getisa(taskptr, docisaptr))
+    if (!(getisa(taskptr, docisaptr) && documentarg(docisaptr)))
         return (FALSE);
     prompt(taskptr, "address=> ");
-    if (!getvsa(taskptr, vsaptr))
+    if (!(getvsa(taskptr, vsaptr) && vpositionarg(vsaptr)))
         return (FALSE);
     return (TRUE);
 }
@@ -42,7 +42,7 @@ bool getinsert(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetexts
 bool getcreatelink(typetask *taskptr, typeisa *docisaptr, typespecset *fromspecsetptr,
                    typespecset *tospecsetptr, typespecset *threespecsetptr) {
     prompt(taskptr, "home document=> ");
-    if (!getisa(taskptr, docisaptr))
+    if (!(getisa(taskptr, docisaptr) && documentarg(docisaptr)))
         return (FALSE);
     prompt(taskptr, "fromset\n");
     if (!getspecset(taskptr, fromspecsetptr))
@@ -69,7 +69,7 @@ bool getfollowlink(typetask *taskptr, typeisa *linkisaptr, INT *whichendptr) {
 
 bool getcreatenewversion(typetask *taskptr, typeisa *docisaptr) {
     prompt(taskptr, "enter document=> ");
-    return (getisa(taskptr, docisaptr));
+    return (getisa(taskptr, docisaptr) && documentarg(docisaptr));
 }
 
 bool getretrievedocvspanset(typetask *taskptr, typeisa *docisaptr) {
@@ -192,8 +192,8 @@ bool getxaccount(typetask *taskptr, typeisa *accountptr) {
 }
 
 int getcreatenode_or_account(typetask *taskptr, tumbler *tp) {
-    getisa(taskptr, tp);
-    return (TRUE);
+    /* Fixed: the getisa() result was ignored (as in get1fe.c) */
+    return (getisa(taskptr, tp) && accountarg(tp));
 }
 
 int getopen(typetask *taskptr, tumbler *tp, INT *typep, INT *modep)
@@ -214,11 +214,5 @@ int getclose(typetask *taskptr, tumbler *tp) {
    to the current base (getisa()) -- or 0 to clear it. */
 bool getbase(typetask *taskptr, tumbler *baseptr) {
     prompt(taskptr, "base address (0 to clear)=> ");
-    if (!getisa(taskptr, baseptr))
-        return (FALSE);
-    if (!iszerotumbler(baseptr) && (baseptr->exp != 0 || baseptr->sign)) {
-        xu_refuse(XU_EINPUT, "BASE: a base address is an I-address (no leading zeros)");
-        return (FALSE);
-    }
-    return (TRUE);
+    return (getisa(taskptr, baseptr)); /* an I-address (iaddressarg()) */
 }

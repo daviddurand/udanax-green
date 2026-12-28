@@ -94,18 +94,36 @@ void makehint(INT typeabove, INT typebelow, INT typeofatom, typeisa *isaptr, typ
     movetumbler(isaptr, &hintptr->hintisa);
 }
 
-/* Not called anywhere: a ready-made hint validator for docs/TODO.md item 6
-   (validators and debug assertions). */
+/*
+ * validhint(hint) -- a hint is one makehint() can make: from a node, an
+ * account or a document (supertype) to the same kind or the next one down
+ * (subtype: node, account, document or atom), an atom type (TEXTATOM,
+ * LINKATOM) exactly when the subtype is ATOM, and an I-address
+ * (docs/tumblers.md section 7.3).  gerror() otherwise.  Called under
+ * CHECK_GRANF by findisatoinsertgr().  (It was long unused, and refused
+ * the subtype NODE of CREATENODE_OR_ACCOUNT's NODE, NODE hint.)
+ */
 void validhint(typehint *hintptr) {
     if ((hintptr->supertype < NODE) || (hintptr->supertype > DOCUMENT) ||
-        (hintptr->subtype < ACCOUNT) || (hintptr->subtype > ATOM) || (hintptr->atomtype < 0) ||
+        (hintptr->subtype < NODE) || (hintptr->subtype > ATOM) || (hintptr->atomtype < 0) ||
         (hintptr->atomtype > 2) || (hintptr->subtype < hintptr->supertype) ||
         ((hintptr->subtype - hintptr->supertype) > 1) ||
-        ((hintptr->subtype == ATOM) == !hintptr->atomtype)) {
+        ((hintptr->subtype == ATOM) == !hintptr->atomtype) || !isvalidiaddress(&hintptr->hintisa)) {
+        fprintf(stderr, "bad hint: %" XU_PRId " -> %" XU_PRId ", atom type %" XU_PRId ", at ",
+                hintptr->supertype, hintptr->subtype, hintptr->atomtype);
+        printtumbler(stderr, &hintptr->hintisa);
+        fprintf(stderr, "\n");
         gerror("bad hint");
     }
 }
 
+/* Fixed: INSERT and COPY accepted any V-address: nothing checked that it
+   was a V-position subspace.position (docs/tumblers.md section 2.2), so
+   text was inserted at 0.1, at 1.1.1 or at a position with leading zeros
+   (a smoke test inserted at one with 12), making POOM crums at V-addresses
+   that retrieval and rearrangement do not expect.  The front ends refuse
+   such a V-address (vpositionarg(), task.c); this is for checks against
+   the document (none yet). */
 bool acceptablevsa(tumbler *vsaptr, typeorgl orglptr) {
     return (TRUE);
 }

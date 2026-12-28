@@ -121,14 +121,8 @@ every changing request, with no disk writes in the middle of a request
 
 ## Tumblers
 
-6. **Validators and debug assertions** -- specified in `docs/tumblers.md`
-   section 7: kind validators (I-address, V-position, displacement,
-   one-story, span key) and assertions at request boundaries, address
-   allocation, arithmetic (the round-trip invariant `b + (a - b) == a`),
-   `tumblerintdiff()`, the I-to-V width conversion in `insertpm()`,
-   `tumblerincrement()` shifts, and enfilade consistency.  Enabled in debug
-   builds and tests.
-7. **Typed tumblers**, after 6 shows where the roles are certain: either a
+7. **Typed tumblers**, where the validators and assertions
+   (`docs/tumblers.md` section 7) show the roles are certain: either a
    runtime role tag (the unused `varandnotfixed` byte of the tumbler struct
    is free) or distinct C types at module boundaries (requests, allocation,
    I/V conversion, link/span code) with the generic enfilade core on raw
@@ -142,10 +136,9 @@ every changing request, with no disk writes in the middle of a request
    fixed tumbler from 80 to 144 bytes and crum memory up by 26 to 64%
    (measured, `docs/design/large-data.md` 3.1.1), while a typical packed tumbler
    takes 5 to 15 bytes, which makes this more attractive.
-10. **Settle the open questions** in `docs/tumblers.md` section 8: whether
-   V-positions are always two digits; how an account's `node.0.account`
-   separator is created (nodes and accounts are both allocated with depth
-   1); whether I-displacements can be negative.
+10. **Settle the open questions** in `docs/tumblers.md` section 8: how an
+   account's `node.0.account` separator is created (nodes and accounts are
+   both allocated with depth 1); whether I-displacements can be negative.
 
 ## Debugging and checks
 
@@ -327,12 +320,12 @@ in place to protocol 2 (a new protocol was considered and not chosen).
     an ordinary XACCOUNT request with a reply (the `socketbe.c`
     unchecked-`getrequest()` note), and decide with the user whether the
     device line (`SOCKET` / `-d DEVICE`) stays; the argument checks of
-    OPEN, CLOSE and CREATENODE_OR_ACCOUNT (the `get1fe.c` notes), and
+    OPEN and CLOSE (the `get1fe.c` notes), and
     whether OPEN checks that the document exists (the `bert.c` note).  Updates `README.md`'s protocol summary and
     `docs/protocol.md` section 1.  Tests: 8-bit text round trip; overflowed
     numbers, counts and text lengths fail with code 1; the login
-    sequence in the daemon tests; OPEN with NOBERTREQUIRED; CLOSE and
-    CREATENODE_OR_ACCOUNT without a tumbler fail.
+    sequence in the daemon tests; OPEN with NOBERTREQUIRED; CLOSE without
+    a tumbler fails.
     The large-data work (`docs/design/large-data.md`, items 42-49) needs from
     protocol 2: 64-bit numbers (item 42: the overflow check is then at
     2^64); no per-element text limit once text is out of the granfilade
