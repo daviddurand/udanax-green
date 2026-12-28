@@ -166,6 +166,24 @@ every changing request, with no disk writes in the middle of a request
     budget and the block size have been raised (`docs/storage.md` section
     3); left: the daemon's client limit (`MAX_PLAYERS`, 25 in
     `socketbe.c`) becomes a setting with item 15.
+58. **SHOWRELATIONOF2VERSIONS in time proportional to its input and
+    answer.**  `showrelationof2specsets()` (`src/correspond.c`) compares
+    every piece of the first specset with every piece of the second (n x
+    m `pairofpieces()` calls, twice: once to count, once to fill), and
+    then merges each pair into any earlier pair it continues by scanning
+    all of them (quadratic in the number of pairs k).  Not acceptable for
+    large, fragmented documents (decided 2026-12-27).  Instead: sort both
+    piece lists by I-start and sweep them together, so only overlapping
+    pieces meet (O((n + m) log(n + m) + k)), or look up each piece of the
+    smaller set in the other document's POOM restricted in I
+    (`retrieverestricted()`, as `sporgl.c` does); and merge through a
+    table keyed by each pair's end (both positions), after the sort by
+    the second position, then the first.  Same answers: the existing
+    cases (`engine-links.txt`, `engine-edit.txt`, the model-checked
+    `engine-versions.txt`) must pass unchanged; add a scenario with two
+    large, fragmented versions (thousands of pieces each) whose run time
+    shows the difference (`tools/bench.py` or a `blockwrites`-style
+    bound).
 
 ## Daemon
 

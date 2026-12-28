@@ -153,10 +153,6 @@ permanent: a removed note or question leaves a gap.
       `tools/testgen/edit_extra.txt`) was changed: "abc" at 1.8 and "def"
       at 1.11 of the version are the original's "abcdef" in sequence, so
       they are one triple, 1.1 <-> 1.8 width 6, by the file's own rule.
-    - SHOWRELATIONOF2VERSIONS now costs the product of the numbers of
-      pieces (POOM crums within the V-spans asked about) of the two
-      specsets: fine for versions of a document, slow for large,
-      fragmented ones.
     - FINDDOCSCONTAINING keeps the order in which the I-spans are
       searched (not sorted).
 
@@ -229,7 +225,7 @@ and not part of the protocol; and the informational
 ## Open questions
 
 Decisions still to be made, raised by the notes above (questions 1 to 6
-come from the TODO 39 section, 7 to 9 from the TODO 40 section, 11 from
+come from the TODO 39 section, 7 and 8 from the TODO 40 section, 11 from
 the TODO 18 section).
 
 1. **Should recombine read reaped sons in to merge fragments?**  The
@@ -255,9 +251,6 @@ the TODO 18 section).
    SHOWRELATIONOF2VERSIONS's pairs.
 8. **Should FOLLOWLINK sort and merge its result per document**, as
    RETRIEVEENDSETS does (note 16)?
-9. **Is SHOWRELATIONOF2VERSIONS's cost acceptable** (note 15), or should
-   it look up one version's pieces in the other's POOM by I-span instead
-   of comparing every pair of pieces?
 11. **Keep or remove the paths no request takes** (note 18): the POOM
     branch of `retrieve()`, `takenephewnd()`, the non-apex branch of
     `makecutsdownnd()`?  (The homedoc restriction stays, for TODO 57.)
