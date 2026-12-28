@@ -62,8 +62,9 @@ carries the ground rules below (they apply to the sub-agent too).
   failures; use it to check that nothing *unexpected* broke.
 - Before committing code: `make check KNOWN_BUGS_OK=1` and
   `make WORD_BITS=64 check KNOWN_BUGS_OK=1`; for memory-related changes also
-  `make sanitize KNOWN_BUGS_OK=1` -- or all three at once with
-  `make check-all KNOWN_BUGS_OK=1`; for portability, protocol or disk-format
+  `make sanitize KNOWN_BUGS_OK=1` -- or all three at once, with the static
+  analyzer (`make analyze`, both word sizes and `DEBUG=none CHECK=none`),
+  with `make check-all KNOWN_BUGS_OK=1`; for portability, protocol or disk-format
   changes also `make check-linux KNOWN_BUGS_OK=1` (gcc on Linux in Docker,
   native architecture, about as fast as a local check).
 - `make check32 KNOWN_BUGS_OK=1` (32-bit addresses: gcc on i386 in
@@ -75,8 +76,16 @@ carries the ground rules below (they apply to the sub-agent too).
   answered when the timer fires, run it (in the background).  For such a
   branch also `make check-be KNOWN_BUGS_OK=1` (big-endian: gcc on s390x
   in Docker, emulated, slow; in the background).
-- The build must stay warning-free (strict flags in the Makefile) with clang
-  and gcc and with both word sizes.
+- The build must stay warning-free (strict flags in the Makefile: `-Wall
+  -Wextra -Wconversion -Wcast-align` and more) with clang and gcc and with
+  both word sizes, and `make analyze` must find nothing.  A conversion gets
+  an explicit cast only where the value is known to fit, with a note of
+  why; one that can lose a value is a bug to note, not a cast to add.  A
+  parameter that a signature requires (a request handler, one of two
+  implementations of an interface, a test op) but the function does not
+  use gets `(void)x;`; other unused parameters go.  An analyzer false
+  positive is answered in the code -- an `assert()` of the invariant it
+  could not see, or a clearer construction -- never by suppressing it.
 - Unit tests are data-driven: add cases to `tests/unit/data/*.txt` (format
   at the top of each file and in `tests/unit/README.md`), not C code.
 - Code style: `make format` (4-space indents, braces as in the existing

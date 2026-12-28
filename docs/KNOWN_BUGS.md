@@ -42,8 +42,8 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/do1.c:248` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
 - `src/get1fe.c:201` -- the getisa() result is ignored (as it was in getcreatenode_or_account()), so "36~" alone is a CLOSE of document 0, answered "36~" (doclose() succeeds for a document that is not open, too).
 - `src/get2fe.c:41` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
-- `src/socketbe.c:141` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
-- `src/socketbe.c:154` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
+- `src/socketbe.c:140` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
+- `src/socketbe.c:153` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
 - `src/socketbe.c:261` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
 - `src/socketbe.c:282` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (XACCOUNT, new_players()) is taken as is, so anyone who can reach the port can act as any account -...
 - `src/socketbe.c:309` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().

@@ -416,11 +416,3 @@ in place to protocol 2 (a new protocol was considered and not chosen).
     tested (`retrieve-restricted-by-homedoc` in `engine.txt`) but used by
     no request (`docs/NOTES.md` note 18).  INSERT's own text would get
     the document itself.
-
-## Tooling and strictness
-
-20. **More compiler checks**: `-Wextra`, `-Wconversion`/`-Wsign-conversion`
-    and `-Wcast-align` (about 60, 200 and 120 diagnostics when last
-    measured); review the clang static analyzer's findings
-    (`clang --analyze`, about 30, mostly null-dereference paths and dead
-    stores).

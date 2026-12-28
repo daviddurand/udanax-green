@@ -3,7 +3,7 @@
 How the system got to be as the documents in `docs/` describe it: the
 designs it replaced, the decisions and how they were reached, and the
 measurements of each step, one file per area (`storage.md`,
-`algorithms.md`, `tumblers.md`, `protocol.md`).  Nothing here describes
+`algorithms.md`, `tumblers.md`, `protocol.md`, `tooling.md`).  Nothing here describes
 the current system; where a history file and a current document
 disagree, the current document is right.
 

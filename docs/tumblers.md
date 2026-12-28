@@ -23,7 +23,7 @@ exponent and up to `NPLACES` digits (16 by default, 11 originally;
 `headers/config.h`):
 
     sign      0 or 1 (negative)
-    exp       <= 0: the number of leading zero digits, negated
+    exp       <= 0: the number of leading zero digits, negated (a short)
     mantissa  digits; mantissa[0] is the first significant digit
 
 so `0.0.5` is `exp -2, mantissa {5}`, and `1.1.0.1` is
@@ -267,7 +267,7 @@ e.g. applying rearrangement offsets.
 | `iaddressfields(t)` | IA -> count | the number of fields: 1 node, 2 account, 3 document, 4 atom; 0 for zero |
 | `tumbleraddfits(a, d)` | P, D (not negative) -> bool | whether `tumbleradd(a, d)` has a result (no `XU_EOVERFLOW`) |
 | `tumblerassertfailed` | message, any | a failed `asserttumbler()` (section 7.3); aborts |
-| `humberput`, `intof`, `lengthof`, `tumblerfixedtoptr`, `tumblerptrtofixed` | digit / any tumbler | disk encoding; digits must be < 2^31 |
+| `humberput`, `intof`, `lengthof`, `tumblerfixedtoptr`, `tumblerptrtofixed` | digit / any tumbler | disk encoding; digits must be < 2^31, and `intof()` reports a larger humber (only a corrupt `enf.enf` has one) with `gerror()` |
 
 `tumblerincrement(t, shift, n)` covers several distinct uses, which a
 validator would distinguish by the caller's intent:
@@ -281,7 +281,10 @@ validator would distinguish by the caller's intent:
 | `length - 1` from zero | make a one-story displacement at a given level | count -> D | `insertpm()`, `tumbler2spanset()` |
 | -1 | step the subspace digit of a V-position | VP -> VP | `makegappm()`: `1.5 -> 2.5` |
 
-The target level `lastlevel(t) + shift` must be in `0 .. NPLACES-1`.
+The target level `lastlevel(t) + shift` (for a zero `t`, `shift` itself)
+must be in `0 .. NPLACES-1`, and the digit must stay in range: `n` may be
+negative, but not below the digit it is added to (both `XU_EOVERFLOW`).
+A zero `t` with `n` 0 gives zero.
 `tumblerincrement()` itself does not know the use, so the kinds are
 checked by its callers: the new addresses of allocation (section 7.3)
 and `makegappm()`'s argument for shift -1.

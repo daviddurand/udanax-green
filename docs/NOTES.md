@@ -191,6 +191,16 @@ permanent: a removed note or question leaves a gap.
     the document is empty or emptied, so no upper crum is ever sonless
     when a search reaches it.
 
+## From TODO 20 (compiler checks), 2026-12-28
+
+20. **The daemon smoke tests can collide on a port under `check-all`.**
+    `tests/smoke.sh` derives each daemon's port from its shell's PID
+    (`20000 + $$ % 20000`, and `+ 7` for the robustness daemons), and
+    `check-all` runs three checks at once; once a run failed two daemon
+    tests with "bind(): Address already in use", and passed when re-run
+    alone.  Choosing the port by binding (port 0, or trying until one is
+    free) or setting `SO_REUSEADDR` would remove the race.
+
 ## Protocol and server bugs: where the plan fixes them, 2026-12-27
 
 The `REVIEW(c17)` notes in the protocol, front-end and daemon code, and the
@@ -217,8 +227,7 @@ Not in any step: the xumain-only notes `get2.c:126` (EOF loop),
 `put.c:127` (`write()` past the stdio buffer) and `xumain.c:94`
 (`sourceunixcommand()`'s uninitialized file name; the request is off in
 safe mode, which every front end uses), since xumain is a debugging tool
-and not part of the protocol; and the informational
-`headers/common.h:197`.
+and not part of the protocol.
 
 ## Open questions
 

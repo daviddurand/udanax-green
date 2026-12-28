@@ -89,3 +89,25 @@ What changed when it was built:
   insertion point must have two, so every position a POOM holds has two
   (checked by the `CHECK_ENF` walk); a retrieval may still name a deeper
   one, which finds nothing.
+
+## The exponent's range and tumblerincrement() of zero (TODO 20, 2026-12-28)
+
+Found by `-Wconversion` (`docs/history/tooling.md`).  The exponent is a
+`short`, and nothing kept it in range: `gettumbler()` stored a client's
+exponent unchecked (an exponent of 65536 became 0, so
+`65536.1.1.0.1.0.1` named document `1.1.0.1.0.1`), `tumblerptrtofixed()`
+did the same with one read from `enf.enf`, and `tumblerjustify()`,
+`partialtumblerjustify()` and `prefixtumbler()` could move it below
+`SHRT_MIN`, where it wrapped to a large positive exponent.  Now a client's
+exponent beyond `SHRT_MAX` is refused (code 1), a stored one is corruption
+(`gerror()`), and a result below `SHRT_MIN` fails with `XU_ELIMIT`.
+
+`tumblerincrement()` of a zero tumbler made neither check of the non-zero
+case: a negative count was stored as a wrapped digit and a negative shift
+as a positive exponent; a count of 0 left `exp = -shift` with no digits
+(not normalized).  The zero case now checks the level (`0 .. NPLACES-1`)
+and the count as the non-zero case does, and gives zero for a count of 0.
+
+`intof()` returned values up to 2^32 - 2 as `UINT`, though `humberput()`
+writes at most 2^31 - 1; it now returns an `INT` and reports a larger
+humber as corruption.
