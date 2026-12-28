@@ -91,13 +91,12 @@ static void varunpackloaf(char *node, typecuc *father) {
         gerror("enftype mismatch in varunpackloaf\n");
     }
     hgetfromloaf(&numberofsonstoread, loafp);
-    /* REVIEW(c17): a negative son count from a corrupt enf.enf passes this
-       check: functionintof() decodes five-byte humbers up to 2^32 - 2, which
+    /* Fixed: a negative son count from a corrupt enf.enf passed this
+       check: functionintof() decoded five-byte humbers up to 2^32 - 2, which
        humberput() never writes (it stops at 2^31 - 1), and with 32-bit INT
-       a value of 2^31 or more becomes negative here.  slabopen() then makes
-       no slab and the loop below runs about 2^31 times, reading sons far
-       past the end of the block (out-of-bounds reads, then a crash) instead
-       of reporting the corruption with gerror(). */
+       a value of 2^31 or more became negative here, so the loop below ran
+       about 2^31 times, reading far past the block.  functionintof()
+       gerror()s on such a humber. */
     /* No node that fits a block has more sons (diskformat.h). */
     if (numberofsonstoread > MAXSONSINLOAF)
         gerror("varunpackloaf: more sons than a loaf can hold\n");

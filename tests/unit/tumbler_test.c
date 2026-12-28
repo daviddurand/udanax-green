@@ -447,7 +447,7 @@ static int hexarg(const char *s, unsigned char *buf) {
 
 static bool op_intof(char **in, char **out) {
     unsigned char buf[HBUF];
-    UINT f, m;
+    INT f, m;
 
     if (hexarg(in[0], buf) <= 0)
         return FALSE;
@@ -455,7 +455,7 @@ static bool op_intof(char **in, char **out) {
     if (!out[0])
         return TRUE;
     m = intof(buf);
-    return want_uint("functionintof", f, out[0]) & want_uint("intof", m, out[0]);
+    return want_int("functionintof", f, out[0]) & want_int("intof", m, out[0]);
 }
 
 static bool op_lengthof(char **in, char **out) {
@@ -503,8 +503,8 @@ static bool op_totallength(char **in, char **out) {
 static bool op_humber(char **in, char **out) {
     (void)out;
     unsigned char buf[HBUF];
-    UINT len = 0, v;
-    INT i;
+    UINT len = 0;
+    INT i, v;
     bool ok = TRUE;
 
     if (!tl_parse_int(in[0], &i))
@@ -512,8 +512,8 @@ static bool op_humber(char **in, char **out) {
     memset(buf, 0, sizeof(buf));
     humberput(i, buf, &len);
     v = intof(buf);
-    if (v != (UINT)i) {
-        tl_fail("intof(humberput(%s)) = %" XU_PRIu, in[0], v);
+    if (v != i) {
+        tl_fail("intof(humberput(%s)) = %" XU_PRId, in[0], v);
         ok = FALSE;
     }
     if (lengthof(buf) != len) {
@@ -538,8 +538,8 @@ static bool vartumbler(char **in, const char *expect) {
     }
     if (expect && !want_bytes("tumblerfixedtoptr", buf, (int)n, expect))
         return FALSE;
-    if (intof(buf) != (UINT)n) {
-        tl_fail("length field %" XU_PRIu " != returned length %" XU_PRId, (UINT)intof(buf), n);
+    if (intof(buf) != n) {
+        tl_fail("length field %" XU_PRId " != returned length %" XU_PRId, intof(buf), n);
         return FALSE;
     }
     if (tumblerpackedsize(&a) != (UINT)n) {

@@ -632,9 +632,9 @@ intof 84010000 65536
 intof 84ffffff 16777215
 intof 8501000000 16777216
 intof 857fffffff 2147483647
-intof 8580000000 2147483648
-intof 85fffffffe 4294967294
-intof 85ffffffff abort              # -1 is reserved
+intof 8580000000 abort              # above 2^31-1: humberput() never writes it
+intof 85fffffffe abort
+intof 85ffffffff abort
 intof 80 abort                      # length 0 is reserved
 intof 81 abort
 intof 86 abort

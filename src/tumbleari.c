@@ -262,9 +262,10 @@ humber humber3put(
 
 /*
  * functionintof(h) -- decode the humber at h (the intof() macro inlines the
- * one-byte case).
+ * one-byte case): 0 .. 2^31-1, what humberput() writes, so it fits an INT
+ * with either word size.
  */
-UINT functionintof(humber h) {
+INT functionintof(humber h) {
     INT k;
     INT i;
     if (((unsigned)h[0]) <= 127) {
@@ -296,10 +297,16 @@ UINT functionintof(humber h) {
                 {
                     uint32_t v = ((uint32_t)h[1] << 24) | ((uint32_t)h[2] << 16) |
                                  ((uint32_t)h[3] << 8) | (uint32_t)h[4];
-                    if (v == UINT32_MAX) {
-                        gerror("-1 in intof \n");
+                    /* Fixed: values up to 2^32-2 were returned (only 2^32-1
+                       was refused), though humberput() never writes more
+                       than 2^31-1; with 32-bit words a corrupt one became a
+                       negative INT where the callers store it (a son count
+                       that passed varunpackloaf()'s MAXSONSINLOAF check, so
+                       the read ran far past the block). */
+                    if (v > INT32_MAX) {
+                        gerror("intof: a humber above 2^31-1 (corrupt enf.enf)\n");
                     }
-                    return (v);
+                    return ((INT)v);
                 }
             default:
                 fprintf(stderr, "case %" XU_PRId " in intof close by bytes: ", k);

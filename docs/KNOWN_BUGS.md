@@ -26,10 +26,9 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 |---|---|
 | Overflow / silent truncation | 1 |
 | Server robustness / security | 16 |
-| Error handling / crash consistency | 9 |
+| Error handling / crash consistency | 8 |
 | Undefined arithmetic | 1 |
-| Informational (not bugs) | 1 |
-| **Total** | **28** |
+| **Total** | **26** |
 
 ## Overflow / silent truncation (1)
 
@@ -58,12 +57,11 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/tumble.c:886` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:104` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (9)
+## Error handling / crash consistency (8)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
 - `src/corediskin.c:57` -- nothing on this read path knows where the node ends: no field read here, in hgetwiddsp(), hgetapex() or hgetinfo() is checked against the end of the block (a text length only against GRANTEXTLENGTH), so a corrupt node...
-- `src/corediskin.c:94` -- a negative son count from a corrupt enf.enf passes this check: functionintof() decodes five-byte humbers up to 2^32 - 2, which humberput() never writes (it stops at 2^31 - 1), and with 32-bit INT a value of 2^31 or mo...
 - `src/do1.c:262` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get1fe.c:218` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
 - `src/get2.c:181` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
@@ -77,9 +75,3 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 Signed overflow or invalid shifts.
 
 - `src/get2fe.c:229` -- no overflow check, here or in getnumber() and getrequest(): a client that sends more digits than an INT holds causes signed overflow (undefined behaviour; in practice the number wraps, so a huge tumbler digit, count o...
-
-## Informational (not bugs) (1)
-
-Notes recording a porting decision.
-
-- `headers/common.h:213` -- in intof/lengthof the leading "(UINT)" cast applies only to the comparison result (casts bind tighter than ?:), not to the value of the whole expression as was presumably intended.

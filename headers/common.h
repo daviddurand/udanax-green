@@ -210,16 +210,14 @@ extern INT reservnumber;
 #define BERTMODECOPY 3
 
 /*
- * REVIEW(c17): in intof/lengthof the leading "(UINT)" cast applies only to the
- * comparison result (casts bind tighter than ?:), not to the value of the
- * whole expression as was presumably intended.  Harmless as written, but
- * misleading.
+ * intof(h), lengthof(h) -- the value (0 .. 2^31-1) and the length in bytes of
+ * the humber at h; the one-byte case inline.
+ * Fixed: a leading "(UINT)" cast applied only to the comparison result
+ * (casts bind tighter than ?:), not to the value of the whole expression as
+ * was presumably intended (harmless, but misleading).
  */
-#define intof(x) ((UINT)((unsigned)((humber)(x))[0] <= 127) ? ((humber)(x))[0] : functionintof(x))
-
-#define lengthof(x) ((UINT)((unsigned)((humber)(x))[0] <= 127) ? (UINT)1 : functionlengthof(x))
-/*
-#define lengthof(x) functionlengthof(x)*/
+#define intof(x) ((unsigned)((humber)(x))[0] <= 127 ? (INT)((humber)(x))[0] : functionintof(x))
+#define lengthof(x) ((unsigned)((humber)(x))[0] <= 127 ? (UINT)1 : functionlengthof(x))
 #define weakfindfather(x)                                                                          \
     ((!(((typecuc *)(x))->isapex) && (((typecuc *)(x))->isleftmost))                               \
          ? (typecuc *)(((typecuc *)(x))->leftbroorfather)                                          \

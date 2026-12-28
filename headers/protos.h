@@ -722,7 +722,7 @@ void foofree(humber ptr);
 UINT calculatetotallength(UINT lengthofbody);
 humber humberput(INT i, humber humberfoo, UINT *lengthofhumberptr);
 humber humber3put(INT i, humber humberfoo, UINT *lengthofhumberptr);
-UINT functionintof(humber h);
+INT functionintof(humber h);
 UINT intlengthoflength(UINT i);
 UINT lengthoflength(humber ptr);
 humber exponentof(humber ptr);
