@@ -6,7 +6,7 @@ lift those limits -- 64-bit humbers, and moving all content (text and,
 later, binary data) out of the granfilade into an append-only byte stream
 kept in separate files.  The decisions taken so far are in section 2; the
 work is in `docs/TODO.md` (items 42 to 49, and notes added to items 4,
-9, 15, 26, 29 and 37); measurements of 64-bit digits are in section
+9, 15, 29, 37 and 50); measurements of 64-bit digits are in section
 3.1.1; `docs/PLAN.md` does not schedule it yet.
 
 How storage works today is in `docs/storage.md`, tumblers in
@@ -59,7 +59,7 @@ Only `insert.c`, `credel.c`, `granf2.c`, `context.c`, `corediskin.c`,
 
 **Content is 7-bit text.**  FEBE strips bit 7 (`REVIEW` note at
 `src/get2fe.c:40`); there is no binary content.  Protocol 2
-(`docs/design/protocol-2.md` section 2, TODO 26 and 50) makes text 8-bit clean.
+(`docs/design/protocol-2.md` section 2, TODO 50) makes text 8-bit clean.
 
 **One file.**  `enf.enf` cannot be split over files or devices, and free
 blocks inside it are not given back to the file system (TODO 37 mentions
@@ -322,7 +322,7 @@ once.
 
 ## 5. Order (draft)
 
-64-bit humbers (TODO 42); protocol 2 (TODO 26, 50) and streaming;
+64-bit humbers (TODO 42); protocol 2's requests (TODO 50) and streaming;
 content outside the trees (TODO 43), with the segment table, the orphan
 sweep and crash injection; 8-bit content (TODO 46) then falls out;
 imports (TODO 45); segment rewrites -- sealing, compression, merging,
