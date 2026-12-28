@@ -264,19 +264,58 @@ else
 fi
 
 # --- backenddaemon: FEBE over TCP -------------------------------------------
+# launch_daemon [manyfds]: start a backenddaemon in the current directory on
+# a free port ($port, $pid), and wait until it listens ("listening on port"
+# in backenderror; start-up is slow with sanitizers).  The ports count up
+# from one derived from the PID; a port that is taken -- by another program,
+# or by the daemon of a concurrent check (check-all runs several, with
+# nearby PIDs) -- makes the daemon's bind() fail, and the next is tried.
+# With manyfds the daemon inherits 40 extra open descriptors, so its socket
+# and clients get descriptors above 40.
+nextport=$((20000 + $$ % 20000))
+launch_daemon() {
+    tries=0
+    while :; do
+        nextport=$((nextport + 1))
+        if [ $nextport -ge 40000 ]; then
+            nextport=20001
+        fi
+        port=$nextport
+        printf '[daemon]\nport = %d\n' "$port" >xanadu.toml
+        : >backenderror
+        if [ "${1:-}" = manyfds ]; then
+            perl -e '$^F = 1000; my @keep;
+                for (1 .. 40) { open(my $h, "<", "/dev/null") or die; push @keep, $h }
+                exec { $ARGV[0] } @ARGV or die "exec: $!"' "$BUILD_DIR/backenddaemon" &
+        else
+            "$BUILD_DIR/backenddaemon" &
+        fi
+        pid=$!
+        n=0
+        while [ $n -lt 150 ]; do
+            if grep -q 'listening on port' backenderror 2>/dev/null; then
+                return 0
+            fi
+            if ! kill -0 "$pid" 2>/dev/null; then
+                break
+            fi
+            sleep 0.1
+            n=$((n + 1))
+        done
+        if kill -0 "$pid" 2>/dev/null; then
+            return 0 # still starting after 15 s: the tests will tell
+        fi
+        wait "$pid" 2>/dev/null
+        tries=$((tries + 1))
+        if ! grep -q 'bind()' backenderror 2>/dev/null || [ $tries -ge 20 ]; then
+            return 1 # it died for another reason: the tests will tell
+        fi
+    done
+}
+
 if command -v nc >/dev/null 2>&1; then
     mkdir "$TMP/daemon" && cd "$TMP/daemon" || exit 1
-    port=$((20000 + $$ % 20000))
-    printf '[daemon]\nport = %d\n' "$port" >xanadu.toml
-    "$BUILD_DIR/backenddaemon" &
-    pid=$!
-    # Wait until it is about to listen (start-up is slow with sanitizers).
-    n=0
-    while [ $n -lt 150 ] && ! grep -q 'calling bind' backenderror 2>/dev/null; do
-        sleep 0.1
-        n=$((n + 1))
-    done
-    sleep 1
+    launch_daemon
     # A login whose account does not parse must be refused (disconnected)
     # without taking the daemon down.
     if (printf 'SOCKET\n%s\n' "$(fr 34~x)"; sleep 1) | with_timeout 5 nc localhost "$port" >/dev/null 2>&1; then
@@ -345,29 +384,10 @@ febe() {
         print $out;' "$@"
 }
 
-# start_daemon NAME [manyfds]: start a backenddaemon in $TMP/NAME on its own
-# port ($port, $pid).  With manyfds it inherits 40 extra open descriptors,
-# so its socket and clients get descriptors above 40.
-dport=$((20000 + ($$ + 7) % 20000))
+# start_daemon NAME [manyfds]: launch_daemon in $TMP/NAME.
 start_daemon() {
     mkdir "$TMP/$1" && cd "$TMP/$1" || exit 1
-    dport=$((dport + 1))
-    port=$dport
-    printf '[daemon]\nport = %d\n' "$port" >xanadu.toml
-    if [ "${2:-}" = manyfds ]; then
-        perl -e '$^F = 1000; my @keep;
-            for (1 .. 40) { open(my $h, "<", "/dev/null") or die; push @keep, $h }
-            exec { $ARGV[0] } @ARGV or die "exec: $!"' "$BUILD_DIR/backenddaemon" &
-    else
-        "$BUILD_DIR/backenddaemon" &
-    fi
-    pid=$!
-    n=0
-    while [ $n -lt 150 ] && ! grep -q 'calling bind' backenderror 2>/dev/null; do
-        sleep 0.1
-        n=$((n + 1))
-    done
-    sleep 1
+    launch_daemon "${2:-}"
 }
 
 # A normal, paced session: login, handshake, create a document, quit.
