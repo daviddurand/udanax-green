@@ -383,5 +383,3 @@ in place to protocol 2 (a new protocol was considered and not chosen).
     measured); review the clang static analyzer's findings
     (`clang --analyze`, about 30, mostly null-dereference paths and dead
     stores).
-21. **`.clangd` configuration** to silence clangd's "unused include"
-    warning for the `xanadu.h` umbrella header.
