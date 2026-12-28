@@ -10,6 +10,7 @@
 /* as of Jul 12 19:00:00 */
 
 #include "xanadu.h"
+#include "requests.h"
 
 bool getnum(
     /* inside temporary */
@@ -169,7 +170,8 @@ static void printrequesthelp(typetask *taskptr) {
 }
 
 /* Read a request number at the prompt.  "?" or "help" on a line of its own
-   prints the requests (printrequesthelp()) and prompts again. */
+   prints the requests (printrequesthelp()) and prompts again.  The end of
+   the input is QUIT. */
 bool getrequest(typetask *taskptr, typerequest *requestptr) {
     int c;
     char line[8];
@@ -178,16 +180,14 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
     for (;;) {
         prompt(taskptr, "\nrequest? ");
         c = getc(taskptr->inp);
-        /* REVIEW(c17): when inp already is stdin, EOF is never resolved: the
-           caller loops forever and xumain spins printing "endfile"/prompts
-           instead of exiting at end of input. */
-        if ((INT)c == EOF) {
-            fprintf(stderr, "endfile\n");
-            taskptr->inp = stdin;
-        } /* else if (c == ':') {
-         while ((c = getc (taskptr->inp)) != '\n');
-         return (FALSE);
-         }*/
+        /* Fixed: at EOF inp was set to stdin, which it already was, and
+           the request refused, so xumain looped forever printing prompts
+           and "endfile".  The end of the input is a QUIT: every request
+           was checkpointed at its end. */
+        if (c == EOF) {
+            *requestptr = QUIT;
+            return (TRUE);
+        }
         if (c != '?' && c != 'h') {
             ungetc(c, taskptr->inp);
             break;

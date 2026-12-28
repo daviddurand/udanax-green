@@ -86,6 +86,21 @@ else
     echo "$out" | sed 's/^/    /'
 fi
 
+# --- xumain at the end of its input: a QUIT ----------------------------------
+# Also in the middle of a request's arguments (14 without its document):
+# that request is refused, then the end of input quits.  (It used to loop,
+# printing prompts, forever.)
+for input in '' '14\n'; do
+    out=$(printf "$input" | with_timeout 10 "$BUILD_DIR/xumain" 2>/dev/null)
+    st=$?
+    if [ $st -eq 0 ] && [ "$(echo "$out" | grep -c 'Good Bye')" -eq 1 ]; then
+        pass "xumain quits at the end of its input ($(printf "$input" | wc -c | tr -d ' ') bytes)"
+    else
+        fail "xumain at the end of its input (status $st)"
+        echo "$out" | tail -5 | sed 's/^/    /'
+    fi
+done
+
 # fr REQUEST: REQUEST with its FEBE length prefix ("LENGTH:REQUEST"); a
 # reply is framed the same way.
 fr() {
