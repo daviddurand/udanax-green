@@ -22,8 +22,8 @@
 bool getinsert(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetextset *textsetptr) {
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", INSERT);
-    return (getisa(taskptr, docisaptr) && gettumbler(taskptr, vsaptr) &&
-            gettextset(taskptr, textsetptr));
+    return (getisa(taskptr, docisaptr) && documentarg(docisaptr) && gettumbler(taskptr, vsaptr) &&
+            vpositionarg(vsaptr) && gettextset(taskptr, textsetptr));
 }
 
 bool getretrievedocvspanset(typetask *taskptr, typeisa *docisaptr) {
@@ -34,7 +34,7 @@ bool getretrievedocvspanset(typetask *taskptr, typeisa *docisaptr) {
 bool getcopy(typetask *taskptr, typeisa *docisaptr, typeisa *vsaptr, typespecset *localspecsetptr) {
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", COPY);
-    return (getisa(taskptr, docisaptr) && gettumbler(taskptr, vsaptr) &&
+    return (getisa(taskptr, docisaptr) && gettumbler(taskptr, vsaptr) && vpositionarg(vsaptr) &&
             getspecset(taskptr, localspecsetptr));
 }
 
@@ -48,8 +48,9 @@ bool getcreatelink(typetask *taskptr, typeisa *docisaptr, typespecset *fromspecs
                    typespecset *tospecsetptr, typespecset *threespecsetptr) {
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", CREATELINK);
-    return (getisa(taskptr, docisaptr) && getspecset(taskptr, fromspecsetptr) &&
-            getspecset(taskptr, tospecsetptr) && getspecset(taskptr, threespecsetptr));
+    return (getisa(taskptr, docisaptr) && documentarg(docisaptr) &&
+            getspecset(taskptr, fromspecsetptr) && getspecset(taskptr, tospecsetptr) &&
+            getspecset(taskptr, threespecsetptr));
 }
 
 bool getretrievev(typetask *taskptr, typespecset *specsetptr) {
@@ -108,7 +109,7 @@ bool getdeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) 
 bool getcreatenewversion(typetask *taskptr, typeisa *docisaptr) {
     logstuff = TRUE;
     fprintf(interfaceinput, "%d~", CREATENEWVERSION);
-    return (getisa(taskptr, docisaptr));
+    return (getisa(taskptr, docisaptr) && documentarg(docisaptr));
 }
 
 bool getretrievedocvspan(typetask *taskptr, typeisa *docisaptr) {
@@ -169,22 +170,21 @@ bool getxaccount(typetask *taskptr, typeisa *accountptr) {
     return (TRUE);
 }
 
-/* REVIEW(c17): the tumbler is not checked to be an I-address of a node
-   or an account: "38~2.5~" creates the node 0.0.5 (a displacement), and
-   a document's or an atom's address is accepted too, so that documents
-   made under it (by an XACCOUNT to it) get addresses with more than three
-   zeros. */
+/* Fixed: the tumbler was not checked to be an I-address of a node or an
+   account: "38~2.5~" created the node 0.0.5 (a displacement), and a
+   document's or an atom's address was accepted too, so that documents
+   made under it (by an XACCOUNT to it) got addresses with more than three
+   zeros.  accountarg() refuses them (code 1). */
 bool getcreatenode_or_account(typetask *taskptr, tumbler *tp) {
     logstuff = TRUE;
     if (interfaceinput)
         fprintf(interfaceinput, "%d~", CREATENODE_OR_ACCOUNT);
-    /* REVIEW(c17): the getisa() result is ignored, so a request
-       without (or with a malformed) tumbler is carried out on what was
-       parsed of it: "38~" alone creates the node 0.0 and answers
-       "38~0.0~" instead of failing.  (A relative address that cannot be
-       resolved is refused, but the node is still made, under 0.) */
-    getisa(taskptr, tp);
-    return (TRUE);
+    /* Fixed: the getisa() result was ignored, so a request without (or
+       with a malformed) tumbler was carried out on what was parsed of it:
+       "38~" alone created the node 0.0 and answered "38~0.0~" instead of
+       failing.  (A relative address that could not be resolved was
+       refused, but the node was still made, under 0.) */
+    return (getisa(taskptr, tp) && accountarg(tp));
 }
 
 void logaccount(tumbler *tp) {
@@ -198,9 +198,10 @@ int getclose(typetask *taskptr, tumbler *tp) {
     logstuff = TRUE;
     if (interfaceinput)
         fprintf(interfaceinput, "%d~", CLOSE);
-    /* REVIEW(c17): as in getcreatenode_or_account(): the getisa() result
-       is ignored, so "36~" alone is a CLOSE of document 0, answered "36~"
-       (doclose() succeeds for a document that is not open, too). */
+    /* REVIEW(c17): the getisa() result is ignored (as it was in
+       getcreatenode_or_account()), so "36~" alone is a CLOSE of document 0,
+       answered "36~" (doclose() succeeds for a document that is not open,
+       too). */
     getisa(taskptr, tp);
     return (TRUE);
 }
@@ -226,11 +227,5 @@ int getopen(typetask *taskptr, tumbler *tp, INT *typep, INT *modep)
 /* BASE: the new base address -- an I-address, which may itself be relative
    to the current base (getisa()) -- or 0 to clear it. */
 bool getbase(typetask *taskptr, tumbler *baseptr) {
-    if (!getisa(taskptr, baseptr))
-        return (FALSE);
-    if (!iszerotumbler(baseptr) && (baseptr->exp != 0 || baseptr->sign)) {
-        xu_refuse(XU_EINPUT, "BASE: a base address is an I-address (no leading zeros)");
-        return (FALSE);
-    }
-    return (TRUE);
+    return (getisa(taskptr, baseptr)); /* an I-address (iaddressarg()) */
 }

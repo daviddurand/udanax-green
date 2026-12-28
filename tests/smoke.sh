@@ -245,14 +245,18 @@ fi
 
 # --- xumain: document 0, and printing a deep address -------------------------
 # Retrieve (5) from document 0 must fail, not abort (xumain prints the
-# code, its name and the message).  Then insert at a
-# V-address with 12 leading zeros and show the document's vspan (14):
-# printing it used to recurse forever (put.c).
+# code, its name and the message).  Then print a tumbler with more than 10
+# leading zeros, which used to recurse forever (put.c): make the account
+# 1.1.1.1.1.1.1.0.1 (38, 34), a document in it (11) with text (0), a link
+# (27) from and to I-spans of that text -- their widths have 13 leading
+# zeros -- and follow it (18).
 mkdir "$TMP/xumain2" && cd "$TMP/xumain2" || exit 1
-out=$(printf '11\n5\ny\nn\n0\ny\n1.1\n0.13\nn\nn\n0\nhello\n\n1.1.0.1.0.1\n0.0.0.0.0.0.0.0.0.0.0.0.1\n14\n1.1.0.1.0.1\n16\n' |
-    with_timeout 10 "$BUILD_DIR/xumain" 2>&1)
+a=1.1.1.1.1.1.1.0.1
+w=0.0.0.0.0.0.0.0.0.0.0.0.0.2
+out=$(printf '11\n5\ny\nn\n0\ny\n1.1\n0.13\nn\nn\n38\n%s\n34\n%s\n11\n0\nhello\n\n%s.0.1\n1.1\n27\n%s.0.1\ny\ny\n%s.0.1.0.1.1\n%s\nn\ny\ny\n%s.0.1.0.1.3\n%s\nn\nn\n18\n%s.0.1.0.2.1\n1\n16\n' \
+    $a $a $a $a $a $w $a $w $a | with_timeout 10 "$BUILD_DIR/xumain" 2>&1)
 if echo "$out" | grep -q '? 7 (failed): RETRIEVEV failed' &&
-    echo "$out" | grep -q 'span address: <-12:1\.' && echo "$out" | grep -q 'Good Bye'; then
+    echo "$out" | grep -q 'span width: <-13:2\.' && echo "$out" | grep -q 'Good Bye'; then
     pass "xumain fails a retrieve from document 0 and prints a deep address"
 else
     fail "xumain document 0 / deep address"

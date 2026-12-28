@@ -24,13 +24,13 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Server robustness / security | 22 |
-| Error handling / crash consistency | 12 |
+| Server robustness / security | 16 |
+| Error handling / crash consistency | 9 |
 | Undefined arithmetic | 1 |
 | Informational (not bugs) | 1 |
-| **Total** | **36** |
+| **Total** | **27** |
 
-## Server robustness / security (22)
+## Server robustness / security (16)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
@@ -40,35 +40,26 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/bed.c:226` -- the reply is written with blocking stdio (here, and whenever the BUFSIZ buffer fills as dorequest() writes it): a client that stops reading its replies hangs the whole daemon, for every user, once its socket's send bu...
 - `src/bed.c:250` -- this handler calls stdio, close() and exit(), which (apart from close()) are not async-signal-safe; it can corrupt state if the signal arrives in the middle of a malloc.
 - `src/bert.c:290` -- -- nothing checks that the document exists: an OPEN of any tumbler (a document never made, a node, 0) succeeds and is recorded in bert until CLOSE, so a client can fill bert with entries for nothing.
-- `src/do1.c:251` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
-- `src/do2.c:109` -- INSERT and COPY accept any V-address: nothing checks that it is a V-position subspace.position (docs/tumblers.md section 2.2), so text is inserted at 0.1, at 1.1.1 or at a position with leading zeros (a smoke test ins...
-- `src/get1fe.c:172` -- the tumbler is not checked to be an I-address of a node or an account: "38~2.5~" creates the node 0.0.5 (a displacement), and a document's or an atom's address is accepted too, so that documents made under it (by an X...
-- `src/get1fe.c:181` -- the getisa() result is ignored, so a request without (or with a malformed) tumbler is carried out on what was parsed of it: "38~" alone creates the node 0.0 and answers "38~0.0~" instead of failing.
-- `src/get1fe.c:201` -- as in getcreatenode_or_account(): the getisa() result is ignored, so "36~" alone is a CLOSE of document 0, answered "36~" (doclose() succeeds for a document that is not open, too).
+- `src/do1.c:250` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
+- `src/get1fe.c:201` -- the getisa() result is ignored (as it was in getcreatenode_or_account()), so "36~" alone is a CLOSE of document 0, answered "36~" (doclose() succeeds for a document that is not open, too).
 - `src/get2fe.c:41` -- -- stripping bit 7 silently corrupts any 8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice).
-- `src/get2fe.c:137` -- the tumbler is not checked to be well formed: a first digit 0 ("0.0.5~" is exponent 0 with the digits 0.5) leaves mantissa[0] == 0, which iszerotumbler() takes for zero although other digits follow, so the argument is...
-- `src/get2fe.c:316` -- the span's tumblers are not checked for their kinds (docs/tumblers.md section 2): a V-span may start at a V-address with zero digits (1.0.1) and an I-span at an address with adjacent zeros (1.1.0.0.1); they are used a...
-- `src/get2fe.c:441` -- any tumbler is accepted as an account. XACCOUNT with a document's address (1.1.0.1.0.1) makes the next new document 1.1.0.1.0.1.0.1 -- the prefix of that document's text atoms -- and text inserted into it gets address...
 - `src/socketbe.c:141` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
 - `src/socketbe.c:154` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
 - `src/socketbe.c:261` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
 - `src/socketbe.c:282` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (XACCOUNT, new_players()) is taken as is, so anyone who can reach the port can act as any account -...
 - `src/socketbe.c:309` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
-- `src/tumble.c:683` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
+- `src/tumble.c:833` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:104` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (12)
+## Error handling / crash consistency (9)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
 - `src/corediskin.c:57` -- nothing on this read path knows where the node ends: no field read here, in hgetwiddsp(), hgetapex() or hgetinfo() is checked against the end of the block (a text length only against GRANTEXTLENGTH), so a corrupt node...
 - `src/corediskin.c:94` -- a negative son count from a corrupt enf.enf passes this check: functionintof() decodes five-byte humbers up to 2^32 - 2, which humberput() never writes (it stops at 2^31 - 1), and with 32-bit INT a value of 2^31 or mo...
-- `src/do1.c:90` -- a client can abort the backend with one COPY: a span whose address arithmetic overflows (e.g. width 16.1~, a displacement beyond NPLACES digits) reaches tumbleradd()'s xu_fail() while the span is inserted, and COPY ha...
-- `src/do1.c:145` -- as in docopy(): a span whose arithmetic overflows (width 16.1~) aborts the backend from deletevspanpm(); DELETEVSPAN has no read phase (docs/TODO.md item 3).
-- `src/do1.c:164` -- an endset span whose arithmetic overflows (width 16.1~) is found only by specset2sporglset(), after createorglingranf() has entered the change phase, so the xu_fail() aborts the backend instead of being answered with ...
-- `src/do1.c:265` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
-- `src/get1fe.c:217` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
-- `src/get2.c:175` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
+- `src/do1.c:264` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
+- `src/get1fe.c:218` -- parse failures are ignored, and a valid open with type NOBERTREQUIRED is reported as a failure, so doopen()'s NOBERTREQUIRED case is unreachable from the FEBE front end.  type and mode are otherwise unvalidated client...
+- `src/get2.c:181` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/granf2.c:80` -- a client can abort the backend by inserting text into a document whose address has more than NPLACES - 3 digits: the text's I-address doc.0.1.N does not fit, and findisatoinsertmolecule()'s tumblerincrement() calls xu...
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
 - `src/spanf1.c:20` -- the spanfilade key is spantype.isa, one digit longer than the document's address, so a document of NPLACES digits can hold no content: prefixtumbler() calls xu_fail(XU_EOVERFLOW), always in a change phase, so the back...
@@ -78,7 +69,7 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 
 Signed overflow or invalid shifts.
 
-- `src/get2fe.c:213` -- no overflow check, here or in getnumber() and getrequest(): a client that sends more digits than an INT holds causes signed overflow (undefined behaviour; in practice the number wraps, so a huge tumbler digit, count o...
+- `src/get2fe.c:220` -- no overflow check, here or in getnumber() and getrequest(): a client that sends more digits than an INT holds causes signed overflow (undefined behaviour; in practice the number wraps, so a huge tumbler digit, count o...
 
 ## Informational (not bugs) (1)
 

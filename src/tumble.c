@@ -311,6 +311,43 @@ bool isvalidspankey(tumbler *t) {
     return (isvalidiaddress(&rest));
 }
 
+/*
+ * iaddressfields(t) -- the number of fields of an I-address: its zero
+ * digits (separators) plus one, so 1 for a node (1.1), 2 for an account
+ * (1.1.0.1), 3 for a document (1.1.0.1.0.1) and 4 for an atom; 0 for zero.
+ * Kinds: IA -> count (meaningless for other kinds).
+ */
+INT iaddressfields(tumbler *t) {
+    bool adjacent;
+
+    if (iszerotumbler(t))
+        return (0);
+    return (zerodigits(t, &adjacent) + 1);
+}
+
+/*
+ * tumbleraddfits(a, d) -- whether tumbleradd(a, d) has a result, i.e. does
+ * not fail with XU_EOVERFLOW: d's digits fit after a's digits above d's
+ * level (docs/tumblers.md section 4) and the digit sum fits in a tdigit.
+ * Kinds: P, D (or D, D), neither negative.  For checking client spans
+ * before anything is computed with them (spanarg(), task.c).
+ */
+bool tumbleraddfits(tumbler *aptr, tumbler *dptr) {
+    INT i, temp;
+
+    assert(!aptr->sign && !dptr->sign);
+    if (iszerotumbler(aptr) || iszerotumbler(dptr) || aptr->exp < dptr->exp)
+        return (TRUE);            /* the result is one of them */
+    temp = aptr->exp - dptr->exp; /* d's first digit adds to a's digit temp */
+    if (temp >= NPLACES)
+        return (FALSE);
+    for (i = NPLACES - temp; i < NPLACES; ++i) {
+        if (dptr->mantissa[i] != 0)
+            return (FALSE);
+    }
+    return (aptr->mantissa[temp] <= (tdigit)-1 - dptr->mantissa[0]);
+}
+
 /* tumblercheckptr() without the abort (for printing; see put.c). */
 /*
  * tumblerisvalid(t) -- tumblerwellformed() without messages or abort.
