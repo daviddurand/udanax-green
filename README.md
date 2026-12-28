@@ -130,6 +130,10 @@ appends a transcript of the protocol traffic to LOGFILE (`fe:` sections are
 what the front end sent, `be:` sections the replies; the daemon labels each
 request with its user number).
 
+`xumain` prompts for a request number, then for each argument in turn;
+`?` or `help` at the prompt lists the requests it has, with a line on
+what each does.
+
 `backenddaemon`: a front end's first line names how it wants to
 talk: `SOCKET` (use the TCP connection) or a device such as a tty.  A device
 is accepted only if it is exactly the `-d DEVICE` given at startup; anything
@@ -152,7 +156,8 @@ a message for people (`16:?6~no request 99`).  The debugging requests
 (SETDEBUG, SHOWENFILADES, ...) are xumain's only.  The daemon's login
 (`XACCOUNT`, `34~`, before the handshake) is a framed request too, with no
 reply.  `docs/protocol.md` describes the protocol, the request cycle, errors
-and the daemon in full; the rest of protocol 2 (8-bit text, checked
+and the daemon in full, and `docs/operations.md` lists the requests, each
+with its arguments, its reply and an example; the rest of protocol 2 (8-bit text, checked
 numbers, the login after the handshake) is planned in
 `docs/design/protocol-2.md`.
 
@@ -223,13 +228,16 @@ instead of a block (1: never).
     tests/unit/        data-driven unit tests (`make unit`, also run by
                        `make check`; see tests/unit/README.md)
     .clang-format      formatting rules (`make format`)
-    tools/             known_bugs.py (`make known-bugs`), comments-only.sh
+    tools/             known_bugs.py (`make known-bugs`), operations.py
+                       (`make operations`), comments-only.sh
                        (proof of comment-only commits), testgen/ (generators
                        of three engine-test data files)
     docs/              what exists: tumblers.md (tumbler model),
                        algorithms.md (enfilades and operations), storage.md
                        (disk store, crum memory), protocol.md (FEBE, request
-                       cycle, daemon); KNOWN_BUGS.md (generated), TODO.md
+                       cycle, daemon), operations.md (the requests, with
+                       examples; partly generated); KNOWN_BUGS.md
+                       (generated), TODO.md
                        (planned work), PLAN.md (the order), NOTES.md
                        (observations, open questions)
     docs/design/       designs for work not yet built (protocol 2, the

@@ -65,20 +65,17 @@ There are no request ids: replies come in the order of the requests, one
 request at a time per connection.  (TODO 50 makes text 8-bit clean and
 checks numbers.)
 
-**The requests** (`headers/requests.h`, table in `src/init.c`): the editing
-and retrieval requests (INSERT 0, RETRIEVEDOCVSPANSET 1, COPY 2,
-REARRANGE 3, RETRIEVEV 5, SHOWRELATIONOF2VERSIONS 10, CREATENEWDOCUMENT 11,
-DELETEVSPAN 12, CREATENEWVERSION 13, RETRIEVEDOCVSPAN 14, QUIT 16,
-FOLLOWLINK 18, FINDDOCSCONTAINING 22, CREATELINK 27, RETRIEVEENDSETS 28,
-FINDNUMOFLINKSFROMTOTHREE 29, FINDLINKSFROMTOTHREE 30,
-FINDNEXTNLINKSFROMTOTHREE 31, XACCOUNT 34, OPEN 35, CLOSE 36,
-CREATENODE_OR_ACCOUNT 38).  Every other number is answered with code 6, a
+**The requests** (`headers/requests.h`; names, summaries and which front
+ends have them in `requestinfo[]`, `src/init.c`): the editing and
+retrieval requests, listed with their arguments, replies and an example
+each in `docs/operations.md`.  Every other number is answered with code 6, a
 request that is not a number and the empty request `0:` with code 1.  The
 debugging requests
 (SETDEBUG 15, SHOWENFILADES 17, EXAMINE 20, DUMPGRANFWIDS 23, IOINFO 25,
 SETMAXIMUMSETUPSIZE 32) prompt for and read their answers on xumain's
 terminal, so only xumain has them (`src/xumain.c`); over FEBE they are
-unknown requests (code 6).
+unknown requests (code 6).  `?` or `help` at xumain's prompt lists the
+requests it has (`src/get2.c`), from the same table.
 
 ## 2. The front ends and the request cycle
 
