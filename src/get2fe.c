@@ -498,8 +498,9 @@ bool validrequest(typetask *taskptr, typerequest request) {
    1.1.0.1.0.1.0.1 -- the prefix of that document's text atoms -- and text
    inserted into it got addresses with four zeros (1.1.0.1.0.1.0.1.0.1.1),
    which are not I-addresses (docs/tumblers.md section 2.1); a
-   displacement (0.0.5) was accepted too.  accountarg() refuses them. */
+   displacement (0.0.5) was accepted too.  loginaccountarg() refuses
+   them. */
 bool validaccount(typetask *taskptr, typeisa *accountptr) {
     (void)taskptr;
-    return (accountarg(accountptr));
+    return (loginaccountarg(accountptr));
 }

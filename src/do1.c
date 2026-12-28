@@ -238,7 +238,6 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
     typeorgl docorgl;
     typevspanset vspanset, vspan;
     typevspec vspec;
-    tumbler newtp; /* for internal open */
 
     /* ECH 7-13 introduced test for ownership to do right thing for explicit creation
      of new version of someone else's document */
@@ -262,28 +261,15 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
     if (!isemptyorgl(docorgl))
         (void)retrievevspansetpm(taskptr, docorgl, &vspanset);
 
-    /* BERTMODEONLY to prevent recursive createnewversions */
-    if (!doopen(taskptr, newisaptr, &newtp, WRITEBERT, BERTMODEONLY, user)) {
-#if DEBUG_FEBE
-        fprintf(stderr, "\nisaptr-> ");
-        dumptumbler(isaptr);
-        fprintf(stderr, "\nwheretoputit-> ");
-        dumptumbler(wheretoputit);
-        fprintf(stderr, "\nnewisaptr-> ");
-        dumptumbler(newisaptr);
-        fprintf(stderr, "\nnewtp: ");
-        dumptumbler(&newtp);
-#endif
-        /* REVIEW(c17): this gerror() is reachable from a client request
-           and aborts the backend: logged in as a node (XACCOUNT 1.1, which
-           getxaccount() accepts), the version goes under the node
-           (1.1.0.N), which isthisusersdocument() does not count as the
-           user's, so the WRITEBERT, BERTMODEONLY doopen() refuses it.  The
-           new orgl has already been inserted by then (docs/TODO.md item 3).
-           Also, the debugging output above prints newtp, which doopen()
-           leaves uninitialized when it fails. */
-        gerror("Couldn't do internal doopen for new doc in docreatenewversion\n");
-    }
+    /* Fixed: the new version was opened for writing (doopen(),
+       BERTMODEONLY) around the copy, and closed after it, and a refusal
+       was a gerror() a client could reach: logged in as a node (XACCOUNT
+       1.1, which was accepted), the version went under the node (1.1.0.N),
+       which isthisusersdocument() does not count as the user's, so the
+       open was refused and the backend aborted.  XACCOUNT takes only an
+       account now (loginaccountarg(), task.c), and the open is gone: the
+       copy needs none (docopyinternal() looks the version up with
+       NOBERTREQUIRED), and the open left nothing behind once closed. */
     /* Fixed: the whole V extent of the original was copied as one span,
        laid out from 1.1, so the references of a document's links (at 2.x)
        ended up in the version's text subspace, right after the text.  Each
@@ -301,7 +287,6 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
         vspec.vspanset = &one;
         docopyinternal(taskptr, newisaptr, &one.stream, (typespecset)&vspec);
     }
-    doclose(newisaptr, user);
 
     return (TRUE);
 }

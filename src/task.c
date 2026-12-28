@@ -97,6 +97,24 @@ bool accountarg(tumbler *t) {
     return (FALSE);
 }
 
+/* loginaccountarg(t) -- the account of XACCOUNT (the session's account,
+   the daemon's login): exactly two fields, node.0.account, so that the
+   documents made under it are node.0.account.0.N.
+   Fixed: a node (one field, 1.1) was accepted: the documents made under
+   it got account-shaped addresses (1.1.0.N), which isthisusersdocument()
+   does not count as the user's, so CREATENEWVERSION's internal open of
+   the new version was refused and the backend aborted (docreatenewversion(),
+   do1.c).  It is refused (code 1); CREATENODE_OR_ACCOUNT still takes a
+   node. */
+bool loginaccountarg(tumbler *t) {
+    if (!iaddressarg(t))
+        return (FALSE);
+    if (iaddressfields(t) == 2)
+        return (TRUE);
+    xu_refuse(XU_EINPUT, "not the address of an account (node.0.account)");
+    return (FALSE);
+}
+
 /* documentarg(t) -- a document that a request makes new addresses under
    (INSERT: text atoms, CREATELINK: link atoms, CREATENEWVERSION: the
    version): an I-address of at most three fields (node.0.account.0.doc),

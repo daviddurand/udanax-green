@@ -24,11 +24,11 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Server robustness / security | 12 |
+| Server robustness / security | 11 |
 | Error handling / crash consistency | 8 |
-| **Total** | **20** |
+| **Total** | **19** |
 
-## Server robustness / security (12)
+## Server robustness / security (11)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
@@ -37,7 +37,6 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/bed.c:177` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
 - `src/bed.c:222` -- the reply is written with blocking stdio (here, and whenever the BUFSIZ buffer fills as dorequest() writes it): a client that stops reading its replies hangs the whole daemon, for every user, once its socket's send bu...
 - `src/bed.c:252` -- this handler calls stdio, close() and exit(), which (apart from close()) are not async-signal-safe; it can corrupt state if the signal arrives in the middle of a malloc.
-- `src/do1.c:277` -- this gerror() is reachable from a client request and aborts the backend: logged in as a node (XACCOUNT 1.1, which getxaccount() accepts), the version goes under the node (1.1.0.N), which isthisusersdocument() does not...
 - `src/socketbe.c:131` -- blocking read from an unauthenticated new connection inside the single-threaded server: a client that connects and sends no handshake hangs every other user.
 - `src/socketbe.c:175` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
 - `src/socketbe.c:196` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the port can act as any accou...
@@ -52,7 +51,7 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/bert.c:339` -- a CLOSE of a document this connection does not have open succeeds ("36~"), so a client that closes the wrong document, or one twice, is not told; it should fail as not permitted (code 5, TODO 3).
 - `src/corediskin.c:57` -- nothing on this read path knows where the node ends: no field read here, in hgetwiddsp(), hgetapex() or hgetinfo() is checked against the end of the block (a text length only against GRANTEXTLENGTH), so a corrupt node...
 - `src/do1.c:97` -- nothing bounds the V-positions an insertion makes: a COPY at 1.2147483647 of an I-span 2147483640 wide (or one that shifts content already in the subspace past XU_INT_MAX; INSERT and the endsets of CREATELINK likewise...
-- `src/do1.c:292` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
+- `src/do1.c:278` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get2.c:181` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
 - `src/spanf1.c:20` -- the spanfilade key is spantype.isa, one digit longer than the document's address, so a document of NPLACES digits can hold no content: prefixtumbler() calls xu_fail(XU_EOVERFLOW), always in a change phase, so the back...

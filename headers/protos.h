@@ -600,6 +600,7 @@ void setbase(typetask *taskptr, tumbler *baseptr);
 bool resolverelative(typetask *taskptr, tumbler *tailptr, tumbler *resultptr);
 bool iaddressarg(tumbler *t);
 bool accountarg(tumbler *t);
+bool loginaccountarg(tumbler *t);
 bool documentarg(tumbler *t);
 bool openarg(INT type, INT mode);
 bool vpositionarg(tumbler *t);

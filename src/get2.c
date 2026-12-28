@@ -222,7 +222,7 @@ bool validrequest(typetask *taskptr, typerequest request) {
 
 bool validaccount(typetask *taskptr, typeisa *accountptr) {
     (void)taskptr;
-    return (accountarg(accountptr));
+    return (loginaccountarg(accountptr));
 }
 
 bool getspecset(typetask *taskptr, typespecset *specsetptr) {
