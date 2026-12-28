@@ -246,18 +246,15 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
          duplicates the behavior of docreatenewdocument */
         makehint(ACCOUNT, DOCUMENT, 0, wheretoputit, &hint);
     }
-    /* REVIEW(c17): the original is looked up (findorgl() below) only after
-       the new orgl has been allocated: a version of another account's
-       document that does not exist fails (code 7) but leaves a new, empty
-       document under the requester's account, checkpointed.  (A version of
-       one's own missing document fails before any change: the hint is the
-       document itself, and createorglingranf() finds nothing there.) */
+    /* Fixed: the original was looked up only after the new orgl had been
+       allocated, so a version of another account's document that did not
+       exist failed but left a new, empty document under the requester's
+       account (checkpointed).  It is looked up first. */
+    if (!findorgl(taskptr, granf, isaptr, &docorgl, NOBERTREQUIRED))
+        return FALSE;
     if (!createorglingranf(taskptr, granf, &hint, newisaptr)) {
         return (FALSE);
     }
-
-    if (!findorgl(taskptr, granf, isaptr, &docorgl, NOBERTREQUIRED))
-        return FALSE;
     vspanset = NULL;
     if (!isemptyorgl(docorgl))
         (void)retrievevspansetpm(taskptr, docorgl, &vspanset);
