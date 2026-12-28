@@ -249,7 +249,7 @@ into Xanadu's directory, never referenced in place.
     recorded in the slot (`docs/design/large-data.md` section 2, decision 9).
     Keep `docs/tumblers.md` and the contracts in `src/tumble.c` and
     `src/tumbleari.c` in sync.  Changes the format.
-43. **Content outside the trees** (after 42 and protocol 2's requests, item 50):
+43. **Content outside the trees** (after 42):
     granfilade text crums become extent crums holding a stream address
     instead of the bytes; a segment table (a copy-on-write structure in
     `enf.enf`, committed by the checkpoint) maps stream addresses to
@@ -276,8 +276,8 @@ into Xanadu's directory, never referenced in place.
     granfilade leaf, one POOM leaf and one spanfilade entry for the whole
     file.
 46. **8-bit content**: bytes as atoms for UTF-8 text and binary data
-    alike.  The protocol side, 8-bit clean text (the `REVIEW` note at
-    `src/get2fe.c:40`), is item 50.  Content types (an optional
+    alike.  The protocol side, 8-bit clean text, is built: FEBE stores and
+    returns any bytes as sent (`docs/protocol.md` section 1).  Content types (an optional
     per-document "this is UTF-8" flag or the like) are set aside for now
     (2026-12-27); clients must not cut a UTF-8 sequence.
 47. **Deleting content from a permanent store** (legal takedowns, privacy
@@ -313,25 +313,9 @@ into Xanadu's directory, never referenced in place.
 
 The protocol's design is in `docs/design/protocol-2.md`: FEBE evolves
 in place to protocol 2 (a new protocol was considered and not chosen).
-
-50. **Protocol 2, requests**: text 8-bit clean (the
-    `get2fe.c` bit-7 note); numbers checked, an overflow is bad input (the
-    `get2fe.c` overflow note); the daemon's login after the handshake, as
-    an ordinary XACCOUNT request with a reply (the `socketbe.c`
-    unchecked-`getrequest()` note), and decide with the user whether the
-    device line (`SOCKET` / `-d DEVICE`) stays; the argument checks of
-    OPEN and CLOSE (the `get1fe.c` notes), and
-    whether OPEN checks that the document exists (the `bert.c` note).  Updates `README.md`'s protocol summary and
-    `docs/protocol.md` section 1.  Tests: 8-bit text round trip; overflowed
-    numbers, counts and text lengths fail with code 1; the login
-    sequence in the daemon tests; OPEN with NOBERTREQUIRED; CLOSE without
-    a tumbler fails.
-    The large-data work (`docs/design/large-data.md`, items 42-49) needs from
-    protocol 2: 64-bit numbers (item 42: the overflow check is then at
-    2^64); no per-element text limit once text is out of the granfilade
-    (item 43; today `GRANTEXTLENGTH`); uploads streamed into a segment
-    (item 15's note) and streamed replies for large retrievals.  The
-    8-bit clean text here is item 46's protocol side.
+Protocol 2's handshake, framing, failure replies and requests are built
+(`docs/protocol.md` section 1); its items still open are in the Daemon
+section and items 3, 4 and 19.
 
 ## Storage management
 

@@ -57,9 +57,9 @@ does not grow with text size: one insert gets one I-span, one POOM entry.
 Only `insert.c`, `credel.c`, `granf2.c`, `context.c`, `corediskin.c`,
 `corediskout.c` and `test.c` touch the text bytes.
 
-**Content is 7-bit text.**  FEBE strips bit 7 (`REVIEW` note at
-`src/get2fe.c:40`); there is no binary content.  Protocol 2
-(`docs/design/protocol-2.md` section 2, TODO 50) makes text 8-bit clean.
+**Content is bytes.**  FEBE's text is 8-bit clean (`docs/protocol.md`
+section 1), so any bytes can be stored; there are no content types to
+tell UTF-8 text from binary data (TODO 46).
 
 **One file.**  `enf.enf` cannot be split over files or devices, and free
 blocks inside it are not given back to the file system (TODO 37 mentions
@@ -282,8 +282,8 @@ once.
 
 ## 4. Issues to settle
 
-1. **The protocol comes first.**  8-bit content needs protocol 2's
-   8-bit clean text (TODO 50); large imports need uploads streamed into a
+1. **The protocol comes first.**  Protocol 2's text is 8-bit clean
+   (built); large imports need uploads streamed into a
    segment without holding them in memory, although the planned daemon
    runs a request only when its whole frame is there (TODO 15); large
    retrievals need streamed replies; numbers need 64 bits.
@@ -322,7 +322,7 @@ once.
 
 ## 5. Order (draft)
 
-64-bit humbers (TODO 42); protocol 2's requests (TODO 50) and streaming;
+64-bit humbers (TODO 42); streaming in the protocol;
 content outside the trees (TODO 43), with the segment table, the orphan
 sweep and crash injection; 8-bit content (TODO 46) then falls out;
 imports (TODO 45); segment rewrites -- sealing, compression, merging,

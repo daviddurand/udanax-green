@@ -247,7 +247,8 @@ end
 scenario XACCOUNT
     # args: account
     # reply: no results; later requests act for that account (new documents
-    #   go in it).  The daemon's login is an XACCOUNT request.
+    #   go in it).  The daemon's login is an XACCOUNT request, the first
+    #   after the handshake.
     # given: account 1.1.0.2 created (CREATENODE_OR_ACCOUNT)
     init
     febe 38~0.1.1.0.2~ 38~0.1.1.0.2~
@@ -258,9 +259,11 @@ scenario XACCOUNT
 end
 
 scenario OPEN
-    # args: document, type (1 read, 2 write), mode: what to do if it is
-    #   already open in a way that conflicts (written, or for writing) --
-    #   1 fail, 2 open a new version instead; 3 always open a new version
+    # args: document (one that exists, or code 4), type (0 none: nothing
+    #   is recorded, 1 read, 2 write), mode: what to do if it is already
+    #   open in a way that conflicts (written, or for writing) -- 1 fail,
+    #   2 open a new version instead; 3 always open a new version (sent
+    #   for type 0 too, which does not use it)
     # reply: the document opened (the new version's address for modes 2
     #   and 3)
     # given: D1 created

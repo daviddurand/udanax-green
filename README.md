@@ -129,7 +129,7 @@ exist.  `docs/storage.md` describes the disk store and crum memory.
 | `backenddaemon` | `bed.c`, `socketbe.c` | FEBE                     | TCP (port 55146, or `daemon.port`, see Configuration) |
 | `xumain`        | `xumain.c`   | `get1.c get2.c put.c` (human-readable) | terminal       |
 
-`backend [-l LOGFILE]` and `backenddaemon [-d DEVICE] [-l LOGFILE]`: `-l`
+`backend [-l LOGFILE]` and `backenddaemon [-l LOGFILE]`: `-l`
 appends a transcript of the protocol traffic to LOGFILE (`fe:` sections are
 what the front end sent, `be:` sections the replies; the daemon labels each
 request with its user number).
@@ -138,13 +138,8 @@ request with its user number).
 `?` or `help` at the prompt lists the requests it has, with a line on
 what each does.
 
-`backenddaemon`: a front end's first line names how it wants to
-talk: `SOCKET` (use the TCP connection) or a device such as a tty.  A device
-is accepted only if it is exactly the `-d DEVICE` given at startup; anything
-else is refused and the client disconnected.
-
-FEBE (protocol 2): after the handshake -- the front end sends a newline
-and `P2~`, the backend answers `\nP2~` -- every request is sent as its
+FEBE (protocol 2): after the handshake -- the front end sends a line,
+newlines and `P2~`, the backend answers `\nP2~` -- every request is sent as its
 length in bytes, a colon and the request itself: `3:11~` creates a
 document.  Newlines between requests are ignored.  The backend reads a whole
 request before parsing it and discards whatever the request's handler does
@@ -155,7 +150,8 @@ request gets exactly one reply, sent once the request is over (and its
 change durable) and framed the same way: its results
 (`17:11~0.1.1.0.1.0.1~`), or, if it failed, `?CODE~MESSAGE` -- a number
 saying what kind of failure (1 bad input, 2 tumbler overflow, 3 limit,
-6 unknown request, 7 not classified yet; `docs/protocol.md` section 1) and
+4 not found, 5 not permitted, 6 unknown request, 7 not classified yet;
+`docs/protocol.md` section 1) and
 a message for people (`16:?6~no request 99`).  The debugging requests
 (SETDEBUG, SHOWENFILADES, ...) are xumain's only.  An I-address argument
 (a document, link or account) may be given relative to the session's base
@@ -165,13 +161,14 @@ BASE (`37~`) sets, clears or reports the base, and replies are always in
 full.  Every tumbler argument must be of its kind (an I-address, an
 account, a two-digit V-position to insert at, a span that ends at a point
 of its space; `docs/tumblers.md` section 7.2), or the request fails with
-code 1.  The daemon's login
-(`XACCOUNT`, `34~`, before the handshake) is a framed request too, with no
-reply.  `docs/protocol.md` describes the protocol, the request cycle, errors
-and the daemon in full, and `docs/operations.md` lists the requests, each
-with its arguments, its reply and an example; the rest of protocol 2 (8-bit text, checked
-numbers, the login after the handshake) is planned in
-`docs/design/protocol-2.md`.
+code 1.  Text is 8-bit clean (any bytes, counted); the rest of the
+syntax is ASCII, and a number above `XU_INT_MAX` is bad input (code 1).
+In `backenddaemon` a connection's first request after the handshake is
+its login, an XACCOUNT (`34~0.1.1.0.1~`, answered `34~`); anything else,
+or an account that is refused, gets a failure reply and the connection is
+closed.  `docs/protocol.md` describes the protocol, the request cycle,
+errors and the daemon in full, and `docs/operations.md` lists the
+requests, each with its arguments, its reply and an example.
 
 All other files in `src/` are the engine proper and are linked into every
 program.  Each program reads and writes `enf.enf` (and some log files) in the

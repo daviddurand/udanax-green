@@ -4,10 +4,11 @@ Behaviour of the front ends, the daemon and their configuration that has
 been changed; the current behaviour is in `docs/protocol.md`, the planned
 changes in `docs/design/protocol-2.md`.
 
-* **The daemon's device line.**  A front end's first line names how it
-  wants to talk: `SOCKET` or a device such as a tty.  Originally the
-  daemon opened whatever path the client sent; now a device is accepted
-  only if it is exactly the `-d DEVICE` given at startup.
+* **The daemon's device line.**  A front end's first line named how it
+  wanted to talk: `SOCKET` or a device such as a tty.  Originally the
+  daemon opened whatever path the client sent; later a device was accepted
+  only if it was exactly the `-d DEVICE` given at startup.  Dropped with
+  the login's move (protocol 2's requests, below).
 * **Settings** were read from `.backendrc`, which is no longer read; they
   are in `xanadu.toml` and `-o KEY=VALUE` (`README.md`, Configuration).
 * **Debugging output** was under `#ifndef DISTRIBUTION`; it is under
@@ -73,3 +74,34 @@ changes in `docs/design/protocol-2.md`.
   connection in the daemon, next to the account until TODO 52; the request
   log (TODO 4) has to record the base, since BASE changes nothing
   persistent (`docs/design/protocol-2.md` section 4).
+* **Protocol 2's requests** (2026-12-28, TODO 50).  Input bytes had bit
+  7 stripped (`readbyte()`), so text was 7-bit and 8-bit text silently
+  corrupted; numbers were not checked, so a number with more digits than
+  an `INT` holds wrapped (signed overflow); a text whose length ran past
+  the end of its request was padded with NULs.  The daemon's login came
+  before the handshake: a device line (`SOCKET`, or the `-d DEVICE` tty,
+  which the daemon then opened and talked over), then a framed XACCOUNT
+  whose `getrequest()` result was ignored, so any request was taken for
+  the login, and which got no reply.  OPEN ignored parse failures,
+  reported a valid NOBERTREQUIRED open as a failure, left type and mode to
+  `doopen()` (code 7) and opened any address, recording it in bert; CLOSE
+  ignored a missing tumbler.  The design (then
+  `docs/design/protocol-2.md` section 2): text 8-bit clean, tumblers and
+  numbers ASCII; an overflow is bad input (code 1); the login after the
+  handshake as an ordinary XACCOUNT answered like any other, a refused
+  account a failure reply and then the connection closed.  Decided with
+  the user while building it: the device line and `-d DEVICE` go, so the
+  daemon's handshake is `backend`'s; a first request other than XACCOUNT
+  is refused with code 5 (not permitted), an account that does not parse
+  or is not one with code 1, and either closes the connection (no
+  retry); numbers are bounded by `XU_INT_MAX`, the type the readers
+  produce (2^31 - 1, or 2^63 - 1 with `WORD_BITS=64`), until TODO 42
+  makes it 2^64 - 1; OPEN's mode is required and checked for every type,
+  NOBERTREQUIRED included; OPEN refuses an address with no orgl with code
+  4 (not found), for every type -- accounts and nodes have orgls and can
+  be opened; a text past the end of its request is refused (code 1).
+  What protocol 2 is still to give the large-data work
+  (`docs/design/large-data.md`): 64-bit numbers (TODO 42), no
+  per-element text limit once text is out of the granfilade (TODO 43),
+  uploads streamed into a segment (TODO 15's note) and streamed replies
+  for large retrievals.

@@ -39,12 +39,10 @@ static bool mightbeblocked = FALSE;
 
 static void usage(const char *progname) {
     fprintf(stderr,
-            "usage: %s [-c file] [-o key=value]... [-d device] [-l logfile]\n"
+            "usage: %s [-c file] [-o key=value]... [-l logfile]\n"
             "  -c file     read the settings from file (default: ./xanadu.toml if it\n"
             "              exists)\n"
             "  -o key=value  change one setting (repeatable); -o help lists them\n"
-            "  -d device   the one device (e.g. a tty) a front end may ask the\n"
-            "              daemon to talk over instead of its socket\n"
             "  -l logfile  append a transcript of the front-end/back-end protocol\n"
             "              traffic of all clients to logfile\n",
             progname);
@@ -67,7 +65,7 @@ int main(int argc, char *argv[]) {
     char *overrides[64];
 
     /* Parsed before stderr is redirected, so usage errors reach the user. */
-    while ((opt = getopt(argc, argv, "c:o:d:l:")) != -1) {
+    while ((opt = getopt(argc, argv, "c:o:l:")) != -1) {
         switch (opt) {
             case 'c':
                 settingsfile = optarg;
@@ -76,9 +74,6 @@ int main(int argc, char *argv[]) {
                 if (noverrides == (int)(sizeof(overrides) / sizeof(overrides[0])))
                     usage(argv[0]);
                 overrides[noverrides++] = optarg;
-                break;
-            case 'd':
-                alloweddevice = optarg;
                 break;
             case 'l':
                 transcript = openfebelog(optarg);
@@ -131,7 +126,7 @@ int main(int argc, char *argv[]) {
 
     if (n_players < 1) {
         mightbeblocked = TRUE;
-        new_players(player, &n_players, TRUE, &task); /* wait for fe to talk to */
+        new_players(player, &n_players, TRUE); /* wait for fe to talk to */
         mightbeblocked = FALSE;
     }
     for (;;) {
@@ -141,7 +136,7 @@ int main(int argc, char *argv[]) {
                whenever no client was connected -- the only checkpoint
                besides a clean exit.) */
             mightbeblocked = TRUE;
-            new_players(player, &n_players, TRUE, &task); /* wait for fe to talk to */
+            new_players(player, &n_players, TRUE); /* wait for fe to talk to */
             mightbeblocked = FALSE;
         }
         /* Fixed: an INT was used as an fd_set bitmask; see socketbe.c. */
@@ -174,6 +169,7 @@ int main(int argc, char *argv[]) {
                     task.account = player[user].account;
                     task.base = player[user].base;
                     task.hasbase = player[user].hasbase;
+                    task.loginrequired = !player[user].loggedin;
                     if (!tumblereq(&currentaccount, &task.account)) {
                         currentaccount = task.account;
                         logaccount(&task.account);
@@ -197,7 +193,7 @@ int main(int argc, char *argv[]) {
 
         leave(player, &n_players);
         mightbeblocked = TRUE;
-        new_players(player, &n_players, FALSE, &task);
+        new_players(player, &n_players, FALSE);
         mightbeblocked = FALSE;
     }
 }
@@ -229,6 +225,12 @@ void xanadu(typetask *taskptr) {
            every user, once its socket's send buffer is full. */
         sendresultoutput(taskptr);
         if (request == QUIT) {
+            player[user].wantsout = TRUE;
+        }
+        else if (!player[user].loggedin) {
+            /* The login (the connection's first request, XACCOUNT) was
+               refused, and its failure reply sent: close the connection. */
+            fprintf(stderr, "login refused for user %d: dropping it\n", user);
             player[user].wantsout = TRUE;
         }
         else if (ferror(taskptr->outp)) {

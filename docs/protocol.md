@@ -2,7 +2,7 @@
 
 How the front ends talk to the backend, how requests, replies and errors
 flow, and how the multi-user daemon works.  The changes agreed for them
-(the rest of protocol 2, the request log, the daemon's event loop) are
+(error statuses, the request log, the daemon's event loop) are
 designed in
 `docs/design/protocol-2.md`; the order of the work is in `docs/PLAN.md`,
 the detail of each step in `docs/TODO.md`; the bugs in this area are the
@@ -12,9 +12,14 @@ the detail of each step in `docs/TODO.md`; the bugs in this area are the
 ## 1. FEBE (protocol 2)
 
 FEBE ("front end / back end") is a text protocol from the 1980s, extended
-here with framing and failure codes.  Its syntax:
+here with framing and failure codes.  Its syntax is ASCII, apart from the
+bytes of text, which may be any bytes:
 
-* **Number**: decimal digits ending in `~` (or a newline): `11~`.
+* **Number**: decimal digits ending in `~` (or a newline): `11~`.  A
+  number is at most `XU_INT_MAX` (2^31 - 1, or 2^63 - 1 with
+  `WORD_BITS=64`): a larger one -- a tumbler's exponent or digit, a count,
+  a text length, a request number -- is bad input (code 1;
+  `appenddigit()`, `src/get2fe.c`).
 * **Tumbler**: the number of leading zero places, then `.digit` for each
   place, then `~`: `0.1.1.0.1.0.1~` is 1.1.0.1.0.1, `2.5~` is 0.0.5.
 * **Relative address**: an I-address argument (below) may instead be `+`,
@@ -27,7 +32,9 @@ here with framing and failure codes.  Its syntax:
 * **Spec set**: a count, then items: `s~` and a span (an I-span), or `v~`, a
   document tumbler and a span set (a V-spec).
 * **Text set**: a count, then items `tLENGTH~` followed by LENGTH bytes of
-  text (counted, not escaped).
+  text (counted, not escaped).  Text is 8-bit clean: the bytes, NUL and
+  bit 7 included, are stored and returned as sent.  A LENGTH that runs
+  past the end of the request is bad input (code 1).
 * **Request**: the request number, then its arguments, in the order given by
   the `get*()` functions of `src/get1fe.c`.
 * **Reply**: the request number again, then the results (`src/putfe.c`),
@@ -54,11 +61,11 @@ logs, never empty, with no syntax of its own (`3:99~` is answered
 
 | Code | Meaning | Produced by |
 |---|---|---|
-| 1 | bad input: malformed request, invalid argument | a request that does not start with a number, the empty request `0:`, a handler's `get*()` function that rejects the arguments (among them a tumbler of the wrong kind, below), `xu_fail(XU_EINPUT)` |
+| 1 | bad input: malformed request, invalid argument | a request that does not start with a number, the empty request `0:`, a number above `XU_INT_MAX`, a handler's `get*()` function that rejects the arguments (among them a tumbler of the wrong kind, below, and OPEN's type or mode out of range), `xu_fail(XU_EINPUT)` |
 | 2 | tumbler overflow: a result needs more than `NPLACES` digits | a span whose end needs more than `NPLACES` digits (`spanarg()`), `xu_fail()` in address arithmetic on the client's tumblers (read phase) |
 | 3 | limit: some other size or address-space limit | `memory.crum_max` reached while a retrieval reads nodes from disk |
-| 4 | not found: no such document, version or link | not produced yet (TODO 3) |
-| 5 | not permitted: not open, open in the wrong mode, another account's | not produced yet (TODO 3) |
+| 4 | not found: no such document, version or link | OPEN of an address that has no orgl (`myopen()`, `src/fns.c`); otherwise not produced yet (TODO 3) |
+| 5 | not permitted: not open, open in the wrong mode, another account's | a daemon connection's request before its login (`validrequest()`, section 2); otherwise not produced yet (TODO 3) |
 | 6 | unknown request | a request number that is not in the table (or is xumain's only) |
 | 7 | failed, not classified | a handler's `do*()` function that returns FALSE, until TODO 3 gives each such failure its code |
 
@@ -108,11 +115,20 @@ a V-span a V-position and a V-displacement whose sum is a V-position
 span whose end needs more than `NPLACES` digits is a tumbler overflow
 (code 2).
 
-**Limits of the format.**  Input bytes have bit 7 stripped
-(`readbyte()`), so text is 7-bit.  Numbers are not checked for overflow.
-There are no request ids: replies come in the order of the requests, one
-request at a time per connection.  (TODO 50 makes text 8-bit clean and
-checks numbers.)
+**OPEN and CLOSE.**  OPEN takes a document, a type (0 NOBERTREQUIRED:
+nothing is recorded, 1 READBERT, 2 WRITEBERT) and a mode (1 BERTMODEONLY,
+2 BERTMODECOPYIF, 3 BERTMODECOPY), the mode sent and checked for every
+type though type 0 does not use it (`openarg()`, `src/task.c`); one out of
+range is bad input (code 1).  The address must have an orgl in the
+granfilade (a document, or an account or node, which have one too), or
+OPEN fails with code 4 in its read phase.  CLOSE takes a document (code 1
+without one); it succeeds whether or not the document was open (a note
+in `docs/KNOWN_BUGS.md`).
+
+**Limits of the format.**  Numbers are bounded by `XU_INT_MAX` (TODO 42
+moves the bound to 2^64 - 1).  A text item holds at most `GRANTEXTLENGTH`
+bytes (`headers/diskformat.h`; TODO 43 removes the limit).  There are no request ids: replies
+come in the order of the requests, one request at a time per connection.
 
 **The requests** (`headers/requests.h`; names, summaries and which front
 ends have them in `requestinfo[]`, `src/init.c`): the editing and
@@ -131,7 +147,7 @@ requests it has (`src/get2.c`), from the same table.
 | Program | Main | Talks over | Account |
 |---|---|---|---|
 | `backend` | `be.c` | stdin / stdout | the default account |
-| `backenddaemon` | `bed.c`, `socketbe.c` | TCP, all interfaces, `daemon.port` | named by the client at login |
+| `backenddaemon` | `bed.c`, `socketbe.c` | TCP, all interfaces, `daemon.port` | named by the client's login (its first request, XACCOUNT) |
 | `xumain` | `xumain.c` | a terminal, prompts (`get1.c`, `get2.c`, `put.c`) | the default account |
 | `engine_test` | `tests/unit/engine_test.c` | a temporary file (the `febe` cases) | the default account |
 
@@ -171,10 +187,14 @@ relative addresses too (`+.0.1`), relative to the account 1.1.0.1 at
 first, as in `backend`; its prompts check the argument kinds as FEBE does
 (section 1).
 
-**The daemon** (`bed.c`, `socketbe.c`).  Login: the client sends a line
-naming the device to talk over (`SOCKET`, or the one `-d DEVICE`), then a
-framed XACCOUNT request whose account is taken as is, then the handshake.
-The main loop `select()`s on the client descriptors (2 s timeout) and, for
+**The daemon** (`bed.c`, `socketbe.c`).  A new connection does the
+handshake (section 1), read by `new_players()`; then its first request is
+its login, an XACCOUNT whose account is taken as is, read and answered in
+the main loop like any request (`34~`).  Until it succeeds the task's
+`loginrequired` is set and `validrequest()` refuses any other request with
+code 5; a refused login (code 1 for an account that does not parse or is
+not an account, 5 for another request) gets its failure reply and the
+connection is closed (`xanadu()`).  The main loop `select()`s on the client descriptors (2 s timeout) and, for
 each ready one, copies that player's streams and account into the one shared
 task and runs one request with **blocking stdio**; between rounds it polls
 for new connections.  EOF or a framing error while a request is read
@@ -188,7 +208,7 @@ writes an edit log, `ln<month>.<day>.<hour>:<minute>`, of the requests as
 they are read (failed ones too), without context or sync.
 
 Its failure modes (each a note in `docs/KNOWN_BUGS.md`): a client that sends
-part of a request, or connects and sends nothing, blocks every user; requests
+part of a request, or connects and sends no handshake, blocks every user; requests
 a client sends together sit in the stdio buffer while `select()` sees the
 descriptor idle; a client that stops reading blocks every user once its
 socket buffer is full; the signal handlers call stdio and `exit()`; moving a
@@ -227,8 +247,8 @@ Every failure reaches the client as a failure reply, `?CODE~MESSAGE`
   disk whole or not at all: `slabopen()` checks `memory.crum_max` once for
   all of it.
 * `xu_fail()` in the change phase -- in a request that does not mark its
-  phases (INSERT, COPY, REARRANGE, DELETEVSPAN, XACCOUNT, OPEN, CLOSE,
-  QUIT) that is all of it -- and `gerror()` or `assert()` anywhere abort.
+  phases (INSERT, COPY, REARRANGE, DELETEVSPAN, XACCOUNT, CLOSE, QUIT)
+  that is all of it -- and `gerror()` or `assert()` anywhere abort.
   In the daemon an abort ends every client's session; the restart opens
   the last checkpoint.  Some aborts can be caused by a client (the
   "Error handling" notes of `docs/KNOWN_BUGS.md`, such as an insertion

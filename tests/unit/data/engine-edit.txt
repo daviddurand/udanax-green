@@ -709,12 +709,12 @@ end
 
 # A text address used as a document address: the requests fail, and the
 # document is unharmed.  (fetchorglgr() found the text crum and aborted
-# the backend.)
+# the backend.)  OPEN finds no orgl there (code 4).
 scenario text-address-as-document
     init
     febe 11~ 11~0.1.1.0.1.0.1~
     febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld~ 35~0.1.1.0.1.0.1~0~
-    febe 35~0.1.1.0.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1.0.1.1~
+    febe 35~0.1.1.0.1.0.1.0.1.1~1~1~ ?4~
     febe 1~0.1.1.0.1.0.1.0.1.1~ ?7~
     febe 5~1~v~0.1.1.0.1.0.1.0.1.1~1~0.1.1~1.5~ ?7~
     febe 1~0.1.1.0.1.0.1~ 1~1~0.1.1~1.11~

@@ -37,10 +37,6 @@ int nfds = 0;
 
 int main_socket = ERROR;
 
-/* The only device a client may ask the daemon to talk over instead of its
-   socket (backenddaemon -d DEVICE); NULL if none was configured. */
-char *alloweddevice = NULL; /* socket to accept connections on */
-
 /* Close a connection that is being refused or has ended.  Both FILEs; for a
    socket they share one descriptor, so the second fclose() only frees its
    FILE.  outp first, so that any pending output is flushed. */
@@ -54,21 +50,15 @@ static void dropconnection(PLAYER *p) {
 
 void new_players(PLAYER players[], /* array of player info structures      */
                  INT *n_playersp,  /* number of players (incl comp)        */
-                 INT block,        /* if nobody wants to join, wait on socket
- until somebody does. */
-                 typetask *taskptr) {
-    fd_set readfds;      /* for select() call    */
-    int s;               /* temp holder for new socket   */
-    jmp_buf loginfailed; /* EOF while reading the login */
+                 INT block) {      /* if nobody wants to join, wait on socket
+                                      until somebody does. */
+    fd_set readfds;                /* for select() call    */
+    int s;                         /* temp holder for new socket   */
     PLAYER *p;
     INT rc;                           /* # ready selected sockets */
     struct sockaddr_in from;          /* connection acceptor */
     socklen_t fromlen = sizeof(from); /* was INT; accept() wants socklen_t */
     struct timeval t;                 /* don't let select() run forever */
-    FILE *temp;
-    char devicename[100];
-    int len;
-    typerequest requestinstance;
     /* to open main socket */
 
     if (main_socket == ERROR) {
@@ -120,7 +110,7 @@ void new_players(PLAYER players[], /* array of player info structures      */
                     close(s);
                     break;
                 }
-                if ((temp = p->outp = fdopen(s, "w")) == NULL) {
+                if ((p->outp = fdopen(s, "w")) == NULL) {
                     perror("fdopen(w)");
                     dropconnection(p);
                     break;
@@ -130,103 +120,27 @@ void new_players(PLAYER players[], /* array of player info structures      */
                    bed.c's jmp_buf -- set only inside xanadu(), so here it was
                    stale or unset (a crash).  It now comes back here and the
                    connection is dropped. */
-                if (setjmp(loginfailed)) {
-                    frontendeofjmp = NULL;
-                    fprintf(stderr, "new connection closed during login\n");
-                    dropconnection(p);
-                    break;
-                }
-                frontendeofjmp = &loginfailed;
+                /* Fixed: the login was read here, before the handshake: a
+                   device line (SOCKET, or the one device of -d DEVICE, which
+                   the daemon then opened and talked over instead) and a
+                   framed XACCOUNT request whose getrequest() result was
+                   ignored, so any request was taken for the login, and which
+                   got no reply.  The login is now the connection's first
+                   request, an ordinary XACCOUNT answered like any other
+                   (xanadu(), bed.c); the device line is gone. */
                 /* REVIEW(c17): blocking read from an unauthenticated new
-                   connection inside the single-threaded server; a client that
-                   connects and sends nothing hangs every other user.  (Needs
-                   non-blocking input or a timeout; see bed.c.) */
-                if (fgets(devicename, 100, p->inp) == NULL) {
-                    perror("fgets(devicename)");
-                    frontendeofjmp = NULL;
-                    dropconnection(p);
-                    break;
-                }
-                taskptr->inp = p->inp;
-                taskptr->outp = stderr; /* to get account from intx or ints */
-
-                /* REVIEW(c17): getrequest()'s result is ignored (the request
-                   need not be XACCOUNT). */
-                getrequest(taskptr, &requestinstance);
-                /* not the previous request's connection's base ("+" in
-                   the login's account is refused) */
-                tumblerclear(&taskptr->base);
-                taskptr->hasbase = FALSE;
-                /* Fixed: a login whose account does not parse is now refused
-                   (handled like the other connection errors above). */
-                if (!getxaccount(taskptr, &(p->account))) {
-                    fprintf(stderr, "bad account from new connection\n");
-                    frontendeofjmp = NULL;
-                    dropconnection(p);
-                    break;
-                }
-                p->base = taskptr->base; /* the account (getxaccount()) */
-                p->hasbase = taskptr->hasbase;
-                logaccount(&(players[*n_playersp].account));
-
-                taskptr->outp = temp; /* Now make output go to right place */
-
-#if DEBUG_FEBE
-                /* Fixed: printed a tumbler * with %s (garbage output). */
-                puttumbler(stderr, &(players[*n_playersp].account));
-                fprintf(stderr, "\n");
-#endif
-
-                if ((len = (int)strlen(devicename)) && devicename[len - 1] == '\n')
-                    devicename[len - 1] = '\0';
-
-                /* Fixed: the client's first line used to be passed straight to
-                   fopen() for reading and writing, so any network client could
-                   make the server open (and truncate) any file it can access.
-                   A client may now ask only for "SOCKET" or for the one device
-                   given on the command line (backenddaemon -d DEVICE), and the
-                   path opened is always the configured one. */
-                if (strcmp(devicename, "SOCKET")) {
-                    FILE *devin, *devout;
-
-                    frontendeofjmp = NULL;
-                    if (alloweddevice == NULL || strcmp(devicename, alloweddevice)) {
-                        fprintf(stderr, "refusing device \"%s\" from new connection\n", devicename);
-                        dropconnection(p);
-                        break;
-                    }
-                    if ((devin = fopen(alloweddevice, "r")) == NULL) {
-                        perror("fopen(alloweddevice, r)");
-                        dropconnection(p);
-                        break;
-                    }
-                    if ((devout = fopen(alloweddevice, "w")) == NULL) {
-                        perror("fopen(alloweddevice, w)");
-                        fclose(devin);
-                        dropconnection(p);
-                        break;
-                    }
-                    if (fileno(devin) >= FD_SETSIZE) {
-                        fprintf(stderr, "device descriptor too large for select()\n");
-                        fclose(devin);
-                        fclose(devout);
-                        dropconnection(p);
-                        break;
-                    }
-                    /* Fixed: only the socket's fd used to be closed, leaking
-                       the two FILEs fdopen()ed on it. */
-                    dropconnection(p);
-                    taskptr->inp = p->inp = devin;
-                    taskptr->outp = p->outp = devout;
-                    p->socket = fileno(devin);
-                }
-                frontendeofjmp = NULL;
-                /* Fixed: a failed handshake left the connection open. */
-                if (!establishprotocol(taskptr->inp, taskptr->outp)) {
+                   connection inside the single-threaded server: a client that
+                   connects and sends no handshake hangs every other user.
+                   (Needs non-blocking input or a timeout; see bed.c.) */
+                if (!establishprotocol(p->inp, p->outp)) {
                     fprintf(stderr, "handshake failed on new connection\n");
                     dropconnection(p);
                     break;
                 }
+                tumblerclear(&p->account); /* until its XACCOUNT */
+                tumblerclear(&p->base);
+                p->hasbase = FALSE;
+                p->loggedin = FALSE;
                 p->wantsout = FALSE;
 
                 /* p->socket < FD_SETSIZE, checked above.  (Not s, which a
@@ -280,8 +194,8 @@ int open_sock(void) /* Open the main socket. */
         exit(1);
     }
     /* REVIEW(c17): the daemon listens on every interface (INADDR_ANY) and
-       has no authentication: the account a client names in its login
-       (XACCOUNT, new_players()) is taken as is, so anyone who can reach
+       has no authentication: the account a client names in its login (its
+       first request, XACCOUNT) is taken as is, so anyone who can reach
        the port can act as any account -- open, edit and create documents
        in it. */
     sockaddr.sin_family = AF_INET;

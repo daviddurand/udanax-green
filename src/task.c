@@ -31,6 +31,7 @@ void inittask(typetask *taskptr) {
     tumblerclear(&taskptr->account);
     tumblerclear(&taskptr->base);
     taskptr->hasbase = FALSE;
+    taskptr->loginrequired = FALSE;
 }
 
 /*
@@ -107,6 +108,19 @@ bool documentarg(tumbler *t) {
     if (!iszerotumbler(t) && iaddressfields(t) <= 3)
         return (TRUE);
     xu_refuse(XU_EINPUT, "not the address of a document");
+    return (FALSE);
+}
+
+/* openarg(type, mode) -- the type and mode of OPEN: type NOBERTREQUIRED,
+   READBERT or WRITEBERT, mode BERTMODEONLY, BERTMODECOPYIF or
+   BERTMODECOPY (sent, and checked, for every type, though doopen() does
+   not use it with NOBERTREQUIRED). */
+bool openarg(INT type, INT mode) {
+    if (type >= NOBERTREQUIRED && type <= WRITEBERT && mode >= BERTMODEONLY && mode <= BERTMODECOPY)
+        return (TRUE);
+    xu_refuse(XU_EINPUT,
+              "OPEN type %" XU_PRId " (0 to 2) or mode %" XU_PRId " (1 to 3) out of range", type,
+              mode);
     return (FALSE);
 }
 

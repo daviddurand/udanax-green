@@ -198,12 +198,10 @@ int getclose(typetask *taskptr, tumbler *tp) {
     logstuff = TRUE;
     if (interfaceinput)
         fprintf(interfaceinput, "%d~", CLOSE);
-    /* REVIEW(c17): the getisa() result is ignored (as it was in
-       getcreatenode_or_account()), so "36~" alone is a CLOSE of document 0,
-       answered "36~" (doclose() succeeds for a document that is not open,
-       too). */
-    getisa(taskptr, tp);
-    return (TRUE);
+    /* Fixed: the getisa() result was ignored (as it was in
+       getcreatenode_or_account()), so "36~" alone was a CLOSE of document 0,
+       answered "36~".  It is now refused (code 1). */
+    return (getisa(taskptr, tp));
 }
 
 int getopen(typetask *taskptr, tumbler *tp, INT *typep, INT *modep)
@@ -212,14 +210,15 @@ int getopen(typetask *taskptr, tumbler *tp, INT *typep, INT *modep)
     logstuff = TRUE;
     if (interfaceinput)
         fprintf(interfaceinput, "%d~", OPEN);
-    getisa(taskptr, tp);
-    getnumber(taskptr, typep);
-    getnumber(taskptr, modep);
-    /* REVIEW(c17): parse failures are ignored, and a valid open with type
-       NOBERTREQUIRED is reported as a failure, so doopen()'s
-       NOBERTREQUIRED case is unreachable from the FEBE front end.  type and
-       mode are otherwise unvalidated client values (see bert.c). */
-    return (*typep != NOBERTREQUIRED);
+    /* Fixed: parse failures were ignored, so an OPEN with a malformed
+       tumbler, type or mode ran on what was parsed of it; a valid open with
+       type NOBERTREQUIRED was reported as a failure, so doopen()'s
+       NOBERTREQUIRED case was unreachable from FEBE; and type and mode
+       reached doopen() unchecked (it failed them, code 7).  Each argument
+       must now parse, and type and mode be in range (openarg()), or the
+       request is refused (code 1). */
+    return (getisa(taskptr, tp) && getnumber(taskptr, typep) && getnumber(taskptr, modep) &&
+            openarg(*typep, *modep));
 }
 
 /* historical trace */

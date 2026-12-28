@@ -11,6 +11,7 @@
 
 #include "xanadu.h"
 #include "players.h"
+#include "requests.h"
 
 #define WORDELIM '~'
 #define TUMDELIM '.'
@@ -38,13 +39,14 @@ static char readbyte(typetask *taskptr) {
         fprintf(stderr, "EOF on user %d in pullc\n", user);
         frontenddied(); /* does longjmp in backenddaemon, exit in backend */
     }
-    /* REVIEW(c17): possible -- stripping bit 7 silently corrupts any
-       8-bit/UTF-8 text a client inserts (presumably a 7-bit-era choice). */
-    temp &= 0x7f;
+    /* Fixed: bit 7 was stripped here, so 8-bit text (UTF-8 among it) was
+       silently corrupted: "\xc3\xa9" was stored as "\x43\x29" ("C)").
+       Every byte is now passed on as it is; text is counted, so any byte
+       may occur in it, and the syntax around it is ASCII. */
     if (febelog && febelog != nulllog) {
         putc(temp, febelog);
     }
-    return ((char)temp); /* 0 .. 127 */
+    return ((char)temp); /* a byte, 0 .. 255 (negative if char is signed) */
 }
 
 /*
@@ -219,6 +221,23 @@ bool gettdigit(typetask *taskptr, INT *valueptr) {
     return (getnum(taskptr, valueptr));
 }
 
+/*
+ * appenddigit(nump, c) -- append the decimal digit c to *nump, or refuse the
+ * request (code 1) and return FALSE if the number would exceed XU_INT_MAX.
+ * The readers below stop at such a digit and leave it unread, so the
+ * argument it belongs to does not parse (no syntax has a digit there).
+ */
+static bool appenddigit(INT *nump, char c) {
+    INT d = c - '0';
+
+    if (*nump > (XU_INT_MAX - d) / 10) {
+        xu_refuse(XU_EINPUT, "a number larger than %" XU_PRId, (INT)XU_INT_MAX);
+        return (FALSE);
+    }
+    *nump = *nump * 10 + d;
+    return (TRUE);
+}
+
 bool getnum(typetask *taskptr, INT *numptr) {
     char c;
     INT num;
@@ -226,13 +245,17 @@ bool getnum(typetask *taskptr, INT *numptr) {
     /* fprintf(taskptr->errp,"X getnum\n"); */
     num = 0;
     flag = FALSE;
-    /* REVIEW(c17): no overflow check, here or in getnumber() and
-       getrequest(): a client that sends more digits than an INT holds
-       causes signed overflow (undefined behaviour; in practice the number
-       wraps, so a huge tumbler digit, count or text length silently becomes
-       a different, possibly negative, one). */
-    while ((c = pullc(taskptr)) /* && putc (c,taskptr->errp) */ && isdigit(c)) {
-        num = num * 10 + c - '0';
+    /* Fixed: there was no overflow check, here or in getnumber() and
+       getrequest(): a client that sent more digits than an INT holds caused
+       signed overflow (undefined behaviour; in practice the number wrapped,
+       so a huge tumbler digit, count or text length silently became a
+       different, possibly negative, one).  A number above XU_INT_MAX is now
+       refused (code 1; appenddigit()). */
+    while ((c = pullc(taskptr)) /* && putc (c,taskptr->errp) */ && isdigit((unsigned char)c)) {
+        if (!appenddigit(&num, c)) {
+            flag = FALSE;
+            break;
+        }
         flag = TRUE;
     }
     /* fprintf(taskptr->errp,"\n"); */
@@ -247,8 +270,9 @@ bool getnumber(typetask *taskptr, INT *numptr) {
     bool flag;
     num = 0;
     flag = FALSE;
-    while ((c = pullc(taskptr)) && isdigit(c)) {
-        num = num * 10 + c - '0';
+    while ((c = pullc(taskptr)) && isdigit((unsigned char)c)) {
+        if (!appenddigit(&num, c))
+            return (FALSE);
         flag = TRUE;
     }
     *numptr = num;
@@ -397,13 +421,20 @@ bool gettext(typetask *taskptr, typetext *textptr) {
     /*fprintf (logfile, " \"");*/
     /* Fixed: the length comes from the client and was never checked against
        GRANTEXTLENGTH (950), so a larger value overflowed string[] (a remotely
-       triggerable heap overflow).  An oversized text is now consumed, to keep
-       the request stream in step, and rejected.  (getnumber() itself still
-       has no overflow check, so a huge length can wrap negative.) */
+       triggerable heap overflow).  An oversized text is now refused. */
+    /* Fixed: a length that ran past the end of the request was not noticed:
+       pullc() returns '\0' there, so the text was padded with NULs and
+       inserted ("t5~abc" at the end of a request inserted "abc\0\0").  Now
+       that text is 8-bit clean NUL is a byte like any other, so such a text
+       is refused (code 1). */
+    if (taskptr->framed &&
+        textptr->length > taskptr->reqlen - taskptr->reqpos + (taskptr->charinbuff ? 1 : 0)) {
+        xu_refuse(XU_EINPUT, "a text of %" XU_PRId " bytes, longer than the rest of its request",
+                  textptr->length);
+        return (FALSE);
+    }
     if (textptr->length < 0 || textptr->length > GRANTEXTLENGTH) {
         fprintf(taskptr->errp, "gettext: text length %" XU_PRId " out of range\n", textptr->length);
-        for (i = 0; i < textptr->length; ++i)
-            (void)pullc(taskptr);
         return (FALSE);
     }
     for (i = 0; i < textptr->length; ++i) {
@@ -427,9 +458,10 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
     flag = FALSE;
     while (c = pullc(taskptr)) {
         fprintf(logfile, "%c", c);
-        if (!isdigit(c))
+        if (!isdigit((unsigned char)c))
             break;
-        num = num * 10 + c - '0';
+        if (!appenddigit(&num, c))
+            return (FALSE);
         flag = TRUE;
     }
     *requestptr = num;
@@ -447,13 +479,18 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
 }
 
 /* A request number that has a handler in this front end; otherwise the
-   request is refused as unknown (code 6). */
+   request is refused as unknown (code 6).  A daemon connection that has
+   not logged in may only send XACCOUNT (code 5; bed.c then closes it). */
 bool validrequest(typetask *taskptr, typerequest request) {
-    (void)taskptr;
-    if (request >= 0 && request < NREQUESTS && requestfns[request] != nullfun)
-        return (TRUE);
-    xu_refuse(XU_EUNKNOWN, "no request %" XU_PRId, request);
-    return (FALSE);
+    if (!(request >= 0 && request < NREQUESTS && requestfns[request] != nullfun)) {
+        xu_refuse(XU_EUNKNOWN, "no request %" XU_PRId, request);
+        return (FALSE);
+    }
+    if (taskptr->loginrequired && request != XACCOUNT) {
+        xu_refuse(XU_EDENIED, "not logged in: the first request must be XACCOUNT");
+        return (FALSE);
+    }
+    return (TRUE);
 }
 
 /* Fixed: any tumbler was accepted as an account.  XACCOUNT with a
