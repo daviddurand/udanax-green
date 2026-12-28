@@ -94,14 +94,25 @@ void makehint(INT typeabove, INT typebelow, INT typeofatom, typeisa *isaptr, typ
     movetumbler(isaptr, &hintptr->hintisa);
 }
 
-/* Not called anywhere: a ready-made hint validator for docs/TODO.md item 6
-   (validators and debug assertions). */
+/*
+ * validhint(hint) -- a hint is one makehint() can make: from a node, an
+ * account or a document (supertype) to the same kind or the next one down
+ * (subtype: node, account, document or atom), an atom type (TEXTATOM,
+ * LINKATOM) exactly when the subtype is ATOM, and an I-address
+ * (docs/tumblers.md section 7.3).  gerror() otherwise.  Called under
+ * CHECK_GRANF by findisatoinsertgr().  (It was long unused, and refused
+ * the subtype NODE of CREATENODE_OR_ACCOUNT's NODE, NODE hint.)
+ */
 void validhint(typehint *hintptr) {
     if ((hintptr->supertype < NODE) || (hintptr->supertype > DOCUMENT) ||
-        (hintptr->subtype < ACCOUNT) || (hintptr->subtype > ATOM) || (hintptr->atomtype < 0) ||
+        (hintptr->subtype < NODE) || (hintptr->subtype > ATOM) || (hintptr->atomtype < 0) ||
         (hintptr->atomtype > 2) || (hintptr->subtype < hintptr->supertype) ||
         ((hintptr->subtype - hintptr->supertype) > 1) ||
-        ((hintptr->subtype == ATOM) == !hintptr->atomtype)) {
+        ((hintptr->subtype == ATOM) == !hintptr->atomtype) || !isvalidiaddress(&hintptr->hintisa)) {
+        fprintf(stderr, "bad hint: %" XU_PRId " -> %" XU_PRId ", atom type %" XU_PRId ", at ",
+                hintptr->supertype, hintptr->subtype, hintptr->atomtype);
+        printtumbler(stderr, &hintptr->hintisa);
+        fprintf(stderr, "\n");
         gerror("bad hint");
     }
 }

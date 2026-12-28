@@ -128,6 +128,9 @@ bool createorglgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
 }
 
 bool findisatoinsertgr(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr) {
+#if CHECK_GRANF
+    validhint(hintptr);
+#endif
 
     if (!isaexistsgr(fullcrumptr, &hintptr->hintisa)) {
         if (hintptr->supertype == NODE && hintptr->subtype == NODE) {

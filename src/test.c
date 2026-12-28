@@ -186,12 +186,14 @@ bool asserttreeisok(typecorecrum *ptr) {
 /*
  * The kinds of an enfilade dimension's points (grasps and reaches) and
  * widths (docs/tumblers.md section 3): GRAN WIDTH: I-addresses; POOM I:
- * I-addresses, V: V-positions; SPAN ORGLRANGE: span keys, SPANRANGE:
- * I-addresses.  Widths are displacements of the same space, not negative.
+ * I-addresses, V: V-positions of at most two digits (subspace.position:
+ * insertion points have two, vpositionarg()); SPAN ORGLRANGE: span keys,
+ * SPANRANGE: I-addresses.  Widths are displacements of the same space, not
+ * negative.
  */
 static bool isvalidpointof(INT enftype, INT index, tumbler *t) {
     if (enftype == POOM && index == V)
-        return (isvalidvposition(t));
+        return (isvalidvposition(t) && tumblerlength(t) <= 2);
     if (enftype == SPAN && index == ORGLRANGE)
         return (isvalidspankey(t));
     return (isvalidiaddress(t));
