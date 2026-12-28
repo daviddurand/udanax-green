@@ -136,7 +136,7 @@ request with its user number).
 
 `xumain` prompts for a request number, then for each argument in turn;
 `?` or `help` at the prompt lists the requests it has, with a line on
-what each does.
+what each does.  The end of its input is a QUIT.
 
 FEBE (protocol 2): after the handshake -- the front end sends a line,
 newlines and `P2~`, the backend answers `\nP2~` -- every request is sent as its
