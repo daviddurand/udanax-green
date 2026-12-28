@@ -1,0 +1,289 @@
+# The examples of docs/operations.md: one scenario per FEBE operation,
+# named after it.  Run by build/.../engine_test (format and operations as
+# in engine.txt); tools/operations.py (make operations) writes the
+# reference's examples from this file, and make check fails when the
+# reference is out of date.  Edit this file, not the examples in the doc.
+#
+# In each scenario, comment lines give the reference's text:
+#
+#   # args: ...     the arguments, in order       (one or more lines each;
+#   # reply: ...    the results of the reply       a line that starts with
+#   # given: ...    what the setup steps did       "#  " continues one)
+#   # example       the steps after this line are the example, each
+#                   shown as its framed request and reply; the steps
+#                   before it are setup, not shown
+#
+# Example steps are febe steps of one request each, with success replies;
+# their texts contain no newlines.  Other comment lines after "# example"
+# are shown above the example.  Every scenario starts with init:
+# the account is 1.1.0.1, the first document created is D1 = 1.1.0.1.0.1
+# (0.1.1.0.1.0.1 in FEBE), the next D2 = 1.1.0.1.0.2.  "hello world" is
+# 11 characters: V-positions 1.1 to 1.11, V-span 1.1 width 0.11 (FEBE
+# 0.1.1~1.11~).
+
+scenario INSERT
+    # args: document, V-address, text set
+    # reply: no results
+    # given: D1 created and open for writing
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    # example
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+end
+
+scenario RETRIEVEDOCVSPANSET
+    # args: document
+    # reply: span set: the V-spans of its contents
+    # given: D1 holds "hello world"
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    # example
+    febe 1~0.1.1.0.1.0.1~ 1~1~0.1.1~1.11~
+end
+
+scenario COPY
+    # args: document, V-address, spec set: the material to copy
+    # reply: no results
+    # given: D1 holds "hello world", D2 holds "xy" and is open for writing
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 11~|35~0.1.1.0.1.0.2~2~1~|0~0.1.1.0.1.0.2~0.1.1~1~t2~xy 11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.2~0~
+    # example
+    # (D1's "world" between D2's "x" and "y"; then D2's contents)
+    febe 2~0.1.1.0.1.0.2~0.1.2~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~ 2~
+    febe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.7~ 5~1~t7~xworldy
+end
+
+scenario REARRANGE
+    # args: document, cut count (3 or 4), the cuts (V-addresses): with 3
+    #   cuts the regions cut1-cut2 and cut2-cut3 change places, with 4
+    #   cut1-cut2 and cut3-cut4
+    # reply: no results
+    # given: D1 holds "hello world", open for writing
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    # example
+    # ("hello " and "world" change places; then D1's contents)
+    febe 3~0.1.1.0.1.0.1~3~0.1.1~0.1.7~0.1.12~ 3~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~ 5~1~t11~worldhello\s
+end
+
+scenario RETRIEVEV
+    # args: spec set
+    # reply: item set: the texts (and links) of the material, in order
+    # given: D1 holds "hello world"
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    # example
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~ 5~1~t5~world
+end
+
+scenario SHOWRELATIONOF2VERSIONS
+    # args: two spec sets
+    # reply: a count, then for each piece of material both have: its
+    #   position in the first (document.0.V-position), in the second,
+    #   and its width
+    # given: D1 holds "hello world"; D2 holds "xy" with D1's "world" copied
+    #   between "x" and "y"
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 11~|35~0.1.1.0.1.0.2~2~1~|0~0.1.1.0.1.0.2~0.1.1~1~t2~xy 11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.2~0~
+    febe 2~0.1.1.0.1.0.2~0.1.2~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~ 2~
+    # example
+    febe 10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~1~v~0.1.1.0.1.0.2~1~0.1.1~1.7~ 10~1~0.1.1.0.1.0.1.0.1.7~0.1.1.0.1.0.2.0.1.2~1.5~
+end
+
+scenario CREATENEWDOCUMENT
+    # args: none
+    # reply: the new document's address (in the session's account)
+    # given: an empty backend
+    init
+    # example
+    febe 11~ 11~0.1.1.0.1.0.1~
+end
+
+scenario DELETEVSPAN
+    # args: document, V-span
+    # reply: no results
+    # given: D1 holds "hello world", open for writing
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    # example
+    # (" world" deleted; then D1's contents)
+    febe 12~0.1.1.0.1.0.1~0.1.6~1.6~ 12~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 5~1~t5~hello
+end
+
+scenario CREATENEWVERSION
+    # args: document
+    # reply: the new version's address: under the document if it is the
+    #   session account's, else in the session's account
+    # given: D1 holds "hello world"
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    # example
+    # (then the version, opened for reading, and its contents)
+    febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.1.0.1.1~
+    febe 35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1.1~
+    febe 5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 5~1~t11~hello\sworld
+end
+
+scenario RETRIEVEDOCVSPAN
+    # args: document
+    # reply: span: the V-span of its contents
+    # given: D1 holds "hello world"
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    # example
+    febe 14~0.1.1.0.1.0.1~ 14~0.1.1~1.11~
+end
+
+scenario QUIT
+    # args: none
+    # reply: no results; then the backend ends the session (backend and
+    #   xumain exit, the daemon drops the client and closes its documents)
+    # given: an empty backend
+    init
+    # example
+    febe 16~ 16~
+end
+
+scenario FOLLOWLINK
+    # args: which end (1 from, 2 to, 3 three), link
+    # reply: spec set: that end, as V-specs in the documents that hold it
+    # given: D1 holds "hello world" and the link D1.0.2.1 from "hello" to
+    #   "world" (CREATELINK's example)
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    # example
+    febe 18~2~0.1.1.0.1.0.1.0.2.1~ 18~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~
+end
+
+scenario FINDDOCSCONTAINING
+    # args: spec set
+    # reply: a count, then the documents that hold any of the material
+    # given: D1 holds "hello world"; D2 holds "xy" with D1's "world" copied
+    #   between "x" and "y"
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 11~|35~0.1.1.0.1.0.2~2~1~|0~0.1.1.0.1.0.2~0.1.1~1~t2~xy 11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.2~0~
+    febe 2~0.1.1.0.1.0.2~0.1.2~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~ 2~
+    # example
+    febe 22~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~ 22~2~0.1.1.0.1.0.1~0.1.1.0.1.0.2~
+end
+
+scenario CREATELINK
+    # args: document (the link's home), from-set, to-set, three-set (spec
+    #   sets; any may be empty)
+    # reply: the new link's address (document.0.2.N)
+    # given: D1 holds "hello world", open for writing
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    # example
+    # (from "hello" to "world", no three-set)
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~0~ 27~0.1.1.0.1.0.1.0.2.1~
+end
+
+scenario RETRIEVEENDSETS
+    # args: spec set
+    # reply: three spec sets: the parts of the material that are in the
+    #   from-, to- and three-sets of some link
+    # given: D1 holds "hello world" and the link from "hello" to "world"
+    #   (CREATELINK's example)
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    # example
+    febe 28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~ 28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~0~
+end
+
+scenario FINDNUMOFLINKSFROMTOTHREE
+    # args: as FINDLINKSFROMTOTHREE
+    # reply: number: how many links FINDLINKSFROMTOTHREE finds
+    # given: as FINDLINKSFROMTOTHREE
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~0~ 27~0.1.1.0.1.0.1.0.2.2~
+    # example
+    febe 29~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~0~ 29~2~
+end
+
+scenario FINDLINKSFROMTOTHREE
+    # args: from-set, to-set, three-set (spec sets; an empty one matches
+    #   any link), home set (span set of I-spans the links' addresses
+    #   must lie in; empty: anywhere)
+    # reply: a count, then the links that have an end overlapping each
+    #   given set, by address
+    # given: D1 holds "hello world" and two links: D1.0.2.1 from "hello" to
+    #   "world", D1.0.2.2 from "h" to the blank
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~0~ 27~0.1.1.0.1.0.1.0.2.2~
+    # example
+    # (the links from "hello", then those to "world")
+    febe 30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~0~ 30~2~0.1.1.0.1.0.1.0.2.1~0.1.1.0.1.0.1.0.2.2~
+    febe 30~0~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~0~0~ 30~1~0.1.1.0.1.0.1.0.2.1~
+end
+
+scenario FINDNEXTNLINKSFROMTOTHREE
+    # args: as FINDLINKSFROMTOTHREE, then a link (0: from the start) and
+    #   a number N
+    # reply: a count, then the first N links FINDLINKSFROMTOTHREE finds
+    #   after that link
+    # given: as FINDLINKSFROMTOTHREE
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~0~ 27~0.1.1.0.1.0.1.0.2.2~
+    # example
+    # (the first link from "hello", then the one after it)
+    febe 31~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~0~0~1~ 31~1~0.1.1.0.1.0.1.0.2.1~
+    febe 31~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~0~0.1.1.0.1.0.1.0.2.1~1~ 31~1~0.1.1.0.1.0.1.0.2.2~
+end
+
+scenario XACCOUNT
+    # args: account
+    # reply: no results; later requests act for that account (new documents
+    #   go in it).  The daemon's login is an XACCOUNT request.
+    # given: account 1.1.0.2 created (CREATENODE_OR_ACCOUNT)
+    init
+    febe 38~0.1.1.0.2~ 38~0.1.1.0.2~
+    # example
+    # (then a new document, in account 1.1.0.2)
+    febe 34~0.1.1.0.2~ 34~
+    febe 11~ 11~0.1.1.0.2.0.1~
+end
+
+scenario OPEN
+    # args: document, type (1 read, 2 write), mode (1 that document only,
+    #   2 a new version if it cannot be opened so, 3 always a new version)
+    # reply: the document opened (the new version's address for modes 2
+    #   and 3)
+    # given: D1 created
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    # example
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+end
+
+scenario CLOSE
+    # args: document
+    # reply: no results
+    # given: D1 created and open for writing
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    # example
+    febe 36~0.1.1.0.1.0.1~ 36~
+end
+
+scenario CREATENODE_OR_ACCOUNT
+    # args: an address
+    # reply: the node or account created
+    # given: an empty backend
+    init
+    # example
+    febe 38~0.1.1.0.2~ 38~0.1.1.0.2~
+end
