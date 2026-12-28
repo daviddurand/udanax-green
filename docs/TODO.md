@@ -74,6 +74,19 @@ every changing request, with no disk writes in the middle of a request
    checkpoint (plus log), keeping the client connections.  Needs every
    global (bert open-state, allocator, reaper lists) to be resettable.
 
+59. **The remaining correctness bugs outside the daemon and xumain**
+    (`docs/KNOWN_BUGS.md`; not those in `bed.c`, `socketbe.c` and
+    `xumain.c`, which TODO 52, 15 and 53 restructure, and not the two
+    digit-range notes, which go with item 42): the reads of a node from
+    `enf.enf` check every field against the end of the block and its
+    range and fail with `gerror()` on corrupt data (`corediskin.c`,
+    `tumbleari.c` `tumblerptrtofixed()` and friends; corrupt `enf.enf`
+    stays an internal error, decided in TODO 3); EOF when the input
+    already is stdin (`get2.c`); `write()` bypassing the stdio buffer, so
+    that output can appear out of order (`put.c`).  Each fix its own
+    commit, with the cases that show it (corrupt nodes in
+    `engine-disk.txt` or `disk.txt`).
+
 ## Tumblers
 
 7. **Typed tumblers**, where the validators and assertions
@@ -198,8 +211,10 @@ into Xanadu's directory, never referenced in place.
     blocks.  Measured (`docs/design/large-data.md` 3.1.1): 26 to 64% more crum
     memory, no change in file size or CPU; a one-dimensional crum type
     (granfilade crums carry two unused tumblers) would win some of it
-    back.  Fix the unbounded reads of corrupt nodes noted in
-    `corediskin.c` and `tumblerptrtofixed()` with it.  Agreed: a small
+    back.  Fix with it the two digit-range notes:
+    `src/tumble.c` (a digit stepped past `XU_INT_MAX` by the address
+    allocations) and `src/tumbleari.c` (64-bit builds store a client's
+    digit of 2^31 or more).  Agreed: a small
     build with 32-bit `INT`, addresses and digits, its digit width
     recorded in the slot (`docs/design/large-data.md` section 2, decision 9).
     Keep `docs/tumblers.md` and the contracts in `src/tumble.c` and
