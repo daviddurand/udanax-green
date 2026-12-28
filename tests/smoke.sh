@@ -316,20 +316,13 @@ launch_daemon() {
 if command -v nc >/dev/null 2>&1; then
     mkdir "$TMP/daemon" && cd "$TMP/daemon" || exit 1
     launch_daemon
-    # A login whose account does not parse must be refused (disconnected)
-    # without taking the daemon down.
-    if (printf 'SOCKET\n%s\n' "$(fr 34~x)"; sleep 1) | with_timeout 5 nc localhost "$port" >/dev/null 2>&1; then
-        pass "backenddaemon disconnects a client with a malformed account"
-    else
-        fail "backenddaemon did not disconnect a client with a malformed account"
-    fi
-    # login: device "SOCKET", XACCOUNT (34~) 1.1.0.1, then FEBE handshake,
-    # create document, quit.  Requests are paced like a real front end: the
-    # daemon select()s on the raw socket but reads through stdio, so requests
-    # that arrive together sit unseen in the FILE buffer (see the
-    # REVIEW(c17) note in bed.c).
+    # The handshake (any line, newlines, P2~), the login (XACCOUNT 34~ of
+    # 1.1.0.1, answered 34~), create a document, quit.  Requests are paced
+    # like a real front end: the daemon select()s on the raw socket but
+    # reads through stdio, so requests that arrive together sit unseen in
+    # the FILE buffer (see the REVIEW(c17) note in bed.c).
     # The OPEN (35~) with type 7 is invalid and must just fail (code 1).
-    out=$( (printf 'SOCKET\n%s\n\nP2~' "$(fr 34~0.1.1.0.1~)"; sleep 1; fr 11~; sleep 1
+    out=$( (printf 'x\n\nP2~'; sleep 1; fr 34~0.1.1.0.1~; sleep 1; fr 11~; sleep 1
         fr 35~0.1.1.0.1.0.1~7~1~; sleep 1; fr 16~; sleep 1) |
         with_timeout 10 nc localhost "$port" 2>&1)
     if kill -0 "$pid" 2>/dev/null; then
@@ -340,8 +333,8 @@ if command -v nc >/dev/null 2>&1; then
     kill "$pid" 2>/dev/null
     wait "$pid" 2>/dev/null
     if [ "$alive" = yes ] &&
-        [ "$out" = "$(printf '\nP2~%s%s%s' "$(fr 11~0.1.1.0.1.0.1~)" "$(fr '?1~OPEN type 7 (0 to 2) or mode 1 (1 to 3) out of range')" "$(fr 16~)")" ]; then
-        pass "backenddaemon accepts a client, creates a document, rejects a bad OPEN"
+        [ "$out" = "$(printf '\nP2~%s%s%s%s' "$(fr 34~)" "$(fr 11~0.1.1.0.1.0.1~)" "$(fr '?1~OPEN type 7 (0 to 2) or mode 1 (1 to 3) out of range')" "$(fr 16~)")" ]; then
+        pass "backenddaemon logs a client in, creates a document, rejects a bad OPEN"
     else
         fail "backenddaemon (alive=$alive, got: $(printf '%s' "$out" | od -c | head -3))"
         sed 's/^/    /' backenderror 2>/dev/null
@@ -360,6 +353,7 @@ febe() {
         my $s = IO::Socket::INET->new(PeerAddr => "127.0.0.1", PeerPort => $port,
                                       Proto => "tcp") or exit 2;
         my $out = "";
+        $SIG{PIPE} = "IGNORE"; # a write after the daemon closed fails
         for (@ARGV) {
             my ($op, $arg) = split /:/, $_, 2;
             if ($op eq "s") {
@@ -390,12 +384,18 @@ start_daemon() {
     launch_daemon "${2:-}"
 }
 
-# A normal, paced session: login, handshake, create a document, quit.
+# The handshake, then the login as account ACCOUNT (FEBE), as febe steps.
+login() {
+    printf '%s\n' 's:x\n\nP2~' 'r:1' "s:$(fr "34~$1~")" 'r:1'
+}
+
+# A normal, paced session: handshake, login, create a document, quit.
 daemon_works() {
-    out=$(febe "$port" "s:SOCKET\\n$(fr 34~0.1.1.0.1~)\\n\\nP2~" 'r:1' "s:$(fr 11~)" 'r:2' \
-        "s:$(fr 16~)" 'r:2')
+    # shellcheck disable=SC2046 # one febe step per line
+    out=$(IFS='
+'; febe "$port" $(login 0.1.1.0.1) "s:$(fr 11~)" 'r:2' "s:$(fr 16~)" 'r:2')
     case $out in
-        "$(printf '\nP2~17:11~')"*:16~) return 0 ;;
+        "$(printf '\nP2~3:34~17:11~')"*:16~) return 0 ;;
     esac
     return 1
 }
@@ -407,9 +407,9 @@ stop_daemon() {
 
 # Clients that go away at awkward moments must be dropped without taking
 # the daemon down or hanging it.
-for bad in 'login:s:SOCKET\n' \
-    "handshake:s:SOCKET\\n$(fr 34~0.1.1.0.1~)" \
-    "request:s:SOCKET\\n$(fr 34~0.1.1.0.1~)\\n\\nP2~$(fr 11~)"; do
+for bad in 'handshake:s:x\n' \
+    "login:s:x\\n\\nP2~$(fr 34~0.1.1.0.1~ | cut -c1-6)" \
+    "request:s:x\\n\\nP2~$(fr 34~0.1.1.0.1~)$(fr 11~)"; do
     what=${bad%%:*}
     start_daemon "daemon-eof-$what"
     febe "$port" "${bad#*:}" c >/dev/null
@@ -418,6 +418,30 @@ for bad in 'login:s:SOCKET\n' \
         pass "backenddaemon survives a client that closes during the $what"
     else
         fail "backenddaemon after a client closed during the $what (got: $(printf '%s' "$out" | od -c | head -3))"
+        sed 's/^/    /' backenderror 2>/dev/null | tail -20
+    fi
+    stop_daemon
+done
+
+# A refused login -- an account that does not parse (code 1), a first
+# request that is not XACCOUNT (code 5) -- is answered with a failure
+# reply and the connection closed: the request after it gets no reply.
+# The daemon goes on serving others.
+for bad in "account:?1~:$(fr 34~x)" "request:?5~:$(fr 11~)"; do
+    what=${bad%%:*}
+    rest=${bad#*:}
+    code=${rest%%:*}
+    start_daemon "daemon-refused-$what"
+    out=$(febe "$port" 's:x\n\nP2~' 'r:1' "s:${rest#*:}" 'r:2' "s:$(fr 11~)" 'r:2')
+    case $out in
+        "$(printf '\nP2~')"[0-9]*:"$code"*0.1.1*) ok=no ;;
+        "$(printf '\nP2~')"[0-9]*:"$code"*) ok=yes ;;
+        *) ok=no ;;
+    esac
+    if [ $ok = yes ] && kill -0 "$pid" 2>/dev/null && daemon_works; then
+        pass "backenddaemon refuses a login with a bad $what and closes the connection"
+    else
+        fail "backenddaemon with a login with a bad $what (got: $(printf '%s' "$out" | od -c | head -3))"
         sed 's/^/    /' backenderror 2>/dev/null | tail -20
     fi
     stop_daemon
@@ -437,16 +461,19 @@ stop_daemon
 # account, and one client's BASE does not change another's.  A sets its
 # base, B logs in (another account) and reports its own, then A reports.
 start_daemon daemon-base
-febe "$port" "s:SOCKET\\n$(fr 34~0.1.1.0.1~)\\n\\nP2~" 'r:1' "s:$(fr '37~+.0.1~')" 'r:1' \
-    'p:2' "s:$(fr '37~+~')" 'r:1' "s:$(fr 16~)" 'r:1' >base-a.out &
+# shellcheck disable=SC2046 # one febe step per line
+(IFS='
+'; febe "$port" $(login 0.1.1.0.1) "s:$(fr '37~+.0.1~')" 'r:1' \
+    'p:2' "s:$(fr '37~+~')" 'r:1' "s:$(fr 16~)" 'r:1') >base-a.out &
 apid=$!
 sleep 1.5
-bout=$(febe "$port" "s:SOCKET\\n$(fr 34~0.1.1.0.2~)\\n\\nP2~" 'r:1' "s:$(fr '37~+~')" 'r:1' \
-    "s:$(fr 16~)" 'r:1')
+# shellcheck disable=SC2046 # one febe step per line
+bout=$(IFS='
+'; febe "$port" $(login 0.1.1.0.2) "s:$(fr '37~+~')" 'r:1' "s:$(fr 16~)" 'r:1')
 wait "$apid"
 aout=$(cat base-a.out)
-if [ "$aout" = "$(printf '\nP2~')17:37~0.1.1.0.1.0.1~17:37~0.1.1.0.1.0.1~3:16~" ] &&
-    [ "$bout" = "$(printf '\nP2~')13:37~0.1.1.0.2~3:16~" ]; then
+if [ "$aout" = "$(printf '\nP2~')3:34~17:37~0.1.1.0.1.0.1~17:37~0.1.1.0.1.0.1~3:16~" ] &&
+    [ "$bout" = "$(printf '\nP2~')3:34~13:37~0.1.1.0.2~3:16~" ]; then
     pass "backenddaemon keeps a base address per connection"
 else
     fail "backenddaemon base address per connection (A got: $aout; B got: $bout)"

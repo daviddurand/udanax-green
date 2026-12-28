@@ -24,25 +24,24 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Server robustness / security | 13 |
+| Server robustness / security | 12 |
 | Error handling / crash consistency | 8 |
-| **Total** | **21** |
+| **Total** | **20** |
 
-## Server robustness / security (13)
+## Server robustness / security (12)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
-- `src/bed.c:115` -- unchecked -- if the log cannot be created (e.g. an unwritable current directory) interfaceinput is NULL, and the unguarded fprintf(interfaceinput, ...) calls in get1fe.c crash the daemon on the first editing request.
-- `src/bed.c:153` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
-- `src/bed.c:181` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
-- `src/bed.c:226` -- the reply is written with blocking stdio (here, and whenever the BUFSIZ buffer fills as dorequest() writes it): a client that stops reading its replies hangs the whole daemon, for every user, once its socket's send bu...
-- `src/bed.c:250` -- this handler calls stdio, close() and exit(), which (apart from close()) are not async-signal-safe; it can corrupt state if the signal arrives in the middle of a malloc.
+- `src/bed.c:110` -- unchecked -- if the log cannot be created (e.g. an unwritable current directory) interfaceinput is NULL, and the unguarded fprintf(interfaceinput, ...) calls in get1fe.c crash the daemon on the first editing request.
+- `src/bed.c:148` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
+- `src/bed.c:177` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
+- `src/bed.c:222` -- the reply is written with blocking stdio (here, and whenever the BUFSIZ buffer fills as dorequest() writes it): a client that stops reading its replies hangs the whole daemon, for every user, once its socket's send bu...
+- `src/bed.c:252` -- this handler calls stdio, close() and exit(), which (apart from close()) are not async-signal-safe; it can corrupt state if the signal arrives in the middle of a malloc.
 - `src/do1.c:248` -- this gerror() is reachable from a client request (createnewversion of the first document of a fresh enf.enf, see klugefindisatoinsertnonmolecule()) and aborts the backend; it should fail the request.
-- `src/socketbe.c:140` -- blocking read from an unauthenticated new connection inside the single-threaded server; a client that connects and sends nothing hangs every other user.
-- `src/socketbe.c:153` -- getrequest()'s result is ignored (the request need not be XACCOUNT).
-- `src/socketbe.c:261` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
-- `src/socketbe.c:282` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (XACCOUNT, new_players()) is taken as is, so anyone who can reach the port can act as any account -...
-- `src/socketbe.c:312` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
+- `src/socketbe.c:131` -- blocking read from an unauthenticated new connection inside the single-threaded server: a client that connects and sends no handshake hangs every other user.
+- `src/socketbe.c:175` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
+- `src/socketbe.c:196` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the port can act as any accou...
+- `src/socketbe.c:226` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
 - `src/tumble.c:908` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:104` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 

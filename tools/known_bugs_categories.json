@@ -88,7 +88,6 @@
   "xanadu() reads the whole request with blocking stdio; a client that se": "Server robustness / security",
   "this handler calls stdio, writeenfilades() and exit(), none of which a": "Server robustness / security",
   "blocking read from an unauthenticated new connection inside the single": "Server robustness / security",
-  "getrequest()'s result is ignored (the request need not be XACCOUNT).": "Server robustness / security",
   "bert open-state is keyed by the player index (connection = user) and i": "Server robustness / security",
   "fprintf, close and exit are not async-signal-safe; this handler should": "Server robustness / security",
   "this gerror() aborts the whole process, and it is reachable from clien": "Server robustness / security",

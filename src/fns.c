@@ -297,6 +297,7 @@ void xaccount(typetask *taskptr) {
     if (getxaccount(taskptr, &(player[user].account))) {
         player[user].base = taskptr->base; /* the account (getxaccount()) */
         player[user].hasbase = taskptr->hasbase;
+        player[user].loggedin = TRUE; /* the daemon's login (bed.c) */
         putxaccount(taskptr);
     }
     else

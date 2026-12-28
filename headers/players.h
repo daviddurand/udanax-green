@@ -27,6 +27,7 @@ typedef struct _player {
     tumbler account; /* xanadu host and account tumbler */
     tumbler base;    /* the connection's base address (typetask.base) */
     bool hasbase;
+    bool loggedin; /* its XACCOUNT has succeeded (typetask.loginrequired) */
 } PLAYER;
 
 extern PLAYER player[];
@@ -44,7 +45,7 @@ extern int user;
 extern jmp_buf *frontendeofjmp;
 
 /* socketbe.c */
-void new_players(PLAYER players[], INT *n_playersp, INT block, typetask *taskptr);
+void new_players(PLAYER players[], INT *n_playersp, INT block);
 void leave(PLAYER players[], INT *xn_players);
 
 #endif /* XU_PLAYERS_H */

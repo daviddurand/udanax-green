@@ -11,6 +11,7 @@
 
 #include "xanadu.h"
 #include "players.h"
+#include "requests.h"
 
 #define WORDELIM '~'
 #define TUMDELIM '.'
@@ -478,13 +479,18 @@ bool getrequest(typetask *taskptr, typerequest *requestptr) {
 }
 
 /* A request number that has a handler in this front end; otherwise the
-   request is refused as unknown (code 6). */
+   request is refused as unknown (code 6).  A daemon connection that has
+   not logged in may only send XACCOUNT (code 5; bed.c then closes it). */
 bool validrequest(typetask *taskptr, typerequest request) {
-    (void)taskptr;
-    if (request >= 0 && request < NREQUESTS && requestfns[request] != nullfun)
-        return (TRUE);
-    xu_refuse(XU_EUNKNOWN, "no request %" XU_PRId, request);
-    return (FALSE);
+    if (!(request >= 0 && request < NREQUESTS && requestfns[request] != nullfun)) {
+        xu_refuse(XU_EUNKNOWN, "no request %" XU_PRId, request);
+        return (FALSE);
+    }
+    if (taskptr->loginrequired && request != XACCOUNT) {
+        xu_refuse(XU_EDENIED, "not logged in: the first request must be XACCOUNT");
+        return (FALSE);
+    }
+    return (TRUE);
 }
 
 /* Fixed: any tumbler was accepted as an account.  XACCOUNT with a

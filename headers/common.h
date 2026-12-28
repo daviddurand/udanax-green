@@ -118,6 +118,9 @@ typedef struct structtask {
        ("+.0.1", getisa()); hasbase is FALSE after BASE cleared it. */
     tumbler base;
     bool hasbase;
+    /* The daemon's connection has not logged in yet: its next request must
+       be XACCOUNT (validrequest()); FALSE in the other front ends. */
+    bool loginrequired;
     bool charinbuff;
     char charbuff;
     /* The FEBE request being parsed (getrequest() reads a whole

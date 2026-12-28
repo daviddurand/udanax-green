@@ -31,6 +31,7 @@ void inittask(typetask *taskptr) {
     tumblerclear(&taskptr->account);
     tumblerclear(&taskptr->base);
     taskptr->hasbase = FALSE;
+    taskptr->loginrequired = FALSE;
 }
 
 /*
