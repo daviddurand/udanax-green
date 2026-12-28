@@ -6,6 +6,7 @@
  * license.html.  If this file is absent, a copy can be found at
  * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
  */
+#include <assert.h>
 #include "xanadu.h"
 #include "enf.h"
 
@@ -54,8 +55,13 @@ bool contextsalive(void) {
 /* Free every context and crum context (after a read-phase failure; the
    crums the crum contexts reserved are released by unreserveall()). */
 void contextfreeall(void) {
-    while (contextsalive())
-        contextrelease(livecontexts.l.next + 1);
+    livecontext *h = livecontexts.l.next, *next;
+
+    for (; h != &livecontexts; h = next) {
+        next = h->l.next;
+        free(h);
+    }
+    livecontexts.l.next = livecontexts.l.prev = &livecontexts;
     contextnum = c2dontextnum = crumcontextnum = 0;
 }
 

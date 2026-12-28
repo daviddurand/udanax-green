@@ -880,11 +880,6 @@ typecorecrum *createcrum(INT crumheight, INT enftype) {
     return (ptr);
 }
 
-void initcrum(INT crumheight, INT enftype, typecorecrum *ptr) {
-
-    createcruminternal(crumheight, enftype, ptr);
-}
-
 /* The size of a crum of crumheight in an enfilade of enftype. */
 size_t crumsize(INT crumheight, INT enftype) {
     if (crumheight > 0)

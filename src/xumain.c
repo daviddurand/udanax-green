@@ -155,11 +155,10 @@ bool getmuchtext(
     INT numinstring = 0;
     INT temp;
 
-    numinstring = temp = 0;
+    numinstring = 0;
     for (;;) {
         if (!fgets(textptr->string + numinstring, (int)(GRANTEXTLENGTH - numinstring),
                    taskptr->inp)) {
-            temp = 0;
             break;
         }
         temp = (INT)strlen(textptr->string + numinstring);

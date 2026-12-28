@@ -124,15 +124,22 @@ static bool op_dumpinfo(char **in, char **out) {
     info->granstuff.textstuff.textstring = crumtext;
     info->granstuff.textstuff.textlength = (unsigned)textlen;
     fflush(stderr);
-    f = tmpfile();
-    saved = dup(2);
-    dup2(fileno(f), 2);
+    if (!(f = tmpfile())) {
+        tl_fail("op_dumpinfo: tmpfile");
+        free(info);
+        return FALSE;
+    }
+    if ((saved = dup(2)) < 0 || dup2(fileno(f), 2) < 0) {
+        tl_fail("op_dumpinfo: cannot redirect stderr");
+        fclose(f);
+        free(info);
+        return FALSE;
+    }
     dumpinfo(info, GRAN);
     fflush(stderr);
     dup2(saved, 2);
     close(saved);
-    rewind(f);
-    n = fread(buf, 1, sizeof(buf), f);
+    n = fseek(f, 0, SEEK_SET) == 0 ? fread(buf, 1, sizeof(buf), f) : 0;
     fclose(f);
     free(info);
     if (out[0]) {
@@ -179,7 +186,7 @@ static bool op_vtext(char **in, char **out) {
         ok = FALSE;
     }
     else {
-        len = unescape(out[0], text, sizeof(text));
+        unescape(out[0], text, sizeof(text));
         ok = want_str("context2vtext", t->string, (size_t)t->length, text);
     }
     free(t);
@@ -347,6 +354,7 @@ static bool runfebe(char **in, char **out, bool raw) {
     char req[16384], expect[16384], unframed[16384], *got = NULL;
     size_t reqlen, gotlen = 0;
     long len;
+    long pos;
     FILE *inp, *outp;
     int c;
     bool ok;
@@ -359,8 +367,14 @@ static bool runfebe(char **in, char **out, bool raw) {
     unescape(out[0] ? out[0] : "", expect, sizeof(expect));
     inp = tmpfile();
     outp = tmpfile();
-    fwrite(req, 1, reqlen, inp);
-    rewind(inp);
+    if (!inp || !outp || fwrite(req, 1, reqlen, inp) != reqlen || fseek(inp, 0, SEEK_SET) != 0) {
+        tl_fail("febe: cannot write the requests to a temporary file");
+        if (inp)
+            fclose(inp);
+        if (outp)
+            fclose(outp);
+        return FALSE;
+    }
     task.inp = inp;
     task.outp = outp;
     task.errp = stderr;
@@ -375,10 +389,15 @@ static bool runfebe(char **in, char **out, bool raw) {
         tfree(&task);
     }
     fflush(outp);
-    gotlen = (size_t)ftell(outp);
-    got = malloc(gotlen + 1);
-    rewind(outp);
-    gotlen = fread(got, 1, gotlen, outp);
+    if ((pos = ftell(outp)) < 0 || !(got = malloc((size_t)pos + 1)) ||
+        fseek(outp, 0, SEEK_SET) != 0) {
+        tl_fail("febe: cannot read the output");
+        free(got);
+        fclose(inp);
+        fclose(outp);
+        return FALSE;
+    }
+    gotlen = fread(got, 1, (size_t)pos, outp);
     if (raw || !out[0])
         ok = want_str("FEBE output", got, gotlen, out[0] ? expect : NULL);
     else if ((len = unframereplies(got, gotlen, unframed, sizeof(unframed))) < 0)

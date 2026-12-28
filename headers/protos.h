@@ -132,7 +132,6 @@ void loaffree(typecuc *father);
 void orglfree(typecuc *ptr);
 typecuc *createenf(INT enftype);
 typecorecrum *createcrum(INT crumheight, INT enftype);
-void initcrum(INT crumheight, INT enftype, typecorecrum *ptr);
 typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allocated);
 
 /* disksweep.c (the rest is in coredisk.h) */

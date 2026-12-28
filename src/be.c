@@ -141,7 +141,7 @@ bool establishprotocol(FILE *inp, FILE *outp) {
        garbage pushed-back character during the handshake. */
     temptask.charinbuff = FALSE;
     temptask.framed = FALSE;
-    while ((ch = pullc(&temptask)) != '\n')
+    while (pullc(&temptask) != '\n')
         ;
     while ((ch = pullc(&temptask)) == '\n')
         ;

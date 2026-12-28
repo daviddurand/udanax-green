@@ -10,6 +10,7 @@
 /* putfe.d - Xanadu output routines -  front end version */
 /* as of Jul 12 19:00:00 */
 
+#include <assert.h>
 #include "xanadu.h"
 #include "requests.h"
 
@@ -152,6 +153,7 @@ void puttextset(typetask *taskptr, typetext **textptrptr) {
     typetext *textptr, *last;
     INT i;
 
+    assert(*textptrptr && (*textptrptr)->itemid == TEXTID); /* so last is not NULL */
     for (i = 0, textptr = *textptrptr; textptr && textptr->itemid == TEXTID;
          textptr = textptr->next) {
         i += textptr->length;

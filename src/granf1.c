@@ -16,7 +16,8 @@ bool findorgl(/*BERT*/
               typetask *taskptr, typegranf granfptr, typeisa *isaptr, typeorgl *orglptr, int type) {
     int temp;
 
-    if (/*backenddaemon &&*/ (temp = checkforopen(isaptr, type, user)) <= 0) {
+    temp = checkforopen(isaptr, type, user);
+    if (/*backenddaemon &&*/ temp <= 0) {
         if (!isxumain) {
 #if DEBUG_GRANF
             fprintf(stderr, "orgl for ");

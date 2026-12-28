@@ -9,6 +9,7 @@
 /* orglwrite() writes an orgl out and frees it (writeenfilades()); the
    checkpoint (checkpointenfilades()) writes what changed and keeps it. */
 
+#include <assert.h>
 #include "crum.h"
 #include "coredisk.h"
 #include "settings.h"
@@ -486,6 +487,7 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr) {
         return;
     }
     if (infoptr->granstuff.orglstuff.orglincore) {
+        assert(orglptr); /* an orgl in core has its apex */
         reserve((typecorecrum *)orglcbcptr);
         fitsubtree(orglptr); /* every node fits */
         subtreewriterecurs(taskptr, orglptr);

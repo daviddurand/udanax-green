@@ -105,7 +105,6 @@ void new_players(PLAYER players[], /* array of player info structures      */
                 close(s);
             }
             else {
-                block = FALSE;
 #if DEBUG_FEBE
                 fprintf(stderr, "accepted connection from %d ", s);
 #endif

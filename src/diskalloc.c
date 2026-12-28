@@ -28,6 +28,7 @@
 #if defined(__APPLE__)
 #define _DARWIN_C_SOURCE 1
 #endif
+#include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -57,7 +58,8 @@ static bool isinuse(INT n) {
 }
 
 static void setinuse(INT n, bool used) {
-    if (n / 8 >= inusesize) {
+    assert(n >= 0);
+    if (!inuse || n / 8 >= inusesize) { /* no array yet: inusesize is 0 */
         INT size = inusesize ? inusesize : 256;
         unsigned char *p;
 
