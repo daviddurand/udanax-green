@@ -25,8 +25,8 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Server robustness / security | 13 |
-| Error handling / crash consistency | 7 |
-| **Total** | **20** |
+| Error handling / crash consistency | 8 |
+| **Total** | **21** |
 
 ## Server robustness / security (13)
 
@@ -46,10 +46,11 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/tumble.c:908` -- this gerror() aborts the whole process, and it is reachable from client requests: allocating an address deeper than NPLACES digits (e.g. a version of a version of a document, or a sub-account, under the default accoun...
 - `src/xumain.c:104` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
 
-## Error handling / crash consistency (7)
+## Error handling / crash consistency (8)
 
 Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
 
+- `src/bert.c:339` -- a CLOSE of a document this connection does not have open succeeds ("36~"), so a client that closes the wrong document, or one twice, is not told; it should fail as not permitted (code 5, TODO 3).
 - `src/corediskin.c:57` -- nothing on this read path knows where the node ends: no field read here, in hgetwiddsp(), hgetapex() or hgetinfo() is checked against the end of the block (a text length only against GRANTEXTLENGTH), so a corrupt node...
 - `src/do1.c:262` -- docopyinternal()'s result is ignored, so a failed copy still reports a successful (empty) new version.
 - `src/get2.c:181` -- when inp already is stdin, EOF is never resolved: the caller loops forever and xumain spins printing "endfile"/prompts instead of exiting at end of input.

@@ -336,6 +336,10 @@ bool doclose(tumbler *tp, int connection) {
         fprintf(stderr, "Bert was not open!\n");
 #endif
     }
+    /* REVIEW(c17): a CLOSE of a document this connection does not have open
+       succeeds ("36~"), so a client that closes the wrong document, or one
+       twice, is not told; it should fail as not permitted (code 5, TODO
+       3). */
     return TRUE; /* for now, so as to not upset front-end */
 }
 

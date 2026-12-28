@@ -665,7 +665,8 @@ end
 # (code 1).  OPEN needs a tumbler, a type (0 NOBERTREQUIRED, 1 READBERT,
 # 2 WRITEBERT) and a mode (1 ONLY, 2 COPYIF, 3 COPY), each in range, for
 # every type (code 1), and an address that has an orgl (code 4): a
-# document, an account or a node.
+# document, an account or a node.  CLOSE of a document that is not open
+# succeeds.
 scenario close-and-createnode-without-a-tumbler
     init
     febe 36~ ?1~
@@ -684,6 +685,7 @@ scenario close-and-createnode-without-a-tumbler
     febe 35~0.1.1.0.1~1~1~ 35~0.1.1.0.1~           # the account
     febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
     febe 36~0.1.1.0.1.0.1~ 36~
+    xfail src/bert.c:339 febe 36~0.1.1.0.1.0.1~ ?5~     # not open any more
 end
 # Tumbler arguments of the wrong kind (docs/tumblers.md sections 2 and 7)
 # are refused (code 1; task.c): INSERT and COPY at a V-position that is not
