@@ -65,11 +65,15 @@ carries the ground rules below (they apply to the sub-agent too).
   `make sanitize KNOWN_BUGS_OK=1`; for portability, protocol or disk-format
   changes also `make check-linux KNOWN_BUGS_OK=1` (gcc on Linux in Docker,
   native architecture, about as fast as a local check).
-- Once per branch, before handing it over for merging:
-  `make check32 KNOWN_BUGS_OK=1` (32-bit addresses: gcc on i386 in Docker,
-  emulated, so slow; run it in the background).  For a branch that changes
-  the disk format, also `make check-be KNOWN_BUGS_OK=1` (big-endian: gcc on
-  s390x in Docker, emulated, slow; in the background).
+- `make check32 KNOWN_BUGS_OK=1` (32-bit addresses: gcc on i386 in
+  Docker, emulated, so slow) only for a branch that changes the storage
+  format (`enf.enf`: `ENFFORMAT`, the block, node, slot or space-map
+  layout), once, before handing the branch over -- and even then ask the
+  user first: ask whether to run it, start a 5-minute timer in the
+  background (e.g. `sleep 300`) and end the turn; if the user has not
+  answered when the timer fires, run it (in the background).  For such a
+  branch also `make check-be KNOWN_BUGS_OK=1` (big-endian: gcc on s390x
+  in Docker, emulated, slow; in the background).
 - The build must stay warning-free (strict flags in the Makefile) with clang
   and gcc and with both word sizes.
 - Unit tests are data-driven: add cases to `tests/unit/data/*.txt` (format
