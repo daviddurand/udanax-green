@@ -76,6 +76,7 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     typegranbottomcruminfo locinfo;
     typeispan *ispanptr;
     typetextset t;
+    INT room;
 
     /* Fixed: a client could abort the backend by inserting text into a
        document whose address has more than NPLACES - 3 digits: the text's
@@ -92,9 +93,15 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
      * one overran the stack-allocated locinfo.textstring.  (Both front ends
      * limit text items to GRANTEXTLENGTH; this is a backstop, before the
      * first change.) */
+    /* The text's I-addresses, doc.0.1.N on, need digits up to XU_INT_MAX
+       (tumblerincrement() below would only stop at the tdigit's wrap). */
+    room = XU_INT_MAX - lastdigitintumbler(&lsa);
     for (t = textset; t; t = t->next) {
         if (t->length < 0 || t->length > GRANTEXTLENGTH)
             xu_fail(XU_EINPUT, "a text item of more than %d bytes", GRANTEXTLENGTH);
+        if (t->length > room)
+            xu_fail(XU_EOVERFLOW, "no I-addresses left in the document for the text");
+        room -= t->length;
     }
     (void)xu_changephase(); /* the checks are done; now insert */
     for (; textset; textset = textset->next) {

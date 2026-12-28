@@ -8,6 +8,7 @@
  */
 /* xudo1.d - Xanadu document handling routines */
 
+#include <assert.h>
 #include "xanadu.h"
 #include "players.h"
 
@@ -61,6 +62,52 @@ static void checkispanwidths(typespecset specset) {
     }
 }
 
+/* The number of atoms in a set of I-spans or sporgls (each width
+   one-story: a count of atoms at one level, checkispanwidths()); a total
+   beyond XU_INT_MAX is a tumbler overflow (code 2). */
+static INT totalwidth(typesporglset set) {
+    tumbler *w;
+    INT total = 0, n;
+
+    for (; set; set = (typesporglset)((typeitemheader *)set)->next) {
+        w = ((typeitemheader *)set)->itemid == SPORGLID ? &set->xxxxsporgl.sporglwidth
+                                                        : &set->xxxxispan.width;
+        assert(is1story(w) && !w->sign);
+        n = lastdigitintumbler(w);
+        if (n > XU_INT_MAX - total)
+            xu_fail(XU_EOVERFLOW, "an insertion of more than %" XU_PRId " atoms", (INT)XU_INT_MAX);
+        total += n;
+    }
+    return (total);
+}
+
+/* Refuse (code 2) an insertion of `width` atoms at the V-position *vsaptr
+   (subspace.position) of orgl that would need a V-position digit beyond
+   XU_INT_MAX, the largest a digit may be: what is in the subspace from the
+   insertion point on moves up by width, and the new content ends at
+   position + width.  Before any change. */
+static void checkvroom(typetask *taskptr, typeorgl orgl, tumbler *vsaptr, INT width) {
+    typevspanset vspanset = NULL, v;
+    tumbler end;
+    INT reach;
+
+    assert(nstories(vsaptr) == 2 && vsaptr->exp == 0);
+    /* digits of valid V-positions are at most XU_INT_MAX, so the casts keep
+       them */
+    reach = (INT)vsaptr->mantissa[1];
+    if (!isemptyorgl(orgl))
+        (void)retrievevspansetpm(taskptr, orgl, &vspanset);
+    for (v = vspanset; v; v = v->next) {
+        tumbleradd(&v->stream, &v->width, &end);
+        if (end.exp == 0 && nstories(&end) == 2 && end.mantissa[0] == vsaptr->mantissa[0] &&
+            (INT)end.mantissa[1] > reach)
+            reach = (INT)end.mantissa[1];
+    }
+    if (width > XU_INT_MAX - reach)
+        xu_fail(XU_EOVERFLOW, "an insertion that would put content past V-position %" XU_PRId,
+                (INT)XU_INT_MAX);
+}
+
 /* Fixed: the cuts were not checked.  A cut before the text (1, i.e. 1.0),
    at 0, a displacement (0.5) or in another subspace (2.1, the link
    subspace) moved text there and left the document corrupt; a cut below a
@@ -94,17 +141,16 @@ bool docopy(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset 
        and COPY has no read phase (copy(), fns.c), so the failure aborted
        instead of being answered with code 2.  The front ends now refuse
        such a span when they read it (spanarg(), task.c: code 2). */
-    /* REVIEW(c17): nothing bounds the V-positions an insertion makes: a
-       COPY at 1.2147483647 of an I-span 2147483640 wide (or one that
-       shifts content already in the subspace past XU_INT_MAX; INSERT and
-       the endsets of CREATELINK likewise) makes V digits beyond XU_INT_MAX,
-       which no V-position may have, and the backend aborts in the change
-       phase (assertpointsareok() under CHECK_ENF; a wrapped digit
-       otherwise).  The request should be refused (code 2) before anything
-       changes (docs/TODO.md item 3). */
+    /* Fixed: nothing bounded the V-positions an insertion made: a COPY at
+       1.2147483647 of an I-span 2147483640 wide (or one that shifted
+       content already in the subspace past XU_INT_MAX; INSERT and the
+       endsets of CREATELINK likewise) made V digits beyond XU_INT_MAX,
+       which no V-position may have, and the backend aborted in the change
+       phase.  checkvroom() refuses it (code 2) before anything changes. */
     checkispanwidths(specset);
     (void)specset2ispanset(taskptr, specset, &ispanset, NOBERTREQUIRED);
     docorgl = requireorgl(taskptr, docisaptr, WRITEBERT, "document");
+    checkvroom(taskptr, docorgl, vsaptr, totalwidth((typesporglset)ispanset));
     (void)xu_changephase(); /* the checks are done; now insert */
     return (acceptablevsa() &&
             (!CHECK_ENF || asserttreeisok((typecorecrum *)docorgl))
@@ -135,6 +181,9 @@ bool docopyinternal(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, type
 bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextset textset) {
     typehint hint;
     typespanset ispanset;
+    typeorgl docorgl;
+    typetextset t;
+    INT total = 0;
 
     makehint(DOCUMENT, ATOM, TEXTATOM, docisaptr, &hint);
     /* Fixed: an INSERT into a document this connection did not have open
@@ -143,7 +192,13 @@ bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextse
        failed, but the text stayed (and was checkpointed) at I-addresses no
        document referred to, and the next INSERT into the document got the
        addresses after it.  The document is looked up first. */
-    (void)requireorgl(taskptr, docisaptr, WRITEBERT, "document");
+    docorgl = requireorgl(taskptr, docisaptr, WRITEBERT, "document");
+    for (t = textset; t; t = t->next) {
+        if (t->length > XU_INT_MAX - total)
+            xu_fail(XU_EOVERFLOW, "an insertion of more than %" XU_PRId " bytes", (INT)XU_INT_MAX);
+        total += t->length;
+    }
+    checkvroom(taskptr, docorgl, vsaptr, total); /* as in docopy(), before the text is stored */
     return (inserttextingranf(taskptr, granf, &hint, textset, &ispanset) &&
             docopy(taskptr, docisaptr, vsaptr, (typespecset)ispanset)
             /* no ht stuff here, 'cause it's taken care of in */
@@ -172,6 +227,7 @@ bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset
     typesporglset tosporglset;
     typesporglset threesporglset;
     typeorgl link;
+    typeorgl docorgl;
 
     makehint(DOCUMENT, ATOM, LINKATOM, docisaptr, &hint);
     /* Fixed: an endset span whose end overflows (width 16.1~) was found
@@ -191,13 +247,20 @@ bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset
     checkispanwidths(fromspecset); /* as for docopy(), before any change */
     checkispanwidths(tospecset);
     checkispanwidths(threespecset);
-    (void)requireorgl(taskptr, docisaptr, WRITEBERT, "document");
-    return (specset2sporglset(taskptr, fromspecset, &fromsporglset, NOBERTREQUIRED) &&
-            specset2sporglset(taskptr, tospecset, &tosporglset, NOBERTREQUIRED) &&
-            specset2sporglset(taskptr, threespecset, &threesporglset, NOBERTREQUIRED) &&
-            createorglingranf(taskptr, granf, &hint, linkisaptr) &&
+    docorgl = requireorgl(taskptr, docisaptr, WRITEBERT, "document");
+    (void)specset2sporglset(taskptr, fromspecset, &fromsporglset, NOBERTREQUIRED);
+    (void)specset2sporglset(taskptr, tospecset, &tosporglset, NOBERTREQUIRED);
+    (void)specset2sporglset(taskptr, threespecset, &threesporglset, NOBERTREQUIRED);
+    /* each end goes into the new link at subspace.1; the link's reference
+       into the document's link subspace (as checkvroom() in docopy()) */
+    if (totalwidth(fromsporglset) > XU_INT_MAX - 1 || totalwidth(tosporglset) > XU_INT_MAX - 1 ||
+        totalwidth(threesporglset) > XU_INT_MAX - 1)
+        xu_fail(XU_EOVERFLOW, "a link end that would reach past V-position %" XU_PRId,
+                (INT)XU_INT_MAX);
+    (void)findnextlinkvsa(taskptr, docisaptr, &linkvsa);
+    checkvroom(taskptr, docorgl, &linkvsa, 1);
+    return (createorglingranf(taskptr, granf, &hint, linkisaptr) &&
             tumbler2spanset(taskptr, linkisaptr, &ispanset) &&
-            findnextlinkvsa(taskptr, docisaptr, &linkvsa) &&
             docopy(taskptr, docisaptr, &linkvsa, (typespecset)ispanset) &&
             findorgl(taskptr, granf, linkisaptr, &link, /*WRITEBERT ECH 7-1*/
                      NOBERTREQUIRED) &&
