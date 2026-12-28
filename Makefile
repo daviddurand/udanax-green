@@ -48,6 +48,10 @@
 #   all (default)  build all three programs
 #   check          build, then run the smoke tests and the unit tests
 #   unit           build and run the data-driven unit tests (tests/unit/)
+#   check-all      check, WORD_BITS=64 check and sanitize at once (their
+#                  output in turn); KNOWN_BUGS_OK is passed through.
+#                  The tests of each check also run concurrently
+#                  (tests/parallel.sh; XU_JOBS=1 runs them one at a time).
 #   sanitize       'make check' with SANITIZE=1 (AddressSanitizer and
 #                  UndefinedBehaviorSanitizer)
 #   coverage       run the unit tests (with the engine reruns) built with
@@ -241,7 +245,7 @@ UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o \
 # Rules
 # ---------------------------------------------------------------------------
 
-.PHONY: all check unit sanitize coverage covreport check-linux check32 check-be compdb known-bugs operations format clean-config clean distclean
+.PHONY: all check check-all unit sanitize coverage covreport check-linux check32 check-be compdb known-bugs operations format clean-config clean distclean
 .DELETE_ON_ERROR:
 
 all: $(PROGRAMS)
@@ -291,27 +295,30 @@ NARROW_FILES    := engine.txt engine-edit.txt engine-disk.txt engine-crash.txt e
 # and GROUP-*.txt) and set $status to the worst driver exit status: 0 =
 # every case passed, 1 = the only failures are expected ones (xfail: known
 # bugs), 2 = something unexpected (FAIL, XPASS, driver error or crash).
-RUN_UNIT = status=0; \
-	for g in $(UNIT_GROUPS); do \
+# Shell fragment: every unit-test driver on its data files, and the engine
+# files again with a small crum budget and with a narrow fan-out -- run
+# concurrently by tests/parallel.sh (XU_JOBS=1 runs them in turn), output
+# in this order; sets $$status (0 passed, 1 only expected failures, 2
+# unexpected ones).  EXTRA_JOBS: more job lines (check adds the smoke tests).
+# The unit tests run without disk syncs (NOSYNC; engine_test reads
+# XU_TEST_SETTINGS, the other drivers ignore it): a full sync per
+# checkpoint was nearly all of their time, and their crash injection cuts
+# writes off rather than relying on the disk.  The smoke tests run the real
+# programs with syncs.
+NOSYNC := disk.unsafe_nosync=true
+UNIT_JOBS = for g in $(UNIT_GROUPS); do \
 	    for f in $(UNIT_DIR)/data/$$g.txt $(UNIT_DIR)/data/$$g-*.txt; do \
 	        [ -f "$$f" ] || continue; \
-	        ./$(BUILD_DIR)/$${g}_test "$$f"; s=$$?; \
-	        if [ $$s -gt 2 ]; then s=2; fi; \
-	        if [ $$s -gt $$status ]; then status=$$s; fi; \
+	        echo "XU_TEST_SETTINGS='$(NOSYNC)' ./$(BUILD_DIR)/$${g}_test '$$f'"; \
 	    done; \
 	done; \
 	for f in $(SMALLPOOL_FILES); do \
-	    echo "with a small crum budget ($(SMALLPOOL)):"; \
-	    XU_TEST_SETTINGS='$(SMALLPOOL)' ./$(BUILD_DIR)/engine_test "$(UNIT_DIR)/data/$$f"; s=$$?; \
-	    if [ $$s -gt 2 ]; then s=2; fi; \
-	    if [ $$s -gt $$status ]; then status=$$s; fi; \
+	    echo "echo 'with a small crum budget ($(SMALLPOOL)):'; XU_TEST_SETTINGS='$(NOSYNC),$(SMALLPOOL)' ./$(BUILD_DIR)/engine_test '$(UNIT_DIR)/data/$$f'"; \
 	done; \
 	for f in $(NARROW_FILES); do \
-	    echo "with a narrow fan-out ($(NARROW)):"; \
-	    XU_TEST_SETTINGS='$(NARROW)' ./$(BUILD_DIR)/engine_test "$(UNIT_DIR)/data/$$f"; s=$$?; \
-	    if [ $$s -gt 2 ]; then s=2; fi; \
-	    if [ $$s -gt $$status ]; then status=$$s; fi; \
+	    echo "echo 'with a narrow fan-out ($(NARROW)):'; XU_TEST_SETTINGS='$(NOSYNC),$(NARROW)' ./$(BUILD_DIR)/engine_test '$(UNIT_DIR)/data/$$f'"; \
 	done
+RUN_UNIT = { $(EXTRA_JOBS) $(UNIT_JOBS); } | sh tests/parallel.sh; status=$$?
 
 # Shell fragment: report $status and exit with it.  Success means "no bugs
 # detected"; only-expected failures (1) count as success with KNOWN_BUGS_OK=1.
@@ -337,12 +344,12 @@ ifeq ($(DBG_TAG),)
 unit: $(UNIT_PROGS)
 	@$(RUN_UNIT); $(VERDICT)
 
+check: EXTRA_JOBS = echo "./tests/smoke.sh $(BUILD_DIR) $(PLACES) || exit 2";
 check: all $(UNIT_PROGS)
 	@$(MAKE) --no-print-directory -s DEBUG=none CHECK=none all
-	@./tests/smoke.sh $(BUILD_DIR) $(PLACES); smoke=$$?; \
-	$(CHECK_OPERATIONS); \
+	@$(CHECK_OPERATIONS); \
 	$(RUN_UNIT); \
-	if [ $$smoke -ne 0 ] || [ $$ops -ne 0 ]; then status=2; fi; \
+	if [ $$ops -ne 0 ]; then status=2; fi; \
 	$(VERDICT)
 else
 unit check:
@@ -353,6 +360,16 @@ endif
 # UndefinedBehaviorSanitizer, in their own build directory.
 sanitize:
 	$(MAKE) SANITIZE=1 check
+
+# The three local configurations of "before committing code" (CLAUDE.md) at
+# once: check, WORD_BITS=64 check and sanitize, each in its own build
+# directory, their output printed in turn.  KNOWN_BUGS_OK is passed through.
+check-all:
+	@printf '%s\n' \
+	    "$(MAKE) --no-print-directory check KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
+	    "$(MAKE) --no-print-directory WORD_BITS=64 check KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
+	    "$(MAKE) --no-print-directory sanitize KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
+	| sh tests/parallel.sh
 
 # Source coverage of the unit tests: every driver on its data files, the
 # engine reruns included (RUN_UNIT), built with COVERAGE=1; the report
@@ -375,7 +392,7 @@ covreport: $(UNIT_PROGS)
 	@mkdir -p $(COV_DIR); \
 	for f in $(COV_DIR)/*.profraw; do if [ -f "$$f" ]; then : >"$$f"; fi; done; \
 	LLVM_PROFILE_FILE="$$(pwd)/$(COV_DIR)/unit-%m.profraw"; export LLVM_PROFILE_FILE; \
-	$(RUN_UNIT) >$(BUILD_DIR)/coverage-tests.log 2>&1; \
+	{ $(RUN_UNIT); } >$(BUILD_DIR)/coverage-tests.log 2>&1; \
 	echo "unit tests: status $$status (0 = all passed, 1 = only known bugs; log in $(BUILD_DIR)/coverage-tests.log)"
 	@$(LLVM_PROFDATA) merge -sparse $(COV_DIR)/*.profraw -o $(BUILD_DIR)/coverage.profdata
 	@$(LLVM_COV) report $(BUILD_DIR)/engine_test $(addprefix -object=,$(filter-out $(BUILD_DIR)/engine_test,$(UNIT_PROGS))) \
