@@ -39,7 +39,8 @@
 #   sub A B C                      tumblersub: C = A - B (ditto)
 #   absadd / strongsub / weaksub A B C   the low-level helpers (ditto)
 #   incr A SHIFT N C               tumblerincrement(A, SHIFT, N) (also in place)
-#   intdiff A B N                  tumblerintdiff
+#   intdiff A B N                  tumblerintdiff (aborts unless A - B is
+#                                  one-story)
 #   justify A C                    tumblerjustify; partialjustify A C
 #   truncate A N C                 tumblertruncate: keep the first N places
 #   prefix A N C                   prefixtumbler: C = N.A
@@ -363,6 +364,10 @@ intdiff 10 3 7
 intdiff 1.1 1.1 0
 intdiff 5 0 5
 intdiff 2000000000 1 1999999999
+# a - b must be one-story (CHECK_TUMBLER; tests run with the checks on):
+# 2.1 - 1.5 = 1.1 would lose its lower digit
+intdiff 2.1 1.5 abort
+intdiff 1.1.0.1.0.2.0.1.5 1.1.0.1.0.1 abort       # 0.0.0.0.0.1.0.1.5
 
 # ------------------------------------------------------ justification
 justify 1.1 1.1

@@ -5,8 +5,9 @@
  *   DEBUG_<AREA>   diagnostic output: tracing, dumps of crums, tumblers and
  *                  disk blocks, state printed before a fatal error.
  *   CHECK_<AREA>   expensive consistency checks (whole-tree walks, tumbler
- *                  validation, round-trip invariants).  Their failures are
- *                  reported with assert().
+ *                  kinds, round-trip invariants).  A failure is an internal
+ *                  error: it is reported with a message and gerror()
+ *                  (asserttumbler() for tumblers, headers/common.h).
  *
  * Each switch is 0 or 1; any not defined on the command line takes the value
  * of DEBUG_ALL or CHECK_ALL (default 0 here; the Makefile turns everything on
@@ -20,12 +21,17 @@
  * warning instead of silently false.
  *
  * Areas:
- *   TUMBLER  tumbler arithmetic (tumble.c, tumbleari.c)
+ *   TUMBLER  tumbler arithmetic and kinds (docs/tumblers.md section 7): the
+ *            round trip of tumblersub(), one-story tumblerintdiff(), new
+ *            addresses (granf2.c), insertpm()'s and makegappm()'s
+ *            arguments
  *   ALLOC    memory allocator and the grim reaper (alloc.c, credel.c, ...)
  *   DISK     enf.enf block I/O and loaf packing (disk.c, corediskin.c,
  *            corediskout.c, multiloaf.c, diskalloc.c)
  *   ENF      the generic enfilade core: cutting, splitting, insertion,
- *            recombination, retrieval (genf.c, ndcuts.c, split.c, ...)
+ *            recombination, retrieval (genf.c, ndcuts.c, split.c, ...);
+ *            asserttreeisok(), which also checks every crum's points and
+ *            widths for their dimension's kinds
  *   GRANF    the granfilade (granf1.c, granf2.c)
  *   SPANF    the spanfilade (spanf1.c, spanf2.c)
  *   LINKS    links, sporgls and correspondence (orglinks.c, sporgl.c,

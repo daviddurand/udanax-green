@@ -348,6 +348,18 @@ bool tumbleraddfits(tumbler *aptr, tumbler *dptr) {
     return (aptr->mantissa[temp] <= (tdigit)-1 - dptr->mantissa[0]);
 }
 
+/*
+ * tumblerassertfailed(what, t, file, line) -- an assertion about t failed
+ * (asserttumbler(), headers/common.h): prints where, what was expected and
+ * t, and aborts with gerror() -- an internal error, never bad input.
+ */
+_Noreturn void tumblerassertfailed(const char *what, tumbler *t, const char *file, int line) {
+    fprintf(stderr, "%s:%d: tumbler assertion failed: %s: ", file, line, what);
+    printtumbler(stderr, t);
+    fprintf(stderr, "\n");
+    gerror("tumbler assertion failed\n");
+}
+
 /* tumblercheckptr() without the abort (for printing; see put.c). */
 /*
  * tumblerisvalid(t) -- tumblerwellformed() without messages or abort.
@@ -599,8 +611,37 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
    wrong) for |a| < |b|, so 1.2 - 1.5 gave 0; and with a + -d now a move
    backwards, a + (-b) is no longer the difference.  The difference is now
    computed directly: strongsub() for like signs, absadd() for unlike. */
+/*
+ * subinverts(a, b) -- whether tumbleradd(b, a - b) == a is guaranteed
+ * (docs/tumblers.md section 4): a or b zero; same signs and |a| >= |b|; or
+ * same signs, |a| < |b| at the same level, and a without digits below the
+ * first place where it differs from b.
+ */
+static bool subinverts(tumbler *aptr, tumbler *bptr) {
+    INT i;
+
+    if (iszerotumbler(aptr) || iszerotumbler(bptr))
+        return (TRUE);
+    if (aptr->sign != bptr->sign)
+        return (FALSE);
+    if (abscmp(aptr, bptr) != LESS)
+        return (TRUE);
+    if (aptr->exp != bptr->exp)
+        return (FALSE);
+    for (i = 0; i < NPLACES && aptr->mantissa[i] == bptr->mantissa[i]; ++i)
+        ;
+    for (++i; i < NPLACES; ++i) {
+        if (aptr->mantissa[i] != 0)
+            return (FALSE);
+    }
+    return (TRUE);
+}
+
 void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler *cptr) {
     unsigned asign = aptr->sign;
+#if CHECK_TUMBLER
+    tumbler a = *aptr, b = *bptr, back; /* cptr may alias either */
+#endif
 
     if (iszerotumbler(bptr))
         movetumbler(aptr, cptr);
@@ -623,7 +664,13 @@ void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler
         cptr->sign = !asign;
     }
     tumblerjustify(cptr);
-    /*  tumblercheck (cptr);*/
+#if CHECK_TUMBLER
+    /* the round trip b + (a - b) == a, where it holds */
+    if (subinverts(&a, &b)) {
+        tumbleradd(&b, cptr, &back);
+        asserttumbler(tumblereq(&back, &a), cptr, "b + (a - b) == a");
+    }
+#endif
 }
 
 /* x + y for two digits; xu_fail(XU_EOVERFLOW) if the sum does not fit. */
@@ -794,6 +841,9 @@ INT tumblerintdiff(tumbler *aptr, tumbler *bptr) {
     tumbler c;
 
     tumblersub(aptr, bptr, &c);
+#if CHECK_TUMBLER
+    asserttumbler(is1story(&c), &c, "a one-story difference (tumblerintdiff)");
+#endif
     return (c.mantissa[0]);
 }
 

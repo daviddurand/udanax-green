@@ -693,6 +693,7 @@ bool isvalidvdisplacement(tumbler *t);
 bool isvalidspankey(tumbler *t);
 INT iaddressfields(tumbler *t);
 bool tumbleraddfits(tumbler *aptr, tumbler *dptr);
+_Noreturn void tumblerassertfailed(const char *what, tumbler *t, const char *file, int line);
 INT nstories(tumbler *tumblerptr);
 INT tumblerlength(tumbler *tumblerptr);
 INT lastdigitintumbler(tumbler *tumblerptr);

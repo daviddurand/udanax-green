@@ -119,8 +119,21 @@ bool insertpm(typetask *taskptr, tumbler *orglisa, typeorgl orgl, tumbler *vsapt
          * a width across several levels; docopy() and docreatelink() now
          * refuse those (ispanwidthsok()).  Widths from V-specs come from POOM
          * crums and are one-story. */
+#if CHECK_TUMBLER
+        asserttumbler(isvalidvposition(vsaptr) && tumblerlength(vsaptr) == 2, vsaptr,
+                      "insertpm: a V-position subspace.position");
+        asserttumbler(isvalidiaddress(&lstream), &lstream, "insertpm: an I-address");
+        asserttumbler(isvalididisplacement(&lwidth) && !lwidth.sign && is1story(&lwidth), &lwidth,
+                      "insertpm: a one-story I-width");
+#endif
         inc = tumblerintdiff(&lwidth, &zero);
         tumblerincrement(&zero, shift, inc, &crumwidth.dsas[V]);
+#if CHECK_TUMBLER
+        /* the POOM invariant: as many positions as atoms */
+        asserttumbler(lastdigitintumbler(&crumwidth.dsas[I]) ==
+                          lastdigitintumbler(&crumwidth.dsas[V]),
+                      &crumwidth.dsas[V], "insertpm: V-width counts as the I-width");
+#endif
 #if DEBUG_LINKS
         footumbler("crumwidth = ", &crumwidth.dsas[V]);
 #endif

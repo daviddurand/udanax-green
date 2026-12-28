@@ -133,6 +133,10 @@ bool findisatoinsertgr(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr)
         if (hintptr->supertype == NODE && hintptr->subtype == NODE) {
             klugefindisatoinsertnonmolecule(fullcrumptr, hintptr, isaptr);
             tumblerjustify(isaptr);
+#if CHECK_TUMBLER
+            asserttumbler(isvalidiaddress(isaptr) && !iszerotumbler(isaptr), isaptr,
+                          "a new node or account: an I-address");
+#endif
             return (TRUE);
         }
 #if DEBUG_GRANF
@@ -146,6 +150,18 @@ bool findisatoinsertgr(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr)
     else
         findisatoinsertnonmolecule(fullcrumptr, hintptr, isaptr);
     tumblerjustify(isaptr);
+#if CHECK_TUMBLER
+    {
+        tumbler prefix;
+
+        /* a new address is an I-address under (and not equal to) the hint's */
+        asserttumbler(isvalidiaddress(isaptr), isaptr, "a new address: an I-address");
+        tumblertruncate(isaptr, tumblerlength(&hintptr->hintisa), &prefix);
+        asserttumbler(tumblereq(&prefix, &hintptr->hintisa) &&
+                          !tumblereq(isaptr, &hintptr->hintisa),
+                      isaptr, "a new address under the hint's address");
+    }
+#endif
     return (TRUE);
 }
 
