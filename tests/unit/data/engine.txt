@@ -640,7 +640,9 @@ scenario text-8-bit-round-trip
 end
 # FEBE numbers are checked: one above XU_INT_MAX (2^31 - 1 or 2^63 - 1)
 # is bad input (code 1), whether a tumbler's exponent or digit, a count, a
-# text length or a request number; XU_INT_MAX itself is accepted.
+# text length or a request number; XU_INT_MAX itself is accepted.  A text
+# whose length runs past the end of its request is bad input too (it was
+# padded with NULs).
 scenario number-overflow
     init
     febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
@@ -656,6 +658,8 @@ scenario number-overflow
     w32 febe 14~0.1.1.0.1.0.2147483648~ ?1~
     w64 febe 9223372036854775808~ ?1~
     w64 febe 9223372036854775807~ ?6~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~abc ?1~                  # 5 bytes, 3 sent
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 5~1~t5~hello
 end
 # CLOSE ignores a missing or malformed tumbler: "36~" closes document 0
 # (CREATENODE_OR_ACCOUNT refuses one).  OPEN does not check that the

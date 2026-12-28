@@ -421,6 +421,17 @@ bool gettext(typetask *taskptr, typetext *textptr) {
     /* Fixed: the length comes from the client and was never checked against
        GRANTEXTLENGTH (950), so a larger value overflowed string[] (a remotely
        triggerable heap overflow).  An oversized text is now refused. */
+    /* Fixed: a length that ran past the end of the request was not noticed:
+       pullc() returns '\0' there, so the text was padded with NULs and
+       inserted ("t5~abc" at the end of a request inserted "abc\0\0").  Now
+       that text is 8-bit clean NUL is a byte like any other, so such a text
+       is refused (code 1). */
+    if (taskptr->framed &&
+        textptr->length > taskptr->reqlen - taskptr->reqpos + (taskptr->charinbuff ? 1 : 0)) {
+        xu_refuse(XU_EINPUT, "a text of %" XU_PRId " bytes, longer than the rest of its request",
+                  textptr->length);
+        return (FALSE);
+    }
     if (textptr->length < 0 || textptr->length > GRANTEXTLENGTH) {
         fprintf(taskptr->errp, "gettext: text length %" XU_PRId " out of range\n", textptr->length);
         return (FALSE);
