@@ -77,6 +77,17 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     typegranbottomcruminfo locinfo;
     typeispan *ispanptr;
 
+    /* REVIEW(c17): a client can abort the backend by inserting text into a
+       document whose address has more than NPLACES - 3 digits: the text's
+       I-address doc.0.1.N does not fit, and findisatoinsertmolecule()'s
+       tumblerincrement() calls xu_fail(XU_EOVERFLOW), which aborts because
+       INSERT has no read phase (docs/TODO.md item 3), although nothing has
+       changed yet.  Such documents are easy to make: CREATENEWVERSION of a
+       version of a version ... -- with NPLACES 16 the 8th version in a
+       chain from 1.1.0.1.0.1 has 14 digits -- and they can never hold text
+       (nor links, doc.0.2.N).  Either the address allocation should refuse
+       documents without room for their content, or INSERT should fail
+       cleanly. */
     if (!findisatoinsertgr((typecuc *)fullcrumptr, hintptr, &lsa))
         return (FALSE);
     movetumbler(&lsa, &spanorigin);

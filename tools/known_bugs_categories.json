@@ -41,6 +41,7 @@
   "a client can abort the backend with one COPY: a span whose address ari": "Error handling / crash consistency",
   "as in docopy(): a span whose arithmetic overflows (width 16.1~) aborts": "Error handling / crash consistency",
   "an endset span whose arithmetic overflows (width 16.1~) is found only ": "Error handling / crash consistency",
+  "a client can abort the backend by inserting text into a document whose": "Error handling / crash consistency",
   "findfreeenoughloafinbucket() offers a fresh block by its free space al": "Logic errors",
   "disk space leaks: a block is freed only when all its loaves are dead, ": "Use-after-free / leaks / stale data",
   "the home set is ignored: `TRUE ||` makes every call search the default": "Logic errors",

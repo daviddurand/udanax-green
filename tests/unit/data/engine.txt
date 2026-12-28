@@ -221,6 +221,22 @@ scenario first-document-address
     init
     febe 11~|13~0.1.1.0.1.0.1~ 11~0.1.1.0.1.0.3~13~0.1.1.0.1.0.1.2~
 end
+
+# A chain of versions, each a version of the one before: the 7th,
+# 1.1.0.1.0.1.1.1.1.1.1.1.1 (13 digits), takes text; the 8th (14 digits)
+# has no room for the text's I-address doc.0.1.N within 16 places, and an
+# INSERT into it should fail with an overflow (code 2), leaving the
+# backend running.  It aborts.
+scenario insert-into-a-deep-version
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~abc~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 13~0.1.1.0.1.0.1~|13~0.1.1.0.1.0.1.1~|13~0.1.1.0.1.0.1.1.1~|13~0.1.1.0.1.0.1.1.1.1~ 13~0.1.1.0.1.0.1.1~13~0.1.1.0.1.0.1.1.1~13~0.1.1.0.1.0.1.1.1.1~13~0.1.1.0.1.0.1.1.1.1.1~
+    febe 13~0.1.1.0.1.0.1.1.1.1.1~|13~0.1.1.0.1.0.1.1.1.1.1.1~|13~0.1.1.0.1.0.1.1.1.1.1.1.1~|13~0.1.1.0.1.0.1.1.1.1.1.1.1.1~ 13~0.1.1.0.1.0.1.1.1.1.1.1~13~0.1.1.0.1.0.1.1.1.1.1.1.1~13~0.1.1.0.1.0.1.1.1.1.1.1.1.1~13~0.1.1.0.1.0.1.1.1.1.1.1.1.1.1~
+    p16 febe 35~0.1.1.0.1.0.1.1.1.1.1.1.1.1~2~1~|0~0.1.1.0.1.0.1.1.1.1.1.1.1.1~0.1.4~1~t1~d~|5~1~v~0.1.1.0.1.0.1.1.1.1.1.1.1.1~1~0.1.1~1.4~ 35~0.1.1.0.1.0.1.1.1.1.1.1.1.1~0~5~1~t4~abcd
+    p16 febe 35~0.1.1.0.1.0.1.1.1.1.1.1.1.1.1~2~1~ 35~0.1.1.0.1.0.1.1.1.1.1.1.1.1.1~
+    xfail src/granf2.c:80 p16 febe 0~0.1.1.0.1.0.1.1.1.1.1.1.1.1.1~0.1.4~1~t1~d~ ?2~
+    p16 febe 5~1~v~0.1.1.0.1.0.1.1.1.1.1.1.1.1.1~1~0.1.1~1.3~ 5~1~t3~abc
+end
 # Creating an account (CREATENODE_OR_ACCOUNT) gives it the requested address
 # when it has no entry yet.
 scenario create-account
