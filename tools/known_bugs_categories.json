@@ -132,7 +132,6 @@
   "the reply is written with blocking stdio (here, and whenever the BUFSI": "Server robustness / security",
   "the success reply is written before doinsert() runs, so an insert that": "Error handling / crash consistency",
   "the success reply is written before dodeletevspan() runs, so a deletio": "Error handling / crash consistency",
-  "no overflow check, here or in getnumber() and getrequest(): a client t": "Undefined arithmetic",
   "when this fails (a request number out of range or not a number) no fro": "Server robustness / security",
   "the debugging requests below are enabled in every front end, including": "Server robustness / security",
   "the daemon listens on every interface (INADDR_ANY) and has no authenti": "Server robustness / security",

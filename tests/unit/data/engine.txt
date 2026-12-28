@@ -638,6 +638,25 @@ scenario text-8-bit-round-trip
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.7~ 5~1~t7~\x00\x7f\x80\xc3\xa9\xffz
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.2~ 5~1~t2~\xc3\xa9
 end
+# FEBE numbers are checked: one above XU_INT_MAX (2^31 - 1 or 2^63 - 1)
+# is bad input (code 1), whether a tumbler's exponent or digit, a count, a
+# text length or a request number; XU_INT_MAX itself is accepted.
+scenario number-overflow
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 14~0.1.1.0.1.0.99999999999999999999~ ?1~            # a digit
+    febe 14~99999999999999999999.1~ ?1~                      # an exponent
+    febe 5~99999999999999999999~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ ?1~   # a count
+    febe 5~1~v~0.1.1.0.1.0.1~99999999999999999999~0.1.1~1.5~ ?1~   # a count
+    febe 0~0.1.1.0.1.0.1~0.1.1~99999999999999999999~t1~x ?1~       # a count
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t99999999999999999999~x ?1~       # a text length
+    febe 99999999999999999999~ ?1~                           # a request number
+    w32 febe 2147483648~ ?1~
+    w32 febe 2147483647~ ?6~
+    w32 febe 14~0.1.1.0.1.0.2147483648~ ?1~
+    w64 febe 9223372036854775808~ ?1~
+    w64 febe 9223372036854775807~ ?6~
+end
 # CLOSE ignores a missing or malformed tumbler: "36~" closes document 0
 # (CREATENODE_OR_ACCOUNT refuses one).  OPEN does not check that the
 # document exists.

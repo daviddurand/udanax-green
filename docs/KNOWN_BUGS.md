@@ -26,8 +26,7 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 |---|---|
 | Server robustness / security | 15 |
 | Error handling / crash consistency | 8 |
-| Undefined arithmetic | 1 |
-| **Total** | **24** |
+| **Total** | **23** |
 
 ## Server robustness / security (15)
 
@@ -61,9 +60,3 @@ Ignored failures, short reads/writes, and disk updates that a crash can leave in
 - `src/put.c:127` -- write() to the fd bypasses the stdio buffer that all other output uses, so text can appear before earlier, still-buffered fprintf output (always when outp is a pipe/file).
 - `src/spanf1.c:20` -- the spanfilade key is spantype.isa, one digit longer than the document's address, so a document of NPLACES digits can hold no content: prefixtumbler() calls xu_fail(XU_EOVERFLOW), always in a change phase, so the back...
 - `src/tumbleari.c:41` -- nothing read here is range-checked, and callers on the normal read path (hgetwiddsp(), hgetapex() in corediskin.c) do not check either: a corrupt length (below 1, above MAXPACKEDTUMBLER, or 2^31 or more, which is nega...
-
-## Undefined arithmetic (1)
-
-Signed overflow or invalid shifts.
-
-- `src/get2fe.c:230` -- no overflow check, here or in getnumber() and getrequest(): a client that sends more digits than an INT holds causes signed overflow (undefined behaviour; in practice the number wraps, so a huge tumbler digit, count o...
