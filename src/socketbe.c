@@ -218,8 +218,7 @@ void new_players(PLAYER players[], /* array of player info structures      */
                     dropconnection(p);
                     taskptr->inp = p->inp = devin;
                     taskptr->outp = p->outp = devout;
-                    s = fileno(devin);
-                    p->socket = s;
+                    p->socket = fileno(devin);
                 }
                 frontendeofjmp = NULL;
                 /* Fixed: a failed handshake left the connection open. */
@@ -230,10 +229,12 @@ void new_players(PLAYER players[], /* array of player info structures      */
                 }
                 p->wantsout = FALSE;
 
-                /* s < FD_SETSIZE, checked above. */
-                fdtoplayer[s] = (int)*n_playersp; /* a player index */
-                FD_SET(s, &inputfds);
-                nfds = max(s, nfds);
+                /* p->socket < FD_SETSIZE, checked above.  (Not s, which a
+                   longjmp() to loginfailed could clobber if it changed after
+                   the setjmp().) */
+                fdtoplayer[p->socket] = (int)*n_playersp; /* a player index */
+                FD_SET(p->socket, &inputfds);
+                nfds = max(p->socket, nfds);
                 (*n_playersp)++;
                 break;
             }
