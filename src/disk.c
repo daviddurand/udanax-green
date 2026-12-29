@@ -216,6 +216,15 @@ bool initenffile(void) {
         qerror("too many inits\n");
     ++times;
     initincorealloctables();
+    /* REVIEW(c17): enf.enf is not locked: two processes may open the same
+       store (two backends, a backend and a backenddaemon, or an offline
+       tool while the daemon runs).  Each keeps its own idea of the free
+       blocks, the checkpoint sequence and the active segment, so their
+       checkpoints overwrite each other's blocks and slots, and each cuts the
+       other's uncommitted segment appends and removes its new segment files
+       as orphans when it opens: the store is damaged.  An exclusive lock
+       (flock() or fcntl(F_SETLK)) held while it is open would refuse the
+       second process. */
     fd = open("enf.enf", O_RDWR, 0);
     if (fd != -1) {
         enffiledes = fd;

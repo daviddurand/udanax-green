@@ -145,6 +145,7 @@
   "the original is looked up (findorgl() below) only after the new orgl h": "Error handling / crash consistency",
   "this gerror() is reachable from a client request and aborts the backen": "Server robustness / security",
   "with WORD_BITS=64 a client can make the backend store a digit of 2^31 ": "Error handling / crash consistency",
-  "only a digit that wraps around the tdigit is refused, not one above XU": "Overflow / silent truncation"
+  "only a digit that wraps around the tdigit is refused, not one above XU": "Overflow / silent truncation",
+  "enf.enf is not locked: two processes may open the same store (two back": "Error handling / crash consistency"
  }
 }
