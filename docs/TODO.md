@@ -244,7 +244,15 @@ The protocol's design is in `docs/design/protocol-2.md`: FEBE evolves
 in place to protocol 2 (a new protocol was considered and not chosen).
 Protocol 2's handshake, framing, failure replies and requests are built
 (`docs/protocol.md` section 1); its items still open are in the Daemon
-section and items 3, 4 and 19.
+section and items 4, 19 and 62.
+
+62. **A simple TUI to drive the protocol** (scheduled 2026-12-29): an
+    interactive terminal front end that speaks protocol 2 to `backend` or
+    `backenddaemon` -- pick a request, enter its arguments, see the framed
+    reply and failures decoded -- for trying requests by hand and
+    exploring a store.  Decide with the user: its language and
+    libraries, how it relates to xumain and to TODO 19's C client, and
+    what it shows (documents, text, links, the base address).
 
 ## Storage management
 
