@@ -56,8 +56,13 @@ extern int portname;           /* daemon.port */
 extern bool unsafenosync;      /* disk.unsafe_nosync: skip the syncs (benchmarks only) */
 #define STATSFILENAMEMAX 1024
 extern char statsfilename[STATSFILENAMEMAX]; /* stats.file: "" = no stats (stats.c) */
-extern int testsegmentshift; /* test.segment_shift: log2 of a new store's segment size */
-extern int testmaxsons;      /* test.max_sons: also split beyond this many sons; 0 = no limit */
+#define IMPORTDIRECTORYMAX 1024
+extern char importdirectory[IMPORTDIRECTORYMAX]; /* import.directory: "" = no imports by FEBE */
+extern long long importappendmax; /* import.append_max: smaller imports are appended */
+extern bool testimportcopy;       /* test.import_copy: copy, never clone, an import */
+extern int testimportfault;       /* test.import_fault: fail an import (1 open, 2 read, 3 store) */
+extern int testsegmentshift;      /* test.segment_shift: log2 of a new store's segment size */
+extern int testmaxsons; /* test.max_sons: also split beyond this many sons; 0 = no limit */
 extern int
     testinlinebytes; /* test.inline_bytes: limit of an inline POOM apex record; 0 = INLINEAPEXBYTES */
 

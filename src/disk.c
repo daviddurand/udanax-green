@@ -7,8 +7,14 @@
  * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
  */
 /* Xanadu lower-level disk routines */
+/* flock() is hidden on Darwin by the Makefile's _XOPEN_SOURCE unless
+   _DARWIN_C_SOURCE is set. */
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE 1
+#endif
 #include <stdio.h>
 #include <fcntl.h>
+#include <sys/file.h> /* flock() */
 #include <unistd.h>
 #include "crum.h"
 #include "coredisk.h"
@@ -202,6 +208,25 @@ bool writefully(int fd, off_t off, const void *buf, size_t n) {
     return TRUE;
 }
 
+/* Hold an exclusive lock on enf.enf (descriptor fd) for as long as it is
+   open -- the lock goes with the open file, and with the process -- so that
+   no other process opens the same store: one that tries exits (status 1)
+   with a message. */
+static void lockenffile(int fd) {
+    while (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+        if (errno == EINTR)
+            continue;
+        if (errno == EWOULDBLOCK) {
+            /* not a request's failure, nor an internal error: the program
+               cannot start, as with bad settings (settingsload()) */
+            fprintf(stderr, "enf.enf is in use by another process\n");
+            exit(1);
+        }
+        perror("enf.enf: lock");
+        gerror("enf.enf: cannot lock it\n");
+    }
+}
+
 /*
  * initenffile() -- open enf.enf: an existing file is read from its newer
  * valid checkpoint (readcheckpoint() refuses a file without one); a new
@@ -216,8 +241,18 @@ bool initenffile(void) {
         qerror("too many inits\n");
     ++times;
     initincorealloctables();
+    /* Fixed: enf.enf was not locked, so two processes could open the same
+       store (two backends, a backend and a backenddaemon, `backend -i'
+       while the daemon runs).  Each kept its own idea of the free blocks,
+       the checkpoint sequence and the active segment, so their checkpoints
+       overwrote each other's blocks and slots, and each cut the other's
+       uncommitted segment appends and removed its new segment files as
+       orphans when it opened: the store was damaged.  The file is now
+       locked while it is open (lockenffile()), and a second process is
+       refused before it reads anything. */
     fd = open("enf.enf", O_RDWR, 0);
     if (fd != -1) {
+        lockenffile(fd);
         enffiledes = fd;
         enffileopen = TRUE;
         enffileread = TRUE;
@@ -229,6 +264,7 @@ bool initenffile(void) {
         perror("initenffile");
         gerror("cant open enf.enf or creatit");
     }
+    lockenffile(fd); /* (another process may have opened it just now: refused, as is this one then) */
     enffiledes = fd;
     enffileopen = TRUE;
     enffileread = TRUE;

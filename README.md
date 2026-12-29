@@ -126,7 +126,8 @@ point loses at most the request in progress, and the file opens to the
 last completed one.  A file without a valid slot -- damaged, of the old
 format, or made with another block size or `PLACES` -- is refused rather
 than re-initialized; a new file is made only when `enf.enf` does not
-exist.  `docs/storage.md` describes the disk store and crum memory.
+exist.  One process at a time has a store open: `enf.enf` is locked
+(`flock()`), and another program started on it exits with a message.  `docs/storage.md` describes the disk store and crum memory.
 
 ## Programs
 
@@ -139,7 +140,10 @@ exist.  `docs/storage.md` describes the disk store and crum memory.
 `backend [-l LOGFILE]` and `backenddaemon [-l LOGFILE]`: `-l`
 appends a transcript of the protocol traffic to LOGFILE (`fe:` sections are
 what the front end sent, `be:` sections the replies; the daemon labels each
-request with its user number).
+request with its user number).  `backend -i FILE` imports FILE into a
+new document of the default account, prints the document and the number
+of bytes, and exits (refused, like any second process, while another has
+the store open).
 
 `xumain` prompts for a request number, then for each argument in turn;
 `?` or `help` at the prompt lists the requests it has, with a line on
@@ -175,7 +179,11 @@ syntax is ASCII, and a number above `XU_INT_MAX` is bad input (code 1).
 In `backenddaemon` a connection's first request after the handshake is
 its login, an XACCOUNT (`34~0.1.1.0.1~`, answered `34~`); anything else,
 or an account that is refused, gets a failure reply and the connection is
-closed.  `docs/protocol.md` describes the protocol, the request cycle,
+closed.  IMPORT (39) and IMPORTDOCUMENT (40) take a whole file, named in
+the import directory (`import.directory`, see Configuration; without it
+they are refused), into a document open for writing or into a new one:
+the file's bytes never pass through a request, so it is not bounded by
+`MAXREQUESTSIZE` (`docs/protocol.md`, Imports).  `docs/protocol.md` describes the protocol, the request cycle,
 errors and the daemon in full, and `docs/operations.md` lists the
 requests, each with its arguments, its reply and an example.
 
@@ -202,6 +210,10 @@ TOML.  The file uses a subset of TOML:
 
     [stats]
     file = ""                   # per-request counters for benchmarks; "": none
+
+    [import]
+    directory = ""              # IMPORT and IMPORTDOCUMENT take files from here; "": refused
+    append_max = 524_288_000    # smaller imports are appended to the active segment
 
     [daemon]
     port = 55146
@@ -232,7 +244,9 @@ that (the fan-out is otherwise by bytes: as many sons as fit in a disk
 block), so that small documents build deep trees; `make check` runs the
 engine tests again with 4.  `test.inline_bytes` is for tests too:
 it lowers the size up to which a POOM is kept in its granfilade entry
-instead of a block (1: never).
+instead of a block (1: never).  `test.import_copy` and `test.import_fault`
+make imports copy rather than clone, and fail as on an unreadable file or
+a full disk (`docs/storage.md` 2.1).
 
 ## Layout
 

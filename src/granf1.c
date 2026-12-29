@@ -75,6 +75,11 @@ bool inserttextingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr,
     return (inserttextgr(taskptr, granfptr, hintptr, textset, ispansetptr));
 }
 
+bool importtextingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr, INT length,
+                       typeispanset *ispansetptr) {
+    return (importtextgr(taskptr, granfptr, hintptr, length, ispansetptr));
+}
+
 bool createorglingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr, typeisa *isaptr) {
     (void)taskptr;
 

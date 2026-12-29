@@ -524,7 +524,7 @@ scenario failure-codes
     febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
     febe 0~0.1.1.0.1.0.1~ ?1~                  # INSERT without its text
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~16.1~ ?2~ # the span's end overflows
-    febe 39~ ?6~
+    febe 41~ ?6~
     febe 1~0.1.1.0.1.0.9~ ?5~                  # not open (checked first)
     febe 0~0.1.1.0.1.0.9~0.1.1~1~t2~ab~ ?5~    # not open for writing
     febe 35~0.1.1.0.1.0.9~1~1~ ?4~             # no such document
@@ -537,7 +537,7 @@ scenario one-reply-per-request
     init
     febe 99~ ?6~                               # no such request
     febe x~ ?1~                                # not a number
-    febe 40~ ?6~                               # NREQUESTS
+    febe 41~ ?6~                               # NREQUESTS
     febe 4~ ?6~                                # in the table, no handler
     # the debugging requests are xumain's only: unknown over FEBE
     febe 15~0~ ?6~                             # SETDEBUG

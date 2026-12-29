@@ -10,7 +10,7 @@
 #define XU_REQUESTS_H
 
 /* The requests */
-/* see xanadu.j for NREQUESTS  currently set to 40*/
+/* NREQUESTS (xanadu.h) is one more than the highest */
 
 #define SETDEBUG 15      /*debug  15*/
 #define SHOWENFILADES 17 /* show enfs 17*/
@@ -47,5 +47,7 @@
 #define BASE 37
 
 #define CREATENODE_OR_ACCOUNT 38
+#define IMPORT 39
+#define IMPORTDOCUMENT 40
 
 #endif /* XU_REQUESTS_H */

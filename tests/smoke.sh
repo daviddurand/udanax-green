@@ -156,6 +156,62 @@ else
     fail "backend, request size limit (got: $(printf '%s' "$out" | od -c | head -3); $(cat backenderror 2>/dev/null | head -3))"
 fi
 
+# --- backend -i FILE: import a file into a new document (TODO 45) ------------
+# It prints the document and the bytes imported; a FEBE session then reads
+# it.  A missing file: a message and status 1.  A read-only file in a
+# segment of its own (cloned where the file system can: the clone is
+# writable, as segment files must be).
+mkdir "$TMP/import" && cd "$TMP/import" || exit 1
+printf 'hello, imported world' >f.txt
+printf 'read-only' >ro.txt
+chmod 444 ro.txt
+out1=$("$BUILD_DIR/backend" -i f.txt 2>&1)
+st1=$?
+out3=$("$BUILD_DIR/backend" -o import.append_max=1 -i ro.txt 2>&1)
+st3=$?
+out2=$("$BUILD_DIR/backend" -i nosuch.txt 2>&1)
+st2=$?
+out=$(printf '\nP2~%s%s' "$(fr 35~0.1.1.0.1.0.1~1~1~)" "$(fr 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.30~)" |
+    with_timeout 10 "$BUILD_DIR/backend" 2>/dev/null)
+if [ $st1 -eq 0 ] && [ "$out1" = "1.1.0.1.0.1 21" ] && [ $st2 -eq 1 ] &&
+    [ $st3 -eq 0 ] && [ "$out3" = "1.1.0.1.0.2 9" ] &&
+    echo "$out2" | grep -q 'not found: file nosuch.txt' &&
+    [ "$out" = "$(printf '\nP2~%s%s' "$(fr 35~0.1.1.0.1.0.1~)" "$(fr '5~1~t21~hello, imported world')")" ]; then
+    pass "backend -i imports a file into a new document"
+else
+    fail "backend -i (status $st1: $out1; status $st2: $out2; status $st3: $out3; got: $(printf '%s' "$out" | od -c | head -3))"
+fi
+
+# --- one process per store: enf.enf is locked while it is open ---------------
+# A backend holds the store (its input, a FIFO, kept open); a second
+# process on it -- here backend -i -- is refused with a message and status
+# 1 before it reads anything; once the first has quit, the store is free.
+mkdir "$TMP/lock" && cd "$TMP/lock" || exit 1
+printf 'x' >f.txt
+mkfifo in
+"$BUILD_DIR/backend" <in >out 2>/dev/null &
+pid=$!
+exec 3>in
+printf '\nP2~%s' "$(fr 11~)" >&3
+n=0
+while [ ! -s out ] && [ $n -lt 100 ]; do # the reply: the store is open
+    sleep 0.1
+    n=$((n + 1))
+done
+out1=$("$BUILD_DIR/backend" -i f.txt 2>&1)
+st1=$?
+printf '%s' "$(fr 16~)" >&3
+exec 3>&-
+wait $pid
+out2=$("$BUILD_DIR/backend" -i f.txt 2>&1)
+st2=$?
+if [ $st1 -eq 1 ] && [ "$out1" = "enf.enf is in use by another process" ] &&
+    [ $st2 -eq 0 ] && [ "$out2" = "1.1.0.1.0.2 1" ]; then
+    pass "a second process on a store is refused (enf.enf is locked)"
+else
+    fail "enf.enf lock (status $st1: $out1; status $st2: $out2)"
+fi
+
 # --- backend: configuration (xanadu.toml, -c FILE, -o KEY=VALUE) -------------
 mkdir "$TMP/config" && cd "$TMP/config" || exit 1
 out=$("$BUILD_DIR/backend" -o help 2>&1)

@@ -26,6 +26,31 @@ bool getcopy(typetask *taskptr, typeisa *docisaptr, typeisa *vsaptr, typespecset
     return (TRUE);
 }
 
+/* A file's name for IMPORT and IMPORTDOCUMENT: a line, without its
+   newline. */
+static bool getimportname(typetask *taskptr, typetext *nameptr) {
+    prompt(taskptr, "file=> ");
+    if (!gettext(taskptr, nameptr))
+        return (FALSE);
+    if (nameptr->string[nameptr->length - 1] == '\n')
+        --nameptr->length; /* gettext() took more than the newline */
+    return (TRUE);
+}
+
+bool getimport(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetext *nameptr) {
+    prompt(taskptr, "document=> ");
+    if (!(getisa(taskptr, docisaptr) && documentarg(docisaptr)))
+        return (FALSE);
+    prompt(taskptr, "address=> ");
+    if (!(getvsa(taskptr, vsaptr) && vpositionarg(vsaptr)))
+        return (FALSE);
+    return (getimportname(taskptr, nameptr));
+}
+
+bool getimportdocument(typetask *taskptr, typetext *nameptr) {
+    return (getimportname(taskptr, nameptr));
+}
+
 bool getinsert(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetextset *textsetptr) {
     prompt(taskptr, "text=>\n\n");
     if (!gettextset(taskptr, textsetptr))

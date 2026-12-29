@@ -203,6 +203,17 @@ void putinsert(typetask *taskptr) {
     putnumber(taskptr->outp, INSERT);
 }
 
+void putimport(typetask *taskptr, INT length) {
+    putnumber(taskptr->outp, IMPORT);
+    putnumber(taskptr->outp, length);
+}
+
+void putimportdocument(typetask *taskptr, typeisa *newdocisaptr, INT length) {
+    putnumber(taskptr->outp, IMPORTDOCUMENT);
+    putisa(taskptr, newdocisaptr);
+    putnumber(taskptr->outp, length);
+}
+
 void putretrievedocvspanset(typetask *taskptr, typespanset *spansetptr) {
     putnumber(taskptr->outp, RETRIEVEDOCVSPANSET);
     putitemset(taskptr, (typeitemset)*spansetptr);

@@ -83,6 +83,7 @@ bool xu_changephase(void);
 /* Run fn(taskptr) as one request: XU_OK, or the code that xu_fail() was
    given in the request's read phase. */
 xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr);
+xu_status xu_runlocal(void (*fn)(typetask *), typetask *taskptr);
 
 /* After a non-local exit (e.g. the daemon's longjmp when a front end dies)
    from inside a request: forget the request. */

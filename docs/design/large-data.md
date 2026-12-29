@@ -4,13 +4,14 @@ A design (2026-12-27): what limits the size of what `enf.enf` can hold,
 and the two architectural changes that lift those limits -- 64-bit
 humbers, and moving all content (text and, later, binary data) out of the
 granfilade into an append-only byte stream kept in separate files.  The
-first two steps are built: 64-bit humbers (TODO 42) and content outside
-the trees, in segment files, with the byte as the atom (TODO 43, 46).
-`docs/storage.md` (2.12 for the segments) and `docs/tumblers.md` describe
-them; their designs, the decisions they used and their measurements moved
-to `docs/history/storage.md` sections 10 and 11.  The decisions taken so
-far are in section 2; the remaining work is in `docs/TODO.md` (items 44,
-45 and 47 to 49, and notes added to items 4, 9, 15, 29, 37 and 50),
+first three steps are built: 64-bit humbers (TODO 42), content outside
+the trees, in segment files, with the byte as the atom (TODO 43, 46),
+and local imports (TODO 45).  `docs/storage.md` (2.12 for the segments
+and imports), `docs/protocol.md` and `docs/tumblers.md` describe them;
+their designs, the decisions they used and their measurements moved to
+`docs/history/storage.md` sections 10 to 12.  The decisions taken so far
+are in section 2; the remaining work is in `docs/TODO.md` (items 44, 47
+to 49 and 61, and notes added to items 4, 9, 15, 29, 37 and 50),
 scheduled in `docs/PLAN.md`.
 
 How storage works today is in `docs/storage.md`, tumblers in
@@ -37,8 +38,9 @@ small one, where it is the limit a large document meets first.
 **Content is in segment files** (TODO 43, built): a text crum holds an
 extent, the bytes are appended to segment files beside `enf.enf`, and no
 block or node size limits a text (`docs/storage.md` 2.12).  A text item
-is bounded by its request (10 MiB): large imports and retrievals need
-streaming (section 4, item 1).
+is bounded by its request (10 MiB), a local file's import (TODO 45,
+built) only by its document's I-addresses; remote uploads and large
+retrievals need streaming (section 4, item 1).
 
 **Content is bytes** (TODO 46, closed with 43): FEBE's text is 8-bit clean
 (`docs/protocol.md` section 1), and the segments store any bytes; there
@@ -56,10 +58,8 @@ hole punching).
    `docs/history/storage.md` section 11.2).
 3. **The atom is the byte** -- built (TODO 46).
 4. **The stream lives in external files** (segments) -- built (TODO 43).
-5. **Imported content is cloned or copied** into Xanadu's own directory.
-   Maintainers can reach those files; end users cannot.  A user's file is
-   never referenced in place: editing it would break permanence.  A
-   specific import may become a segment file of its own.
+5. **Imported content is cloned or copied** into Xanadu's own directory
+   -- built (TODO 45; `docs/history/storage.md` section 12.1).
 6. **Order:** 64-bit humbers, then content outside the trees, then 8-bit
    content -- with the protocol and the other issues of section 4 fitted
    in (section 5).
@@ -90,11 +90,9 @@ Built (TODO 43): `docs/storage.md` 2.12; the design is in
 `docs/history/storage.md` section 11.  What remains for the later steps:
 sealed segments never change, so they can be compressed, merged, moved
 or verified by changing the segment table alone (section 3.3, TODO 44);
-an import becomes a sealed segment of its own -- a file cloned by
-`clonefile()` (APFS) or `FICLONE` (Linux), or copied, or a remote upload
-streamed into a fresh file -- named by consecutive table entries if it is
-larger than a segment's range (TODO 45); and the orphan sweep at opening
-already removes the file of an import whose checkpoint never came.
+local imports are built (TODO 45; `docs/history/storage.md` section 12),
+and a remote upload is to be streamed into a fresh segment in the same
+way (TODO 61).
 
 ### 3.3 Compression and other segment rewrites
 
@@ -132,8 +130,9 @@ once.
    in the space map's block format, its root in the slot
    (`docs/storage.md` 2.12).
 3. **Orphans and crash windows**: the sweep at opening and crash
-   injection for appends and sealing are built (TODO 43); every step of
-   an import and of a segment rewrite needs its crash points too.
+   injection for appends and sealing are built (TODO 43); an import's
+   steps are crash points too (TODO 45); every step of a segment rewrite
+   needs its own.
 4. **Integrity**: checksums per frame or per segment (zstd frames carry
    them); verification as a segment rewrite.  Deduplication by content
    hash is possible later without touching Xanadu identity, which is the
@@ -168,6 +167,6 @@ once.
 64-bit humbers (TODO 42, built); streaming in the protocol;
 content outside the trees (TODO 43, built), with the segment table, the
 orphan sweep and crash injection; 8-bit content (TODO 46, built) fell out;
-imports (TODO 45); segment rewrites -- sealing, compression, merging,
+local imports (TODO 45, built); streamed uploads (TODO 61); segment rewrites -- sealing, compression, merging,
 moving, verification (TODO 44); backup (TODO 48) and deletion policy
 (TODO 47) when wanted; large-scale tests (TODO 49) alongside each step.

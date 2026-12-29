@@ -79,6 +79,45 @@ void insert(typetask *taskptr) {
         failed(INSERT);
 }
 
+/* IMPORT and IMPORTDOCUMENT (TODO 45): the file is opened (importopen())
+   and its bytes stored in the read phase, which a failure ends; then
+   importdone() closes it. */
+void import(typetask *taskptr) {
+    typeisa docisa, vsa;
+    typetext name;
+    int64_t size;
+    INT length;
+
+    xu_readphase(); /* until the bytes are committed (importtextgr()) */
+    if (!getimport(taskptr, &docisa, &vsa, &name))
+        malformed();
+    else {
+        size = importopen(name.string, name.length);
+        if (!doimport(taskptr, &docisa, &vsa, size, &length))
+            failed(IMPORT);
+        importdone();
+        putimport(taskptr, length);
+    }
+}
+
+void importdocument(typetask *taskptr) {
+    typeisa newdocisa;
+    typetext name;
+    int64_t size;
+    INT length;
+
+    xu_readphase(); /* until the new address is known (createorglgr()) */
+    if (!getimportdocument(taskptr, &name))
+        malformed();
+    else {
+        size = importopen(name.string, name.length);
+        if (!doimportdocument(taskptr, size, &newdocisa, &length))
+            failed(IMPORTDOCUMENT);
+        importdone();
+        putimportdocument(taskptr, &newdocisa, length);
+    }
+}
+
 void createlink(typetask *taskptr) {
     typeisa docisa, linkisa;
     typespecset fromspecset, tospecset, threespecset;

@@ -96,6 +96,11 @@ static const struct requestinfo {
     [CLOSE] = {"CLOSE", "close a document", TRUE},
     [BASE] = {"BASE", "set, clear or report the base address for relative addresses", TRUE},
     [CREATENODE_OR_ACCOUNT] = {"CREATENODE_OR_ACCOUNT", "create a node or an account", TRUE},
+    [IMPORT] = {"IMPORT", "insert a file of the import directory into a document at a V-address",
+                TRUE},
+    [IMPORTDOCUMENT] = {"IMPORTDOCUMENT",
+                        "create a document in the account holding a file of the import directory",
+                        TRUE},
 };
 
 /* The name of a request, for messages. */
@@ -133,6 +138,8 @@ void init(bool safe) {
        client turn the debugging output on.  They are xumain's only now
        (xumain.c); over FEBE they are unknown requests (code 6). */
     requestfns[INSERT] = insert;
+    requestfns[IMPORT] = import;
+    requestfns[IMPORTDOCUMENT] = importdocument;
     /* Fixed: COPY was missing (in the original too), so copy() was never
        called and a COPY request got nullfun()'s "?". */
     requestfns[COPY] = copy;

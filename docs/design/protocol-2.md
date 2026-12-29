@@ -99,8 +99,8 @@ crash-and-recover tests of the request log.  `make check` runs it.
 ## 8. Open questions
 
 * The checkpoint triggers' defaults (TODO 4), from the benchmarks.
-* Large content (`docs/design/large-data.md` section 4, TODO 43 and 45): a
+* Large content (`docs/design/large-data.md` section 4, TODO 43 and 61): a
   request runs only when its whole frame is there (section 5) and the log keeps
-  the raw request bytes (section 4), so a large import would be held in memory
+  the raw request bytes (section 4), so a large upload would be held in memory
   whole and written twice.  The body of a large frame should be streamed
   into a segment file as it arrives, and logged by stream address.

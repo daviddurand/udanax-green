@@ -46,6 +46,9 @@ SRC = os.path.join(ROOT, 'src')
 # xumain's front end: its failures are not FEBE replies
 NOT_BACKEND = {'get1.c', 'get2.c', 'put.c', 'xumain.c'}
 GENERAL = 'failure: any request'
+# steps among the failures that set up the next one (not shown): requests,
+# settings and the files an import reads
+SETUP_OPS = ('febe', 'set', 'file', 'sparsefile', 'symlink')
 XUMAIN = 'failure: xumain only'  # not a FEBE reply: not listed
 # Every message is "BASIC: DETAILS"; the basic messages of each code.
 BASICS = {1: ('malformed request', 'bad argument'), 2: ('tumbler overflow',),
@@ -328,7 +331,7 @@ def scenarios():
         if cur['failing']:
             while tokens and re.fullmatch(r'[wp]\d+', tokens[0]):
                 tokens = tokens[1:]  # the doc shows the default build
-            if tokens[0] == 'febe':
+            if tokens[0] in SETUP_OPS:
                 continue  # setup for the next failure, not shown
             m = (re.fullmatch(r'(\d+):(.*)', unescape(tokens[1]), re.S) if len(tokens) == 3
                  and tokens[0] == 'feberaw' else None)

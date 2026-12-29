@@ -27,6 +27,22 @@ bool getinsert(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetexts
             argument("text set") && gettextset(taskptr, textsetptr));
 }
 
+/* IMPORT: the document, the V-address and the file's name, a text item */
+bool getimport(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetext *nameptr) {
+    logstuff = TRUE;
+    fprintf(interfaceinput, "%d~", IMPORT);
+    return (argument("document") && getisa(taskptr, docisaptr) && documentarg(docisaptr) &&
+            argument("V-address") && gettumbler(taskptr, vsaptr) && vpositionarg(vsaptr) &&
+            argument("file") && gettext(taskptr, nameptr));
+}
+
+/* IMPORTDOCUMENT: the file's name, a text item */
+bool getimportdocument(typetask *taskptr, typetext *nameptr) {
+    logstuff = TRUE;
+    fprintf(interfaceinput, "%d~", IMPORTDOCUMENT);
+    return (argument("file") && gettext(taskptr, nameptr));
+}
+
 bool getretrievedocvspanset(typetask *taskptr, typeisa *docisaptr) {
     /*fprintf (logfile, "\nRETRIEVEDOCVSPANSET\n"); */
     return (argument("document") && getisa(taskptr, docisaptr) && lookuparg(docisaptr));

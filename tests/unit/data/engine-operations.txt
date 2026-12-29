@@ -16,11 +16,12 @@
 #   # failures      the steps after this line are the operation's own
 #                   failures, each "feberaw LEN:REQUEST LEN:?CODE~MESSAGE"
 #                   (one framed request, its failure reply) listed under
-#                   the example; febe steps among them are setup, not
-#                   shown.  Failures any request can get are marked in the
-#                   source instead ("/* failure: any request */") and
-#                   listed once, under Errors; make check fails if a
-#                   message is neither (tools/operations.py).
+#                   the example; febe, set, file, sparsefile and symlink
+#                   steps among them are setup, not shown.  Failures any
+#                   request can get are marked in the source instead
+#                   ("/* failure: any request */") and listed once, under
+#                   Errors; make check fails if a message is neither
+#                   (tools/operations.py).
 #
 # Example steps are febe steps of one request each, with success replies;
 # their texts contain no newlines.  Other comment lines after "# example"
@@ -377,4 +378,53 @@ scenario CREATENODE_OR_ACCOUNT
     febe 38~0.1.1.0.2~ 38~0.1.1.0.2~
     # failures
     feberaw 17:38~0.1.1.0.1.0.1~ 87:?1~bad\sargument:\saccount\sor\snode:\snot\san\saccount\sor\snode\s(at\smost\stwo\sfields,\snot\szero)
+end
+
+scenario IMPORT
+    # args: document, V-address, file: the name of a file in the import
+    #   directory (the setting import.directory), a text item; a plain name,
+    #   not a symbolic link
+    # reply: the number of bytes imported
+    # given: D1 created and open for writing; the import directory "drop"
+    #   holds the file "hello", "hello world"
+    set import.directory=drop
+    init
+    file drop/hello hello\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    # example
+    febe 39~0.1.1.0.1.0.1~0.1.1~t5~hello 39~11~
+    # failures
+    feberaw 31:39~0.1.1.0.1.0.9~0.1.1~t5~hello 59:?5~not\spermitted:\sdocument\s1.1.0.1.0.9\snot\sopen\sfor\swriting
+    feberaw 34:39~0.1.1.0.1.0.1~0.1.1~t8~../hello 62:?1~bad\sargument:\sfile:\snot\sa\sfile\sname\sin\sthe\simport\sdirectory
+    feberaw 32:39~0.1.1.0.1.0.1~0.1.1~t6~nosuch 25:?4~not\sfound:\sfile\snosuch
+    symlink hello drop/link
+    feberaw 30:39~0.1.1.0.1.0.1~0.1.1~t4~link 46:?5~not\spermitted:\sfile\slink\sis\sa\ssymbolic\slink
+    file drop/sub/x x
+    feberaw 29:39~0.1.1.0.1.0.1~0.1.1~t3~sub 45:?1~bad\sargument:\sfile\ssub:\snot\sa\sregular\sfile
+    sparsefile drop/empty 0
+    feberaw 31:39~0.1.1.0.1.0.1~0.1.1~t5~empty 34:?1~bad\sargument:\sfile\sempty:\sempty
+    set test.import_fault=1
+    feberaw 31:39~0.1.1.0.1.0.1~0.1.1~t5~hello 63:?1~bad\sargument:\sfile\shello:\scannot\sread\sit:\sInput/output\serror
+    set test.import_fault=3
+    feberaw 31:39~0.1.1.0.1.0.1~0.1.1~t5~hello 67:?3~limit\sexceeded:\scannot\sstore\sfile\shello:\sNo\sspace\sleft\son\sdevice
+    set test.import_fault=0
+    set import.directory=nosuch
+    feberaw 31:39~0.1.1.0.1.0.1~0.1.1~t5~hello 34:?4~not\sfound:\sthe\simport\sdirectory
+    set import.directory=""
+    feberaw 31:39~0.1.1.0.1.0.1~0.1.1~t5~hello 60:?5~not\spermitted:\simports\sare\snot\senabled\s(import.directory)
+end
+
+scenario IMPORTDOCUMENT
+    # args: file: the name of a file in the import directory, as for IMPORT
+    # reply: the new document, holding the file's bytes from V-position
+    #   1.1; the number of bytes imported
+    # given: the import directory "drop" holds the file "hello", "hello
+    #   world"
+    set import.directory=drop
+    init
+    file drop/hello hello\sworld
+    # example
+    febe 40~t5~hello 40~0.1.1.0.1.0.1~11~
+    # failures
+    feberaw 12:40~t6~nosuch 25:?4~not\sfound:\sfile\snosuch
 end

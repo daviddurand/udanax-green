@@ -157,6 +157,8 @@ bool dorearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr);
 bool docopy(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset specset);
 bool docopyinternal(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset specset);
 bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextset textset);
+bool doimport(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, int64_t size, INT *lengthptr);
+bool doimportdocument(typetask *taskptr, int64_t size, typeisa *newdocisaptr, INT *lengthptr);
 bool dodeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr);
 bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset,
                   typespecset tospecset, typespecset threespecset, typeisa *linkisaptr);
@@ -207,13 +209,22 @@ INT insertcutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives);
 INT deletecutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives);
 void sortknives(typeknives *knifeptr);
 
-/* entexit.c */
+/* entexit.c */ /* import.c */
+int64_t importopen(const char *name, INT len);
+int64_t importopenpath(const char *path);
+void importcheck(int64_t size, INT room);
+void importstore(int64_t *length);
+int importfile(void);
+void importdone(void);
+
 void initmagicktricks(void);
 
 /* fns.c */
 void finddocscontaining(typetask *taskptr);
 void copy(typetask *taskptr);
 void insert(typetask *taskptr);
+void import(typetask *taskptr);
+void importdocument(typetask *taskptr);
 void createlink(typetask *taskptr);
 void followlink(typetask *taskptr);
 void retrievedocvspanset(typetask *taskptr);
@@ -273,6 +284,8 @@ _Noreturn void qerror(char *message);
 bool getfinddocscontaining(typetask *taskptr, typespecset *specsetptr);
 bool getcopy(typetask *taskptr, typeisa *docisaptr, typeisa *vsaptr, typespecset *localspecsetptr);
 bool getinsert(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetextset *textsetptr);
+bool getimport(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetext *nameptr);
+bool getimportdocument(typetask *taskptr, typetext *nameptr);
 bool getcreatelink(typetask *taskptr, typeisa *docisaptr, typespecset *fromspecsetptr,
                    typespecset *tospecsetptr, typespecset *threespecsetptr);
 bool getfollowlink(typetask *taskptr, typeisa *linkisaptr, INT *whichendptr);
@@ -337,6 +350,8 @@ bool findorgl(typetask *taskptr, typegranf granfptr, typeisa *isaptr, typeorgl *
 typeorgl requireorgl(typetask *taskptr, typeisa *isaptr, int type, const char *what);
 bool inserttextingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr,
                        typetextset textset, typeispanset *ispansetptr);
+bool importtextingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr, INT length,
+                       typeispanset *ispansetptr);
 bool createorglingranf(typetask *taskptr, typegranf granfptr, typehint *hintptr, typeisa *isaptr);
 bool ispanset2vstuffset(typetask *taskptr, typegranf granfptr, typeispanset ispanset,
                         typevstuffset *vstuffsetptr);
@@ -344,6 +359,8 @@ bool ispanset2vstuffset(typetask *taskptr, typegranf granfptr, typeispanset ispa
 /* granf2.c */
 typeorgl fetchorglgr(typegranf fullcrumptr, typeisa *address);
 bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, typetextset textset,
+                  typeispanset *ispansetptr);
+bool importtextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, INT length,
                   typeispanset *ispansetptr);
 bool createorglgr(typegranf fullcrumptr, typehint *hintptr, typeisa *isaptr);
 bool findisatoinsertgr(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr);
@@ -469,6 +486,8 @@ void putfinddocscontaining(typetask *taskptr, typeitemset addressset);
 void putretrieveendsets(typetask *taskptr, typespecset fromset, typespecset toset,
                         typespecset threeset);
 void putinsert(typetask *taskptr);
+void putimport(typetask *taskptr, INT length);
+void putimportdocument(typetask *taskptr, typeisa *newdocisaptr, INT length);
 void putcopy(typetask *taskptr);
 void putdeletevspan(typetask *taskptr);
 void putrearrange(typetask *taskptr);

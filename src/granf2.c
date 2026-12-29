@@ -135,6 +135,49 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     return (TRUE);
 }
 
+/*
+ * importtextgr(taskptr, granf, hint, length, &ispanset) -- as inserttextgr()
+ * for an import (TODO 45): its length bytes are in the segment files already
+ * (segimport(), in the read phase); the granfilade gets their extents, one
+ * per segment they are in -- one for a file appended to the active segment
+ * or as long as a segment's range at most.  The I-address room is checked
+ * here (the caller has made sure it suffices once the change phase has
+ * begun: IMPORTDOCUMENT).
+ */
+bool importtextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, INT length,
+                  typeispanset *ispansetptr) {
+    tumbler lsa, spanorigin;
+    typegranbottomcruminfo locinfo;
+    typeispan *ispanptr;
+    typestreamaddr a;
+    INT done, n;
+
+    if (!findisatoinsertgr((typecuc *)fullcrumptr, hintptr, &lsa))
+        return (FALSE);
+    movetumbler(&lsa, &spanorigin);
+    if (length > XU_INT_MAX - lastdigitintumbler(&lsa))
+        /* failure: any request */
+        xu_fail(XU_EOVERFLOW, "tumbler overflow: no I-addresses left in document %s for the text",
+                tumblerstring(&hintptr->hintisa));
+    (void)xu_changephase(); /* the checks are done; now insert */
+    a = segimportcommit();
+    for (done = 0; done < length; done += n) {
+        n = min(length - done, segextentroom(a + done));
+        locinfo.infotype = GRANTEXT;
+        locinfo.granstuff.textstuff.streamaddr = a + done;
+        locinfo.granstuff.textstuff.textlength = n;
+        insertseq((typecuc *)fullcrumptr, &lsa, &locinfo);
+        tumblerincrement(&lsa, 0, n, &lsa);
+    }
+    ispanptr = (typeispan *)taskalloc(taskptr, sizeof(typeispan));
+    ispanptr->itemid = ISPANID;
+    ispanptr->next = NULL;
+    movetumbler(&spanorigin, &ispanptr->stream);
+    tumblersub(&lsa, &spanorigin, &ispanptr->width);
+    *ispansetptr = ispanptr;
+    return (TRUE);
+}
+
 bool createorglgr(typegranf fullcrumptr, typehint *hintptr, typeisa *isaptr) {
     typegranbottomcruminfo locinfo;
 
