@@ -246,7 +246,7 @@ Protocol 2's handshake, framing, failure replies and requests are built
 (`docs/protocol.md` section 1); its items still open are in the Daemon
 section and items 4, 19 and 62.
 
-62. **A simple TUI to drive the protocol** (scheduled 2026-12-29): an
+62. **A simple TUI to drive the protocol** (scheduled 2026-12-29, after group commit): an
     interactive terminal front end that speaks protocol 2 to `backend` or
     `backenddaemon` -- pick a request, enter its arguments, see the framed
     reply and failures decoded -- for trying requests by hand and
