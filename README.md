@@ -188,7 +188,7 @@ TOML.  The file uses a subset of TOML:
 
     # crum memory (enfilade nodes in core)
     [memory]
-    crum_budget = 64_000_000    # crum bytes kept cached between requests
+    crum_budget = 128_000_000   # crum bytes kept cached between requests
     crum_low_water = 98         # once over the budget, reap down to this percent of it
     crum_max = 0                # never more than this; 0: no limit
 

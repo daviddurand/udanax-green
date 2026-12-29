@@ -1254,6 +1254,9 @@ measurable.
   digit of 2^31 or more, which the checkpoint then refused (an abort); and
   `tumblerincrement()` refused only a digit that wrapped around the
   `tdigit`, not one above `XU_INT_MAX`.
+* **The default sizes, revisited**: 2 KB blocks kept; the crum budget
+  raised from 64 MB to 128 MB, since the medium load's 52.9 MB in the
+  ordinary build left little room under 64 MB (decided with the user).
 * **Measured** (`docs/storage.md` 2.11, 2026-12-29): crum memory in the
   ordinary build 26 to 64% above the small build's, as section 10.3
   measured; `enf.enf` and CPU time unchanged; with a 3 MB budget 10% more

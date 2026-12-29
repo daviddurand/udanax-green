@@ -55,7 +55,7 @@ Run-time settings live in `src/settings.c` (the table) and
 the file given with `-c FILE`) changes some, and `-o KEY=VALUE` options
 (repeatable) change them again; `-o help` prints them all as TOML.  An
 unknown key, a value of the wrong type or out of range stops the program.
-The storage-related settings are `memory.crum_budget` (default 64,000,000
+The storage-related settings are `memory.crum_budget` (default 128,000,000
 bytes), `memory.crum_low_water` (default 98) and `memory.crum_max`
 (default 0, no limit); see section 2.8.  Two settings are for benchmarks
 (section 2.11): `disk.unsafe_nosync` skips the syncs of each checkpoint,
@@ -700,8 +700,9 @@ The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
 46,764 (read-cold), 42,430 (long), and the long session's `enf.enf` 1.7
 MB; CPU time, writes and the size of `enf.enf` otherwise the same.
 
-* **At the default budget nothing is reaped**: the medium database takes
-  29 to 53 MB of crums.  64-bit digits make a tumbler 144 bytes instead of
+* **At 64 MB nothing is reaped**: the medium database takes 29 to 53 MB
+  of crums.  The default budget is 128 MB (decided 2026-12-29), so that it
+  keeps room for twice that in the ordinary build.  64-bit digits make a tumbler 144 bytes instead of
   80, and every crum holds four, so crum memory is 26 to 64% larger than
   in the small build (22 to 39 MB) -- the text in the granfilade's crums,
   which does not grow, keeps it below the 60 to 70% of the crums
@@ -788,7 +789,7 @@ The design and how it was reached are in `docs/history/storage.md`
   free space without a cleaner.  Torn writes need nothing new: blocks go
   to fresh places, and the slot has a checksum and is written after a
   sync.
-* **The sizes** (crum budget 64 MB, low-water 98%, 2 KB blocks) come from
+* **The sizes** (crum budget 128 MB, low-water 98%, 2 KB blocks) come from
   the production-size benchmarks (section 2.11), decided with the user;
   tests keep small sizes, which exercise splitting and reaping.
 
