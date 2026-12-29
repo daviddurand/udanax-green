@@ -25,7 +25,8 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Server robustness / security | 10 |
-| **Total** | **10** |
+| Portability | 1 |
+| **Total** | **11** |
 
 ## Server robustness / security (10)
 
@@ -41,3 +42,9 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/socketbe.c:196` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the port can act as any accou...
 - `src/socketbe.c:226` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
 - `src/xumain.c:104` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
+
+## Portability (1)
+
+Code that depends on word size, ABI or platform details.
+
+- `headers/coredisk.h:139` -- this assumes a 64-bit off_t, but the build does not define _FILE_OFFSET_BITS=64, so on i386 (make check32) off_t is 32 bits: the (off_t)block * NUMBYTESINLOAF of disk.c, diskspace.c and diskalloc.c overflow (undefined...

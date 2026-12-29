@@ -136,6 +136,14 @@ typedef struct {
  * fits a 64-bit off_t.  diskalloc() refuses to go past it (XU_ELIMIT); a
  * slot or map block naming a larger one is corrupt.
  */
+/* REVIEW(c17): this assumes a 64-bit off_t, but the build does not define
+   _FILE_OFFSET_BITS=64, so on i386 (make check32) off_t is 32 bits: the
+   (off_t)block * NUMBYTESINLOAF of disk.c, diskspace.c and diskalloc.c
+   overflow (undefined behaviour) once enf.enf passes 2 GiB -- block 2^20
+   at 2 KB, in the small build as in the ordinary one -- so blocks are
+   read and written at wrong offsets (or the calls fail).  Not shown by a
+   test: it takes a file of 2 GiB on a 32-bit host.  Found by gcc's
+   -Wconversion on tests/unit/disk_test.c in make check32. */
 #define XU_BLOCK_MAX                                                                               \
     ((INT)((uint64_t)XU_INT_MAX < (uint64_t)INT64_MAX / NUMBYTESINLOAF                             \
                ? (uint64_t)XU_INT_MAX                                                              \
