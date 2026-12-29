@@ -77,6 +77,37 @@ static void setinuse(INT n, bool used) {
         inuse[n / 8] &= (unsigned char)~(1u << (n % 8));
 }
 
+/*
+ * sonptrbytes() -- the bytes the fan-out counts for a disk pointer not yet
+ * assigned (diskformat.h): the humber length of sonptrbound(highwater),
+ * fixed at opening and after each checkpoint, so that the fan-out's
+ * estimates -- and the decision to keep a POOM inline, made before its sons
+ * are written and again when they are packed -- do not change within a
+ * request and its checkpoint.  Every block number assigned until the next
+ * checkpoint is below the high-water mark then, which is below the bound
+ * unless one request and its checkpoint allocate more blocks than the file
+ * has plus 2^31 (4 TiB at 2 KB): packnode() refuses a node that does not
+ * fit its block, and CHECK_DISK compares the estimates with what was
+ * packed (checksonsbytes()).
+ */
+static INT sonptrbytesnow = 5;
+
+/* The largest block number counted for a file whose high-water mark is
+   high: twice it, plus 2^31; at least 2^32 - 1 (a five-byte humber). */
+uint64_t sonptrbound(typediskloafptrdigit high) {
+    uint64_t b = 2 * (uint64_t)high + ((uint64_t)1 << 31); /* high <= XU_BLOCK_MAX < 2^62 */
+
+    return b < UINT32_MAX ? UINT32_MAX : b;
+}
+
+INT sonptrbytes(void) {
+    return sonptrbytesnow;
+}
+
+static void setsonptrbytes(void) {
+    sonptrbytesnow = (INT)humber64length(sonptrbound(highwater)); /* 5 .. MAXPACKEDHUMBER */
+}
+
 /* Forget which blocks are in use; the file has blocks below highwater. */
 static void resetinuse(typediskloafptrdigit newhighwater) {
     free(inuse);
@@ -86,6 +117,7 @@ static void resetinuse(typediskloafptrdigit newhighwater) {
     lowestfree = FIRSTDATABLOCK;
     if (highwater > FIRSTDATABLOCK)
         setinuse(highwater - 1, FALSE); /* size the bit array */
+    setsonptrbytes();
 }
 
 /* Mark block n in use (reading the space map); FALSE if it is not a
@@ -467,6 +499,7 @@ void writecheckpoint(int fd) {
     checkpointsequence = cp.sequence;
     spacecheckpointed();
     trimfile(fd);
+    setsonptrbytes();
 #if CHECK_DISK
     checkspacemap(fd);
 #endif

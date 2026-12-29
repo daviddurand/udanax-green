@@ -583,6 +583,22 @@ static bool op_mapwrites(char **in, char **out) {
     return want_int("map blocks written", spacemapwrites(), out[0]);
 }
 
+/* sonptrbytes N: the fan-out counts an unassigned disk pointer at N bytes;
+   ptrbytesfor H N: it would for a file of high-water mark H. */
+static bool op_sonptrbytes(char **in, char **out) {
+    (void)in;
+    return want_int("sonptrbytes", sonptrbytes(), out[0]);
+}
+static bool op_ptrbytesfor(char **in, char **out) {
+    INT h;
+
+    if (!tl_parse_int(in[0], &h) || h < FIRSTDATABLOCK || h > XU_BLOCK_MAX) {
+        tl_fail("bad high-water mark %s", in[0]);
+        return FALSE;
+    }
+    return want_int("pointer bytes", (INT)humber64length(sonptrbound(h)), out[0]);
+}
+
 /* spacekillblock(): NAME's node is dead (as when it is rewritten). */
 static bool op_kill(char **in, char **out) {
     (void)out;
@@ -640,6 +656,8 @@ static const tl_op ops[] = {
     {"mapgeometry", 2, 0, op_mapgeometry, FALSE},
     {"maplevel", 0, 1, op_maplevel, FALSE},
     {"mapwrites", 0, 1, op_mapwrites, FALSE},
+    {"sonptrbytes", 0, 1, op_sonptrbytes, FALSE},
+    {"ptrbytesfor", 1, 1, op_ptrbytesfor, FALSE},
     {"space", 1, 1, op_space, FALSE},
     {NULL, 0, 0, NULL, FALSE},
 };

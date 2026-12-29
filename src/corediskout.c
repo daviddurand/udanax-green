@@ -183,14 +183,14 @@ static INT inlinepackedsize(INT nodebytes) {
 }
 
 /* The bytes hputapex() packs apex into; the son block counted at its
-   longest (SONPTRBYTES) unless exact; an inline node as it is. */
+   longest (sonptrbytes()) unless exact; an inline node as it is. */
 INT apexpackedsize(const typeapexrecord *apex, bool exact) {
     INT size = apexheadsize(apex);
 
     if (apex->sonorigin.diskblocknumber == DISKPTRINLINE)
         return (size + inlinepackedsize((INT)apex->inlinebytes));
     if (!exact || apex->sonorigin.diskblocknumber < 0)
-        return (size + SONPTRBYTES);
+        return (size + sonptrbytes());
     return (size + (INT)intlengthoflength((UINT)apex->sonorigin.diskblocknumber));
 }
 
@@ -225,7 +225,8 @@ static INT inlinenodesize(typecuc *apex) {
 }
 
 /*
- * Bounds for packing (see packnode()): a humber takes at most 5 bytes, a
+ * Bounds for packing (see packnode()): a humber takes at most
+ * MAXPACKEDHUMBER bytes, a
  * packed tumbler at most its length, exponent and NPLACES digits, and one
  * son at most 2 * MAXLOXIZE tumblers (wid and dsp), two humbers (its son's
  * disk pointer, or infotype and text length), a home-document tumbler and
@@ -239,13 +240,13 @@ static INT inlinenodesize(typecuc *apex) {
  * packnode() packs it: its dsp and wid (hputwiddsp()), then for an
  * upper crum its sonorigin, for a bottom crum its info (hputinfo()).  The
  * fan-out is by these sizes (sonsbytes(), genf.c).  A disk pointer is
- * assigned only when its crum is written, so it counts SONPTRBYTES, its
+ * assigned only when its crum is written, so it counts sonptrbytes(), its
  * longest -- unless exact, which counts the pointer as it is now (for
  * checksonsbytes(), after the sons are written).
  */
 static INT packedptrsize(typediskloafptr p, bool exact) {
     if (!exact || p.diskblocknumber < 0)
-        return (SONPTRBYTES);
+        return (sonptrbytes());
     return ((INT)intlengthoflength((UINT)p.diskblocknumber));
 }
 

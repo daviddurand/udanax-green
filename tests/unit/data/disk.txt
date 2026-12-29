@@ -94,6 +94,10 @@
 #                           F children (a reopened file keeps its own)
 #   maplevel N              the space map's root is at level N (0: a leaf)
 #   mapwrites N             the last checkpoint wrote N space-map blocks
+#   sonptrbytes N           the fan-out counts a disk pointer not yet
+#                           assigned at N bytes (sonptrbytes())
+#   ptrbytesfor H N         ... and would at N bytes in a file whose
+#                           high-water mark is H (a pure function)
 #   space B STATE           spacestate(): block B is fresh or committed (it
 #                           holds a node) or unknown (it holds none: free,
 #                           dead, raw or a map block)
@@ -985,4 +989,31 @@ scenario damaged-space-map
     checkpoint                      # map in 3
     rawwrite 3 5a
     reopen abort
+end
+
+# ------------------------------------------- unassigned disk pointers
+# The fan-out counts a disk pointer not yet assigned at the humber length of
+# twice the high-water mark plus 2^31 (at least 5 bytes): a bound that no
+# pointer assigned before the next checkpoint reaches, which follows the
+# file, not the format (TODO 42).  So 5 bytes until the file has 2^30
+# blocks; 6 at most in the small build (XU_BLOCK_MAX 2^31 - 1).
+ptrbytesfor 2 5
+ptrbytesfor 1000000 5
+ptrbytesfor 1073741823 5
+ptrbytesfor 1073741824 6
+ptrbytesfor 2147483647 6
+w64 ptrbytesfor 2147483648 6
+w64 ptrbytesfor 548682072063 6
+w64 ptrbytesfor 548682072064 7
+w64 ptrbytesfor 140736414613503 7
+w64 ptrbytesfor 140736414613504 8
+w64 ptrbytesfor 1125899906842624 8          # 2^50, below XU_BLOCK_MAX up to 8 KB blocks
+scenario sonptrbytes-of-a-file
+    open new
+    sonptrbytes 5
+    putmany 30 600 2
+    close
+    sonptrbytes 5
+    reopen existing
+    sonptrbytes 5
 end

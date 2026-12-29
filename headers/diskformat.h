@@ -62,11 +62,13 @@
  * crum has too many sons when their packed size (sonsbytes(), genf.c)
  * exceeds SONSPAYLOAD, the largest node less its header.  A son whose disk
  * pointer is not known until it is written (an upper crum's sonorigin, the
- * son block in an orgl crum's apex record) is counted at SONPTRBYTES, the
- * most a block number can take.
+ * son block in an orgl crum's apex record) is counted at sonptrbytes()
+ * (diskalloc.c): the most a block number assigned before the next
+ * checkpoint can take, which follows the file's size, not the format --
+ * 5 bytes until the file has 2^30 blocks, at most MAXPACKEDHUMBER (TODO
+ * 42; a fixed 9 made checkpoints write about 15% more blocks).
  */
 #define SONSPAYLOAD (MAXNODEBYTES - NODEHEADERBYTES)
-#define SONPTRBYTES MAXPACKEDHUMBER
 /* Two brothers are merged (recombine.c) only if their sons together take at
    most this share of SONSPAYLOAD, so that a merged crum has room to grow
    before it splits again, and the halves of a split (about 50% each) are

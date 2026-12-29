@@ -250,6 +250,8 @@ INT spacemapwrites(void);
 INT spacemaplevel(void);
 void checkspacemap(int fd);
 typediskloafptrdigit diskhighwater(void);
+uint64_t sonptrbound(typediskloafptrdigit high);
+INT sonptrbytes(void);
 void diskfreeextents(void (*fn)(INT length, void *arg), void *arg);
 uint32_t enfchecksum(const void *p, size_t n);
 uint32_t slotchecksum(const typecheckpointslot *slot);
