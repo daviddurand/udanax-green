@@ -86,7 +86,11 @@
 #   mapwrites N              the last checkpoint wrote N space-map blocks
 #   extents N                the granfilade holds N text crums (extents,
 #                            TODO 43), read in as needed
-#   segsize N                the active segment's file holds N bytes
+#   segsize N                the first segment's file holds N bytes
+#   segfiles COUNT BYTES     enf.seg holds COUNT files of BYTES bytes in all
+#   segtable SEALED LEVEL    SEALED segments are sealed (in the segment
+#                            table), whose root is at level LEVEL
+#   segremove N              remove segment N's file (a damaged store)
 #   orphans N                N node blocks are reached by no tree on disk
 #   owners N                 the node blocks have N different owners (the
 #                            granfilade, the spanfilade, each document)

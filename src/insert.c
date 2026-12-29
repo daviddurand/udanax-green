@@ -9,6 +9,7 @@
 /* insert.d - enfilade crum insertion routines */
 
 #include "crum.h"
+#include "segment.h"
 
 /* use with GRAN */
 
@@ -20,7 +21,7 @@ static bool textcontinues(typecbc *ptr, typedsp *offset, tumbler *address,
     typegrantext *t = &ptr->cinfo.granstuff.textstuff;
     tumbler end;
 
-    if (t->streamaddr + t->textlength != info->granstuff.textstuff.streamaddr)
+    if (!segcontinues(t->streamaddr + t->textlength, info->granstuff.textstuff.streamaddr))
         return FALSE;
     tumblerincrement(&offset->dsas[WIDTH], 0, t->textlength, &end);
     return tumblereq(&end, address);

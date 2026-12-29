@@ -91,7 +91,7 @@ _Static_assert(SPACEMAXLEAFSPAN <= 0xFFFF && SPACEMAXFANOUT <= 0xFFFF,
  */
 #define ENFMAGIC 0x31475558u /* "XUG1" */
 #define ENFFORMAT 10         /* format version of enf.enf (10: content in segment files, TODO 43) */
-#define SLOTHEADERBYTES 76
+#define SLOTHEADERBYTES 84
 typedef struct {
     unsigned char magic[4];         /* u32: ENFMAGIC */
     unsigned char format[4];        /* u32: ENFFORMAT */
@@ -107,8 +107,9 @@ typedef struct {
     unsigned char digitbits[2];     /* u16: XU_WORD_BITS, the width of a digit */
     unsigned char activesegment[8]; /* i64: the active segment (segment.h) */
     unsigned char activelength[8];  /* i64: its committed length in bytes */
-    unsigned char segshift[2];      /* u16: SEGSHIFT, log2 of a segment's range */
-    unsigned char unused[2];        /* zero */
+    unsigned char segshift[2];      /* u16: log2 of a segment's range of stream addresses */
+    unsigned char tablelevel[2];    /* u16: the segment table root's level (0: a leaf) */
+    unsigned char tableroot[8];     /* i64: the segment table's root block */
     unsigned char checksum[4];      /* u32: of the bytes before it and roots[0 .. rootbytes) */
     unsigned char roots[NUMBYTESINLOAF - SLOTHEADERBYTES];
 } typecheckpointslot;
@@ -128,6 +129,8 @@ typedef struct {
     uint32_t places;
     uint16_t digitbits;
     uint16_t segshift;
+    uint16_t tablelevel;
+    int64_t tableroot;
     int64_t activesegment;
     int64_t activelength;
     int64_t highwater;

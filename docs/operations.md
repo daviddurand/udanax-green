@@ -118,7 +118,7 @@ The details any request can get, by basic message (*argument* names the argument
   * a tumbler exponent below `SHRT_MIN`
   * crum memory (memory.crum_max, *N* bytes)
   * enf.enf has `XU_BLOCK_MAX` blocks
-  * the active segment is full
+  * no segment numbers left for the text
   * the apexes of the granfilade and the spanfilade do not fit a checkpoint slot
 * 5 `not permitted:`
   * not logged in; the first request must be XACCOUNT

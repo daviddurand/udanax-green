@@ -244,7 +244,7 @@ bool readallocinfo(int fd) {
     initincorealloctables();
     enffiledes = fd;
     spacemapread(fd, &slotread);
-    segopen(&slotread);
+    segopen(fd, &slotread);
     return (TRUE);
 }
 
@@ -281,7 +281,8 @@ static void slotpack(const typecheckpoint *cp, size_t rootbytes, typecheckpoints
     diskputi64(slot->activesegment, cp->activesegment);
     diskputi64(slot->activelength, cp->activelength);
     diskput16(slot->segshift, cp->segshift);
-    diskput16(slot->unused, 0);
+    diskput16(slot->tablelevel, cp->tablelevel);
+    diskputi64(slot->tableroot, cp->tableroot);
     diskput32(slot->checksum, slotchecksum(slot));
 }
 
@@ -301,6 +302,8 @@ static bool readslot(int fd, int which, typecheckpointslot *slot, typecheckpoint
     cp->activesegment = diskgeti64(slot->activesegment);
     cp->activelength = diskgeti64(slot->activelength);
     cp->segshift = diskget16(slot->segshift);
+    cp->tablelevel = diskget16(slot->tablelevel);
+    cp->tableroot = diskgeti64(slot->tableroot);
     cp->highwater = diskgeti64(slot->highwater);
     cp->maproot = diskgeti64(slot->maproot);
     cp->maplevel = diskget32(slot->maplevel);
@@ -375,12 +378,12 @@ bool readcheckpoint(int fd) {
     which = !ok1 || (ok0 && cp[0].sequence > cp[1].sequence) ? 0 : 1;
     use = &cp[which];
     if (use->blocksize != NUMBYTESINLOAF || use->places != NPLACES ||
-        use->digitbits != XU_WORD_BITS || use->segshift != SEGSHIFT) {
+        use->digitbits != XU_WORD_BITS) {
         fprintf(stderr,
-                "enf.enf was made with %u-byte blocks, %u-place tumblers, %u-bit digits and "
-                "segments of 2^%u; this backend uses %d, %d, %d and 2^%d\n",
+                "enf.enf was made with %u-byte blocks, %u-place tumblers and %u-bit digits; "
+                "this backend uses %d, %d and %d\n",
                 (unsigned)use->blocksize, (unsigned)use->places, (unsigned)use->digitbits,
-                (unsigned)use->segshift, (int)NUMBYTESINLOAF, NPLACES, XU_WORD_BITS, SEGSHIFT);
+                (int)NUMBYTESINLOAF, NPLACES, XU_WORD_BITS);
         gerror("enf.enf was made by another configuration\n");
     }
     if (use->highwater < FIRSTDATABLOCK || use->highwater > XU_BLOCK_MAX ||
@@ -494,6 +497,7 @@ void writecheckpoint(int fd) {
     segsync();          /* the content they refer to, first (segment.c) */
     flushdirtyblocks(); /* the nodes written since the last checkpoint */
     spacemapwrite(fd, &cp);
+    segtablewrite(fd, &cp); /* the segment table's changed blocks (segment.c) */
     syncenffile(fd);
     cp.sequence = checkpointsequence + 1;
     cp.blocksize = NUMBYTESINLOAF;
@@ -510,9 +514,11 @@ void writecheckpoint(int fd) {
     syncenffile(fd);
     checkpointsequence = cp.sequence;
     spacecheckpointed();
+    segtablecheckpointed();
     trimfile(fd);
     setsonptrbytes();
 #if CHECK_DISK
     checkspacemap(fd);
+    checksegtable(fd);
 #endif
 }

@@ -1,14 +1,34 @@
-/* Content outside the trees: the active segment file (TODO 43).
+/* Content outside the trees: segment files and the segment table (TODO 43).
  *
- * Inserted text is appended to the active segment at once, in the change
- * phase of its request (segappend()), past the committed length; the
- * checkpoint makes it durable before anything that refers to it
- * (segsync(), the first step of writecheckpoint()) and records the new
- * committed length in the slot (segcheckpoint()).  Bytes past the committed
- * length -- of a request that aborted, or a crash -- are cut off when the
- * store is opened (segopen()).  Retrieval reads with pread(), through the
- * operating system's page cache (segread()).  docs/storage.md 2.12.
+ * Inserted text is appended at once, in the change phase of its request
+ * (segappend()), to the active segment, past its committed length; when the
+ * active segment is full it is sealed and the next one, in a new file,
+ * becomes active.  The checkpoint makes the appends durable before anything
+ * that refers to them (segsync(), its first step), writes the changed
+ * blocks of the segment table (segtablewrite()) and records in the slot the
+ * active segment, its committed length, the segments' shift and the table's
+ * root (segcheckpoint()).  Opening a store reads the table, cuts the active
+ * segment to its committed length -- the appends of a request that did not
+ * commit -- and removes the segment files that the table does not name,
+ * made by a request that did not commit (segopen()).  Retrieval reads with
+ * pread(), through the operating system's page cache (segread()).
+ * docs/storage.md 2.12.
+ *
+ * The segment table maps each sealed segment (its number: a stream address
+ * shifted right by segshift) to its file, the offset of its first byte in
+ * the file and its length.  The active segment is not in it: its file is
+ * named by its number, its bytes start at 0, and the slot has its length;
+ * so a store whose first segment is not full has no table.  It is a copy-on-write radix tree of blocks in
+ * enf.enf with the space map's block format (coredisk.h): an index block
+ * holds the blocks of up to SPACEMAXFANOUT nodes below it; a leaf holds
+ * SEGPERLEAF records of SEGRECORDBYTES bytes, for the segments from its
+ * first on.  A checkpoint rewrites only the leaves that changed and their
+ * paths to the root, into new blocks; the old ones are freed once it is
+ * durable (segtablecheckpointed()), so the last checkpoint's table is never
+ * written.  The table changes only when a segment is sealed (and, later,
+ * imported, rewritten or moved: TODO 44, 45).
  */
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -17,130 +37,606 @@
 #include "settings.h"
 #include "stats.h"
 
-static int64_t activeseg;    /* the active segment's number */
-static int64_t committed;    /* its committed length (the last checkpoint's) */
-static int64_t written;      /* its length: committed plus this checkpoint's appends */
-static int segfd = -1;       /* its file, once opened */
-static bool dirnew, filenew; /* created since the last checkpoint: sync their directories */
+/* A segment table record on disk (little-endian, as every fixed-width field
+   of enf.enf): */
+#define SEGRECORDBYTES 32
+#define SEGPERLEAF ((NUMBYTESINLOAF - SPACEMAPHEADERBYTES) / SEGRECORDBYTES)
+#define SEGRECFILE 0    /* i64: the number of its file (enf.seg/<16 hex digits>) */
+#define SEGRECOFFSET 8  /* i64: the offset of its first byte in the file */
+#define SEGRECLENGTH 16 /* i64: its length */
+#define SEGRECFLAGS 24  /* u32: SEGPRESENT, SEGSEALED */
+#define SEGPRESENT 1u
+#define SEGSEALED 2u
+#define SEGTABLEMAXLEVELS 64
 
-static void segpath(int64_t seg, char *buf, size_t size) {
-    snprintf(buf, size, "%s/%016llx", SEGDIR, (unsigned long long)seg);
+typedef struct {
+    int64_t file, offset, length;
+    uint32_t flags;
+} typesegment;
+
+static int segshift = SEGSHIFT; /* this store's: log2 of a segment's range */
+static typesegment *segs;       /* segs[n]: sealed segment n, if SEGPRESENT */
+static int64_t nsegs;           /* segs[0 .. nsegs - 1] */
+static int64_t segcap;
+static int64_t activeseg; /* the active segment's number */
+static int64_t committed; /* its committed length (the last checkpoint's) */
+static int64_t written;   /* its length: committed plus the appends since */
+static bool dirnew;       /* enf.seg made since the last checkpoint */
+static bool filesnew;     /* a segment file made since: sync the directory */
+
+/* The table's blocks: tablenodes[k][i] holds node i of level k (covering the
+   segments from i * tablespan(k)), or DISKPTRNULL; dirty: the leaves to
+   rewrite at the next checkpoint. */
+static typediskloafptrdigit *tablenodes[SEGTABLEMAXLEVELS];
+static int64_t ntablenodes[SEGTABLEMAXLEVELS];
+static int tablelevel;
+static int64_t *dirtyleaves;
+static int64_t ndirty, dirtycap;
+static typediskloafptrdigit *oldtableblocks; /* replaced: freed once the checkpoint is durable */
+static int64_t noldtable, oldtablecap;
+
+/* Open segment files: a small cache, the active one among them; dirty:
+   written since the last checkpoint's sync. */
+#define SEGFDS 8
+static struct {
+    int64_t file;
+    int fd; /* -1: none (fdsready) */
+    bool dirty;
+} segfds[SEGFDS];
+static int nextfd;
+static bool fdsready;
+
+static int64_t segrange(void) {
+    return (int64_t)1 << segshift;
 }
 
-static void segfail(const char *what, int64_t seg) {
-    char path[64];
+static void segpath(int64_t file, char *buf, size_t size) {
+    snprintf(buf, size, "%s/%016llx", SEGDIR, (unsigned long long)file);
+}
 
-    segpath(seg, path, sizeof(path));
-    fprintf(stderr, "%s: %s (%s)\n", path, what, errno ? strerror(errno) : "");
+static void segfail(const char *what, int64_t file) {
+    char path[64];
+    int e = errno;
+
+    segpath(file, path, sizeof(path));
+    fprintf(stderr, "%s: %s%s%s\n", path, what, e ? ": " : "", e ? strerror(e) : "");
     gerror("segment file: cannot use it\n");
 }
 
-/* Open the active segment's file, creating it (and the directory) if need
-   be. */
-static void segopenfile(bool create) {
-    char path[64];
+static void *grow(void *p, int64_t *cap, int64_t need, size_t size) {
+    int64_t n = *cap ? *cap : 16;
 
-    if (segfd >= 0)
+    if (need <= *cap)
+        return p;
+    while (n < need)
+        n *= 2;
+    if (!(p = realloc(p, (size_t)n * size)))
+        gerror("segment table: out of memory\n");
+    *cap = n;
+    return p;
+}
+
+/* ------------------------------------------------------------ files */
+
+/* Sync the file in cache slot i if it has unsynced appends. */
+static void syncfd(int i) {
+    if (segfds[i].fd < 0 || !segfds[i].dirty)
         return;
-    segpath(activeseg, path, sizeof(path));
+    segfds[i].dirty = FALSE;
+    if (unsafenosync) /* benchmarks only (settings.c) */
+        return;
+    ++xustats.syncs;
+    if (fsync(segfds[i].fd) != 0)
+        segfail("cannot sync", segfds[i].file);
+}
+
+/* Close cache slot i (its appends synced first: a checkpoint may count on
+   them). */
+static void closefd(int i) {
+    if (!fdsready || segfds[i].fd < 0)
+        return;
+    syncfd(i);
+    if (close(segfds[i].fd) != 0)
+        perror("close segment");
+    segfds[i].fd = -1;
+}
+
+static void closefds(void) {
+    int i;
+
+    for (i = 0; i < SEGFDS; ++i) {
+        closefd(i);
+        segfds[i].fd = -1;
+        segfds[i].dirty = FALSE;
+    }
+    fdsready = TRUE;
+}
+
+/* The cache slot of segment file `file', opened (and made, with the
+   directory, if create) as need be; -1 if it does not exist and !create. */
+static int segslot(int64_t file, bool create) {
+    char path[64];
+    int i, fd;
+
+    for (i = 0; i < SEGFDS; ++i)
+        if (segfds[i].fd >= 0 && segfds[i].file == file)
+            return i;
+    segpath(file, path, sizeof(path));
     errno = 0;
     if (create && mkdir(SEGDIR, 0777) == 0)
         dirnew = TRUE;
     else if (create && errno != EEXIST)
-        segfail("cannot make the directory", activeseg);
+        segfail("cannot make the directory", file);
     errno = 0;
-    segfd = open(path, O_RDWR | (create ? O_CREAT : 0), 0666);
-    if (segfd < 0) {
+    if ((fd = open(path, O_RDWR | (create ? O_CREAT : 0), 0666)) < 0) {
         if (!create && errno == ENOENT)
-            return;
-        segfail("cannot open", activeseg);
+            return -1;
+        segfail("cannot open", file);
     }
     if (create)
-        filenew = TRUE; /* (or it was left by a crash: syncing is harmless) */
+        filesnew = TRUE; /* (or left by a crash: syncing its name is harmless) */
+    i = nextfd;
+    nextfd = (nextfd + 1) % SEGFDS;
+    closefd(i);
+    segfds[i].file = file;
+    segfds[i].fd = fd;
+    segfds[i].dirty = FALSE;
+    return i;
 }
 
-/* A new store: no segment written yet; the first append makes SEGFIRST. */
-void segnewstore(void) {
-    segclose();
-    activeseg = SEGFIRST;
+/* Its descriptor, or -1. */
+static int segfd(int64_t file, bool create) {
+    int i = segslot(file, create);
+
+    return i < 0 ? -1 : segfds[i].fd;
+}
+
+/* ------------------------------------------------------------ the table */
+
+static void marksegdirty(int64_t n) {
+    int64_t leaf = n / SEGPERLEAF;
+
+    dirtyleaves = grow(dirtyleaves, &dirtycap, ndirty + 1, sizeof(*dirtyleaves));
+    dirtyleaves[ndirty++] = leaf;
+}
+
+/* Seal the active segment: it goes into the table, with its length, and
+   segment n, in a file of its own, is the active one. */
+static void sealsegment(int64_t n) {
+    int64_t s = activeseg;
+
+    segs = grow(segs, &segcap, s + 1, sizeof(*segs));
+    while (nsegs <= s)
+        memset(&segs[nsegs++], 0, sizeof(*segs));
+    segs[s].file = s;
+    segs[s].offset = 0;
+    segs[s].length = written;
+    segs[s].flags = SEGPRESENT | SEGSEALED;
+    marksegdirty(s);
+    activeseg = n;
     committed = written = 0;
-    dirnew = filenew = FALSE;
+}
+
+/* Segment s's file, the offset of its first byte there and its length; s
+   is the active segment or in the table. */
+static int64_t segfile(int64_t s) {
+    return s == activeseg ? s : segs[s].file;
+}
+static int64_t segoffset(int64_t s) {
+    return s == activeseg ? 0 : segs[s].offset;
+}
+static int64_t seglength(int64_t s) {
+    return s == activeseg ? written : segs[s].length;
+}
+static bool segexists(int64_t s) {
+    return s == activeseg || (s >= SEGFIRST && s < nsegs && (segs[s].flags & SEGPRESENT));
+}
+
+static void tableclear(void) {
+    int k;
+
+    for (k = 0; k < SEGTABLEMAXLEVELS; ++k) {
+        free(tablenodes[k]);
+        tablenodes[k] = NULL;
+        ntablenodes[k] = 0;
+    }
+    tablelevel = 0;
+    ndirty = noldtable = 0;
+    nsegs = 0;
+}
+
+/* The segments a node of level k covers (more than the possible segments
+   is all the same). */
+static int64_t tablespan(int k) {
+    int64_t s = SEGPERLEAF;
+
+    while (k-- > 0 && s <= INT64_MAX / SPACEMAXFANOUT)
+        s *= SPACEMAXFANOUT;
+    return s;
+}
+
+static typediskloafptrdigit tablenodeget(int k, int64_t i) {
+    return i < ntablenodes[k] ? tablenodes[k][i] : DISKPTRNULL;
+}
+
+static void tablenodeset(int k, int64_t i, typediskloafptrdigit block) {
+    int64_t cap = ntablenodes[k], old = ntablenodes[k];
+
+    if (i >= ntablenodes[k]) {
+        tablenodes[k] = grow(tablenodes[k], &cap, i + 1, sizeof(**tablenodes));
+        for (ntablenodes[k] = cap; old < cap; ++old)
+            tablenodes[k][old] = DISKPTRNULL;
+    }
+    tablenodes[k][i] = block;
+}
+
+/* Fill mb as node i of level k; FALSE if it would hold nothing. */
+static bool tablepack(typespacemapblock *mb, int k, int64_t i) {
+    int64_t first = i * tablespan(k), n;
+    int j;
+    bool any = FALSE;
+
+    memset(mb, 0, sizeof(*mb));
+    diskput32(mb->level, (uint32_t)k);
+    diskputi64(mb->first, first);
+    if (k == 0) {
+        for (j = 0; j < SEGPERLEAF && (n = first + j) < nsegs; ++j) {
+            unsigned char *r = mb->data + SEGRECORDBYTES * j;
+
+            if (!(segs[n].flags & SEGPRESENT))
+                continue;
+            diskputi64(r + SEGRECFILE, segs[n].file);
+            diskputi64(r + SEGRECOFFSET, segs[n].offset);
+            diskputi64(r + SEGRECLENGTH, segs[n].length);
+            diskput32(r + SEGRECFLAGS, segs[n].flags);
+            any = TRUE;
+        }
+    }
+    else {
+        for (j = 0; j < SPACEMAXFANOUT; ++j) {
+            typediskloafptrdigit child = tablenodeget(k - 1, i * SPACEMAXFANOUT + j);
+
+            diskputi64(mb->data + 8 * j, child);
+            any |= child != DISKPTRNULL;
+        }
+    }
+    return any;
+}
+
+static uint32_t tablechecksum(const typespacemapblock *mb) {
+    return enfchecksum((const unsigned char *)mb + sizeof(mb->checksum),
+                       sizeof(*mb) - sizeof(mb->checksum));
+}
+
+/* Rewrite node i of level k into a new block (or none); its old block is
+   freed after the checkpoint. */
+static void tablewritenode(int fd, int k, int64_t i) {
+    typespacemapblock mb;
+    typediskloafptrdigit old = tablenodeget(k, i), block = DISKPTRNULL;
+
+    if (tablepack(&mb, k, i)) {
+        block = diskalloc().diskblocknumber;
+        diskput32(mb.checksum, tablechecksum(&mb));
+        diskwritehook(block);
+        if (!writefully(fd, (off_t)block * NUMBYTESINLOAF, &mb, sizeof(mb))) {
+            fprintf(stderr, "cannot write the segment table (%s)\n", strerror(errno));
+            gerror("enf.enf: write failed\n");
+        }
+    }
+    if (old != DISKPTRNULL) {
+        oldtableblocks = grow(oldtableblocks, &oldtablecap, noldtable + 1, sizeof(*oldtableblocks));
+        oldtableblocks[noldtable++] = old;
+    }
+    tablenodeset(k, i, block);
+}
+
+static int cmpint64(const void *a, const void *b) {
+    int64_t x = *(const int64_t *)a, y = *(const int64_t *)b;
+
+    return x < y ? -1 : x > y;
 }
 
 /*
- * segopen(cp) -- opening a store: the active segment and its committed
- * length from the slot cp.  The file is cut to that length (the appends of
- * a request that did not commit); one that is shorter, or missing while
- * the slot counts bytes in it, means the store is damaged: stop.
+ * segtablewrite(fd, cp) -- a step of the checkpoint: rewrite the leaves of
+ * the segment table that changed and every node above them, bottom up, each
+ * into a new block, and record the root and its level in cp.  New levels go
+ * above the old root when a segment is past its range.
  */
-void segopen(const typecheckpoint *cp) {
-    struct stat st;
+void segtablewrite(int fd, typecheckpoint *cp) {
+    int64_t i, m, n = ndirty;
+    int k, level = tablelevel;
 
-    segclose();
-    dirnew = filenew = FALSE;
-    if (cp->activesegment < SEGFIRST || cp->activelength < 0 || cp->activelength > SEGRANGE)
-        gerror("enf.enf: bad checkpoint slot (segment)\n");
-    activeseg = cp->activesegment;
-    committed = written = cp->activelength;
-    segopenfile(FALSE);
-    if (segfd < 0) {
-        if (committed != 0)
-            segfail("missing, but the checkpoint has bytes in it", activeseg);
+    while (tablespan(level) < nsegs)
+        ++level;
+    if (level >= SEGTABLEMAXLEVELS)
+        gerror("segtablewrite: the segment table is too deep\n");
+    qsort(dirtyleaves, (size_t)n, sizeof(*dirtyleaves), cmpint64);
+    dirtyleaves = grow(dirtyleaves, &dirtycap, n + SEGTABLEMAXLEVELS + 1, sizeof(*dirtyleaves));
+    for (k = 0; k <= level && n > 0; ++k) {
+        for (i = 0, m = 0; i < n; ++i)
+            if (m == 0 || dirtyleaves[m - 1] != dirtyleaves[i])
+                dirtyleaves[m++] = dirtyleaves[i];
+        n = m;
+        if (k > tablelevel && dirtyleaves[0] != 0) { /* a new level: its node 0 too */
+            memmove(dirtyleaves + 1, dirtyleaves, (size_t)n * sizeof(*dirtyleaves));
+            dirtyleaves[0] = 0;
+            ++n;
+        }
+        for (i = 0; i < n; ++i) {
+            tablewritenode(fd, k, dirtyleaves[i]);
+            dirtyleaves[i] /= SPACEMAXFANOUT; /* its father */
+        }
+    }
+    ndirty = 0;
+    tablelevel = level;
+    cp->tableroot = tablenodeget(level, 0);
+    cp->tablelevel = (uint16_t)level;
+}
+
+/* After a durable checkpoint: free the table blocks it replaced. */
+void segtablecheckpointed(void) {
+    int64_t i;
+
+    for (i = 0; i < noldtable; ++i)
+        diskfree(oldtableblocks[i]);
+    noldtable = 0;
+}
+
+static void tabledamaged(typediskloafptrdigit block, const char *what) {
+    fprintf(stderr, "enf.enf: segment-table block %" XU_PRId ": %s\n", block, what);
+    gerror("enf.enf: the segment table is damaged\n");
+}
+
+/* Read node i of level k of the table from block, and the nodes below. */
+static void tableread(int fd, int k, int64_t i, typediskloafptrdigit block) {
+    typespacemapblock mb;
+    int64_t first = i * tablespan(k), c, n;
+    int j;
+
+    if (!diskmarkinuse(block))
+        tabledamaged(block, "not a block of the file, or used twice");
+    if (!readfully(fd, (off_t)block * NUMBYTESINLOAF, &mb, sizeof(mb)) ||
+        diskget32(mb.checksum) != tablechecksum(&mb))
+        tabledamaged(block, "short, or bad checksum");
+    if (diskget32(mb.level) != (uint32_t)k || diskgeti64(mb.first) != first)
+        tabledamaged(block, "not the node expected here");
+    tablenodeset(k, i, block);
+    if (k > 0) {
+        for (j = 0; j < SPACEMAXFANOUT; ++j) {
+            if ((c = diskgeti64(mb.data + 8 * j)) == DISKPTRNULL)
+                continue;
+            if (c < FIRSTDATABLOCK || c > XU_BLOCK_MAX)
+                tabledamaged(block, "names a block not in the file");
+            tableread(fd, k - 1, i * SPACEMAXFANOUT + j, (typediskloafptrdigit)c); /* checked */
+        }
         return;
     }
-    if (fstat(segfd, &st) != 0)
-        segfail("cannot stat", activeseg);
-    if (st.st_size < committed)
-        segfail("shorter than the checkpoint says", activeseg);
-    if (st.st_size > committed && ftruncate(segfd, (off_t)committed) != 0)
-        segfail("cannot cut the bytes past its committed length", activeseg);
+    for (j = 0; j < SEGPERLEAF; ++j) {
+        const unsigned char *r = mb.data + SEGRECORDBYTES * j;
+        uint32_t flags = diskget32(r + SEGRECFLAGS);
+
+        if (!(flags & SEGPRESENT))
+            continue;
+        n = first + j;
+        if (n < SEGFIRST || n > INT64_MAX >> segshift || (flags & ~(SEGPRESENT | SEGSEALED)))
+            tabledamaged(block, "a record out of range");
+        segs = grow(segs, &segcap, n + 1, sizeof(*segs));
+        while (nsegs <= n)
+            memset(&segs[nsegs++], 0, sizeof(*segs));
+        segs[n].file = diskgeti64(r + SEGRECFILE);
+        segs[n].offset = diskgeti64(r + SEGRECOFFSET);
+        segs[n].length = diskgeti64(r + SEGRECLENGTH);
+        segs[n].flags = flags;
+        if (segs[n].file < SEGFIRST || segs[n].offset < 0 || segs[n].length < 0 ||
+            segs[n].length > segrange())
+            tabledamaged(block, "a record out of range");
+    }
+}
+
+/* CHECK_DISK, after a checkpoint: the table on disk is the one in memory. */
+void checksegtable(int fd) {
+    int k;
+    int64_t i;
+    typespacemapblock mb, want;
+
+    for (k = 0; k <= tablelevel; ++k) {
+        for (i = 0; i < ntablenodes[k]; ++i) {
+            typediskloafptrdigit block = tablenodes[k][i];
+
+            if (block == DISKPTRNULL)
+                continue;
+            if (!goodblock(block) ||
+                !readfully(fd, (off_t)block * NUMBYTESINLOAF, &mb, sizeof(mb)) ||
+                diskget32(mb.checksum) != tablechecksum(&mb) || !tablepack(&want, k, i) ||
+                memcmp((unsigned char *)&mb + sizeof(mb.checksum),
+                       (unsigned char *)&want + sizeof(want.checksum),
+                       sizeof(mb) - sizeof(mb.checksum)) != 0)
+                gerror("checksegtable: the segment table on disk is not the one in memory\n");
+        }
+    }
+}
+
+/* ------------------------------------------------------------ the store */
+
+/* A new store: segment SEGFIRST is active, its file made at its first
+   append; its shift is test.segment_shift's (32 unless a test chose). */
+void segnewstore(void) {
+    closefds();
+    tableclear();
+    segshift = testsegmentshift;
+    dirnew = filesnew = FALSE;
+    activeseg = SEGFIRST;
+    committed = written = 0;
+}
+
+/* Remove the segment files the table does not name: made by a request that
+   did not commit (a new segment) -- or by an import, later (TODO 45). */
+static void removeorphans(void) {
+    DIR *d = opendir(SEGDIR);
+    struct dirent *e;
+    char path[sizeof(SEGDIR) + 300], *end;
+    unsigned long long file;
+    int64_t n;
+    bool named;
+
+    if (!d)
+        return;
+    while ((e = readdir(d))) {
+        if (strlen(e->d_name) != 16)
+            continue; /* not a segment file's name */
+        errno = 0;
+        file = strtoull(e->d_name, &end, 16);
+        if (*end || errno)
+            continue;
+        named = (unsigned long long)activeseg == file;
+        for (n = SEGFIRST; n < nsegs && !named; ++n)
+            named = (segs[n].flags & SEGPRESENT) && (unsigned long long)segs[n].file == file;
+        if (named)
+            continue;
+        snprintf(path, sizeof(path), "%s/%s", SEGDIR, e->d_name);
+        fprintf(stderr, "removing %s: no checkpoint names it\n", path);
+        if (unlink(path) != 0) {
+            perror(path);
+            gerror("segment file: cannot remove an orphan\n");
+        }
+    }
+    closedir(d);
+}
+
+/*
+ * segopen(fd, cp) -- opening a store: read the segment table cp names (its
+ * blocks are marked in use; diskalloc.c knows the high-water mark), cut the
+ * active segment to its committed length, check that every sealed segment
+ * is there, and remove the orphans.  A table or file that is not as the
+ * checkpoint says means the store is damaged: stop.
+ */
+void segopen(int fd, const typecheckpoint *cp) {
+    struct stat st;
+    int64_t n;
+    int f;
+
+    closefds();
+    tableclear();
+    dirnew = filesnew = FALSE;
+    if (cp->segshift < 4 || cp->segshift > 40 || cp->tablelevel >= SEGTABLEMAXLEVELS ||
+        cp->activesegment < SEGFIRST || cp->activelength < 0 ||
+        cp->activelength > ((int64_t)1 << cp->segshift))
+        gerror("enf.enf: bad checkpoint slot (segments)\n");
+    segshift = cp->segshift;
+    tablelevel = cp->tablelevel;
+    if (cp->tableroot != DISKPTRNULL) {
+        if (cp->tableroot < FIRSTDATABLOCK || cp->tableroot >= cp->highwater)
+            gerror("enf.enf: bad checkpoint slot (segment table)\n");
+        tableread(fd, tablelevel, 0, (typediskloafptrdigit)cp->tableroot); /* < highwater */
+    }
+    activeseg = cp->activesegment;
+    if (activeseg < nsegs && (segs[activeseg].flags & SEGPRESENT))
+        gerror("enf.enf: the active segment is in the segment table, sealed\n");
+    committed = written = cp->activelength;
+    for (n = SEGFIRST; n < nsegs || n == activeseg; ++n) {
+        if (!segexists(n))
+            continue;
+        if ((f = segfd(segfile(n), FALSE)) < 0) {
+            if (seglength(n) != 0)
+                segfail("missing, but the checkpoint has bytes in it", segfile(n));
+            continue;
+        }
+        if (fstat(f, &st) != 0)
+            segfail("cannot stat", segfile(n));
+        if (st.st_size < segoffset(n) + seglength(n))
+            segfail("shorter than the checkpoint says", segfile(n));
+        if (n == activeseg && st.st_size > committed &&
+            ftruncate(f, (off_t)committed) != 0) /* the appends that did not commit */
+            segfail("cannot cut the bytes past its committed length", segfile(n));
+    }
+    removeorphans();
 }
 
 void segclose(void) {
-    if (segfd >= 0 && close(segfd) != 0)
-        perror("close segment");
-    segfd = -1;
+    closefds();
 }
 
 /* The bytes the active segment can still take (at most XU_INT_MAX). */
 INT segroom(void) {
-    int64_t room = SEGRANGE - written;
+    int64_t room = segrange() - written;
 
     return room > XU_INT_MAX ? XU_INT_MAX : (INT)room; /* fits: just checked */
 }
 
-/*
- * segappend(bytes, n) -- append n bytes to the active segment; their stream
- * address.  The caller has checked segroom() in its read phase.
- */
-typestreamaddr segappend(const char *bytes, INT n) {
-    typestreamaddr a;
+/* Whether n more bytes can be appended, sealing segments as they fill: the
+   segment numbers must not run out (the read phase's check). */
+bool segcanappend(INT n) {
+    int64_t more = n <= segroom() ? 0 : (n - segroom() + segrange() - 1) / segrange();
 
-    if (n < 0 || n > segroom())
-        gerror("segappend: no room in the active segment\n");
-    segopenfile(TRUE);
-    if (!writefully(segfd, (off_t)written, bytes, (size_t)n))
+    return activeseg <= (INT64_MAX >> segshift) - more;
+}
+
+/*
+ * segappend(bytes, n, &len) -- append the first *len <= n bytes at bytes to
+ * the active segment: as many as it takes, after sealing it and starting
+ * the next if it is full.  Returns their stream address; the caller appends
+ * the rest with further calls (an extent never spans segments).
+ */
+typestreamaddr segappend(const char *bytes, INT n, INT *len) {
+    typestreamaddr a;
+    int i;
+
+    if (n <= 0)
+        gerror("segappend: nothing to append\n");
+    if (segroom() == 0) { /* seal it; the next one is active */
+        if (activeseg >= INT64_MAX >> segshift)
+            gerror("segappend: no segment numbers left\n");
+        sealsegment(activeseg + 1);
+    }
+    *len = min(n, segroom());
+    i = segslot(activeseg, TRUE); /* the active segment's file: its number */
+    segfds[i].dirty = TRUE;
+    if (!writefully(segfds[i].fd, (off_t)written, bytes, (size_t)*len))
         segfail("cannot write", activeseg);
-    a = activeseg * SEGRANGE + written;
-    written += n;
+    a = activeseg * segrange() + written;
+    written += *len;
     return a;
 }
 
-/* The n bytes at stream address a are written (an extent read from enf.enf
-   must name only such bytes). */
+/* The n bytes at stream address a lie in one segment's bytes (an extent
+   read from enf.enf must name only such bytes). */
 bool segextentvalid(typestreamaddr a, INT n) {
-    return a >= 0 && n >= 0 && a / SEGRANGE == activeseg && a % SEGRANGE <= written - n;
+    int64_t s = a >> segshift;
+
+    return a >= 0 && n >= 0 && segexists(s) && (a & (segrange() - 1)) <= seglength(s) - n;
+}
+
+/* Bytes at stream address start continue an extent that ends at end: the
+   same address, and not the start of the next segment (an extent never
+   spans segments). */
+bool segcontinues(typestreamaddr end, typestreamaddr start) {
+    return end == start && (start & (segrange() - 1)) != 0;
+}
+
+/* For the tests: the sealed segments, and the table root's level. */
+int64_t segsealedcount(void) {
+    int64_t n, count = 0;
+
+    for (n = SEGFIRST; n < nsegs; ++n)
+        count += (segs[n].flags & SEGSEALED) != 0;
+    return count;
+}
+int segtablelevel(void) {
+    return tablelevel;
 }
 
 /* Read the n bytes at stream address a into buf. */
 void segread(typestreamaddr a, char *buf, INT n) {
+    int64_t s = a >> segshift;
+    int f;
+
     if (!segextentvalid(a, n))
         gerror("segread: an extent beyond what the segments hold\n");
     if (n == 0)
         return;
-    segopenfile(FALSE);
-    if (segfd < 0 || !readfully(segfd, (off_t)(a % SEGRANGE), buf, (size_t)n))
-        segfail("cannot read", activeseg);
+    if ((f = segfd(segfile(s), FALSE)) < 0 ||
+        !readfully(f, (off_t)(segoffset(s) + (a & (segrange() - 1))), buf, (size_t)n))
+        segfail("cannot read", segfile(s));
 }
 
 /* Make a directory's entries durable. */
@@ -155,31 +651,33 @@ static void syncdir(const char *dir) {
 }
 
 /*
- * segsync() -- the first step of a checkpoint: make this checkpoint's
- * appends durable, and a new file's and directory's names, before the
- * nodes that refer to them.  A plain fsync(): on macOS the checkpoint's
- * F_FULLFSYNC of enf.enf that follows flushes the drive's cache for both.
+ * segsync() -- the first step of a checkpoint: make the appends since the
+ * last one durable -- the active segment's and, if one was sealed since, the
+ * sealed ones' (any open file with new bytes) -- and a new file's and
+ * directory's names, before the nodes and the table that refer to them.  A
+ * plain fsync(): on macOS the checkpoint's F_FULLFSYNC of enf.enf that
+ * follows flushes the drive's cache for both.
  */
 void segsync(void) {
-    if (written == committed && !filenew && !dirnew)
-        return;
+    int i;
+
+    for (i = 0; i < SEGFDS; ++i)
+        syncfd(i);    /* (a file evicted from the cache was synced then) */
     if (unsafenosync) /* benchmarks only (settings.c) */
         return;
-    ++xustats.syncs;
-    if (segfd >= 0 && fsync(segfd) != 0)
-        segfail("cannot sync", activeseg);
-    if (filenew)
+    if (filesnew)
         syncdir(SEGDIR);
     if (dirnew)
         syncdir(".");
 }
 
-/* The slot's segment fields for the checkpoint being written; from now on
-   its appends are committed (once the slot is durable). */
+/* The slot's segment fields for the checkpoint being written (the table's
+   root and level are segtablewrite()'s); from now on the appends are
+   committed (once the slot is durable). */
 void segcheckpoint(typecheckpoint *cp) {
-    cp->segshift = SEGSHIFT;
+    cp->segshift = (uint16_t)segshift;
     cp->activesegment = activeseg;
     cp->activelength = written;
     committed = written;
-    dirnew = filenew = FALSE;
+    dirnew = filesnew = FALSE;
 }

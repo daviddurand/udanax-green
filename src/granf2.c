@@ -77,7 +77,7 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     typegranbottomcruminfo locinfo;
     typeispan *ispanptr;
     typetextset t;
-    INT room, segroomleft;
+    INT room, total;
 
     /* Fixed: a client could abort the backend by inserting text into a
        document whose address has more than NPLACES - 3 digits: the text's
@@ -93,7 +93,7 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     /* The text's I-addresses, doc.0.1.N on, need digits up to XU_INT_MAX
        (tumblerincrement() below would only stop at the tdigit's wrap). */
     room = XU_INT_MAX - lastdigitintumbler(&lsa);
-    segroomleft = segroom();
+    total = 0;
     for (t = textset; t; t = t->next) {
         if (t->length < 0)
             gerror("inserttextgr: a text item of negative length\n");
@@ -102,26 +102,29 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
             xu_fail(XU_EOVERFLOW,
                     "tumbler overflow: no I-addresses left in document %s for the text",
                     tumblerstring(&hintptr->hintisa));
-        /* The active segment takes 2^SEGSHIFT bytes; starting another when
-           it is full needs the segment table (TODO 43, next stage). */
-        if (t->length > segroomleft)
-            /* failure: any request */
-            xu_fail(XU_ELIMIT, "limit exceeded: the active segment is full");
         room -= t->length;
-        segroomleft -= t->length;
+        total += t->length; /* at most XU_INT_MAX: room */
     }
+    /* full segments are sealed and new ones made: the numbers must last */
+    if (!segcanappend(total))
+        /* failure: any request */
+        xu_fail(XU_ELIMIT, "limit exceeded: no segment numbers left for the text");
     (void)xu_changephase(); /* the checks are done; now insert */
-    /* Each item's bytes go to the active segment; the granfilade gets their
-       extent, which widens the text crum before it if it continues it in
-       I-space and in the stream (insertseq()). */
+    /* Each item's bytes go to the active segment -- in pieces if it fills
+       and the next one starts: an extent never spans segments -- and the
+       granfilade gets each piece's extent, which widens the text crum before
+       it if it continues it in I-space and in the stream (insertseq()). */
     for (; textset; textset = textset->next) {
-        if (textset->length == 0)
-            continue;
-        locinfo.infotype = GRANTEXT;
-        locinfo.granstuff.textstuff.streamaddr = segappend(textset->string, textset->length);
-        locinfo.granstuff.textstuff.textlength = textset->length;
-        insertseq((typecuc *)fullcrumptr, &lsa, &locinfo);
-        tumblerincrement(&lsa, 0, textset->length, &lsa);
+        INT done, n;
+
+        for (done = 0; done < textset->length; done += n) {
+            locinfo.infotype = GRANTEXT;
+            locinfo.granstuff.textstuff.streamaddr =
+                segappend(textset->string + done, textset->length - done, &n);
+            locinfo.granstuff.textstuff.textlength = n;
+            insertseq((typecuc *)fullcrumptr, &lsa, &locinfo);
+            tumblerincrement(&lsa, 0, n, &lsa);
+        }
     }
     ispanptr = (typeispan *)taskalloc(taskptr, sizeof(typeispan));
     ispanptr->itemid = ISPANID;

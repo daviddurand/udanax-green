@@ -10,6 +10,7 @@
  */
 #include <unistd.h>
 #include <sys/stat.h>
+#include <dirent.h>
 #include "testlib.h"
 #include "coredisk.h"
 #include "segment.h"
@@ -217,7 +218,13 @@ static bool op_vtext(char **in, char **out) {
     c->contextinfo.granbottomcruminfo.infotype = GRANTEXT;
     /* the text in a segment of a store of its own (TODO 43) */
     segnewstore();
-    c->contextinfo.granbottomcruminfo.granstuff.textstuff.streamaddr = segappend(text, (INT)len);
+    if (len > 0) {
+        INT done;
+
+        /* all of it: a new store's first segment has room */
+        c->contextinfo.granbottomcruminfo.granstuff.textstuff.streamaddr =
+            segappend(text, (INT)len, &done);
+    }
     c->contextinfo.granbottomcruminfo.granstuff.textstuff.textlength = (INT)len;
     t = malloc(sizeof(*t));
     memset(t, 0, sizeof(*t));
@@ -1087,6 +1094,71 @@ static bool op_segsize(char **in, char **out) {
     return TRUE;
 }
 
+/* segfiles COUNT BYTES: enf.seg holds COUNT segment files of BYTES bytes in
+   all. */
+static bool op_segfiles(char **in, char **out) {
+    (void)out;
+    INT wantn, wantb, n = 0, bytes = 0;
+    DIR *d;
+    struct dirent *e;
+    struct stat st;
+    char path[sizeof(SEGDIR) + 300];
+
+    if (!tl_parse_int(in[0], &wantn) || !tl_parse_int(in[1], &wantb))
+        return FALSE;
+    if ((d = opendir(SEGDIR))) {
+        while ((e = readdir(d))) {
+            if (e->d_name[0] == '.')
+                continue;
+            snprintf(path, sizeof(path), "%s/%s", SEGDIR, e->d_name);
+            if (stat(path, &st) == 0) {
+                ++n;
+                bytes += (INT)st.st_size; /* a test's files: small */
+            }
+        }
+        closedir(d);
+    }
+    if (n != wantn || bytes != wantb) {
+        tl_fail("%" XU_PRId " segment files of %" XU_PRId " bytes, expected %" XU_PRId
+                " of %" XU_PRId,
+                n, bytes, wantn, wantb);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* segtable SEALED LEVEL: SEALED segments are sealed (in the segment table),
+   whose root is at level LEVEL. */
+static bool op_segtable(char **in, char **out) {
+    (void)out;
+    INT sealed, level;
+
+    if (!tl_parse_int(in[0], &sealed) || !tl_parse_int(in[1], &level))
+        return FALSE;
+    if (segsealedcount() != sealed || segtablelevel() != level) {
+        tl_fail("%lld sealed segments, table at level %d; expected %" XU_PRId " and %" XU_PRId,
+                (long long)segsealedcount(), segtablelevel(), sealed, level);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* segremove N: remove the file of segment N (a damaged store). */
+static bool op_segremove(char **in, char **out) {
+    (void)out;
+    INT seg;
+    char path[64];
+
+    if (!tl_parse_int(in[0], &seg))
+        return FALSE;
+    snprintf(path, sizeof(path), "%s/%016llx", SEGDIR, (unsigned long long)seg);
+    if (unlink(path) != 0) {
+        tl_fail("segremove: cannot remove %s", path);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 /* height WHICH MAX: the granfilade (granf), the spanfilade (spanf) or the
    POOM of a document (its address) is at most MAX high, and every node of
    it fits a loaf (the fan-out by bytes, TODO 36a). */
@@ -1349,6 +1421,9 @@ static const tl_op ops[] = {
     {"checktrees", 0, 0, op_checktrees, FALSE},
     {"extents", 1, 0, op_extents, FALSE},
     {"segsize", 1, 0, op_segsize, FALSE},
+    {"segfiles", 2, 0, op_segfiles, FALSE},
+    {"segtable", 2, 0, op_segtable, FALSE},
+    {"segremove", 1, 0, op_segremove, FALSE},
     {"markblocks", 0, 0, op_markblocks, FALSE},
     {"blocksgrown", 1, 0, op_blocksgrown, FALSE},
     {"orphans", 1, 0, op_orphans, FALSE},
