@@ -139,6 +139,23 @@ else
     fail "backend, protocol 1 handshake (got: $(printf '%s' "$out" | od -c | head -3))"
 fi
 
+# The request size limit (MAXREQUESTSIZE, 10 MiB = 10485760 bytes): a
+# request of exactly that length is read (a CREATE DOCUMENT padded with
+# bytes it does not read); the next one, one byte longer, ends the
+# connection before its body is read, with no reply.
+mkdir "$TMP/reqsize" && cd "$TMP/reqsize" || exit 1
+out=$({
+    printf '\nP2~10485760:11~'
+    perl -e 'print "x" x (10485760 - 3)'
+    printf '10485761:11~'
+} | with_timeout 20 "$BUILD_DIR/backend" 2>/dev/null)
+if [ "$out" = "$(printf '\nP2~%s' "$(fr 11~0.1.1.0.1.0.1~)")" ] &&
+    grep -q 'request too long' backenderror; then
+    pass "backend reads a request of MAXREQUESTSIZE and drops one a byte longer"
+else
+    fail "backend, request size limit (got: $(printf '%s' "$out" | od -c | head -3); $(cat backenderror 2>/dev/null | head -3))"
+fi
+
 # --- backend: configuration (xanadu.toml, -c FILE, -o KEY=VALUE) -------------
 mkdir "$TMP/config" && cd "$TMP/config" || exit 1
 out=$("$BUILD_DIR/backend" -o help 2>&1)

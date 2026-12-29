@@ -139,8 +139,10 @@ typedef struct structtask {
     bool interactive;
 } typetask;
 
-/* Largest FEBE request accepted (its length prefix). */
-#define MAXREQUESTSIZE (1L << 20)
+/* Largest FEBE request accepted (its length prefix): 10 MiB.  The request
+   is read whole into the task's buffer (readrequest()), which keeps the
+   size of the largest request seen. */
+#define MAXREQUESTSIZE (10L << 20)
 
 /* Request-level errors: xu_fail() etc. (needs typetask). */
 #include "xuerror.h"

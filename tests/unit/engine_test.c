@@ -49,8 +49,9 @@ static int hexdigit(char c) {
    end or an unescaped STOP character ('\0' for none) into BUF, sets *ENDP
    (if not NULL) to where it stopped, and returns the decoded length. */
 /* The most bytes of requests or replies a febe case handles (\\*N:X makes
-   long texts). */
-#define FEBEBUF (1 << 21)
+   long texts): a request of MAXREQUESTSIZE and the reply that retrieves its
+   text, with room to spare. */
+#define FEBEBUF (2 * MAXREQUESTSIZE)
 
 static size_t unescapeto(const char *s, char stop, char *buf, size_t size, const char **endp) {
     size_t n = 0;
