@@ -167,7 +167,13 @@ whose high-water mark is beyond `XU_BLOCK_MAX` or map root beyond the
 high-water mark.  A new file is
 made only when `enf.enf` does not exist (`initenffile()`); an existing
 file is never re-initialized, because that would silently discard
-everything in it.
+everything in it.  `initenffile()` takes an exclusive `flock()` on
+`enf.enf` as it opens it, held while the process has it open, so only one
+process uses a store at a time (its own free blocks, checkpoint sequence
+and active segment would otherwise overwrite the other's, and each would
+remove the other's new segment files as orphans): another one that tries
+exits with "enf.enf is in use by another process" (status 1) before it
+reads anything.
 
 `writecheckpoint()` writes slot number `sequence & 1`, so consecutive
 checkpoints alternate between the slots and the previous checkpoint stays

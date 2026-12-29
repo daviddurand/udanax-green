@@ -1528,6 +1528,8 @@ By the implementer:
 * For the operations reference to show every failure, `test.import_fault`
   injects the errors a test cannot otherwise cause (an open or read that
   fails, a full disk).
-* Found on the way: `enf.enf` is not locked, so two processes may open
-  one store -- now easier, with `backend -i` -- and damage it
-  (`docs/KNOWN_BUGS.md`).
+* Found on the way: `enf.enf` was not locked, so two processes could
+  open one store -- easier, with `backend -i` -- and damage it.  Fixed
+  the same day at the user's request: `initenffile()` takes an exclusive
+  `flock()`, and a second process exits with a message
+  (`docs/storage.md` 2.3).

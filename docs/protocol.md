@@ -180,8 +180,8 @@ can), as it runs nothing else while it reads a request (TODO 15).
 `backend -i FILE` does an IMPORTDOCUMENT of any file the operator names
 (through links too) outside a session, in the default account, prints
 the new document and the bytes and exits (status 1, with the message, if
-it fails); the store must not be open in another process at the time
-(`enf.enf` is not locked: `docs/KNOWN_BUGS.md`).
+it fails); it is refused while another process has the store open
+(`enf.enf` is locked: `docs/storage.md` section 2.3).
 
 ## 2. The front ends and the request cycle
 

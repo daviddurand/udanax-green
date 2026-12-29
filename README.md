@@ -126,7 +126,8 @@ point loses at most the request in progress, and the file opens to the
 last completed one.  A file without a valid slot -- damaged, of the old
 format, or made with another block size or `PLACES` -- is refused rather
 than re-initialized; a new file is made only when `enf.enf` does not
-exist.  `docs/storage.md` describes the disk store and crum memory.
+exist.  One process at a time has a store open: `enf.enf` is locked
+(`flock()`), and another program started on it exits with a message.  `docs/storage.md` describes the disk store and crum memory.
 
 ## Programs
 
@@ -141,7 +142,8 @@ appends a transcript of the protocol traffic to LOGFILE (`fe:` sections are
 what the front end sent, `be:` sections the replies; the daemon labels each
 request with its user number).  `backend -i FILE` imports FILE into a
 new document of the default account, prints the document and the number
-of bytes, and exits; the store must not be open in another process.
+of bytes, and exits (refused, like any second process, while another has
+the store open).
 
 `xumain` prompts for a request number, then for each argument in turn;
 `?` or `help` at the prompt lists the requests it has, with a line on
