@@ -61,7 +61,7 @@ carries the ground rules below (they apply to the sub-agent too).
   failure was expected.  `make check KNOWN_BUGS_OK=1` accepts expected
   failures; use it to check that nothing *unexpected* broke.
 - Before committing code: `make check KNOWN_BUGS_OK=1` and
-  `make WORD_BITS=64 check KNOWN_BUGS_OK=1`; for memory-related changes also
+  `make WORD_BITS=32 check KNOWN_BUGS_OK=1` (the small build); for memory-related changes also
   `make sanitize KNOWN_BUGS_OK=1` -- or all three at once, with the static
   analyzer (`make analyze`, both word sizes and `DEBUG=none CHECK=none`),
   with `make check-all KNOWN_BUGS_OK=1`; for portability, protocol or disk-format

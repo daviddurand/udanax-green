@@ -1,13 +1,15 @@
 # Large data: 64-bit humbers and content outside the trees
 
-A design (2026-12-27), not yet scheduled: what limits the size
-of what `enf.enf` can hold, and the two architectural changes that would
-lift those limits -- 64-bit humbers, and moving all content (text and,
-later, binary data) out of the granfilade into an append-only byte stream
-kept in separate files.  The decisions taken so far are in section 2; the
-work is in `docs/TODO.md` (items 42 to 49, and notes added to items 4,
-9, 15, 29, 37 and 50); measurements of 64-bit digits are in section
-3.1.1; `docs/PLAN.md` does not schedule it yet.
+A design (2026-12-27): what limits the size of what `enf.enf` can hold,
+and the two architectural changes that lift those limits -- 64-bit
+humbers, and moving all content (text and, later, binary data) out of the
+granfilade into an append-only byte stream kept in separate files.  The
+first, 64-bit humbers (TODO 42), is built: `docs/storage.md` and
+`docs/tumblers.md` describe it, and its design, the decisions it used and
+its measurements moved to `docs/history/storage.md` section 10.  The
+decisions taken so far are in section 2; the remaining work is in
+`docs/TODO.md` (items 43 to 49, and notes added to items 4, 9, 15, 29, 37
+and 50), scheduled in `docs/PLAN.md`.
 
 How storage works today is in `docs/storage.md`, tumblers in
 `docs/tumblers.md`, the enfilades in `docs/algorithms.md`.  File and line
@@ -16,37 +18,22 @@ as such.
 
 ## 1. The limits today
 
-**Humbers are 31 bits.**  A humber (`src/tumbleari.c`) is one byte for a
-value below 128, else a byte 128 + k followed by k - 1 bytes of the value,
-most significant first.  The scheme was meant for "galactic" numbers --
-the tag allows k up to 127 -- but `humberput()` refuses anything above
-`INT32_MAX` (`xu_fail(XU_ELIMIT)`), and `MAXPACKEDHUMBER` is 5
-(`headers/diskformat.h`).  Block numbers in nodes, tumbler digits,
-widths, counts and lengths all go through humbers.  In memory a digit is
-`UINT` (`tdigit`, `headers/common.h`), so a `WORD_BITS=64` build can
-compute with larger values but cannot store them.  (The decoder,
-`functionintof()`, accepts five-byte values up to 2^32 - 2, more than the
-encoder writes; whether every reader range-checks what it decodes from a
-corrupt file has not been checked.)
+**Numbers are 64 bits** (TODO 42, built): humbers, tumbler digits, widths
+and block numbers go up to 2^63 - 1 in the ordinary build, 2^31 - 1 in the
+small one (`docs/storage.md` 2.1; the limits before, the design and its
+measurements are in `docs/history/storage.md` section 10).  Before the
+block-number limit comes memory: about three bits per block in core
+(`diskalloc.c`'s in-use bits; `diskspace.c`'s listed and fresh bits), 768
+MB at 2^31 blocks, and a linear search for the lowest free block.
 
-**Blocks: 2^31.**  Besides the humbers in nodes, the checkpoint slot
-(`highwater`, `maproot`) and the space-map blocks (`first`, child
-pointers) hold block numbers as signed 32-bit fields
-(`headers/coredisk.h`); `diskalloc()` refuses block 2^31
-(`src/diskalloc.c`).  At 2 KB blocks that is 4 TiB.  File offsets are
-`off_t` throughout (`src/disk.c`, `src/diskspace.c`).  Before that limit
-comes memory: about three bits per block in core (`diskalloc.c`'s in-use
-bits; `diskspace.c`'s listed and fresh bits), 768 MB at 2^31 blocks, and a
-linear search for the lowest free block.
-
-**Content per document: about 2^31 bytes, ever.**  Text I-addresses
-within a document, V-positions and widths are tumbler digits, so they are
-humbers too.  I-space is never reused, so this caps the text ever
-inserted into one document, not its current length.  This is the limit a
-large document meets first, long before the file's.
+**Content per document: `XU_INT_MAX` bytes, ever.**  Text I-addresses
+within a document, V-positions and widths are tumbler digits.  I-space is
+never reused, so this caps the text ever inserted into one document, not
+its current length: 2^63 - 1 bytes in the ordinary build, 2^31 - 1 in the
+small one, where it is the limit a large document meets first.
 
 **Text lives in the granfilade.**  A granfilade bottom crum (`GRANTEXT`)
-holds at most `GRANTEXTLENGTH` bytes (`headers/diskformat.h`: 1,893 at
+holds at most `GRANTEXTLENGTH` bytes (`headers/diskformat.h`: 1,821 at
 2 KB blocks), derived from the largest node, so the fan-out, the block
 size and the largest text chunk depend on each other.  A FEBE text
 element is limited to the same size (`src/get2fe.c`).  `inserttextgr()`
@@ -67,11 +54,8 @@ hole punching).
 
 ## 2. Decisions (2026-12-27)
 
-1. **Humbers go to 64 bits** -- the practical limit today, as 31 bits was
-   in the 1980s.  Tumbler digits become 64-bit, and ordinary builds 64-bit
-   everywhere; a small build keeps 32 bits (decision 9).  Using humbers (packed tumblers)
-   directly in memory is an option to explore later (TODO 9), not part of
-   this step.
+1. **Humbers go to 64 bits** -- built (TODO 42; `docs/history/storage.md`
+   section 10.2).
 2. **All content moves out of the trees** into one conceptual,
    append-only byte stream.  Granfilade bottom crums point into it.
 3. **The atom is the byte.**  V-positions, I-addresses and widths count
@@ -85,114 +69,26 @@ hole punching).
 6. **Order:** 64-bit humbers, then content outside the trees, then 8-bit
    content -- with the protocol and the other issues of section 4 fitted
    in (section 5).
-7. **Block numbers go to 64 bits** too: in nodes (humbers), in the slot
-   and in the space map.
+7. **Block numbers go to 64 bits** -- built (TODO 42).
 8. **Set aside for now**: content types (a per-document "this is UTF-8"
    flag or anything like it, TODO 46) and the tools and policies for
    deleting content from the segment store (TODO 47).
-9. **A small build** (agreed 2026-12-27).  Ordinary builds are
-   64-bit everywhere (`INT`, digits, addresses).  A "small" build keeps
-   32-bit `INT`, addresses *and* tumbler digits, for its memory (section
-   3.1.1: 26 to 64% less crum memory); it is then a format of its own --
-   the digit width recorded in the slot like `PLACES`, a store opened only
-   by a build with the same width -- with today's limits (2^31 blocks and
-   widths, stream addresses of 32 bits: 4 GB of content), a larger value
-   refused as `XU_ELIMIT`.  It needs distinct types for digits, block
-   numbers, stream addresses and counts instead of `INT` everywhere (worth
-   having anyway), and keeps today's test matrix (both word sizes, `make
-   check32`), whose second word size has found real bugs.  A small build
-   with 32-bit `INT` but 64-bit digits would read the same format but
-   save almost nothing (section 3.1.1).
+9. **A small build** (agreed 2026-12-27) -- built (TODO 42): 32-bit
+   `INT` and digits, its own format; stream addresses of 32 bits there
+   (4 GB of content), a larger value refused as `XU_ELIMIT`.
 
 ## 3. The design
 
 ### 3.1 64-bit humbers
 
-The encoding needs no new tag: a value of 2^31 or more takes 128 + k with
-k up to 9.  Values below 2^31 keep their present encoding, so typical
-nodes do not grow.  What changes:
-
-* `MAXPACKEDHUMBER` 5 -> 9, hence `MAXPACKEDTUMBLER` 90 -> 162 bytes with
-  16 places, `MAXBLOCKOWNERBYTES` and `SONPTRBYTES` with it.  At 2 KB
-  blocks the largest node shrinks by about 72 bytes (worst-case bounds,
-  not typical use); the static assertions of `headers/diskformat.h` check
-  the arithmetic.  The FEBE reader's numbers (`get2fe.c`) need 64-bit
-  overflow checks.
-* `tdigit` becomes 64 bits always: a tumbler grows from about 76 to about
-  140 bytes in memory (`headers/config.h`: 12 + 4 * NPLACES with 32-bit
-  digits), and every crum holds four of them, so crum memory grows by a
-  quarter to two thirds (measured: section 3.1.1).  That makes
-  variable-length tumblers in memory (TODO 9) more attractive.
-* The slot's and the space map's block-number fields become 64-bit
-  (decision 7).
-* `SONPTRBYTES`, the size at which the fan-out counts a disk pointer not
-  yet assigned, should follow the file, not the format: no block number
-  can exceed the high-water mark plus what one checkpoint writes, so the
-  bound is the humber length of that, 5 bytes until the file passes 2^31
-  blocks.  At a fixed 9 bytes a checkpoint writes about 15% more blocks
-  (section 3.1.1).
-* Stream addresses (section 3.2) need the full range from the start.
-
-#### 3.1.1 Measurements (2026-12-27)
-
-Four builds of `master` as of 93fd0c3 (before TODO 16, which does not
-touch these paths) plus the bug notes, patched in a
-scratch copy: **today** (32-bit `INT` and digits, 5-byte humbers);
-**d64** (`tdigit` `uint64_t`, still 32-bit `INT`); **d64h9** (d64 with
-`MAXPACKEDHUMBER` 9, so all the worst-case bounds of section 3.1 apply);
-**w64h9** (`WORD_BITS=64`, so 64-bit `INT` and digits, with
-`MAXPACKEDHUMBER` 9).  `humberput()` still refused values above 2^31 - 1
-in all of them, and the workloads use none, so the encodings themselves
-are unchanged: only memory and the bounds differ.  `tools/bench.py run
---sizes small,medium,long --budgets 3,64 --blocks 2048` (section 2.11 of
-`docs/storage.md` describes the workloads), without syncs, on the same
-kind of machine as there; every reply was checked.  64-bit digits made
-five compiler warnings (`tumble.c` twice, `put.c`, `test.c` twice): few
-places depend on the digit width.
-
-Sizes in memory (bytes, 16 places, 2 KB blocks):
-
-| build | tumbler | upper crum | GRAN bottom | 2D bottom | apex record | `SONSPAYLOAD` | `GRANTEXTLENGTH` |
-|---|---|---|---|---|---|---|---|
-| today | 80 | 424 | 408 | 456 | 352 | 1950 | 1893 |
-| d64 | 144 | 680 | 664 | 776 | 608 | 1950 | 1893 |
-| d64h9 | 144 | 680 | 664 | 776 | 608 | 1878 | 1821 |
-| w64h9 | 144 | 688 | 664 | 776 | 616 | 1878 | 1821 |
-
-Every crum carries four tumblers, because `typewid` is sized for two
-dimensions; a granfilade crum uses two, so 288 of its 664 bytes would be
-unused.  A one-dimensional crum type would save that whatever the digit
-width -- estimated at about 7 MB of the 52.7 MB of the medium load below
-(some 24,000 of its 41,000 crums are in the granfilade).
-
-Peak crum memory with a 64 MB budget (everything stays in memory):
-
-| workload | today | d64 | d64h9 | w64h9 |
-|---|---|---|---|---|
-| medium load | 38.9 MB | 52.7 (+35%) | 52.7 | 52.9 |
-| medium edit | 24.4 | 36.8 (+51%) | 37.4 | 37.6 |
-| medium read-hot | 21.5 | 28.3 (+32%) | 28.6 | 28.7 |
-| medium read-cold | 32.4 | 40.8 (+26%) | 41.1 | 41.3 |
-| medium links | 24.5 | 35.7 (+46%) | 36.1 | 36.3 |
-| long | 8.1 | 13.3 (+64%) | 13.3 | 13.3 |
-
-The growth is below the 60 to 70% of the crums because crum memory also
-holds the text, which does not grow; with content out of the trees (TODO
-43) the full growth applies to what is left (which is much less).
-
-With a 3 MB budget the larger crums mean more block reads: medium edit
-16,661 (today), 19,395 (d64), 21,371 (d64h9); the long session 42,867,
-71,711, 65,785.
-
-Blocks written per checkpoint: unchanged by d64; with the 9-byte bounds
-medium edit 6.6 -> 7.6 and the long session 7.0 -> 7.5, at both budgets,
-because the fan-out counts every unassigned disk pointer at 9 bytes
-instead of 5 (`SONPTRBYTES`), 10 to 20% of a typical upper son, so upper
-nodes split sooner.  Hence the bound by the high-water mark above.
-
-Unchanged within noise: the size of `enf.enf` (+0.5% at most), CPU time.
-64-bit `INT` on top of 64-bit digits (w64h9 against d64h9) costs nothing
-measurable.
+Built (TODO 42): `docs/storage.md` 2.1, 2.3, 2.4 and 2.7,
+`docs/tumblers.md`; the design and its measurements are in
+`docs/history/storage.md` section 10.  What remains for the later steps:
+stream addresses (section 3.2) need the full range from the start, and
+granfilade crums carry two tumblers they do not use (every crum is sized
+for two dimensions: 288 of a 664-byte granfilade bottom crum), so a
+one-dimensional crum type would win back some of the 26 to 64% more crum
+memory that 64-bit digits cost (`docs/storage.md` 2.11).
 
 ### 3.2 Content outside the trees
 
@@ -286,7 +182,7 @@ once.
    (built); large imports need uploads streamed into a
    segment without holding them in memory, although the planned daemon
    runs a request only when its whole frame is there (TODO 15); large
-   retrievals need streamed replies; numbers need 64 bits.
+   retrievals need streamed replies.  (Numbers are 64 bits: TODO 42.)
 2. **The segment table's structure** (section 3.2): which tree, how it
    is found from the slot, how it is checked.
 3. **Orphans and crash windows**: the sweep at opening, and crash
@@ -310,7 +206,7 @@ once.
    aside for now (decision 8).
 8. **Testing at scale**: sparse segment files, synthetic imports of
    several gigabytes (`tools/bench.py`), widths above 2^32 in the unit
-   tests once humbers are 64-bit.
+   tests.
 9. **The request log** (TODO 4): a logged insert or import should name
    its content by stream address instead of carrying the bytes, so that a
    large import is not written twice; the segment is synced before the
@@ -322,7 +218,7 @@ once.
 
 ## 5. Order (draft)
 
-64-bit humbers (TODO 42); streaming in the protocol;
+64-bit humbers (TODO 42, built); streaming in the protocol;
 content outside the trees (TODO 43), with the segment table, the orphan
 sweep and crash injection; 8-bit content (TODO 46) then falls out;
 imports (TODO 45); segment rewrites -- sealing, compression, merging,

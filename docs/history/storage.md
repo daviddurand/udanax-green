@@ -37,6 +37,8 @@ sections of this file.
 | | small POOMs inline in their orgl crums (TODO 41) | 8 |
 | | contiguous allocation measured and deferred; the block size 2 KB (TODO 37) | 8 |
 | 2026-12-27 | the byte order of `enf.enf` fixed (little-endian) on every host (TODO 16) | 8 |
+| | 64-bit humbers and digits decided, with a small 32-bit build (section 10) | 8 |
+| 2026-12-29 | 64-bit humbers, digits and block numbers; the digit width in the slot; unassigned pointers counted by the file's size (TODO 42; section 10) | 9 |
 
 ## 2. Earlier forms of today's mechanisms
 
@@ -523,7 +525,7 @@ space map) and the slot: 24 times fewer at 8,000 inserts, and a quarter
 of the CPU time.  The wall time does not change: it is the two full syncs
 per request (TODO 4); and `enf.enf` is the same size (TODO 28, 36).
 
-## 7. Production-size benchmarks, 2026-12-25 to 2026-12-26 (TODO 33 to 41, 37)
+## 7. Production-size benchmarks, 2026-12-25 to 2026-12-27 (TODO 33 to 41, 37)
 
 The workloads and how to run them are in section 2.11.  These are the
 results as each step was measured, in order.
@@ -973,6 +975,47 @@ file, for 14% more CPU in the load and 53% in the long single-document
 session (1.3 s against 2.0 for 8,000 inserts); 4 KB writes no fewer
 pages than 2 KB, with a larger file and more CPU.
 
+**The figures of 2026-12-27**, before TODO 42 (commit e20f7e7; macOS on Apple
+silicon, APFS; 32-bit words, `DEBUG=none CHECK=none`, 2 KB blocks,
+low-water mark 98; `tools/bench.py run --sizes small,medium,long
+--budgets 3,64 --blocks 2048`):
+
+| workload | budget | requests | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB |
+|---|---|---|---|---|---|---|---|---|---|---|
+| medium load | 64 MB | 35,200 | 3.7 | 0 | 0.28 | 0 | 6.2 | 38.9 | 45.9 | 21.2 |
+| medium edit | 64 MB | 11,293 | 1.7 | 0 | 0.36 | 2,442 | 6.6 | 24.4 | 32.1 | 21.9 |
+| medium read-hot | 64 MB | 21,625 | 0.7 | 0 | 0.03 | 5,384 | -- | 21.5 | 28.4 | 21.2 |
+| medium read-cold | 64 MB | 22,000 | 0.7 | 0 | 0.03 | 9,442 | -- | 32.4 | 40.5 | 21.2 |
+| medium links | 64 MB | 6,120 | 0.2 | 0 | 0.06 | 3,808 | -- | 24.5 | 31.8 | 21.2 |
+| long | 64 MB | 16,002 | 2.0 | 0 | 0.38 | 0 | 7.0 | 8.1 | 12.4 | 1.0 |
+| medium load | 3 MB | 35,200 | 7.0 | 1,949 (0.2 ms) | 4.50 | 8,484 | 6.2 | 3.2 | 16.2 | 21.2 |
+| medium edit | 3 MB | 11,293 | 1.6 | 3,903 (0.1 ms) | 0.32 | 16,661 | 6.4 | 3.2 | 12.4 | 22.0 |
+| medium read-cold | 3 MB | 22,000 | 0.9 | 5,452 (0.1 ms) | 0.08 | 46,313 | -- | 3.1 | 20.7 | 21.2 |
+| long | 3 MB | 16,002 | 2.2 | 2,879 (0.2 ms) | 0.48 | 42,867 | 7.0 | 5.0 | 20.4 | 1.7 |
+
+* **At the default budget nothing is reaped**: the medium database takes
+  22 to 39 MB of crums.  With 3 MB every workload reaps, at most 0.2 ms at
+  a time, and reads several times as many blocks.
+* **`enf.enf`** after the medium load is 1.29 times the text (21.2 MB for
+  16.4 MB), and about the same after the edits: every block holds a live
+  node or a page of the space map but for a few free ones (7 to 11 at the
+  end of a session).
+* **Writes**: a checkpoint writes 6 to 8 blocks (the path of each modified
+  tree, the changed map pages and the slot), 13 to 16 KB, in 4 to 7 runs
+  of consecutive block numbers (section 2.6).
+* **The trees**: the granfilade and spanfilade are 3 levels high (about
+  110 sons per upper granfilade node; 26 to 29 per upper and 36 to 48 per
+  leaf spanfilade node); the long session's POOM is 3 levels high with 45 to 50
+  sons per node, the medium documents' POOMs 1 to 3 (most inline in their
+  orgl crums).
+* **Peak RSS with a 3 MB budget** is 12 to 21 MB, several times crum
+  memory: slabs of many sizes, freed and read back as the reaper churns,
+  fragment the heap (`docs/NOTES.md`).
+* **The syncs**: as in section 2.11.
+
+The figures of the ordinary 64-bit build that replaced these, and of the
+small build, are in section 2.11 (TODO 42, section 10 here).
+
 ## 8. Crash injection: earlier forms
 
 The writes of the three crashed checkpoints of `engine-crash.txt` (with
@@ -1030,3 +1073,188 @@ the long session with a 3 MB budget read 25% more blocks after TODO 36b
 (38,412 instead of 30,764): the reaper frees nodes whose sons are read
 back a block each, where several small loaves used to share a block.  At
 64 MB it reads none.
+
+## 10. 64-bit humbers and digits (TODO 42, decided 2026-12-27, built 2026-12-29)
+
+The first step of the large-data work (`docs/design/large-data.md`).
+Moved from that design when it was built: the limits as they were, the
+decisions it used, and its section 3.1 with the measurements, as written
+on 2026-12-27 (its section numbers are the design's: 3.1.1 is the
+measurements in 10.3 here); then what was decided while building it.
+
+### 10.1 The limits before TODO 42
+
+**Humbers are 31 bits.**  A humber (`src/tumbleari.c`) is one byte for a
+value below 128, else a byte 128 + k followed by k - 1 bytes of the value,
+most significant first.  The scheme was meant for "galactic" numbers --
+the tag allows k up to 127 -- but `humberput()` refuses anything above
+`INT32_MAX` (`xu_fail(XU_ELIMIT)`), and `MAXPACKEDHUMBER` is 5
+(`headers/diskformat.h`).  Block numbers in nodes, tumbler digits,
+widths, counts and lengths all go through humbers.  In memory a digit is
+`UINT` (`tdigit`, `headers/common.h`), so a `WORD_BITS=64` build can
+compute with larger values but cannot store them.  (The decoder,
+`functionintof()`, accepts five-byte values up to 2^32 - 2, more than the
+encoder writes; whether every reader range-checks what it decodes from a
+corrupt file has not been checked.)
+
+**Blocks: 2^31.**  Besides the humbers in nodes, the checkpoint slot
+(`highwater`, `maproot`) and the space-map blocks (`first`, child
+pointers) hold block numbers as signed 32-bit fields
+(`headers/coredisk.h`); `diskalloc()` refuses block 2^31
+(`src/diskalloc.c`).  At 2 KB blocks that is 4 TiB.  File offsets are
+`off_t` throughout (`src/disk.c`, `src/diskspace.c`).  Before that limit
+comes memory: about three bits per block in core (`diskalloc.c`'s in-use
+bits; `diskspace.c`'s listed and fresh bits), 768 MB at 2^31 blocks, and a
+linear search for the lowest free block.
+
+### 10.2 The decisions it used (large-data.md section 2)
+
+1. **Humbers go to 64 bits** -- the practical limit today, as 31 bits was
+   in the 1980s.  Tumbler digits become 64-bit, and ordinary builds 64-bit
+   everywhere; a small build keeps 32 bits (decision 9).  Using humbers (packed tumblers)
+   directly in memory is an option to explore later (TODO 9), not part of
+   this step.
+7. **Block numbers go to 64 bits** too: in nodes (humbers), in the slot
+   and in the space map.
+9. **A small build** (agreed 2026-12-27).  Ordinary builds are
+   64-bit everywhere (`INT`, digits, addresses).  A "small" build keeps
+   32-bit `INT`, addresses *and* tumbler digits, for its memory (section
+   3.1.1: 26 to 64% less crum memory); it is then a format of its own --
+   the digit width recorded in the slot like `PLACES`, a store opened only
+   by a build with the same width -- with today's limits (2^31 blocks and
+   widths, stream addresses of 32 bits: 4 GB of content), a larger value
+   refused as `XU_ELIMIT`.  It needs distinct types for digits, block
+   numbers, stream addresses and counts instead of `INT` everywhere (worth
+   having anyway), and keeps today's test matrix (both word sizes, `make
+   check32`), whose second word size has found real bugs.  A small build
+   with 32-bit `INT` but 64-bit digits would read the same format but
+   save almost nothing (section 3.1.1).
+
+### 10.3 The design (large-data.md section 3.1)
+
+The encoding needs no new tag: a value of 2^31 or more takes 128 + k with
+k up to 9.  Values below 2^31 keep their present encoding, so typical
+nodes do not grow.  What changes:
+
+* `MAXPACKEDHUMBER` 5 -> 9, hence `MAXPACKEDTUMBLER` 90 -> 162 bytes with
+  16 places, `MAXBLOCKOWNERBYTES` and `SONPTRBYTES` with it.  At 2 KB
+  blocks the largest node shrinks by about 72 bytes (worst-case bounds,
+  not typical use); the static assertions of `headers/diskformat.h` check
+  the arithmetic.  The FEBE reader's numbers (`get2fe.c`) need 64-bit
+  overflow checks.
+* `tdigit` becomes 64 bits always: a tumbler grows from about 76 to about
+  140 bytes in memory (`headers/config.h`: 12 + 4 * NPLACES with 32-bit
+  digits), and every crum holds four of them, so crum memory grows by a
+  quarter to two thirds (measured: section 3.1.1).  That makes
+  variable-length tumblers in memory (TODO 9) more attractive.
+* The slot's and the space map's block-number fields become 64-bit
+  (decision 7).
+* `SONPTRBYTES`, the size at which the fan-out counts a disk pointer not
+  yet assigned, should follow the file, not the format: no block number
+  can exceed the high-water mark plus what one checkpoint writes, so the
+  bound is the humber length of that, 5 bytes until the file passes 2^31
+  blocks.  At a fixed 9 bytes a checkpoint writes about 15% more blocks
+  (section 3.1.1).
+* Stream addresses (section 3.2) need the full range from the start.
+
+##### 3.1.1 Measurements (2026-12-27)
+
+Four builds of `master` as of 93fd0c3 (before TODO 16, which does not
+touch these paths) plus the bug notes, patched in a
+scratch copy: **today** (32-bit `INT` and digits, 5-byte humbers);
+**d64** (`tdigit` `uint64_t`, still 32-bit `INT`); **d64h9** (d64 with
+`MAXPACKEDHUMBER` 9, so all the worst-case bounds of section 3.1 apply);
+**w64h9** (`WORD_BITS=64`, so 64-bit `INT` and digits, with
+`MAXPACKEDHUMBER` 9).  `humberput()` still refused values above 2^31 - 1
+in all of them, and the workloads use none, so the encodings themselves
+are unchanged: only memory and the bounds differ.  `tools/bench.py run
+--sizes small,medium,long --budgets 3,64 --blocks 2048` (section 2.11 of
+`docs/storage.md` describes the workloads), without syncs, on the same
+kind of machine as there; every reply was checked.  64-bit digits made
+five compiler warnings (`tumble.c` twice, `put.c`, `test.c` twice): few
+places depend on the digit width.
+
+Sizes in memory (bytes, 16 places, 2 KB blocks):
+
+| build | tumbler | upper crum | GRAN bottom | 2D bottom | apex record | `SONSPAYLOAD` | `GRANTEXTLENGTH` |
+|---|---|---|---|---|---|---|---|
+| today | 80 | 424 | 408 | 456 | 352 | 1950 | 1893 |
+| d64 | 144 | 680 | 664 | 776 | 608 | 1950 | 1893 |
+| d64h9 | 144 | 680 | 664 | 776 | 608 | 1878 | 1821 |
+| w64h9 | 144 | 688 | 664 | 776 | 616 | 1878 | 1821 |
+
+Every crum carries four tumblers, because `typewid` is sized for two
+dimensions; a granfilade crum uses two, so 288 of its 664 bytes would be
+unused.  A one-dimensional crum type would save that whatever the digit
+width -- estimated at about 7 MB of the 52.7 MB of the medium load below
+(some 24,000 of its 41,000 crums are in the granfilade).
+
+Peak crum memory with a 64 MB budget (everything stays in memory):
+
+| workload | today | d64 | d64h9 | w64h9 |
+|---|---|---|---|---|
+| medium load | 38.9 MB | 52.7 (+35%) | 52.7 | 52.9 |
+| medium edit | 24.4 | 36.8 (+51%) | 37.4 | 37.6 |
+| medium read-hot | 21.5 | 28.3 (+32%) | 28.6 | 28.7 |
+| medium read-cold | 32.4 | 40.8 (+26%) | 41.1 | 41.3 |
+| medium links | 24.5 | 35.7 (+46%) | 36.1 | 36.3 |
+| long | 8.1 | 13.3 (+64%) | 13.3 | 13.3 |
+
+The growth is below the 60 to 70% of the crums because crum memory also
+holds the text, which does not grow; with content out of the trees (TODO
+43) the full growth applies to what is left (which is much less).
+
+With a 3 MB budget the larger crums mean more block reads: medium edit
+16,661 (today), 19,395 (d64), 21,371 (d64h9); the long session 42,867,
+71,711, 65,785.
+
+Blocks written per checkpoint: unchanged by d64; with the 9-byte bounds
+medium edit 6.6 -> 7.6 and the long session 7.0 -> 7.5, at both budgets,
+because the fan-out counts every unassigned disk pointer at 9 bytes
+instead of 5 (`SONPTRBYTES`), 10 to 20% of a typical upper son, so upper
+nodes split sooner.  Hence the bound by the high-water mark above.
+
+Unchanged within noise: the size of `enf.enf` (+0.5% at most), CPU time.
+64-bit `INT` on top of 64-bit digits (w64h9 against d64h9) costs nothing
+measurable.
+
+### 10.4 Decided while building it (2026-12-29)
+
+* **The build settings**: `WORD_BITS` stays, defaulting to 64 (the
+  ordinary build); `WORD_BITS=32` is the small build, with any pointer
+  width (it cannot require 32-bit addresses: macOS cannot link them).
+  `check-all` runs `check` (64) and `WORD_BITS=32 check`; `check32` and
+  `check-be` still build both word sizes.
+* **The limit for numbers**: the humber codec (`humber64put()`,
+  `humber64get()`) takes the whole 64-bit range, but digits, widths, counts
+  and FEBE numbers stay bounded by `XU_INT_MAX` (2^63 - 1; 2^31 - 1 in the
+  small build), so the signed `INT` arithmetic and the validators'
+  invariant are unchanged.  Digits up to 2^64 - 1 would have needed
+  unsigned handling wherever a digit passes through an `INT`.
+* **Distinct types**: only block numbers got one for now
+  (`typediskloafptrdigit`, on the parameters and variables of the block
+  cache, the disk I/O and the space accounting); stream addresses come
+  with TODO 43, and counts stay `INT`, which has the width of a digit in
+  both builds.
+* **The slot**: the high-water mark and the map root became signed
+  64-bit, the unused two bytes hold the digit width; the header grew from
+  48 to 56 bytes.  The space map's first block and children became signed
+  64-bit too, so an index block's fan-out halved (509 to 254 at 2 KB).
+  `XU_BLOCK_MAX` bounds block numbers: 2^31 - 1 in the small build, and in
+  the ordinary one 2^63 divided by the block size, so that a block's
+  offset fits a 64-bit `off_t`.
+* **`SONPTRBYTES` by the high-water mark**: `sonptrbytes()`, the humber
+  length of twice the high-water mark plus 2^31 (at least 5 bytes), fixed
+  at opening and after each checkpoint -- the inline-POOM decision, made
+  before a POOM's sons are written and again when they are packed, needs
+  the estimate not to change in between.  Measured: the blocks written per
+  checkpoint are those of 32-bit digits (medium edit 6.6, long 7.1), where
+  the fixed 9 bytes of section 10.3 wrote 7.6 and 7.5.
+* **The two notes it fixed**: a client could make the 64-bit build keep a
+  digit of 2^31 or more, which the checkpoint then refused (an abort); and
+  `tumblerincrement()` refused only a digit that wrapped around the
+  `tdigit`, not one above `XU_INT_MAX`.
+* **Measured** (`docs/storage.md` 2.11, 2026-12-29): crum memory in the
+  ordinary build 26 to 64% above the small build's, as section 10.3
+  measured; `enf.enf` and CPU time unchanged; with a 3 MB budget 10% more
+  block reads in the medium edits and 78% more in the long session.

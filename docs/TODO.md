@@ -87,10 +87,10 @@ every changing request, with no disk writes in the middle of a request
    combined with 7.  In memory only: on disk tumblers are already packed
    as humbers of variable length.  One option to explore: keep tumblers
    packed in memory too (humbers, as on disk), with arithmetic on the
-   packed form or unpacked on demand.  Item 42 (64-bit digits) takes a
-   fixed tumbler from 80 to 144 bytes and crum memory up by 26 to 64%
-   (measured, `docs/design/large-data.md` 3.1.1), while a typical packed tumbler
-   takes 5 to 15 bytes, which makes this more attractive.
+   packed form or unpacked on demand.  64-bit digits (the ordinary build)
+   make a fixed tumbler 144 bytes instead of 80 and crum memory 26 to 64%
+   larger than the small build's (`docs/storage.md` 2.11), while a typical
+   packed tumbler takes 5 to 15 bytes, which makes this more attractive.
 10. **Settle the open questions** in `docs/tumblers.md` section 8: how an
    account's `node.0.account` separator is created (nodes and accounts are
    both allocated with depth 1); whether I-displacements can be negative.
@@ -180,33 +180,12 @@ the engine's global state serializes requests anyway, and one process owns
 
 ## Large data (`docs/design/large-data.md`)
 
-Decided 2026-12-27 (`docs/design/large-data.md` section 2): 64-bit humbers; all
+Decided 2026-12-27 (`docs/design/large-data.md` section 2): 64-bit humbers (built); all
 content out of the trees into an append-only byte stream kept in external
 segment files; the byte as the atom; imported content cloned or copied
 into Xanadu's directory, never referenced in place.
 
-42. **64-bit humbers and tumbler digits.**  `humberput()` and
-    `functionintof()` (`src/tumbleari.c`) accept values up to 2^64 - 1 (the
-    tag 128 + k with k up to 9; smaller values keep their encoding);
-    `MAXPACKEDHUMBER` 9, with the bounds derived from it
-    (`headers/diskformat.h`); ordinary builds 64-bit everywhere (`INT`,
-    `tdigit`, addresses), the small build 32-bit (decision 9); 64-bit
-    overflow checks in the FEBE readers.  Block numbers 64-bit too: the slot's and the space
-    map's fields (signed 32-bit, little-endian, `headers/coredisk.h`).
-    Bound unassigned disk pointers in the fan-out (`SONPTRBYTES`) by the
-    high-water mark, not the format, or checkpoints write about 15% more
-    blocks.  Measured (`docs/design/large-data.md` 3.1.1): 26 to 64% more crum
-    memory, no change in file size or CPU; a one-dimensional crum type
-    (granfilade crums carry two unused tumblers) would win some of it
-    back.  Fix with it the two digit-range notes:
-    `src/tumble.c` (a digit stepped past `XU_INT_MAX` by the address
-    allocations) and `src/tumbleari.c` (64-bit builds store a client's
-    digit of 2^31 or more).  Agreed: a small
-    build with 32-bit `INT`, addresses and digits, its digit width
-    recorded in the slot (`docs/design/large-data.md` section 2, decision 9).
-    Keep `docs/tumblers.md` and the contracts in `src/tumble.c` and
-    `src/tumbleari.c` in sync.  Changes the format.
-43. **Content outside the trees** (after 42):
+43. **Content outside the trees**:
     granfilade text crums become extent crums holding a stream address
     instead of the bytes; a segment table (a copy-on-write structure in
     `enf.enf`, committed by the checkpoint) maps stream addresses to
@@ -247,7 +226,7 @@ into Xanadu's directory, never referenced in place.
     is simple.  A tool or a request to make one.
 49. **Large-scale tests**: synthetic imports of several gigabytes on
     sparse files (`tools/bench.py`), widths and digits above 2^32 in the
-    unit tests (after 42), memory and checkpoint cost with many documents
+    unit tests, memory and checkpoint cost with many documents
     and versions.
 
 ## Tests

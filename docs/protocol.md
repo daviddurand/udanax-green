@@ -15,8 +15,8 @@ here with framing and failure codes.  Its syntax is ASCII, apart from the
 bytes of text, which may be any bytes:
 
 * **Number**: decimal digits ending in `~` (or a newline): `11~`.  A
-  number is at most `XU_INT_MAX` (2^31 - 1, or 2^63 - 1 with
-  `WORD_BITS=64`): a larger one -- a tumbler's exponent or digit, a count,
+  number is at most `XU_INT_MAX` (2^63 - 1; 2^31 - 1 in the small build,
+  `WORD_BITS=32`): a larger one -- a tumbler's exponent or digit, a count,
   a text length, a request number -- is bad input (code 1;
   `appenddigit()`, `src/get2fe.c`).
 * **Tumbler**: the number of leading zero places, then `.digit` for each
@@ -139,8 +139,9 @@ CLOSE takes a document (code 1 without one) that the connection has
 open, or fails with code 5.  Every failure of OPEN and CLOSE comes
 before they change anything.
 
-**Limits of the format.**  Numbers are bounded by `XU_INT_MAX` (TODO 42
-moves the bound to 2^64 - 1).  A text item holds at most `GRANTEXTLENGTH`
+**Limits of the format.**  Numbers are bounded by `XU_INT_MAX`, which
+every value the backend stores can hold (humbers are 64 bits,
+`docs/storage.md` 2.4).  A text item holds at most `GRANTEXTLENGTH`
 bytes (`headers/diskformat.h`; TODO 43 removes the limit).  There are no request ids: replies
 come in the order of the requests, one request at a time per connection.
 
@@ -279,9 +280,7 @@ phase and `gerror()` or `assert()` anywhere: they abort.  In the daemon an
 abort ends every client's session; the restart opens the last
 checkpoint.  What can still abort after a change is an exhausted limit
 found only while changing -- `memory.crum_max` reached, a crum too big for
-a node (`docs/storage.md` 2.4) -- and, with `WORD_BITS=64`, a digit of
-2^31 or more, which a humber cannot hold until TODO 42 (a note in
-`docs/KNOWN_BUGS.md`).  Corrupt or inconsistent `enf.enf` data aborts
+a node (`docs/storage.md` 2.4).  Corrupt or inconsistent `enf.enf` data aborts
 rather than failing the request: the store cannot be trusted, and the
 restart reads the last checkpoint.  The daemon drops a client when
 writing its reply fails; the request's change is durable by then.  The

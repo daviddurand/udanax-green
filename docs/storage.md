@@ -37,9 +37,12 @@ tumbler places) unless stated otherwise.
   its sons' node itself, **inline**.  An apex has no block of its own.
 * **Block** -- the unit of I/O and allocation in `enf.enf`,
   `XU_BLOCKSIZE` bytes (2048; `headers/diskformat.h`).
-* **Disk pointer** (`typediskloafptr`) -- a block number.
+* **Disk pointer** (`typediskloafptr`) -- a block number
+  (`typediskloafptrdigit`, at most `XU_BLOCK_MAX`: 2^31 - 1 in the small
+  build, 2^63 divided by the block size in the ordinary one).
 * **Humber** -- the variable-length integer encoding used inside nodes
-  (`src/tumbleari.c`).  It holds values up to 2^31 - 1.
+  (`src/tumbleari.c`): 1 to 9 bytes, for any value below 2^64; the engine
+  stores values up to `XU_INT_MAX`.
 * **Checkpoint** -- a consistent state of the whole store, named by one of
   the two checkpoint slots at the start of the file.
 
@@ -65,18 +68,29 @@ Settings that change the format of `enf.enf` are compile-time, so that a
 file can never be opened by a build that would misread it:
 `XU_BLOCKSIZE` (`headers/diskformat.h`; `make BLOCKSIZE=N`), `PLACES` /
 `XU_TUMBLER_PLACES` (digits per tumbler), `WORD_BITS` and `ADDRESS_BITS`
-(`headers/config.h`, the Makefile).  The block size and the number of
-tumbler places are recorded in every checkpoint slot and checked when the
-file is opened.  The word size does not change the format (the slots and
-the space-map blocks use fixed-width fields, everything else is humbers),
-but with `WORD_BITS=64` a value of 2^31 or more cannot be stored.
+(`headers/config.h`, the Makefile).  The block size, the number of
+tumbler places and the digit width are recorded in every checkpoint slot
+and checked when the file is opened.
+
+**The ordinary and the small build.**  `WORD_BITS=64` (the default) makes
+`INT` and tumbler digits 64 bits: digits, widths, counts and block numbers
+go up to `XU_INT_MAX`, 2^63 - 1 (block numbers to `XU_BLOCK_MAX`, so that
+a block's offset fits a 64-bit `off_t`).  `WORD_BITS=32`, the small build,
+keeps them 32 bits, for less crum memory (section 2.11), with the limits
+of 2^31 - 1.  The two write the same encodings -- the slots and the
+space-map blocks use fixed-width 64-bit fields for block numbers whatever
+the build, everything else is humbers -- but a file of the ordinary build
+may hold values the small one cannot read, so the slot records the digit
+width (`XU_WORD_BITS`) and each build opens only files of its own, like
+the block size.  `ADDRESS_BITS` (the pointer width) does not change the
+format.
 
 **Byte order**: the file is the same on every host.  The only fixed-width
 binary fields are the checkpoint slot's header (section 2.3) and the
 space-map block's header and an index block's children (section 2.7);
 they are little-endian, and their fields in `headers/coredisk.h` are byte
 arrays, read and written only with `diskget16/32/64()`,
-`diskput16/32/64()` and the signed `diskgeti32()` / `diskputi32()`, byte
+`diskput16/32/64()` and the signed `diskgeti64()` / `diskputi64()`, byte
 by byte, so a field cannot be used without a conversion.  The slot is
 decoded into a `typecheckpoint` (`readslot()`) and packed from one
 (`slotpack()`, `src/diskalloc.c`).  The checksums are over the bytes as
@@ -96,7 +110,7 @@ when the disk format changes).
 | 0, 1 | checkpoint slots (`typecheckpointslot`, `headers/coredisk.h`) |
 | 2 .. (`FIRSTDATABLOCK`) | one node per block, and the blocks of the space map |
 
-Format 8 has no fixed area besides the slots.  The slot names the root of
+Format 9 has no fixed area besides the slots.  The slot names the root of
 the space map (section 2.7), a tree of map blocks (`typespacemapblock`)
 with a bit for each block that holds a node.  Every block below the
 slot's high-water mark that the map does not list, and that is not a map
@@ -110,11 +124,13 @@ POOM's apex node there too (section 2.4).
 ### 2.3 Checkpoint slots
 
 A slot is a whole block of little-endian fields (section 2.1): a magic
-number (`ENFMAGIC`, "XUG1"), the format (`ENFFORMAT` = 8), a 64-bit
+number (`ENFMAGIC`, "XUG1"), the format (`ENFFORMAT` = 9), a 64-bit
 sequence number, the block size, the number of tumbler places, the
-high-water mark, the space map's root block, its level and the map's
-geometry (section 2.7), the number of bytes of root records and an FNV-1a
-checksum of the fixed fields and the records (`slotchecksum()` in
+high-water mark and the space map's root block (signed 64-bit), the
+map's level and geometry (section 2.7), the number of bytes of root
+records, the digit width (`XU_WORD_BITS`: 64, or 32 for the small build)
+and an FNV-1a checksum of the fixed fields and the records -- 56 bytes
+(`slotchecksum()` in
 `src/diskalloc.c`); then the apex records of the granfilade and the
 spanfilade (`packroot()`: a byte, 0 if there is none yet, else 1 and the
 record as `hputapex()` packs it).  With very long tumblers and small
@@ -124,7 +140,9 @@ writes anything and refused as a limit (`xu_fail(XU_ELIMIT)`).
 `readcheckpoint()` reads both slots (`readslot()`).  A slot is valid if
 its magic, format and checksum are right; the valid one with the higher
 sequence number wins.  A file with no valid slot is refused (`gerror()`),
-and so is one made with another block size or `PLACES`.  A new file is
+and so is one made with another block size, `PLACES` or digit width, or
+whose high-water mark is beyond `XU_BLOCK_MAX` or map root beyond the
+high-water mark.  A new file is
 made only when `enf.enf` does not exist (`initenffile()`); an existing
 file is never re-initialized, because that would silently discard
 everything in it.
@@ -178,7 +196,7 @@ nothing until its sons are needed.
 `packnode()` packs a node but without the owner -- is kept in the apex
 record in its orgl crum, in place of the son block, when the record with
 the node takes at most `INLINEAPEXBYTES` (`headers/diskformat.h`): a
-quarter of `SONSPAYLOAD`, 487 bytes (231 with 1 KB blocks, 999 with 4 KB).
+quarter of `SONSPAYLOAD`, 469 bytes (213 with 1 KB blocks, 981 with 4 KB).
 On disk the record then ends with a 0 (no block is 0), the node's length
 and the node (`hputapex()`, `hgetapex()`).  So a document or link whose
 POOM is one small leaf -- most of them -- costs no block, and a taller
@@ -191,23 +209,35 @@ made each time the apex node is written (`uniqueoutloaf()`,
 `inlinenodesize()`): it is rewritten anyway, copy on write, so a POOM
 moves into a block of its own when it grows and back inline when it
 shrinks at no extra cost, and needs no hysteresis.  It is counted as the
-fan-out counts (`sonsbytes()`: disk pointers at their longest), so
+fan-out counts (`sonsbytes()`: unassigned disk pointers at
+`sonptrbytes()`), so
 `packedsonsize()` knows the granfilade leaf's size before anything is
 written.  The granfilade's and spanfilade's root records in the slot are
 never inline.  The setting `test.inline_bytes` lowers the limit for tests
 (1: never inline).
 
 Limits: a node must fit any block, whatever the length of its owner:
-`MAXNODEBYTES` = 1,957 bytes (the block less the longest owner,
-`MAXBLOCKOWNERBYTES` = 91 with 16 tumbler places).  A text crum of
-`GRANTEXTLENGTH` bytes (1,893, derived from the largest node, so it grows
-with the block size) must fit alone.
+`MAXNODEBYTES` = 1,885 bytes (the block less the longest owner,
+`MAXBLOCKOWNERBYTES` = 163 with 16 tumbler places: a humber takes at most
+`MAXPACKEDHUMBER` = 9 bytes, a packed tumbler at most `MAXPACKEDTUMBLER` =
+162).  A text crum of `GRANTEXTLENGTH` bytes (1,821, derived from the
+largest node, so it grows with the block size) must fit alone.  These are
+worst-case bounds: a value below 2^31 takes the same humber as with 32-bit
+digits, so typical nodes do not grow.
 
 **The fan-out is by bytes** (`headers/diskformat.h`; how the trees are
 balanced is in `docs/algorithms.md` section 3): a crum has too many sons
 when their packed size exceeds `SONSPAYLOAD`, the largest node less its
-header (1,950 bytes), counting each disk pointer at its longest since it
-is assigned only when its crum is written.  Typical sons take 15 to 40
+header (1,878 bytes).  A disk pointer not yet assigned -- it is assigned
+only when its crum is written -- counts `sonptrbytes()` bytes
+(`src/diskalloc.c`): the humber length of twice the high-water mark plus
+2^31, fixed at opening and after each checkpoint so that the estimates do
+not change within a request and its checkpoint.  That is 5 bytes until the
+file has 2^30 blocks: the bound follows the file, not the format (with the
+9 bytes a block number can take, upper nodes split sooner and checkpoints
+write about 15% more blocks).  A pointer assigned before the next
+checkpoint stays below the bound unless one request and its checkpoint
+allocate more blocks than the file has plus 2^31.  Typical sons take 15 to 40
 bytes (in the medium benchmark, section 2.11: about 110 sons per upper
 granfilade node, 26 to 29 per upper and 36 to 48 per leaf spanfilade
 node).  Before a
@@ -287,7 +317,10 @@ crums that are already written (section 2.8).
 `diskalloc()` (`src/diskalloc.c`) takes the lowest free block, or grows
 the file by one.  Which blocks are in use is a bit per block below the
 high-water mark, in memory only (built from the space map at opening), so
-there is no size limit but the device's (and 2^31 blocks).  Each new node
+there is no size limit but the device's and `XU_BLOCK_MAX` (2^31 - 1
+blocks in the small build, 4 TiB at 2 KB; in the ordinary one 2^63 bytes
+of file); past it `diskalloc()` refuses (`xu_fail(XU_ELIMIT)`).  Long
+before that comes memory: about three bits per block in core.  Each new node
 takes a block of its own from it (`writenewnode()`).  So a checkpoint's
 blocks are scattered over the whole file: in the medium edits (section
 2.11) a checkpoint's 7.6 blocks are in 7.1 runs, spread over 6,600 of the
@@ -327,16 +360,17 @@ Killing a block that holds no node, or killing one twice, aborts.
 **The space map** is the listed bits, saved at each checkpoint: a radix
 tree of map blocks (`typespacemapblock`, `headers/coredisk.h`;
 `spacemapwrite()`, `spacemapread()` in `src/diskspace.c`).  A **leaf**
-covers a fixed range of block numbers -- 16,288 with 2 KB blocks (32 MB of
+covers a fixed range of block numbers -- 16,256 with 2 KB blocks (32 MB of
 file) -- with a bit per block: it holds a node of the checkpoint.  An
-**index block** has up to 509 children (4-byte little-endian block
+**index block** has up to 254 children (8-byte little-endian signed block
 numbers), the blocks of the nodes below covering its range in order (or
 none: nothing listed there).  The slot names the root, its level and the
 geometry (blocks per leaf, children per index block); the root's level is
 the lowest that covers the highest block listed, so a file of up to 32 MB
-has a map of one leaf, and one of up to 16 GB a root over at most 509
-leaves.  Each map block carries an FNV-1a checksum, its level and the
-first block it covers.  Dead blocks are left out -- the new checkpoint
+has a map of one leaf, one of up to 8 GB a root over at most 254 leaves,
+and one of up to 2 TB three levels.  Each map block carries an FNV-1a
+checksum, its level and the first block it covers (a 16-byte header; a
+child or first block beyond `XU_BLOCK_MAX` is corrupt).  Dead blocks are left out -- the new checkpoint
 does not use them, and they are freed once it is durable.  Opening reads
 the map, and nothing else of the file is scanned.
 
@@ -596,11 +630,12 @@ writes 6 to 8 blocks (section 2.11).  The request log
 `tools/bench.py` measures the engine on databases of production size.
 
 **How to run them.**  `tools/bench.py run` builds the timing backend for
-each block size (`make DEBUG=none CHECK=none BLOCKSIZE=N`), runs the
-suite for each crum budget and appends the results to
+each block size (`make DEBUG=none CHECK=none WORD_BITS=W BLOCKSIZE=N`),
+runs the suite for each crum budget and appends the results to
 `bench-results.json`; `tools/bench.py report FILE` prints them as Markdown.
 Options choose the sizes, budgets and block sizes (`--sizes`,
-`--budgets` in MB, `--blocks`), the long session's length (`--long-n`),
+`--budgets` in MB, `--blocks`), the build (`--word-bits 64`, the default,
+or 32 for the small build), the long session's length (`--long-n`),
 other settings (`--set memory.crum_low_water=90`), and whether to keep the
 syncs (`--sync`); the whole default sweep (3 sizes, 4 budgets, 2 block
 sizes) takes about five minutes.  The docstring of the script describes the
@@ -640,40 +675,58 @@ each version with its original).  `long` is one document and 8,000 inserts
 of 40 characters at random places, each retrieved.  Every reply is
 checked.
 
-**The current figures** (2026-12-27, commit e20f7e7; macOS on Apple
-silicon, APFS; 32-bit words, `DEBUG=none CHECK=none`, 2 KB blocks,
-low-water mark 98; `tools/bench.py run --sizes small,medium,long
---budgets 3,64 --blocks 2048`):
+**The current figures** (2026-12-29, commit 89e6b5f; macOS on Apple
+silicon, APFS; the ordinary build -- 64-bit words and digits --
+`DEBUG=none CHECK=none`, 2 KB blocks, low-water mark 98; `tools/bench.py
+run --sizes small,medium,long --budgets 3,64 --blocks 2048`, and the same
+with `--word-bits 32` for the small build):
 
 | workload | budget | requests | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB |
 |---|---|---|---|---|---|---|---|---|---|---|
-| medium load | 64 MB | 35,200 | 3.7 | 0 | 0.28 | 0 | 6.2 | 38.9 | 45.9 | 21.2 |
-| medium edit | 64 MB | 11,293 | 1.7 | 0 | 0.36 | 2,442 | 6.6 | 24.4 | 32.1 | 21.9 |
-| medium read-hot | 64 MB | 21,625 | 0.7 | 0 | 0.03 | 5,384 | -- | 21.5 | 28.4 | 21.2 |
-| medium read-cold | 64 MB | 22,000 | 0.7 | 0 | 0.03 | 9,442 | -- | 32.4 | 40.5 | 21.2 |
-| medium links | 64 MB | 6,120 | 0.2 | 0 | 0.06 | 3,808 | -- | 24.5 | 31.8 | 21.2 |
-| long | 64 MB | 16,002 | 2.0 | 0 | 0.38 | 0 | 7.0 | 8.1 | 12.4 | 1.0 |
-| medium load | 3 MB | 35,200 | 7.0 | 1,949 (0.2 ms) | 4.50 | 8,484 | 6.2 | 3.2 | 16.2 | 21.2 |
-| medium edit | 3 MB | 11,293 | 1.6 | 3,903 (0.1 ms) | 0.32 | 16,661 | 6.4 | 3.2 | 12.4 | 22.0 |
-| medium read-cold | 3 MB | 22,000 | 0.9 | 5,452 (0.1 ms) | 0.08 | 46,313 | -- | 3.1 | 20.7 | 21.2 |
-| long | 3 MB | 16,002 | 2.2 | 2,879 (0.2 ms) | 0.48 | 42,867 | 7.0 | 5.0 | 20.4 | 1.7 |
+| medium load | 64 MB | 35,201 | 3.9 | 0 | 0.29 | 0 | 6.2 | 52.9 | 63.9 | 21.2 |
+| medium edit | 64 MB | 11,294 | 1.7 | 0 | 0.36 | 2,447 | 6.6 | 37.6 | 47.4 | 22.0 |
+| medium read-hot | 64 MB | 21,626 | 0.7 | 0 | 0.03 | 5,343 | -- | 28.7 | 36.9 | 21.2 |
+| medium read-cold | 64 MB | 22,001 | 0.7 | 0 | 0.03 | 9,395 | -- | 41.2 | 51.8 | 21.2 |
+| medium links | 64 MB | 6,121 | 0.2 | 0 | 0.04 | 3,777 | -- | 36.2 | 45.3 | 21.2 |
+| long | 64 MB | 16,003 | 1.9 | 0 | 0.34 | 0 | 7.1 | 13.3 | 19.2 | 1.1 |
+| medium load | 3 MB | 35,201 | 3.9 | 3,055 (0.0 ms) | 0.28 | 9,229 | 6.2 | 3.2 | 13.6 | 21.2 |
+| medium edit | 3 MB | 11,294 | 1.7 | 5,955 (0.1 ms) | 0.36 | 19,376 | 6.5 | 4.5 | 12.6 | 22.2 |
+| medium read-cold | 3 MB | 22,001 | 0.9 | 9,317 (0.1 ms) | 0.05 | 48,692 | -- | 3.2 | 11.1 | 21.2 |
+| long | 3 MB | 16,003 | 2.0 | 4,253 (0.1 ms) | 0.41 | 75,616 | 7.3 | 5.4 | 21.6 | 2.5 |
+
+The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
+38.9 MB (medium load), 24.9 (edit), 21.6 (read-hot), 32.5 (read-cold),
+24.6 (links), 8.1 (long); block reads with 3 MB 17,664 (medium edit),
+46,764 (read-cold), 42,430 (long), and the long session's `enf.enf` 1.7
+MB; CPU time, writes and the size of `enf.enf` otherwise the same.
 
 * **At the default budget nothing is reaped**: the medium database takes
-  22 to 39 MB of crums.  With 3 MB every workload reaps, at most 0.2 ms at
-  a time, and reads several times as many blocks.
+  29 to 53 MB of crums.  64-bit digits make a tumbler 144 bytes instead of
+  80, and every crum holds four, so crum memory is 26 to 64% larger than
+  in the small build (22 to 39 MB) -- the text in the granfilade's crums,
+  which does not grow, keeps it below the 60 to 70% of the crums
+  themselves.  With 3 MB every workload reaps, at most 0.1 ms at a time,
+  and reads several times as many blocks.
+* **Larger crums cost reads at a small budget**: 10% more block reads in
+  the medium edits than the small build, 78% more in the long session,
+  whose POOM, reaped and read back, has leaves of 13 sons on average
+  instead of 25 (48 with 64 MB), and whose `enf.enf` ends 2.5 MB instead of
+  1.7.
 * **`enf.enf`** after the medium load is 1.29 times the text (21.2 MB for
-  16.4 MB), and about the same after the edits: every block holds a live
-  node or a page of the space map but for a few free ones (7 to 11 at the
-  end of a session).
+  16.4 MB) in both builds -- values below 2^31 keep their humbers -- and
+  about the same after the edits: every block holds a live node or a page
+  of the space map but for a few free ones (7 to 16 at the end of a
+  session).
 * **Writes**: a checkpoint writes 6 to 8 blocks (the path of each modified
-  tree, the changed map pages and the slot), 13 to 16 KB, in 4 to 7 runs
-  of consecutive block numbers (section 2.6).
+  tree, the changed map pages and the slot), 13 to 17 KB, in 4 to 7 runs
+  of consecutive block numbers (section 2.6) -- as many as with 32-bit
+  digits, since an unassigned pointer counts 5 bytes, not 9 (section 2.4).
 * **The trees**: the granfilade and spanfilade are 3 levels high (about
-  110 sons per upper granfilade node; 26 to 29 per upper and 36 to 48 per
-  leaf spanfilade node); the long session's POOM is 3 levels high with 45 to 50
-  sons per node, the medium documents' POOMs 1 to 3 (most inline in their
-  orgl crums).
-* **Peak RSS with a 3 MB budget** is 12 to 21 MB, several times crum
+  105 sons per upper granfilade node; 28 to 31 per upper and 33 to 41 per
+  leaf spanfilade node); the long session's POOM is 3 levels high with 41
+  to 48 sons per node, the medium documents' POOMs 1 to 3 (most inline in
+  their orgl crums).
+* **Peak RSS with a 3 MB budget** is 11 to 22 MB, several times crum
   memory: slabs of many sizes, freed and read back as the reaper churns,
   fragment the heap (`docs/NOTES.md`).
 * **The syncs** (measured 2026-12-25 with 1 KB blocks, `--sync`): the long
