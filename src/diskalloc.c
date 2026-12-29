@@ -47,8 +47,8 @@ INT maximumsetupsize = 0;
 /* Blocks in use: a bit per block below highwater. */
 static unsigned char *inuse;
 static INT inusesize; /* bytes of inuse */
-static INT highwater = FIRSTDATABLOCK;
-static INT lowestfree = FIRSTDATABLOCK; /* no free block below this */
+static typediskloafptrdigit highwater = FIRSTDATABLOCK;
+static typediskloafptrdigit lowestfree = FIRSTDATABLOCK; /* no free block below this */
 
 /* The slot readcheckpoint() chose, for readallocinfo(). */
 static typecheckpoint slotread;
@@ -78,7 +78,7 @@ static void setinuse(INT n, bool used) {
 }
 
 /* Forget which blocks are in use; the file has blocks below highwater. */
-static void resetinuse(INT newhighwater) {
+static void resetinuse(typediskloafptrdigit newhighwater) {
     free(inuse);
     inuse = NULL;
     inusesize = 0;
@@ -98,7 +98,7 @@ bool diskmarkinuse(INT n) {
 }
 
 /* The high-water mark: the blocks of the file are below it. */
-INT diskhighwater(void) {
+typediskloafptrdigit diskhighwater(void) {
     return highwater;
 }
 

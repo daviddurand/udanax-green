@@ -85,7 +85,7 @@ typedef struct {
     INT n, size;
 } typeblocklist;
 
-static void listadd(typeblocklist *l, INT block) {
+static void listadd(typeblocklist *l, typediskloafptrdigit block) {
     if (l->n == l->size) {
         l->size = l->size ? 2 * l->size : 256;
         if (!(l->blocks = realloc(l->blocks, (size_t)l->size * sizeof(*l->blocks))))
@@ -101,7 +101,7 @@ static typebitmap reached;      /* the last sweep reached it */
 static typeblocklist dirtylist; /* blocks whose listed bit changed since the last checkpoint */
 static typeblocklist deadlist;  /* dead committed blocks, freed after the next checkpoint */
 
-static void markdirty(INT block) {
+static void markdirty(typediskloafptrdigit block) {
     if (bitget(&dirty, block))
         return;
     bitset(&dirty, block, TRUE);
@@ -129,7 +129,7 @@ void initincorealloctables(void) {
 
 /* A new node has been written into block, which diskalloc() has just
    handed out (writenewnode()). */
-void spacenewblock(INT block) {
+void spacenewblock(typediskloafptrdigit block) {
     if (bitget(&listed, block))
         gerror("spacenewblock: a new block that is already in use\n");
     bitset(&listed, block, TRUE);
@@ -138,14 +138,14 @@ void spacenewblock(INT block) {
 }
 
 /* TRUE if block was written since the last checkpoint. */
-bool spaceisfresh(INT block) {
+bool spaceisfresh(typediskloafptrdigit block) {
     return bitget(&fresh, block);
 }
 
 /* The node at p is dead (rewritten elsewhere, or deleted).  A fresh block
    is freed now; a committed one at the next checkpoint. */
 void spacekillblock(typediskloafptr p) {
-    INT block = p.diskblocknumber;
+    typediskloafptrdigit block = p.diskblocknumber;
 
     if (block == DISKPTRNULL)
         return;
@@ -196,7 +196,7 @@ void spacesweepstart(void) {
 }
 
 /* The owner of block (from the block itself). */
-static void ownerofblock(INT block, typeblockowner *owner) {
+static void ownerofblock(typediskloafptrdigit block, typeblockowner *owner) {
     typeuberrawdiskloaf raw;
 
     actuallyreadrawloaffromhash(&raw, block);
@@ -211,7 +211,7 @@ static void ownerofblock(INT block, typeblockowner *owner) {
    is shared).  Any of these failing means the space accounting is wrong. */
 void spacereach(typediskloafptr p, const typeblockowner *owner) {
     typeblockowner have;
-    INT block = p.diskblocknumber;
+    typediskloafptrdigit block = p.diskblocknumber;
 
     if (!bitget(&listed, block)) {
         fprintf(stderr, "sweep: block %" XU_PRId " holds no node\n", block);
@@ -250,9 +250,9 @@ INT spacesweepunreached(void) {
 static INT leafspan = SPACEMAXLEAFSPAN, fanout = SPACEMAXFANOUT;       /* this file's geometry */
 static INT newleafspan = SPACEMAXLEAFSPAN, newfanout = SPACEMAXFANOUT; /* a new file's */
 static int maplevel;                                                   /* the root's level */
-static INT *mapnodes[SPACEMAXLEVELS];
-static INT nmapnodes[SPACEMAXLEVELS]; /* entries of mapnodes[k] */
-static INT *oldmapblocks;             /* replaced at the last checkpoint written */
+static typediskloafptrdigit *mapnodes[SPACEMAXLEVELS];
+static INT nmapnodes[SPACEMAXLEVELS];      /* entries of mapnodes[k] */
+static typediskloafptrdigit *oldmapblocks; /* replaced at the last checkpoint written */
 static INT noldmapblocks, oldmapsize;
 static INT mapwrites; /* map blocks written by the last checkpoint */
 
@@ -267,11 +267,11 @@ static int64_t spanof(int k) {
     return s;
 }
 
-static INT nodeget(int k, int64_t i) {
+static typediskloafptrdigit nodeget(int k, int64_t i) {
     return i < nmapnodes[k] ? mapnodes[k][i] : DISKPTRNULL;
 }
 
-static void nodeset(int k, INT i, INT block) {
+static void nodeset(int k, INT i, typediskloafptrdigit block) {
     INT n;
 
     if (i >= nmapnodes[k]) {
@@ -370,7 +370,7 @@ static uint32_t mapchecksum(const typespacemapblock *mb) {
    nothing); its old block is freed after the checkpoint. */
 static void writenode(int fd, int k, INT i) {
     typespacemapblock mb;
-    INT old = nodeget(k, i), block = DISKPTRNULL;
+    typediskloafptrdigit old = nodeget(k, i), block = DISKPTRNULL;
 
     if (packnode(&mb, k, i)) {
         block = diskalloc().diskblocknumber;
@@ -453,14 +453,14 @@ void spacemapwrite(int fd, typecheckpoint *slot) {
     slot->mapfanout = (uint16_t)fanout;
 }
 
-static void mapdamaged(INT block, const char *what) {
+static void mapdamaged(typediskloafptrdigit block, const char *what) {
     fprintf(stderr, "enf.enf: space-map block %" XU_PRId ": %s\n", block, what);
     gerror("enf.enf: the space map is damaged\n");
 }
 
 /* Read node i of level k of the space map from block, and the nodes below
    it: every block a leaf lists holds a node and is committed. */
-static void readnode(int fd, int k, int64_t i, INT block) {
+static void readnode(int fd, int k, int64_t i, typediskloafptrdigit block) {
     typespacemapblock mb;
     int64_t first = i * spanof(k), c;
     INT j;
@@ -520,7 +520,7 @@ void spacemapread(int fd, const typecheckpoint *slot) {
 /* CHECK_DISK, after a checkpoint: read the space map back from fd and
    check it against the bits: every node block listed, nothing else listed,
    and the tree in memory the one on disk. */
-static INT checknode(int fd, int k, int64_t i, INT block, INT *nodes) {
+static INT checknode(int fd, int k, int64_t i, typediskloafptrdigit block, INT *nodes) {
     typespacemapblock mb, want;
     INT j, b, child, listedhere = 0;
 
@@ -599,7 +599,7 @@ INT spacedistinctowners(void) {
 
 /* For the tests: the state of block: "fresh" or "committed" if it holds a
    node, else "unknown" (free, dead, or a map block). */
-const char *spacestate(INT block) {
+const char *spacestate(typediskloafptrdigit block) {
     if (!bitget(&listed, block))
         return "unknown";
     return bitget(&fresh, block) ? "fresh" : "committed";

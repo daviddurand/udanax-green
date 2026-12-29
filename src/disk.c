@@ -13,7 +13,7 @@
 #include "crum.h"
 #include "coredisk.h"
 #include "stats.h"
-void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber);
+void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber);
 
 /* Was "extern INT errno;", which declared a separate variable instead of the
    C library's errno (and fails to link where errno is thread-local). */
@@ -27,9 +27,9 @@ int diskcrashstatus = 1;
 /* Called before every write to enf.enf, of block number block (crash
    injection, coredisk.h). */
 bool diskwritesforbidden = FALSE;
-void (*diskwriteobserver)(INT block) = NULL;
+void (*diskwriteobserver)(typediskloafptrdigit block) = NULL;
 
-void diskwritehook(INT block) {
+void diskwritehook(typediskloafptrdigit block) {
     if (block >= FIRSTDATABLOCK)
         statsblockwritten(block); /* not the checkpoint slots */
     if (diskwriteobserver)
@@ -88,7 +88,7 @@ typediskloafptr writenewnode(typeuberrawdiskloaf *block) {
     return p;
 }
 
-void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber) {
+void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber) {
     /*fprintf(stderr,"entering actuallyreadloaf diskblocknumber = %d\n",blocknumber);*/
     if (!loafptr || blocknumber == DISKPTRNULL) {
 #if DEBUG_DISK
@@ -131,7 +131,7 @@ void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber) {
     ++nolread;
 }
 
-void actuallywriteloaf(typeuberrawdiskloaf *loafptr, INT diskblocknumber) {
+void actuallywriteloaf(typeuberrawdiskloaf *loafptr, typediskloafptrdigit diskblocknumber) {
     /*fprintf(stderr,"entering actuallywriteloaf diskblocknumber = %d\n",diskblocknumber);*/
     /*dumphexstuff(loafptr);*/
     forgetdirtyblock(diskblocknumber); /* written now: no older copy waits */

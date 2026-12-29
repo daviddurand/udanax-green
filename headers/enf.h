@@ -70,7 +70,11 @@ typedef typewid typewisp;
 #define POOM 2
 #define SPAN 3
 
-typedef INT typediskloafptrdigit; /*long  disk block number*/
+/* A block number of enf.enf: FIRSTDATABLOCK .. XU_BLOCK_MAX (coredisk.h),
+   or DISKPTRNULL / DISKPTRINLINE.  INT wide: 64 bits in the ordinary build,
+   32 in the small one (WORD_BITS=32); 64 bits in the slot and the space map
+   whatever the build (TODO 42). */
+typedef INT typediskloafptrdigit;
 
 /* A disk pointer: the block holding a node (docs/storage.md 2.4).  (It
    was a block and the index of a loaf inside it, until TODO 36b.) */

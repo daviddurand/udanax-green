@@ -19,7 +19,7 @@
 #define HASHSIZE 301
 #define HASHMULT 754343 /* random prime */
 typedef struct hashfoo {
-    INT blocknumber;
+    typediskloafptrdigit blocknumber;
     typeuberrawdiskloaf urdloaf;
 } hashtable;
 static hashtable xhashtable[HASHSIZE];
@@ -38,7 +38,7 @@ static hashtable xhashtable[HASHSIZE];
  */
 typedef struct dirtyblock {
     struct dirtyblock *next;
-    INT blocknumber;
+    typediskloafptrdigit blocknumber;
     typeuberrawdiskloaf urdloaf;
 } dirtyblock;
 
@@ -46,7 +46,7 @@ typedef struct dirtyblock {
 static dirtyblock *dirtytable[DIRTYBUCKETS];
 static INT ndirtyblocks;
 
-static dirtyblock **dirtyslot(INT blocknumber) {
+static dirtyblock **dirtyslot(typediskloafptrdigit blocknumber) {
     dirtyblock **pp = &dirtytable[(UINT)blocknumber % DIRTYBUCKETS];
 
     while (*pp && (*pp)->blocknumber != blocknumber)
@@ -56,7 +56,7 @@ static dirtyblock **dirtyslot(INT blocknumber) {
 
 /* Keep *loafptr as the new contents of fresh block blocknumber, to be
    written at the next checkpoint. */
-void writedirtyblock(typeuberrawdiskloaf *loafptr, INT blocknumber) {
+void writedirtyblock(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber) {
     dirtyblock **pp = dirtyslot(blocknumber);
 
     if (!*pp) {
@@ -71,7 +71,7 @@ void writedirtyblock(typeuberrawdiskloaf *loafptr, INT blocknumber) {
 }
 
 /* Drop the unwritten copy of blocknumber, if any (it has been freed). */
-void forgetdirtyblock(INT blocknumber) {
+void forgetdirtyblock(typediskloafptrdigit blocknumber) {
     dirtyblock **pp = dirtyslot(blocknumber), *d = *pp;
 
     if (!d)
@@ -135,7 +135,7 @@ void inithash(void) {
     ndirtyblocks = 0;
 }
 
-void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
+void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber) {
     INT temp;
     dirtyblock *d;
     /*fprintf(stderr,"actuallyreadrawloaffromhash %d \n",blocknumber);*/
@@ -155,7 +155,7 @@ void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber) 
     addtohash(loafptr, blocknumber);
 }
 
-void writethruhash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
+void writethruhash(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber) {
     INT temp;
 
     if ((temp = blockisinhash(blocknumber)) >= 0) {
@@ -169,7 +169,7 @@ void hashcasheclash(void) {
 }
 
 /* Forget a cached block (it has been freed). */
-void removefromhash(INT blocknumber) {
+void removefromhash(typediskloafptrdigit blocknumber) {
     INT temp = hash(blocknumber);
 
     if (xhashtable[temp].blocknumber == blocknumber)
@@ -178,7 +178,7 @@ void removefromhash(INT blocknumber) {
 /* The cache slot holding blocknumber, or -1 if it is not cached.
    Fixed: "not cached" was 0, which is also a slot index, so a block that
    hashes to slot 0 was never found in the cache. */
-INT blockisinhash(INT blocknumber) {
+INT blockisinhash(typediskloafptrdigit blocknumber) {
     INT temp;
     temp = hash(blocknumber);
     if (xhashtable[temp].blocknumber == blocknumber) {
@@ -188,7 +188,7 @@ INT blockisinhash(INT blocknumber) {
         return -1;
     }
 }
-void addtohash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
+void addtohash(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber) {
     INT temp;
     temp = hash(blocknumber);
     if (xhashtable[temp].blocknumber != -1) {
@@ -198,7 +198,7 @@ void addtohash(typeuberrawdiskloaf *loafptr, INT blocknumber) {
     xhashtable[temp].urdloaf = *loafptr;
 }
 
-INT hash(INT blocknumber) {
+INT hash(typediskloafptrdigit blocknumber) {
     /* Fixed: the multiply relied on signed-overflow wraparound (undefined
        behaviour); it is now done in UINT.  The table is in memory only, so
        the different bucket choice has no on-disk effect. */

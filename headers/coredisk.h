@@ -199,16 +199,16 @@ static inline int64_t diskgeti64(const unsigned char *p) {
    written (tests). */
 extern INT diskwritelimit;
 extern int diskcrashstatus;
-extern void (*diskwriteobserver)(INT block);
-void diskwritehook(INT block);
+extern void (*diskwriteobserver)(typediskloafptrdigit block);
+void diskwritehook(typediskloafptrdigit block);
 
 /* cashedisk.c */
-void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, INT blocknumber);
-void writethruhash(typeuberrawdiskloaf *loafptr, INT blocknumber);
-void removefromhash(INT blocknumber);
-void addtohash(typeuberrawdiskloaf *loafptr, INT blocknumber);
-void writedirtyblock(typeuberrawdiskloaf *loafptr, INT blocknumber);
-void forgetdirtyblock(INT blocknumber);
+void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber);
+void writethruhash(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber);
+void removefromhash(typediskloafptrdigit blocknumber);
+void addtohash(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber);
+void writedirtyblock(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber);
+void forgetdirtyblock(typediskloafptrdigit blocknumber);
 INT dirtyblockcount(void);
 void flushdirtyblocks(void);
 
@@ -221,8 +221,8 @@ INT apexpackedsize(const typeapexrecord *apex, bool exact);
 /* disk.c */
 char *readnodeblock(typeuberrawdiskloaf *block, typediskloafptr diskptr);
 typediskloafptr writenewnode(typeuberrawdiskloaf *block);
-void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, INT blocknumber);
-void actuallywriteloaf(typeuberrawdiskloaf *loafptr, INT diskblocknumber);
+void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber);
+void actuallywriteloaf(typeuberrawdiskloaf *loafptr, typediskloafptrdigit diskblocknumber);
 
 /* The owner of a block (diskspace.c): the granfilade, the spanfilade, or
    the document whose POOM the node belongs to.  Recorded at the start of
@@ -249,7 +249,7 @@ void spacemapgeometry(INT leafspan, INT fanout);
 INT spacemapwrites(void);
 INT spacemaplevel(void);
 void checkspacemap(int fd);
-INT diskhighwater(void);
+typediskloafptrdigit diskhighwater(void);
 void diskfreeextents(void (*fn)(INT length, void *arg), void *arg);
 uint32_t enfchecksum(const void *p, size_t n);
 uint32_t slotchecksum(const typecheckpointslot *slot);
@@ -257,7 +257,7 @@ bool readfully(int fd, off_t off, void *buf, size_t n);
 bool writefully(int fd, off_t off, const void *buf, size_t n);
 
 void spacereset(void);
-void spacenewblock(INT block);
+void spacenewblock(typediskloafptrdigit block);
 void crumowner(typecorecrum *crum, typeblockowner *owner);
 bool ownerequal(const typeblockowner *a, const typeblockowner *b);
 INT ownerpack(const typeblockowner *owner, char *p);
@@ -265,9 +265,9 @@ INT ownersize(const typeblockowner *owner);
 INT blocknodeoffset(typeuberrawdiskloaf *block);
 bool blockowner(typeuberrawdiskloaf *block, typeblockowner *owner);
 void checkblockowner(typediskloafptr p, typecorecrum *crum);
-bool spaceisfresh(INT block);
+bool spaceisfresh(typediskloafptrdigit block);
 void spacekillblock(typediskloafptr p);
 void spacecheckpointed(void);
-const char *spacestate(INT block);
+const char *spacestate(typediskloafptrdigit block);
 
 #endif /* XU_COREDISK_H */

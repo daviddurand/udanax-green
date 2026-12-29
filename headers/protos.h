@@ -56,8 +56,8 @@ void deleteversion(tumbler *tp);
 /* cashedisk.c */
 void inithash(void);
 void hashcasheclash(void);
-INT blockisinhash(INT blocknumber);
-INT hash(INT blocknumber);
+INT blockisinhash(typediskloafptrdigit blocknumber);
+INT hash(typediskloafptrdigit blocknumber);
 
 /* context.c */
 typecontext *createcontext(unsigned char type);
@@ -396,7 +396,7 @@ void dumpincoretables(void);
 void dumpfdhashtable(void);
 void dumpfdorderedtable(void);
 void initincorealloctables(void);
-INT fdhash(INT diskblocknumber);
+INT fdhash(typediskloafptrdigit diskblocknumber);
 
 /* ndcuts.c */
 void makecutsnd(typecuc *fullcrumptr, typeknives *knives);
