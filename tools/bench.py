@@ -348,8 +348,11 @@ def run_backend(backend, data, cwd, budget, sync, extra):
         except OSError:
             pass
     config, rows, summary = parse_stats(os.path.join(cwd, "stats.tsv"))
+    segdir = os.path.join(cwd, "enf.seg")
+    seg = sum(os.path.getsize(os.path.join(segdir, f)) for f in os.listdir(segdir)) \
+        if os.path.isdir(segdir) else 0
     return dict(wall=wall, error=error, rows=rows, summary=summary, config=config,
-                enf=os.path.getsize(os.path.join(cwd, "enf.enf")))
+                enf=os.path.getsize(os.path.join(cwd, "enf.enf")), seg=seg)
 
 
 def layout(rows, sm, cfg):
@@ -410,7 +413,7 @@ def summarize(r):
         writes_per_ckpt=(sum(x["writes"] for x in changing) / len(changing)) if changing else 0,
         crum_peak_mb=max([x["crum_peak"] for x in rows] or [0]) / 1e6,
         crum_end_mb=(rows[-1]["crum_after"] / 1e6) if rows else 0,
-        rss_mb=int(sm.get("max_rss", 0)) / 1e6, enf_mb=r["enf"] / 1e6,
+        rss_mb=int(sm.get("max_rss", 0)) / 1e6, enf_mb=r["enf"] / 1e6, seg_mb=r.get("seg", 0) / 1e6,
         byreq={k: dict(n=v[0], mean_us=v[1] / v[0], reads=v[2]) for k, v in byreq.items()},
         layout=layout(rows, sm, r["config"]),
         trees={k: int(v) for k, v in sm.items()
@@ -450,6 +453,8 @@ def run_suite(a):
                         os.mkdir(d)
                         if phase not in ("load", "long"):
                             shutil.copy(os.path.join(base, "enf.enf"), d)
+                            if os.path.isdir(os.path.join(base, "enf.seg")):  # content (TODO 43)
+                                shutil.copytree(os.path.join(base, "enf.seg"), os.path.join(d, "enf.seg"))
                         r = run_backend(backend, make(), d, budget, a.sync, a.set)
                         if phase == "load":
                             shutil.rmtree(base, ignore_errors=True)
@@ -493,10 +498,10 @@ def report(path):
             ("requests", "%d"), ("wall s", "%.1f"), ("CPU s", "%.1f"), ("reap s", "%.2f"),
             ("reaps", "%d"), ("max reap ms", "%.1f"), ("p99 ms", "%.2f"),
             ("block reads", "%d"), ("writes/ckpt", "%.1f"), ("crum peak MB", "%.1f"),
-            ("RSS MB", "%.1f"), ("enf.enf MB", "%.1f")]
+            ("RSS MB", "%.1f"), ("enf.enf MB", "%.1f"), ("segments MB", "%.1f")]
     keys = ["size", "phase", "settings", "block", "budget_mb", "requests", "wall_s", "cpu_s", "reap_s",
             "reap_events", "max_reap_ms", "p99_ms", "reads", "writes_per_ckpt", "crum_peak_mb",
-            "rss_mb", "enf_mb"]
+            "rss_mb", "enf_mb", "seg_mb"]
     sync = None
     for x in results:
         if x["sync"] != sync:
