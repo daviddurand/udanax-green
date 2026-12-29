@@ -182,6 +182,36 @@ else
     fail "backend -i (status $st1: $out1; status $st2: $out2; status $st3: $out3; got: $(printf '%s' "$out" | od -c | head -3))"
 fi
 
+# --- one process per store: enf.enf is locked while it is open ---------------
+# A backend holds the store (its input, a FIFO, kept open); a second
+# process on it -- here backend -i -- is refused with a message and status
+# 1 before it reads anything; once the first has quit, the store is free.
+mkdir "$TMP/lock" && cd "$TMP/lock" || exit 1
+printf 'x' >f.txt
+mkfifo in
+"$BUILD_DIR/backend" <in >out 2>/dev/null &
+pid=$!
+exec 3>in
+printf '\nP2~%s' "$(fr 11~)" >&3
+n=0
+while [ ! -s out ] && [ $n -lt 100 ]; do # the reply: the store is open
+    sleep 0.1
+    n=$((n + 1))
+done
+out1=$("$BUILD_DIR/backend" -i f.txt 2>&1)
+st1=$?
+printf '%s' "$(fr 16~)" >&3
+exec 3>&-
+wait $pid
+out2=$("$BUILD_DIR/backend" -i f.txt 2>&1)
+st2=$?
+if [ $st1 -eq 1 ] && [ "$out1" = "enf.enf is in use by another process" ] &&
+    [ $st2 -eq 0 ] && [ "$out2" = "1.1.0.1.0.2 1" ]; then
+    pass "a second process on a store is refused (enf.enf is locked)"
+else
+    fail "enf.enf lock (status $st1: $out1; status $st2: $out2)"
+fi
+
 # --- backend: configuration (xanadu.toml, -c FILE, -o KEY=VALUE) -------------
 mkdir "$TMP/config" && cd "$TMP/config" || exit 1
 out=$("$BUILD_DIR/backend" -o help 2>&1)

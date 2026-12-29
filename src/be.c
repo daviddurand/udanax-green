@@ -73,8 +73,8 @@ static void usage(const char *progname) {
             "  -l logfile  append a transcript of the front-end/back-end protocol\n"
             "              traffic to logfile\n"
             "  -i file     import file into a new document in the default account,\n"
-            "              print the document and the bytes imported, and exit; the\n"
-            "              store must not be open in another process\n",
+            "              print the document and the bytes imported, and exit\n"
+            "              (refused while another process has the store open)\n",
             progname, progname);
     exit(2);
 }
