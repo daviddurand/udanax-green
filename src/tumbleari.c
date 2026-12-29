@@ -87,6 +87,20 @@ INT packedhumber(typepackreader *r, const char *what) {
 }
 
 /*
+ * packedhumber64(r, what) -- the humber at r->p as a stream address: 0 ..
+ * INT64_MAX in every build (a larger one is corrupt).
+ */
+int64_t packedhumber64(typepackreader *r, const char *what) {
+    UINT n = humberbytes((const unsigned char *)r->p, r->end - r->p, what);
+    uint64_t v = humber64get((humber)r->p);
+
+    if (v > (uint64_t)INT64_MAX)
+        packedcorrupt(what, "out of range");
+    r->p += n;
+    return (int64_t)v; /* at most INT64_MAX: checked */
+}
+
+/*
  * packedtumbler(r, t, what) -- decode the vartumbler at r->p into t (NULL:
  * skip it).  Any kind (the kind follows from where the tumbler was stored).
  * Its length must cover its length humber and exponent and fit before

@@ -226,14 +226,16 @@ static INT inlinenodesize(typecuc *apex) {
 
 /*
  * Bounds for packing (see packnode()): a humber takes at most
- * MAXPACKEDHUMBER bytes, a
- * packed tumbler at most its length, exponent and NPLACES digits, and one
- * son at most 2 * MAXLOXIZE tumblers (wid and dsp), two humbers (its son's
- * disk pointer, or infotype and text length), a home-document tumbler and
- * GRANTEXTLENGTH bytes of text.
+ * MAXPACKEDHUMBER bytes, a packed tumbler at most its length, exponent and
+ * NPLACES digits, and one son at most 2 * MAXLOXIZE tumblers (wid and dsp)
+ * and its info: a son block, an extent (infotype, stream address, length),
+ * a home-document tumbler, or an orgl crum's apex record (infotype,
+ * height, 2 * MAXLOXIZE tumblers, a son block or a 0, a length and an
+ * inline node of at most INLINEAPEXBYTES).  (Until TODO 43 a text crum's
+ * GRANTEXTLENGTH bytes were the largest.)
  */
 /* MAXPACKEDHUMBER, MAXPACKEDTUMBLER: diskformat.h */
-#define MAXPACKEDSON ((2 * MAXLOXIZE + 1) * MAXPACKEDTUMBLER + 2 * MAXPACKEDHUMBER + GRANTEXTLENGTH)
+#define MAXPACKEDSON (4 * MAXLOXIZE * MAXPACKEDTUMBLER + 4 * MAXPACKEDHUMBER + INLINEAPEXBYTES)
 
 /*
  * packedsonsize(son, exact) -- the bytes son takes in its father's node, as
@@ -264,9 +266,10 @@ INT packedsonsize(typecorecrum *son, bool exact) {
     if (is2dcrum(son))
         return (size + (INT)tumblerpackedsize(&((type2dcbc *)son)->c2dinfo.homedoc));
     switch (b->cinfo.infotype) {
-        case GRANTEXT:
-            return (size + 1 + (INT)intlengthoflength(b->cinfo.granstuff.textstuff.textlength) +
-                    (INT)b->cinfo.granstuff.textstuff.textlength);
+        case GRANTEXT: /* its infotype and extent */
+            return (size + 1 +
+                    (INT)humber64length((uint64_t)b->cinfo.granstuff.textstuff.streamaddr) +
+                    (INT)intlengthoflength((UINT)b->cinfo.granstuff.textstuff.textlength));
         case GRANORGL: {
             /* its POOM's apex record: if the apex has changed since the
                record was written, as the next write will make it -- its
@@ -328,7 +331,7 @@ static void checksonsbytes(typecuc *father, INT packed) {
  * such a node is refused (gerror).
  * Fixed (TODO 17, TODO 36a): a crum whose sons did not fit in one block
  * (very long tumblers, or text crums near GRANTEXTLENGTH with long
- * addresses) could not be written at all, and the refusal was all there
+ * addresses, when text was in the nodes) could not be written at all, and the refusal was all there
  * was.  The fan-out is now by bytes and fitsubtree() splits every crum
  * that is too big before it is written, so a node that does not fit here
  * is an internal error; a single son too big for a node is refused as a
@@ -422,16 +425,16 @@ void hputinfo(typecbc *ptr, char **loafptrptr) {
         (void)humberput(ptr->cinfo.infotype, (humber)*loafptrptr, &temp);
         *loafptrptr += temp;
         if (ptr->cinfo.infotype == GRANTEXT) {
-            /* Fixed: the length was trusted; packnode()'s bound assumes at
-               most GRANTEXTLENGTH bytes. */
-            if ((UINT)ptr->cinfo.granstuff.textstuff.textlength > GRANTEXTLENGTH)
-                gerror("hputinfo: text crum too long\n");
-            (void)humberput((INT)ptr->cinfo.granstuff.textstuff.textlength, (humber)*loafptrptr,
-                            &temp);
+            /* its extent: the stream address and the length (TODO 43; the
+               bytes themselves until then) */
+            typegrantext *t = &ptr->cinfo.granstuff.textstuff;
+
+            if (t->streamaddr < 0 || t->textlength < 0)
+                gerror("hputinfo: a text crum with a negative extent\n");
+            (void)humber64put((uint64_t)t->streamaddr, (humber)*loafptrptr, &temp);
             *loafptrptr += temp;
-            movmem(ptr->cinfo.granstuff.textstuff.textstring, (*loafptrptr),
-                   ptr->cinfo.granstuff.textstuff.textlength);
-            *loafptrptr += ptr->cinfo.granstuff.textstuff.textlength;
+            (void)humberput(t->textlength, (humber)*loafptrptr, &temp);
+            *loafptrptr += temp;
             return;
         }
         else if (ptr->cinfo.infotype == GRANORGL) {

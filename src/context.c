@@ -9,6 +9,7 @@
 #include <assert.h>
 #include "xanadu.h"
 #include "enf.h"
+#include "segment.h"
 
 INT contextnum = 0;
 INT c2dontextnum = 0;
@@ -339,8 +340,8 @@ bool context2vstuff(typetask *taskptr, typecontext *context, typeispan *ispanptr
 }
 
 /* The text of the text crum context restricted to the I-span ispanptr, into
-   vstuffset (a typetext; its bytes in taskptr's memory); length 0 if they
-   do not overlap. */
+   vstuffset (a typetext; its bytes read from the segment files into
+   taskptr's memory); length 0 if they do not overlap. */
 void context2vtext(typetask *taskptr, typecontext *context, typeispan *ispanptr,
                    typevstuffset vstuffset) {
     typeisa crumistart, crumiend, ispanstart, ispanend;
@@ -389,6 +390,7 @@ void context2vtext(typetask *taskptr, typecontext *context, typeispan *ispanptr,
     }
     ((typetext *)vstuffset)->length = vtlength;
     ((typetext *)vstuffset)->string = taskalloc(taskptr, vtlength ? vtlength : 1);
-    movmem(&context->contextinfo.granbottomcruminfo.granstuff.textstuff.textstring[i],
-           ((typetext *)vstuffset)->string, ((typetext *)vstuffset)->length);
+    /* the bytes are in the segment files (TODO 43) */
+    segread(context->contextinfo.granbottomcruminfo.granstuff.textstuff.streamaddr + i,
+            ((typetext *)vstuffset)->string, vtlength);
 }

@@ -34,6 +34,7 @@
 #include <unistd.h>
 #include "crum.h"
 #include "coredisk.h"
+#include "segment.h"
 #include "settings.h"
 #include "stats.h"
 
@@ -218,6 +219,7 @@ void initheader(void) {
     resetinuse(FIRSTDATABLOCK);
     initincorealloctables();
     spacemapnew();
+    segnewstore();
 }
 
 /* FNV-1a, for the checkpoint slots and the space map. */
@@ -242,6 +244,7 @@ bool readallocinfo(int fd) {
     initincorealloctables();
     enffiledes = fd;
     spacemapread(fd, &slotread);
+    segopen(&slotread);
     return (TRUE);
 }
 
@@ -275,6 +278,10 @@ static void slotpack(const typecheckpoint *cp, size_t rootbytes, typecheckpoints
     diskput16(slot->mapfanout, cp->mapfanout);
     diskput16(slot->rootbytes, (uint16_t)rootbytes);
     diskput16(slot->digitbits, cp->digitbits);
+    diskputi64(slot->activesegment, cp->activesegment);
+    diskputi64(slot->activelength, cp->activelength);
+    diskput16(slot->segshift, cp->segshift);
+    diskput16(slot->unused, 0);
     diskput32(slot->checksum, slotchecksum(slot));
 }
 
@@ -291,6 +298,9 @@ static bool readslot(int fd, int which, typecheckpointslot *slot, typecheckpoint
     cp->blocksize = diskget32(slot->blocksize);
     cp->places = diskget32(slot->places);
     cp->digitbits = diskget16(slot->digitbits);
+    cp->activesegment = diskgeti64(slot->activesegment);
+    cp->activelength = diskgeti64(slot->activelength);
+    cp->segshift = diskget16(slot->segshift);
     cp->highwater = diskgeti64(slot->highwater);
     cp->maproot = diskgeti64(slot->maproot);
     cp->maplevel = diskget32(slot->maplevel);
@@ -365,12 +375,12 @@ bool readcheckpoint(int fd) {
     which = !ok1 || (ok0 && cp[0].sequence > cp[1].sequence) ? 0 : 1;
     use = &cp[which];
     if (use->blocksize != NUMBYTESINLOAF || use->places != NPLACES ||
-        use->digitbits != XU_WORD_BITS) {
+        use->digitbits != XU_WORD_BITS || use->segshift != SEGSHIFT) {
         fprintf(stderr,
-                "enf.enf was made with %u-byte blocks, %u-place tumblers and %u-bit digits; "
-                "this backend uses %d, %d and %d\n",
+                "enf.enf was made with %u-byte blocks, %u-place tumblers, %u-bit digits and "
+                "segments of 2^%u; this backend uses %d, %d, %d and 2^%d\n",
                 (unsigned)use->blocksize, (unsigned)use->places, (unsigned)use->digitbits,
-                (int)NUMBYTESINLOAF, NPLACES, XU_WORD_BITS);
+                (unsigned)use->segshift, (int)NUMBYTESINLOAF, NPLACES, XU_WORD_BITS, SEGSHIFT);
         gerror("enf.enf was made by another configuration\n");
     }
     if (use->highwater < FIRSTDATABLOCK || use->highwater > XU_BLOCK_MAX ||
@@ -481,6 +491,7 @@ void writecheckpoint(int fd) {
                     "checkpoint slot");
         rootbytes = (size_t)(p - (char *)slot.roots);
     }
+    segsync();          /* the content they refer to, first (segment.c) */
     flushdirtyblocks(); /* the nodes written since the last checkpoint */
     spacemapwrite(fd, &cp);
     syncenffile(fd);
@@ -488,6 +499,7 @@ void writecheckpoint(int fd) {
     cp.blocksize = NUMBYTESINLOAF;
     cp.places = NPLACES;
     cp.digitbits = XU_WORD_BITS;
+    segcheckpoint(&cp);
     cp.highwater = highwater;
     slotpack(&cp, rootbytes, &slot);
     diskwritehook((INT)(cp.sequence & 1));

@@ -10,6 +10,7 @@
 
 #include "xanadu.h"
 #include "enf.h"
+#include "segment.h"
 
 static void klugefindisatoinsertnonmolecule(typehint *hintptr, typeisa *isaptr);
 static void findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr);
@@ -76,7 +77,7 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     typegranbottomcruminfo locinfo;
     typeispan *ispanptr;
     typetextset t;
-    INT room;
+    INT room, segroomleft;
 
     /* Fixed: a client could abort the backend by inserting text into a
        document whose address has more than NPLACES - 3 digits: the text's
@@ -92,6 +93,7 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     /* The text's I-addresses, doc.0.1.N on, need digits up to XU_INT_MAX
        (tumblerincrement() below would only stop at the tdigit's wrap). */
     room = XU_INT_MAX - lastdigitintumbler(&lsa);
+    segroomleft = segroom();
     for (t = textset; t; t = t->next) {
         if (t->length < 0)
             gerror("inserttextgr: a text item of negative length\n");
@@ -100,22 +102,26 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
             xu_fail(XU_EOVERFLOW,
                     "tumbler overflow: no I-addresses left in document %s for the text",
                     tumblerstring(&hintptr->hintisa));
+        /* The active segment takes 2^SEGSHIFT bytes; starting another when
+           it is full needs the segment table (TODO 43, next stage). */
+        if (t->length > segroomleft)
+            /* failure: any request */
+            xu_fail(XU_ELIMIT, "limit exceeded: the active segment is full");
         room -= t->length;
+        segroomleft -= t->length;
     }
     (void)xu_changephase(); /* the checks are done; now insert */
-    /* A text item may be longer than a text crum holds (GRANTEXTLENGTH):
-       it goes in in pieces, each into the crum before it or a new one. */
+    /* Each item's bytes go to the active segment; the granfilade gets their
+       extent, which widens the text crum before it if it continues it in
+       I-space and in the stream (insertseq()). */
     for (; textset; textset = textset->next) {
-        INT done, n;
-
-        for (done = 0; done < textset->length; done += n) {
-            n = min(textset->length - done, (INT)GRANTEXTLENGTH);
-            locinfo.infotype = GRANTEXT;
-            locinfo.granstuff.textstuff.textlength = (unsigned)n;            /* <= GRANTEXTLENGTH */
-            locinfo.granstuff.textstuff.textstring = textset->string + done; /* borrowed */
-            insertseq((typecuc *)fullcrumptr, &lsa, &locinfo);
-            tumblerincrement(&lsa, 0, n, &lsa);
-        }
+        if (textset->length == 0)
+            continue;
+        locinfo.infotype = GRANTEXT;
+        locinfo.granstuff.textstuff.streamaddr = segappend(textset->string, textset->length);
+        locinfo.granstuff.textstuff.textlength = textset->length;
+        insertseq((typecuc *)fullcrumptr, &lsa, &locinfo);
+        tumblerincrement(&lsa, 0, textset->length, &lsa);
     }
     ispanptr = (typeispan *)taskalloc(taskptr, sizeof(typeispan));
     ispanptr->itemid = ISPANID;

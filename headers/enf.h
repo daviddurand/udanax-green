@@ -94,16 +94,15 @@ typedef struct disktypeloafstruct {
 #define GRANORGL 2
 #define GRANCLEARLYILLEGALINFO 42
 
-/* typegrantext: the text of a granfilade text crum, textlength bytes (at
-   most GRANTEXTLENGTH) at textstring.  In a crum, textstring is the crum's
-   own allocation of exactly textlength bytes (crumtextset(), credel.c), or
-   NULL when it is empty; elsewhere (an insertion's info, a retrieval's
-   context) it may borrow the bytes of a request or a crum.  (Every text
-   crum used to carry a GRANTEXTLENGTH array, 863 bytes with 1 KB blocks,
-   whatever its length: docs/TODO.md item 36b.) */
+/* typegrantext: the content of a granfilade text crum, an extent: its
+   textlength bytes are in the segment files from stream address streamaddr
+   on (segment.h, TODO 43).  The crum holds no bytes.  (Until TODO 43 it held
+   them, at most GRANTEXTLENGTH, the most that fitted a node, in its own
+   allocation; before TODO 36b in an array of that size, whatever its
+   length.) */
 typedef struct structgrantext {
-    char *textstring;
-    unsigned textlength;
+    int64_t streamaddr; /* typestreamaddr */
+    INT textlength;
 } typegrantext;
 
 /*

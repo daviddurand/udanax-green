@@ -13,6 +13,7 @@
  */
 #include "crum.h"
 #include "coredisk.h"
+#include "segment.h"
 #include "alloc.h"
 static void varunpackloaf(char *node, const char *end, typecuc *father);
 static void hgetwiddsp(typecuc *ptr, typepackreader *r);
@@ -252,16 +253,16 @@ void hgetinfo(typecbc *ptr, typepackreader *r) {
     if (!is2dcrum((typecorecrum *)ptr)) {
         ptr->cinfo.infotype = packedhumber(r, "node (infotype)");
         if (ptr->cinfo.infotype == GRANTEXT) {
-            INT length = packedhumber(r, "node (text length)");
+            /* its extent (TODO 43): the bytes must be in the segments */
+            typegrantext *t = &ptr->cinfo.granstuff.textstuff;
 
-            /* Fixed: the length comes from disk and was not checked, so a corrupt
-               value overflowed textstring. */
-            if (length > GRANTEXTLENGTH)
-                packedcorrupt("node (text length)", "out of range");
-            if (length > r->end - r->p)
-                packedcorrupt("node (text)", "past the end");
-            crumtextset(ptr, r->p, (unsigned)length); /* 0 .. GRANTEXTLENGTH */
-            r->p += length;
+            t->streamaddr = packedhumber64(r, "node (stream address)");
+            t->textlength = packedhumber(r, "node (text length)");
+            /* Fixed (when the text was in the node): the length came from
+               disk and was not checked, so a corrupt value overflowed
+               textstring. */
+            if (!segextentvalid(t->streamaddr, t->textlength))
+                packedcorrupt("node (text extent)", "beyond what the segments hold");
         }
         else if (ptr->cinfo.infotype == GRANORGL) {
             /* Restored: a lost comment terminator in the original sources had

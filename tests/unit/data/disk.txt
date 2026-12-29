@@ -399,7 +399,8 @@ end
 # second checkpoint goes to slot 0.  Slot: magic "XUG1" (0x31475558), format,
 # sequence 2, places (16), then from byte 24 the high-water mark 20 and the
 # map's root 19 (64 bits each, TODO 42), its level 3, the leaf span 2, the
-# fan-out 2, the bytes of the roots and the digit width.  A leaf (block 10,
+# fan-out 2, the bytes of the roots, the digit width, the active segment
+# and its committed length (64 bits each) and the segments' shift (TODO 43).  A leaf (block 10,
 # leaf 1: blocks 2 and 3): level 0, first block 2 (64 bits), bits 0 and 1.
 # An index block at level 1 (block 14, blocks 0 to 3): leaf 0 lists nothing
 # (DISKPTRNULL, -1), leaf 1 is block 10 (64 bits each).  The root (19):
@@ -407,11 +408,12 @@ end
 scenario map-byte-order
     mapgeometry 2 2
     open new
-    bytes 1 0 5855473109000000              # slot 1 of a new file: format 9, sequence 1
+    bytes 1 0 585547310a000000              # slot 1 of a new file: format 10, sequence 1
     bytes 1 8 0100000000000000
     bytes 1 32 ffffffffffffffff00000000    # no map yet: root DISKPTRNULL, level 0
     w64 bytes 1 50 4000                     # 64-bit digits
     w32 bytes 1 50 2000                     # 32-bit digits: the small build
+    bytes 1 52 010000000000000000000000000000002000   # active segment 1, empty; segments of 2^32
     put A 600 2
     put B 600 3
     put C 600 4
@@ -421,7 +423,7 @@ scenario map-byte-order
     put G 600 8
     put H 600 9
     checkpoint
-    bytes 0 0 58554731090000000200000000000000
+    bytes 0 0 585547310a0000000200000000000000
     p16 bytes 0 20 10000000
     bytes 0 24 140000000000000013000000000000000300000002000200
     bytes 10 4 00000000020000000000000003                         # leaf: level, first, bits

@@ -49,8 +49,9 @@ void *eallocwithtag(unsigned nbytes, tagtype tag) {
  * does -- is one free().  Crums that move to another node keep their slab
  * alive; crums made otherwise are on their own: their own malloc() block,
  * its HEADER naming no slab but the block's size.  crumbytesinuse
- * counts the slabs (whole, while any crum in them lives) and the texts
- * allocated outside them (crumtextset()).  During a request it only grows
+ * counts the slabs (whole, while any crum in them lives) and what crums
+ * own outside them (an orgl crum's apex record and inline node).  Text
+ * crums hold no text (TODO 43: it is in the segment files).  During a request it only grows
  * (up to memory.crum_max, beyond which the request fails); after each
  * request reaptobudget() frees nodes down to memory.crum_budget.
  * Fixed: crums came from arenas of our own (alloc.c), whose size was what
@@ -288,64 +289,6 @@ static bool inslab(void *ptr, const void *p) {
 
     return p && slab && (const char *)p >= (char *)slab &&
            (const char *)p < (char *)slab + slab->s.bytes;
-}
-
-static bool textinslab(typecbc *ptr) {
-    return inslab(ptr, ptr->cinfo.granstuff.textstuff.textstring);
-}
-
-/* Release ptr's text (not if it is in ptr's slab). */
-static void crumtextrelease(typecbc *ptr) {
-    typegrantext *t = &ptr->cinfo.granstuff.textstuff;
-
-    if (t->textstring && !textinslab(ptr)) {
-        crumbytesinuse -= t->textlength;
-        free(t->textstring);
-    }
-    t->textstring = NULL;
-    t->textlength = 0;
-}
-
-/* ptr's text becomes the length bytes at text (copied): into the open slab
-   if there is room (a node being read), else its own allocation. */
-void crumtextset(typecbc *ptr, const char *text, unsigned length) {
-    typegrantext *t = &ptr->cinfo.granstuff.textstuff;
-    char *p = NULL;
-
-    if (length > GRANTEXTLENGTH)
-        gerror("crumtextset: text crum too long\n");
-    crumtextrelease(ptr);
-    if (length == 0)
-        return;
-    if (!(p = slabtakeextra(ptr, length))) {
-        crumaccount(length);
-        if (!(p = malloc(length)))
-            gerror("crumtextset: out of memory\n");
-    }
-    movmem(text, p, length);
-    t->textstring = p;
-    t->textlength = length;
-}
-
-/* Append the length bytes at text to ptr's text (which then has its own
-   allocation). */
-void crumtextappend(typecbc *ptr, const char *text, unsigned length) {
-    typegrantext *t = &ptr->cinfo.granstuff.textstuff;
-    unsigned old = t->textlength;
-    char *p;
-
-    if (length == 0)
-        return;
-    if (old + length > GRANTEXTLENGTH)
-        gerror("crumtextappend: text crum too long\n");
-    crumaccount(old + length);
-    if (!(p = malloc(old + length)))
-        gerror("crumtextappend: out of memory\n");
-    movmem(t->textstring, p, old);
-    movmem(text, p + old, length);
-    crumtextrelease(ptr);
-    t->textstring = p;
-    t->textlength = old + length;
 }
 
 /*
@@ -800,10 +743,7 @@ void freecrum(typecorecrum *ptr) {
     ptr->nextcrum->prevcrum = ptr->prevcrum;
     ptr->prevcrum->nextcrum = ptr->nextcrum;
     if (ptr->height == 0 && ptr->cenftype == GRAN &&
-        ((typecbc *)ptr)->cinfo.infotype == GRANTEXT) /* its text goes with it */
-        crumtextrelease((typecbc *)ptr);
-    else if (ptr->height == 0 && ptr->cenftype == GRAN &&
-             ((typecbc *)ptr)->cinfo.infotype == GRANORGL) /* and its apex record */
+        ((typecbc *)ptr)->cinfo.infotype == GRANORGL) /* and its apex record */
         crumapexrelease((typecbc *)ptr);
     --crumnumber;
     efree((char *)ptr);

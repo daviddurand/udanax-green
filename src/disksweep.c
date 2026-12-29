@@ -26,6 +26,7 @@
  */
 #include "crum.h"
 #include "coredisk.h"
+#include "segment.h"
 
 static INT nreached;
 static bool descendorgls;             /* follow orgl crums into their POOMs */
@@ -109,14 +110,12 @@ static void sweepnode(typepackreader r, const typeblockowner *owner, const tumbl
         }
         else if (enftype == GRAN) {
             info = packedhumber(&r, "node (infotype)");
-            if (info == GRANTEXT) {
+            if (info == GRANTEXT) { /* an extent (TODO 43) */
+                int64_t a = packedhumber64(&r, "node (stream address)");
                 INT len = packedhumber(&r, "node (text length)");
 
-                if (len > GRANTEXTLENGTH)
-                    packedcorrupt("node (text length)", "out of range");
-                if (len > r.end - r.p)
-                    packedcorrupt("node (text)", "past the end");
-                r.p += len;
+                if (!segextentvalid(a, len))
+                    packedcorrupt("node (text extent)", "beyond what the segments hold");
             }
             else if (info == GRANORGL) {
                 son = sweepapex(&r, &node); /* its POOM's apex */
