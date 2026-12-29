@@ -76,7 +76,8 @@ void prologuecontextnd(typecontext *ptr, typedsp *grasp, typedsp *reach);
 INT index2itemid(INT index, typecontext *context);
 bool context2vstuff(typetask *taskptr, typecontext *context, typeispan *ispanptr,
                     typevstuffset *vstuffsetptr);
-void context2vtext(typecontext *context, typeispan *ispanptr, typevstuffset vstuffset);
+void context2vtext(typetask *taskptr, typecontext *context, typeispan *ispanptr,
+                   typevstuffset vstuffset);
 
 /* corediskin.c */
 void initkluge(typecuc **granfptr, typecuc **spanfptr);

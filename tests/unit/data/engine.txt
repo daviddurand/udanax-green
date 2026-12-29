@@ -8,7 +8,8 @@
 # own child process in a fresh empty directory; every step is a case;
 # prefixes "xfail REF", "w32"/"w64"; "abort" after the arguments means the
 # step must abort(), with the message that follows it, if any.  Strings cannot contain blanks: write \s for a space, \n
-# for a newline, \\ for a backslash, \xHH for the byte HH (any byte).
+# for a newline, \\ for a backslash, \xHH for the byte HH (any byte),
+# \*N:X for the byte X repeated N times (long texts).
 # Tumblers as in tumbler.txt.
 #
 # OPERATIONS
@@ -1080,4 +1081,33 @@ scenario fanout-granfilade-leaves
     febe 35~0.1.1.0.1.0.38~1~1~|5~1~v~0.1.1.0.1.0.38~1~0.1.1~1.6~ 35~0.1.1.0.1.0.38~5~1~t6~text38
     febe 35~0.1.1.0.1.0.39~1~1~|5~1~v~0.1.1.0.1.0.39~1~0.1.1~1.6~ 35~0.1.1.0.1.0.39~5~1~t6~text39
     febe 35~0.1.1.0.1.0.40~1~1~|5~1~v~0.1.1.0.1.0.40~1~0.1.1~1.6~ 35~0.1.1.0.1.0.40~5~1~t6~text40
+end
+
+# A text item may be longer than a text crum holds (TODO 43; the limit was
+# GRANTEXTLENGTH, 1,821 bytes at 2 KB blocks): it is stored in pieces and
+# retrieved whole, or any part of it, also across the pieces and after a
+# restart.  Only its request bounds it.
+scenario long-text-items
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t5000~A\*4998:xB 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5000~ 5~1~t5000~A\*4998:xB
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~ 5~1~t1~A
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1819~1.6~ 5~1~t6~xxxxxx
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.4999~1.2~ 5~1~t2~xB
+    febe 0~0.1.1.0.1.0.1~0.1.2501~1~t4000~C\*3998:yD 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.2499~1.4004~ 5~1~t4004~xxC\*3998:yDxx
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.9000~ 5~1~t9000~A\*2499:xC\*3998:yD\*2499:xB
+end
+# A text of a million bytes, in a request of nearly the most a request may
+# be (MAXREQUESTSIZE, 1 MiB).
+scenario text-item-of-a-megabyte
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1000000~A\*999998:zB 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.999998~1.4~ 5~1~t3~zzB
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1000000~ 5~1~t1000000~A\*999998:zB
 end

@@ -89,16 +89,12 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     if (!findisatoinsertgr((typecuc *)fullcrumptr, hintptr, &lsa))
         return (FALSE);
     movetumbler(&lsa, &spanorigin);
-    /* Fixed: the length was not checked against GRANTEXTLENGTH, so a longer
-     * one overran the stack-allocated locinfo.textstring.  Both front ends
-     * limit text items to GRANTEXTLENGTH, so a longer one here is an
-     * internal error. */
     /* The text's I-addresses, doc.0.1.N on, need digits up to XU_INT_MAX
        (tumblerincrement() below would only stop at the tdigit's wrap). */
     room = XU_INT_MAX - lastdigitintumbler(&lsa);
     for (t = textset; t; t = t->next) {
-        if (t->length < 0 || t->length > GRANTEXTLENGTH)
-            gerror("inserttextgr: a text item longer than GRANTEXTLENGTH\n");
+        if (t->length < 0)
+            gerror("inserttextgr: a text item of negative length\n");
         if (t->length > room)
             /* failure: any request */
             xu_fail(XU_EOVERFLOW,
@@ -107,12 +103,19 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
         room -= t->length;
     }
     (void)xu_changephase(); /* the checks are done; now insert */
+    /* A text item may be longer than a text crum holds (GRANTEXTLENGTH):
+       it goes in in pieces, each into the crum before it or a new one. */
     for (; textset; textset = textset->next) {
-        locinfo.infotype = GRANTEXT;
-        locinfo.granstuff.textstuff.textlength = (unsigned)textset->length;
-        locinfo.granstuff.textstuff.textstring = textset->string; /* borrowed */
-        insertseq((typecuc *)fullcrumptr, &lsa, &locinfo);
-        tumblerincrement(&lsa, 0, textset->length, &lsa);
+        INT done, n;
+
+        for (done = 0; done < textset->length; done += n) {
+            n = min(textset->length - done, (INT)GRANTEXTLENGTH);
+            locinfo.infotype = GRANTEXT;
+            locinfo.granstuff.textstuff.textlength = (unsigned)n;            /* <= GRANTEXTLENGTH */
+            locinfo.granstuff.textstuff.textstring = textset->string + done; /* borrowed */
+            insertseq((typecuc *)fullcrumptr, &lsa, &locinfo);
+            tumblerincrement(&lsa, 0, n, &lsa);
+        }
     }
     ispanptr = (typeispan *)taskalloc(taskptr, sizeof(typeispan));
     ispanptr->itemid = ISPANID;

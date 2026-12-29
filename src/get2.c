@@ -313,8 +313,29 @@ bool gettextset(typetask *taskptr, typetextset *textsetptr) {
     return (TRUE);
 }
 
+/* A line of any length from taskptr->inp, in task memory (NUL-terminated);
+   NULL at the end of the input. */
+static char *getline_task(typetask *taskptr) {
+    INT cap = 256, len = 0;
+    char *buf = taskalloc(taskptr, cap), *bigger;
+
+    for (;;) {
+        if (!fgets(buf + len, (int)(cap - len), taskptr->inp))
+            return len ? buf : NULL;
+        len += (INT)strlen(buf + len);
+        if (len > 0 && buf[len - 1] == '\n')
+            return buf;
+        if (len < cap - 1) /* the end of the input without a newline */
+            return buf;
+        bigger = taskalloc(taskptr, 2 * cap); /* the old one is freed with the task */
+        memcpy(bigger, buf, (size_t)len + 1);
+        buf = bigger;
+        cap *= 2;
+    }
+}
+
 bool gettext(typetask *taskptr, typetext *textptr) {
-    if (!fgets(textptr->string, GRANTEXTLENGTH, taskptr->inp)) {
+    if (!(textptr->string = getline_task(taskptr))) {
         textptr->length = 0;
         return (FALSE);
     }

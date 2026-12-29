@@ -41,7 +41,7 @@ scenario INSERT
     # failures
     feberaw 29:0~0.1.1.0.1.0.9~0.1.1~1~t2~ab 59:?5~not\spermitted:\sdocument\s1.1.0.1.0.9\snot\sopen\sfor\swriting
     w32 feberaw 38:0~0.1.1.0.1.0.1~0.1.2147483647~1~t2~ab 60:?2~tumbler\soverflow:\san\sinsertion\spast\sV-position\s2147483647
-    feberaw 33:0~0.1.1.0.1.0.1~0.1.1~1~t100000~x 88:?3~limit\sexceeded:\stext\sset,\sitem\s1:\sa\stext\sof\s100000\sbytes,\smore\sthan\sa\stext\sitem\sholds
+    feberaw 33:0~0.1.1.0.1.0.1~0.1.1~1~t100000~x 94:?1~bad\sargument:\stext\sset,\sitem\s1:\sa\stext\sof\s100000\sbytes,\slonger\sthan\sthe\srest\sof\sthe\srequest
 end
 
 scenario RETRIEVEDOCVSPANSET

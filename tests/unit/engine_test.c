@@ -45,6 +45,10 @@ static int hexdigit(char c) {
    and \ before any other character that character.  Decodes S up to its
    end or an unescaped STOP character ('\0' for none) into BUF, sets *ENDP
    (if not NULL) to where it stopped, and returns the decoded length. */
+/* The most bytes of requests or replies a febe case handles (\\*N:X makes
+   long texts). */
+#define FEBEBUF (1 << 21)
+
 static size_t unescapeto(const char *s, char stop, char *buf, size_t size, const char **endp) {
     size_t n = 0;
     int hi, lo;
@@ -54,7 +58,18 @@ static size_t unescapeto(const char *s, char stop, char *buf, size_t size, const
             buf[n++] = *s;
             continue;
         }
-        ++s; /* the escaped character, not NUL */
+        ++s;                                             /* the escaped character, not NUL */
+        if (*s == '*' && isdigit((unsigned char)s[1])) { /* \*N:X -- X, N times */
+            char *colon;
+            unsigned long count = strtoul(s + 1, &colon, 10);
+
+            if (*colon == ':' && colon[1]) {
+                for (; count > 0 && n + 1 < size; --count)
+                    buf[n++] = colon[1];
+                s = colon + 1;
+                continue;
+            }
+        }
         if (*s == 'x' && (hi = hexdigit(s[1])) >= 0 && (lo = hexdigit(s[2])) >= 0) {
             buf[n++] = (char)(hi * 16 + lo); /* a byte, 0 .. 255 */
             s += 2;
@@ -203,14 +218,14 @@ static bool op_vtext(char **in, char **out) {
     c->contextinfo.granbottomcruminfo.granstuff.textstuff.textlength = (unsigned)len;
     t = malloc(sizeof(*t));
     memset(t, 0, sizeof(*t));
-    context2vtext(c, &ispan, (typevstuffset)t);
+    context2vtext(&task, c, &ispan, (typevstuffset)t);
     if (!strcmp(out[0], "none")) {
         ok = t->length == 0;
         if (!ok)
             tl_fail("context2vtext: got %" XU_PRId " bytes \"%.*s\", expected none", t->length,
                     (int)(t->length > 0 && t->length < 100 ? t->length : 0), t->string);
     }
-    else if (t->length < 0 || t->length > GRANTEXTLENGTH) {
+    else if (t->length < 0 || t->length > (INT)len) {
         tl_fail("context2vtext: length %" XU_PRId, t->length);
         ok = FALSE;
     }
@@ -305,7 +320,7 @@ static bool op_init(char **in, char **out) {
 /* Build the FEBE input for REQUESTS: requests separated by '|' (a literal
    '|' is written \|), each unescaped and sent as "LENGTH:request". */
 static size_t framerequests(const char *requests, char *buf, size_t size) {
-    char body[16384];
+    static char body[FEBEBUF];
     size_t n = 0, len;
     const char *s = requests;
 
@@ -373,7 +388,8 @@ static long unframereplies(const char *got, size_t gotlen, char *buf, size_t siz
    compares the output as it is, framing and messages included, to test the
    framing itself. */
 static bool runfebe(char **in, char **out, bool raw) {
-    char req[16384], expect[16384], unframed[16384], *got = NULL;
+    static char req[FEBEBUF], expect[FEBEBUF], unframed[FEBEBUF];
+    char *got = NULL;
     size_t reqlen, explen, gotlen = 0;
     long len;
     long pos;
