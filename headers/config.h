@@ -18,12 +18,16 @@
  *       ADDRESS_BITS variable adds the matching -m32/-m64 flag.
  *
  *   Word size (XU_WORD_BITS)
- *       The width of INT, the engine's general-purpose integer.  INT is used
- *       for counts, disk block numbers, tumbler digits (tdigit), etc.  The
- *       historical value is 32.  Define XU_WORD_BITS as 32 or 64 on the
- *       command line (the Makefile's WORD_BITS variable does this) to choose.
- *       If it is not defined it defaults to 32, which keeps the in-memory
- *       layout of tumblers the same as on the original 32-bit machines.
+ *       The width of INT, the engine's general-purpose integer, and of a
+ *       tumbler digit (tdigit): INT is used for counts, disk block numbers,
+ *       tumbler digits, etc.  64 (the default) is the ordinary build; 32 is
+ *       the small build, which keeps the historical 32-bit INT and digits
+ *       for less crum memory, with digits, widths and block numbers below
+ *       2^31.  The two write the same encodings, but a file of the
+ *       ordinary build may hold values the small one cannot, so the slot
+ *       records the digit width and each opens only its own (docs/storage.md
+ *       2.1 and 2.3).  Define XU_WORD_BITS as 32 or 64 on the command line (the
+ *       Makefile's WORD_BITS variable does this) to choose.
  *
  * Any combination of the two is accepted (32/32, 32-bit words on a 64-bit
  * address machine, 64/64, ...).
@@ -33,9 +37,9 @@
  *       displacements longer than this are an overflow error.  Default 16
  *       (the original was 11, which a link in a version of a version
  *       already exceeds); 11 to 32.  It sets the size of every tumbler in
- *       memory (about 12 + 4 * NPLACES bytes with 32-bit words) and of the
- *       tumbler fields in enf.enf, so a file written with one value cannot
- *       be read with another.  The Makefile's PLACES variable sets it.
+ *       memory (16 + 8 * NPLACES bytes with 64-bit words, about 12 + 4 *
+ *       NPLACES with 32-bit ones) and of the tumbler fields in enf.enf, so
+ *       a file written with one value cannot be read with another.  The Makefile's PLACES variable sets it.
  *
  * The types defined here:
  *
@@ -79,11 +83,11 @@ typedef intptr_t xu_intptr;
 typedef uintptr_t xu_uintptr;
 
 /* ------------------------------------------------------------------ */
-/* Word size: selected by XU_WORD_BITS (default 32).                  */
+/* Word size: selected by XU_WORD_BITS (default 64).                  */
 /* ------------------------------------------------------------------ */
 
 #ifndef XU_WORD_BITS
-#define XU_WORD_BITS 32
+#define XU_WORD_BITS 64
 #endif
 
 #if XU_WORD_BITS == 32
