@@ -1,7 +1,8 @@
 # Storage: the disk file and crum memory
 
 This document is for a programmer who is about to work on the disk store
-(`enf.enf`) or on crum memory.  It describes how storage works, with
+(`enf.enf` and the segment files that hold the content) or on crum
+memory.  It describes how storage works, with
 short notes on why it is that way (section 3).  How it got there -- the
 designs it replaced, the migration, the measurements of each step -- is in
 `docs/history/storage.md`; planned work is in `docs/TODO.md` and
@@ -18,8 +19,8 @@ tumbler places) unless stated otherwise.
 
 * **Crum** -- a node of an enfilade (a B-tree-like tree, see
   `docs/algorithms.md`).  An *upper crum* (`typecuc`) has sons; a *bottom
-  crum* (`typecbc`, `type2dcbc`) holds data: text or an orgl pointer in
-  the granfilade, a mapping entry in a POOM or the spanfilade.
+  crum* (`typecbc`, `type2dcbc`) holds data: a text extent or an orgl
+  pointer in the granfilade, a mapping entry in a POOM or the spanfilade.
 * **Apex** (*fullcrum*) -- the root crum of an enfilade.
 * **Orgl** -- the POOM of one document, link, account or node, hanging
   from a bottom crum of the granfilade (`typegranorgl`), which holds its
@@ -45,6 +46,15 @@ tumbler places) unless stated otherwise.
   stores values up to `XU_INT_MAX`.
 * **Checkpoint** -- a consistent state of the whole store, named by one of
   the two checkpoint slots at the start of the file.
+* **Segment** -- a file of content beside `enf.enf` (section 2.12): the
+  bytes of the text inserted, in the order they came.  One, the **active**
+  segment, takes the appends; a full one is **sealed** and never changes.
+* **Stream address** (`typestreamaddr`, 64 bits in every build) -- where a
+  byte of content is: its segment's number times 2^32 (the store's
+  segment size) plus its offset in the segment.
+* **Extent** -- what a granfilade text crum holds: the stream address of
+  its first byte and its length.  The bytes are in a segment, never in a
+  node or in crum memory.
 
 ## 2. How storage works
 
@@ -59,10 +69,11 @@ The storage-related settings are `memory.crum_budget` (default 128,000,000
 bytes), `memory.crum_low_water` (default 98) and `memory.crum_max`
 (default 0, no limit); see section 2.8.  Two settings are for benchmarks
 (section 2.11): `disk.unsafe_nosync` skips the syncs of each checkpoint,
-and `stats.file` writes per-request counters.  Two are for tests:
-`test.max_sons` also splits a crum with more sons than that, and
+and `stats.file` writes per-request counters.  Three are for tests:
+`test.max_sons` also splits a crum with more sons than that,
 `test.inline_bytes` lowers the size up to which a POOM's apex node is
-inline (section 2.4).
+inline (section 2.4), and `test.segment_shift` makes a new store's
+segments smaller than 4 GiB (section 2.12).
 
 Settings that change the format of `enf.enf` are compile-time, so that a
 file can never be opened by a build that would misread it:
@@ -108,13 +119,16 @@ when the disk format changes).
 | Blocks | Contents |
 |---|---|
 | 0, 1 | checkpoint slots (`typecheckpointslot`, `headers/coredisk.h`) |
-| 2 .. (`FIRSTDATABLOCK`) | one node per block, and the blocks of the space map |
+| 2 .. (`FIRSTDATABLOCK`) | one node per block, and the blocks of the space map and of the segment table |
 
-Format 9 has no fixed area besides the slots.  The slot names the root of
+Beside `enf.enf`, the directory `enf.seg/` holds the segment files
+(section 2.12).
+
+Format 10 has no fixed area besides the slots.  The slot names the root of
 the space map (section 2.7), a tree of map blocks (`typespacemapblock`)
 with a bit for each block that holds a node.  Every block below the
 slot's high-water mark that the map does not list, and that is not a map
-block, is free.  Free blocks at the end of the file are cut off after
+block or a block of the segment table (section 2.12), is free.  Free blocks at the end of the file are cut off after
 each checkpoint (`trimfile()`, section 2.7).
 
 The apexes of the granfilade and the spanfilade are recorded in the slot
@@ -124,13 +138,15 @@ POOM's apex node there too (section 2.4).
 ### 2.3 Checkpoint slots
 
 A slot is a whole block of little-endian fields (section 2.1): a magic
-number (`ENFMAGIC`, "XUG1"), the format (`ENFFORMAT` = 9), a 64-bit
+number (`ENFMAGIC`, "XUG1"), the format (`ENFFORMAT` = 10), a 64-bit
 sequence number, the block size, the number of tumbler places, the
 high-water mark and the space map's root block (signed 64-bit), the
 map's level and geometry (section 2.7), the number of bytes of root
-records, the digit width (`XU_WORD_BITS`: 64, or 32 for the small build)
-and an FNV-1a checksum of the fixed fields and the records -- 56 bytes
-(`slotchecksum()` in
+records, the digit width (`XU_WORD_BITS`: 64, or 32 for the small build),
+the active segment and its committed length (signed 64-bit), the
+segments' shift (32) and the segment table's level and root block
+(section 2.12), and an FNV-1a checksum of the fixed fields and the
+records -- 84 bytes (`slotchecksum()` in
 `src/diskalloc.c`); then the apex records of the granfilade and the
 spanfilade (`packroot()`: a byte, 0 if there is none yet, else 1 and the
 record as `hputapex()` packs it).  With very long tumblers and small
@@ -169,8 +185,8 @@ crum, packed by `packnode()` (`src/corediskout.c`):
         cdsp          one packed tumbler per dimension (1 for GRAN, 2 otherwise)
         cwid          likewise
         upper son:    the block of its sons (a humber)
-        bottom son:   GRAN: infotype, then text length and bytes,
-                            or the orgl's apex record
+        bottom son:   GRAN: infotype, then the extent (stream address
+                            and length, humbers), or the orgl's apex record
                       POOM/SPAN: the homedoc tumbler
 
 The rest of the block is zero.  A disk pointer is the block number; a
@@ -220,9 +236,9 @@ Limits: a node must fit any block, whatever the length of its owner:
 `MAXNODEBYTES` = 1,885 bytes (the block less the longest owner,
 `MAXBLOCKOWNERBYTES` = 163 with 16 tumbler places: a humber takes at most
 `MAXPACKEDHUMBER` = 9 bytes, a packed tumbler at most `MAXPACKEDTUMBLER` =
-162).  A text crum of `GRANTEXTLENGTH` bytes (1,821, derived from the
-largest node, so it grows with the block size) must fit alone.  These are
-worst-case bounds: a value below 2^31 takes the same humber as with 32-bit
+162).  A text crum is its tumblers and an extent of at most 19 bytes,
+whatever the length of its text (section 2.12), so the block size limits
+no text.  These are worst-case bounds: a value below 2^31 takes the same humber as with 32-bit
 digits, so typical nodes do not grow.
 
 **The fan-out is by bytes** (`headers/diskformat.h`; how the trees are
@@ -468,22 +484,21 @@ Crum memory comes in **slabs** (`ealloc()` / `efree()` in
 crums, each preceded by a `HEADER` that names its slab, and the slab
 counts the crums in it not yet freed; the last one freed frees the slab.
 `inloaf()` (`varunpackloaf()`) reads a node's sons into one slab sized for
-them (`slabopen()`, `slabclose()`): the crums at its front, their text and
-apex records after them, so freeing a node that is as it was read -- what
+them (`slabopen()`, `slabclose()`): the crums at its front, their apex
+records and inline nodes after them, so freeing a node that is as it was read -- what
 the reaper does -- is one `free()`.  Crums that move to another node (a
 split, a merge) keep their slab alive; crums made otherwise are on their
 own (a `malloc()` block whose `HEADER` names no slab but its size), and so
-is what a crum owns when the crum did not fit its node's slab.  A text
-crum's text (`typegrantext`) is a pointer to exactly its length -- in its
-node's slab, or its own allocation (`crumtextset()`, `crumtextappend()`);
-an orgl crum's apex record (`crumapexrecord()`) likewise, and an inline
-apex node in it (`crumapexsetinline()`; when the leaf's slab has no room
-left, its own allocation).  Built with AddressSanitizer every crum is on
+is what a crum owns when the crum did not fit its node's slab: an orgl
+crum's apex record (`crumapexrecord()`), and an inline apex node in it
+(`crumapexsetinline()`; when the leaf's slab has no room left, its own
+allocation).  A text crum owns nothing: it holds an extent (section
+2.12), and its text is never in crum memory.  Built with AddressSanitizer every crum is on
 its own, so ASan sees each one freed.  Request-scoped memory (`talloc()`
 in `src/task.c`) is plain `malloc()` and is not counted.
 
 `crumbytesinuse` counts the slabs (whole, while any crum in them lives)
-and the texts and apex records outside them.  During a request it only
+and the apex records and inline nodes outside them.  During a request it only
 grows: `ealloc()` never reaps, and beyond `memory.crum_max` (if set) the
 request fails with `xu_fail(XU_ELIMIT)` -- an abort once the request has
 changed something, which the per-request checkpoint makes safe.  After
@@ -565,14 +580,16 @@ two apexes from the records in the checkpoint slot.
 
 Every field is read through a reader that knows where the node ends
 (`typepackreader`, `headers/common.h`: the end of the block, or of the
-inline node; `packedhumber()` and `packedtumbler()`, `src/tumbleari.c`).
+inline node; `packedhumber()`, `packedhumber64()` and `packedtumbler()`,
+`src/tumbleari.c`).
 A field that is not a humber `humberput()` writes, runs past the end or
 is out of range -- a tumbler length that does not cover its exponent or
 exceeds `MAXPACKEDTUMBLER`, a digit past its tumbler's length, more than
 `NPLACES` digits, an exponent beyond `SHRT_MAX`, a son count beyond
 `MAXSONSINLOAF`, a height or enftype that does not match the father, an
-unknown infotype, a text length beyond `GRANTEXTLENGTH`, a son block that
-is a checkpoint slot -- means a corrupt `enf.enf`: a `gerror()` that names
+unknown infotype, an extent that names bytes no segment holds
+(`segextentvalid()`, section 2.12), a son block that is a checkpoint slot
+-- means a corrupt `enf.enf`: a `gerror()` that names
 the field, e.g. "enf.enf: a corrupt node (son count): not a humber".  The
 apex records in the checkpoint slot, the block owners, the sweep and
 `releaseorphans()` (section 2.7) read with the same readers.
@@ -591,7 +608,9 @@ its reply collected in memory (`docs/protocol.md` section 2), and then:
    is modified (`enfiladesmodified()`): `ivemodified()` marks every crum
    up to its apex, and a POOM apex's father is its orgl crum in the
    granfilade -- makes a checkpoint (`requestcheckpoint()` ->
-   `checkpointenfilades()`); only then does it write the reply to the
+   `checkpointenfilades()`: the appended content first, section 2.12,
+   then the nodes, the space map, the segment table and the slot); only
+   then does it write the reply to the
    client stream, so a reply means the change is durable;
 2. releases the orgls the request pinned;
 3. frees crum memory down to the budget (`reaptobudget()`, section 2.8),
@@ -621,8 +640,9 @@ things aborts; the restart opens the last checkpoint.
 
 **Cost**: the two full syncs of each changing request (7 to 12 ms on the
 development machine, macOS on APFS with `F_FULLFSYNC`; measured
-2026-12-25) are nearly all of its wall time; without them a checkpoint
-writes 6 to 8 blocks (section 2.11).  The request log
+2026-12-25), and an insert's sync of its segment, are nearly all of its
+wall time; without them a checkpoint writes 4 to 6 blocks (section
+2.11).  The request log
 (TODO 4, `docs/design/protocol-2.md`) is to make checkpoints rare.
 
 ### 2.11 Production-size benchmarks
@@ -665,7 +685,8 @@ of 8 KB (16.4 MB of text), each with versions (one per ten documents,
 each edited a little) and as many links as documents (from 20 characters
 of one document to 20 of another).  A `load` session creates them (text
 in inserts of 800 characters); then each workload runs in its own backend
-on a copy of the loaded `enf.enf`, so it starts with a cold cache: `edit`
+on a copy of the loaded `enf.enf` and its segments, so it starts with a
+cold cache: `edit`
 (5 requests per document on documents chosen with a Zipf distribution,
 s = 1.1: half inserts of 40 characters, deletes, rearranges, copies and
 retrievals), `read-hot` (10 retrievals of 200 characters per document,
@@ -675,64 +696,132 @@ each version with its original).  `long` is one document and 8,000 inserts
 of 40 characters at random places, each retrieved.  Every reply is
 checked.
 
-**The current figures** (2026-12-29, commit 89e6b5f; macOS on Apple
-silicon, APFS; the ordinary build -- 64-bit words and digits --
-`DEBUG=none CHECK=none`, 2 KB blocks, low-water mark 98; `tools/bench.py
-run --sizes small,medium,long --budgets 3,64 --blocks 2048`, and the same
-with `--word-bits 32` for the small build):
+**The current figures** (2026-12-29, commit 29b2355; macOS on Apple
+silicon, APFS; the ordinary build, `DEBUG=none CHECK=none`, 2 KB blocks,
+low-water mark 98; `tools/bench.py run --sizes small,medium,long
+--budgets 3,64,128 --blocks 2048`, and with `--word-bits 32 --budgets 3,64`
+for the small build).  With 128 MB, the default budget, every figure is
+that of 64 MB: nothing is reaped.
 
-| workload | budget | requests | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB |
-|---|---|---|---|---|---|---|---|---|---|---|
-| medium load | 64 MB | 35,201 | 3.9 | 0 | 0.29 | 0 | 6.2 | 52.9 | 63.9 | 21.2 |
-| medium edit | 64 MB | 11,294 | 1.7 | 0 | 0.36 | 2,447 | 6.6 | 37.6 | 47.4 | 22.0 |
-| medium read-hot | 64 MB | 21,626 | 0.7 | 0 | 0.03 | 5,343 | -- | 28.7 | 36.9 | 21.2 |
-| medium read-cold | 64 MB | 22,001 | 0.7 | 0 | 0.03 | 9,395 | -- | 41.2 | 51.8 | 21.2 |
-| medium links | 64 MB | 6,121 | 0.2 | 0 | 0.04 | 3,777 | -- | 36.2 | 45.3 | 21.2 |
-| long | 64 MB | 16,003 | 1.9 | 0 | 0.34 | 0 | 7.1 | 13.3 | 19.2 | 1.1 |
-| medium load | 3 MB | 35,201 | 3.9 | 3,055 (0.0 ms) | 0.28 | 9,229 | 6.2 | 3.2 | 13.6 | 21.2 |
-| medium edit | 3 MB | 11,294 | 1.7 | 5,955 (0.1 ms) | 0.36 | 19,376 | 6.5 | 4.5 | 12.6 | 22.2 |
-| medium read-cold | 3 MB | 22,001 | 0.9 | 9,317 (0.1 ms) | 0.05 | 48,692 | -- | 3.2 | 11.1 | 21.2 |
-| long | 3 MB | 16,003 | 2.0 | 4,253 (0.1 ms) | 0.41 | 75,616 | 7.3 | 5.4 | 21.6 | 2.5 |
+| workload | budget | requests | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB | segments MB |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| medium load | 64 MB | 35,201 | 3.3 | 0 | 0.24 | 0 | 4.1 | 24.0 | 31.2 | 1.2 | 16.4 |
+| medium edit | 64 MB | 11,294 | 1.5 | 0 | 0.38 | 453 | 6.2 | 31.7 | 40.4 | 2.1 | 16.6 |
+| medium read-hot | 64 MB | 21,626 | 0.4 | 0 | 0.03 | 331 | -- | 12.0 | 17.2 | 1.2 | 16.4 |
+| medium read-cold | 64 MB | 22,001 | 0.4 | 0 | 0.03 | 331 | -- | 12.7 | 18.2 | 1.2 | 16.4 |
+| medium links | 64 MB | 6,121 | 0.1 | 0 | 0.04 | 574 | -- | 24.0 | 31.0 | 1.2 | 16.4 |
+| long | 64 MB | 16,003 | 2.0 | 0 | 0.42 | 0 | 4.8 | 12.7 | 18.4 | 0.7 | 0.3 |
+| medium load | 3 MB | 35,201 | 3.3 | 1,934 (0.1 ms) | 0.24 | 1,390 | 4.1 | 4.1 | 23.7 | 1.2 | 16.4 |
+| medium edit | 3 MB | 11,294 | 1.5 | 4,838 (0.1 ms) | 0.38 | 7,918 | 6.1 | 4.6 | 17.5 | 2.3 | 16.6 |
+| medium read-cold | 3 MB | 22,001 | 0.5 | 4,557 (0.0 ms) | 0.03 | 3,526 | -- | 3.0 | 11.1 | 1.2 | 16.4 |
+| long | 3 MB | 16,003 | 2.1 | 4,188 (0.2 ms) | 0.50 | 64,929 | 4.9 | 5.1 | 26.2 | 2.1 | 0.3 |
 
 The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
-38.9 MB (medium load), 24.9 (edit), 21.6 (read-hot), 32.5 (read-cold),
-24.6 (links), 8.1 (long); block reads with 3 MB 17,664 (medium edit),
-46,764 (read-cold), 42,430 (long), and the long session's `enf.enf` 1.7
-MB; CPU time, writes and the size of `enf.enf` otherwise the same.
+14.6 MB (medium load), 19.3 (edit), 7.3 (read-hot), 7.7 (read-cold), 14.6
+(links), 7.6 (long); block reads with 3 MB 6,697 (medium edit), 2,765
+(read-cold), 32,733 (long).
 
-* **At 64 MB nothing is reaped**: the medium database takes 29 to 53 MB
-  of crums.  The default budget is 128 MB (decided 2026-12-29), so that it
-  keeps room for twice that in the ordinary build.  64-bit digits make a tumbler 144 bytes instead of
-  80, and every crum holds four, so crum memory is 26 to 64% larger than
-  in the small build (22 to 39 MB) -- the text in the granfilade's crums,
-  which does not grow, keeps it below the 60 to 70% of the crums
-  themselves.  With 3 MB every workload reaps, at most 0.1 ms at a time,
-  and reads several times as many blocks.
-* **Larger crums cost reads at a small budget**: 10% more block reads in
-  the medium edits than the small build, 78% more in the long session,
-  whose POOM, reaped and read back, has leaves of 13 sons on average
-  instead of 25 (48 with 64 MB), and whose `enf.enf` ends 2.5 MB instead of
-  1.7.
-* **`enf.enf`** after the medium load is 1.29 times the text (21.2 MB for
-  16.4 MB) in both builds -- values below 2^31 keep their humbers -- and
-  about the same after the edits: every block holds a live node or a page
-  of the space map but for a few free ones (7 to 16 at the end of a
-  session).
-* **Writes**: a checkpoint writes 6 to 8 blocks (the path of each modified
-  tree, the changed map pages and the slot), 13 to 17 KB, in 4 to 7 runs
-  of consecutive block numbers (section 2.6) -- as many as with 32-bit
-  digits, since an unassigned pointer counts 5 bytes, not 9 (section 2.4).
+* **The content is in the segments**: 16.4 MB of text after the medium
+  load, the text itself, and `enf.enf` holds only the trees, 1.2 MB -- it
+  was 21.2 MB with the text in the granfilade.  A granfilade leaf holds
+  about 20 extents and orgl crums instead of one or two text crums of up
+  to 1,821 bytes, so the granfilade is a tenth of what it was, and the
+  reads are of the trees, not of text: 331 block reads for 22,000
+  retrievals, five to thirty times fewer than with the text in the nodes.
+* **Crum memory** is the trees, chiefly the POOMs: 12 to 32 MB in the
+  ordinary build (they took 29 to 53 MB with the text), 7 to 19 MB in the
+  small one.  So nothing is reaped at 64 MB; with 3 MB every workload
+  reaps, at most 0.2 ms at a time.  The long session is one document whose
+  POOM of 16,000 pieces is all its memory: unchanged by content in the
+  segments, and with 3 MB it reads its POOM back again and again (64,929
+  blocks; 32,733 in the small build).
+* **Writes**: a checkpoint writes 4 to 6 blocks (the path of each modified
+  tree, the changed map pages and the slot), 8 to 12 KB, and appends the
+  inserted text to the active segment; a medium load that wrote 6.2 blocks
+  per checkpoint writes 4.1.
+* **`enf.enf`** after the edits is about twice as large as after the load
+  (2.1 MB): the edits' versions and links add POOMs and spanfilade entries;
+  the segments grow only by the text inserted.
 * **The trees**: the granfilade and spanfilade are 3 levels high (about
-  105 sons per upper granfilade node; 28 to 31 per upper and 33 to 41 per
-  leaf spanfilade node); the long session's POOM is 3 levels high with 41
-  to 48 sons per node, the medium documents' POOMs 1 to 3 (most inline in
-  their orgl crums).
-* **Peak RSS with a 3 MB budget** is 11 to 22 MB, several times crum
+  83 sons per upper granfilade node, 20 per leaf; 31 per upper and 34 per
+  leaf spanfilade node); the long session's POOM is 3 levels high, the
+  medium documents' POOMs 1 to 3 (most inline in their orgl crums).
+* **Peak RSS with a 3 MB budget** is 11 to 26 MB, several times crum
   memory: slabs of many sizes, freed and read back as the reaper churns,
   fragment the heap (`docs/NOTES.md`).
 * **The syncs** (measured 2026-12-25 with 1 KB blocks, `--sync`): the long
   session took 107 to 110 s of wall time instead of 7 to 8 s, and the
   small load 17 s instead of 0.2 s.
+
+### 2.12 Content in segment files
+
+All content -- the bytes of inserted text, which may be any bytes (UTF-8
+text or binary data alike: the byte is the atom) -- is outside the trees,
+in **segment files** in the directory `enf.seg/` beside `enf.enf`, named
+by a number in 16 hex digits (`src/segment.c`, `headers/segment.h`).  The
+granfilade still maps I-addresses to orgls and to content, but a text
+crum holds an **extent** (`typegrantext`): the stream address of its first
+byte and its length, two humbers in its node.  So no limit of a block
+bounds a text, a long text costs one crum, and crum memory never holds
+text.  The POOMs and the spanfilade do not change: neither holds content.
+
+**Stream addresses**: segment *n* holds the stream addresses from *n* *
+2^32 on (the shift, 32, is the store's, in the slot; a new store takes
+it from the setting `test.segment_shift`, which tests lower to fill
+segments quickly).  64 bits in both builds: they are not tumbler digits.
+The I-space is already an append-only stream -- a document's text
+I-addresses are allocated in order and never reused, and deleting text
+changes only POOMs -- so the stream is never rewritten for editing.
+
+**Appending**: `inserttextgr()` (`src/granf2.c`) appends each text item
+to the **active** segment at once, in its request's change phase
+(`segappend()`), past what the last checkpoint committed, and gives the
+granfilade its extent (`insertseq()`, `src/insert.c`).  An extent that
+continues the text crum before it both in I-space and in the stream
+widens that crum instead of adding one (`segcontinues()`), so a document
+typed in many requests is one extent, as long as no other document's text
+comes between in the stream.  A full segment is **sealed** -- it never
+changes again -- and the next number, in a new file, becomes the active
+segment; an item is split at the boundary, since an extent never spans
+segments.  A text item is bounded only by its request (`MAXREQUESTSIZE`,
+1 MiB; `docs/protocol.md`).
+
+**The segment table** maps each sealed segment to its file, the offset of
+its first byte in it and its length.  It is a copy-on-write radix tree of
+blocks in `enf.enf`, in the space map's block format (section 2.7):
+leaves of 63 records of 32 bytes (2 KB blocks), index blocks of up to 254
+children; the slot names its root and level.  A checkpoint rewrites only
+the leaves that changed and their paths, into new blocks, and frees the old
+ones once it is durable (`segtablewrite()`, `segtablecheckpointed()`);
+`CHECK_DISK` reads it back after each checkpoint (`checksegtable()`).  The
+active segment is not in the table -- its file is named by its number, its
+bytes start at 0, and the slot has its committed length -- so a store
+whose first segment is not full has no table, and the table changes only
+when a segment is sealed.  Its file and offset let a segment be moved,
+merged or compressed later by changing the table alone (TODO 44).
+
+**The checkpoint** (section 2.10) first makes the appends durable: it
+syncs every segment file with new bytes, then the directories of new
+files (`segsync()`), before the nodes, the map and the table that refer
+to them; then the slot records the active segment and its committed
+length (`segcheckpoint()`).  A plain `fsync()` serves for the segments:
+on macOS the `F_FULLFSYNC` of `enf.enf` that follows flushes the drive's
+cache for both.  A file leaving the cache of open segment files (eight)
+is synced before it is closed.
+
+**Opening** (`segopen()`) reads the table, checks every segment's file
+against it (a missing or short file means the store is damaged: stop),
+cuts the active segment to its committed length -- the appends of a
+request that did not commit -- and removes the segment files no
+checkpoint names (a segment started by such a request).  An extent read
+from a node must lie within a segment's bytes (`segextentvalid()`).
+
+**Reading**: `context2vtext()` reads an extent's bytes with `pread()`,
+through the operating system's page cache (`segread()`), into the
+request's memory.
+
+**Crash injection** (section 4): every append, sync of a segment file and
+sync of a directory is a crash point (`segwritehook()`, `segwritelimit`).
 
 ## 3. Why it is this way
 
@@ -828,6 +917,20 @@ crum into a block and back (`test.inline_bytes=60`; 4 and 3 writes, 8 and
    catches a granfilade and a spanfilade from different checkpoints;
 4. go on editing, reopen, and check again: a space map that disagrees
    with the blocks shows up here, when blocks in use are handed out again.
+
+The segment files have their own crash points (`segwritehook()`,
+section 2.12): every append, sync of a segment file and sync of a
+directory, cut by `segcrash N REQUEST` as `crash` cuts the writes to
+`enf.enf`.  `engine-crash.txt` cuts every one of them in a first insert
+into a new store (4 steps: the append, the file's sync, the syncs of
+`enf.seg/` and of the store's directory) and in an insert that seals a
+segment and starts the next (5: two appends, two files, the directory),
+and every write to `enf.enf` of the latter's checkpoint (the segment
+table's leaf among them); the store must open to the text before or
+after the request, with the uncommitted appends cut off and the new
+segment's file removed.  Opening's own steps -- cutting the active
+segment, removing orphans -- are repeated by the next opening if a crash
+interrupts them.
 
 When a change to the disk format changes the writes of a checkpoint,
 regenerate `engine-crash.txt` (`tools/testgen/gen_engine_crash.py`,

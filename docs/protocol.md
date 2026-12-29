@@ -69,7 +69,7 @@ not open for writing`).  The codes (`xu_status`, `headers/xuerror.h`):
 |---|---|---|
 | 1 | bad input: malformed request, invalid argument | a request that does not start with a number, the empty request `0:`, a number above `XU_INT_MAX`, a handler's `get*()` function that rejects the arguments (among them a tumbler of the wrong kind, below, OPEN's type or mode out of range, and address 0 where a document or link is looked up); a COPY or CREATELINK I-span whose width is zero or reaches across levels; a REARRANGE cut that is not a V-position in the first cut's subspace; a DELETEVSPAN of width 0 |
 | 2 | tumbler overflow: a result needs more than `NPLACES` digits, or a digit beyond `XU_INT_MAX` | a tumbler argument of more than `NPLACES` digits; a span whose end needs more than `NPLACES` digits (`spanarg()`); address arithmetic on the client's tumblers; a new address deeper than `NPLACES` digits; a new document of more than `NPLACES` - 3 digits, which would have no room for its content's addresses (CREATENEWDOCUMENT, CREATENEWVERSION, OPEN's copying modes; `createorglgr()`); an insertion that would put content past V-position `XU_INT_MAX` (INSERT, COPY, CREATELINK; `checkvroom()`, `src/do1.c`) |
-| 3 | limit: some other size or address-space limit | a text item longer than `GRANTEXTLENGTH`; `memory.crum_max` reached while a retrieval reads nodes from disk |
+| 3 | limit: some other size or address-space limit | `memory.crum_max` reached while a retrieval reads nodes from disk |
 | 4 | not found: no such document, link or account | a document, link or account that a request needs and that has no orgl in the granfilade (`requireorgl()`, `src/granf1.c`): a V-spec's document where the request needs no open (FINDDOCSCONTAINING, RETRIEVEENDSETS, the link searches, COPY's source, CREATELINK's endsets), CREATENEWVERSION's original, FOLLOWLINK's link, OPEN's document; the account of CREATENEWDOCUMENT |
 | 5 | not permitted: not open, not open for writing, not permitted | a document that a request needs open and the connection does not have open as needed -- for writing where it changes it (INSERT, COPY, REARRANGE, DELETEVSPAN, CREATELINK), for reading or writing where it reads (RETRIEVEV, RETRIEVEDOCVSPAN(SET), SHOWRELATIONOF2VERSIONS); this is checked before whether the document exists; CLOSE of a document the connection does not have open; OPEN with BERTMODEONLY that cannot be granted without a new version; a daemon connection's request before its login (`validrequest()`, section 2) |
 | 6 | unknown request | a request number that is not in the table (or is xumain's only) |
@@ -141,8 +141,10 @@ before they change anything.
 
 **Limits of the format.**  Numbers are bounded by `XU_INT_MAX`, which
 every value the backend stores can hold (humbers are 64 bits,
-`docs/storage.md` 2.4).  A text item holds at most `GRANTEXTLENGTH`
-bytes (`headers/diskformat.h`; TODO 43 removes the limit).  There are no request ids: replies
+`docs/storage.md` 2.4).  A text item is bounded only by its request
+(`MAXREQUESTSIZE`, 1 MiB; one longer than the rest of its request is bad
+input, code 1); retrieved text has no limit (`docs/storage.md` 2.12).
+There are no request ids: replies
 come in the order of the requests, one request at a time per connection.
 
 **The requests** (`headers/requests.h`; names, summaries and which front

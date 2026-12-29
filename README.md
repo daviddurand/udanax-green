@@ -85,9 +85,8 @@ unexpected results, add `KNOWN_BUGS_OK=1`:
 * **Block size** (`XU_BLOCKSIZE`, `headers/diskformat.h`, set by
   `BLOCKSIZE=512|1024|...`, a power of two, default 2048): the size of a
   disk block of `enf.enf`, which holds one node of an enfilade, and so
-  also sets the fan-out and the longest text crum (`GRANTEXTLENGTH`,
-  1,821 bytes with 2 KB blocks, 797 with 1 KB; text in memory takes only
-  its length).  Files are not portable between values.  The tests pass
+  also sets the fan-out (text is not in the nodes: docs/storage.md
+  section 2.12).  Files are not portable between values.  The tests pass
   at 1, 2 and 4 KB; at 512 some do not (TODO 29).
 * **Address size** (`XU_ADDRESS_BITS`): detected from the compiler target;
   `ADDRESS_BITS=32|64` adds `-m32`/`-m64`.  Current macOS SDKs cannot link
@@ -103,13 +102,19 @@ little-endian machines, but not between builds with another block size,
 number of tumbler places or word size: the ordinary build may store values
 the small one cannot read, so the slot records the digit width.
 
-`enf.enf` (format 9) starts with two checkpoint slots (blocks 0 and 1);
-each records the apexes of the granfilade and spanfilade and the root of
-the space map (which blocks are in use) and carries a sequence number
-and checksum, and opening the file uses the newer valid one.  Every other
-block holds one node of an enfilade (the sons of one crum) or a page of
-the space map; a small document's or link's POOM takes no block, being
-kept in its entry in the granfilade.  Every request that changes something ends with a
+`enf.enf` (format 10) starts with two checkpoint slots (blocks 0 and 1);
+each records the apexes of the granfilade and spanfilade, the root of
+the space map (which blocks are in use) and of the segment table, and the
+active segment's committed length, and carries a sequence number and
+checksum, and opening the file uses the newer valid one.  Every other
+block holds one node of an enfilade (the sons of one crum), a page of
+the space map or of the segment table; a small document's or link's POOM
+takes no block, being kept in its entry in the granfilade.  The content
+-- the bytes of the text inserted, any bytes -- is not in `enf.enf` but in
+segment files in the directory `enf.seg/` beside it, appended to as text
+is inserted; a granfilade text crum holds where its bytes are (an
+extent).  `enf.enf` and `enf.seg/` are one store: copy or move them
+together.  Every request that changes something ends with a
 checkpoint, before its reply is sent: it writes the changed nodes and the
 changed pages of the space map to new blocks (copy-on-write), then the
 other slot, with an `fsync()` before and after (on macOS `F_FULLFSYNC`,
