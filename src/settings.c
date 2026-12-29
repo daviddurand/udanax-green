@@ -19,7 +19,7 @@
 #include "settings.h"
 #include "port.h"
 
-size_t crumbudget = 64000000;
+size_t crumbudget = 128000000; /* docs/storage.md 2.11 */
 long long crummaxbytes = 0;
 int crumlowwater = 98;
 int portname = PORT;
