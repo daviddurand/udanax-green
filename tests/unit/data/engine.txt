@@ -1117,12 +1117,18 @@ scenario long-text-items
     febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.9000~ 5~1~t9000~A\*2499:xC\*3998:yD\*2499:xB
 end
-# A text of a million bytes, in a request of nearly the most a request may
-# be (MAXREQUESTSIZE, 1 MiB).
-scenario text-item-of-a-megabyte
+# A text as long as a request allows: the INSERT is exactly the most a
+# request may be (MAXREQUESTSIZE, 10 MiB = 10485760 bytes, of which 34 are
+# the request's other arguments).  Retrieved in part and whole, and whole
+# again after a restart.
+scenario text-item-at-the-request-limit
     init
     febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
-    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1000000~A\*999998:zB 0~
-    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.999998~1.4~ 5~1~t3~zzB
-    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1000000~ 5~1~t1000000~A\*999998:zB
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t10485726~A\*10485724:zB 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.10485724~1.4~ 5~1~t3~zzB
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.10485726~ 5~1~t10485726~A\*10485724:zB
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.10485726~ 5~1~t10485726~A\*10485724:zB
 end

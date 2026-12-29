@@ -202,13 +202,6 @@ into Xanadu's directory, never referenced in place.
     directory.  Then one granfilade leaf, one POOM leaf and one spanfilade
     entry for the whole file.  Streamed uploads are item 61 (split off
     2026-12-29).
-60. **Requests up to 10 MB**: `MAXREQUESTSIZE` (`headers/common.h`)
-    from 1 MiB to 10 MB (2026-12-29), so a text item of nearly 10 MB goes
-    in one INSERT.  The request is buffered whole per connection
-    (`get2fe.c`), so a daemon may hold that much per client until item 15
-    reads requests incrementally.  Tests: the `text-item-of-a-megabyte`
-    scenario in `engine.txt` at the new size, a request just over it ends
-    the connection; `docs/protocol.md`, `docs/storage.md` 2.12.
 61. **Streamed uploads** (after item 15; split from item 45 on
     2026-12-29): a remote upload is streamed into a fresh segment rather
     than buffered as one request, so it is not bounded by

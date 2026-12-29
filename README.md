@@ -151,7 +151,7 @@ length in bytes, a colon and the request itself: `3:11~` creates a
 document.  Newlines between requests are ignored.  The backend reads a whole
 request before parsing it and discards whatever the request's handler does
 not read, so a malformed request (or one with extra arguments) fails without
-affecting the next.  A request without a length prefix, or longer than 1 MB
+affecting the next.  A request without a length prefix, or longer than 10 MiB
 (`MAXREQUESTSIZE` in `headers/common.h`), ends the connection.  Every
 request gets exactly one reply, sent once the request is over (and its
 change durable) and framed the same way: its results

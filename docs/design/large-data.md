@@ -37,7 +37,7 @@ small one, where it is the limit a large document meets first.
 **Content is in segment files** (TODO 43, built): a text crum holds an
 extent, the bytes are appended to segment files beside `enf.enf`, and no
 block or node size limits a text (`docs/storage.md` 2.12).  A text item
-is bounded by its request (1 MiB): large imports and retrievals need
+is bounded by its request (10 MiB): large imports and retrievals need
 streaming (section 4, item 1).
 
 **Content is bytes** (TODO 46, closed with 43): FEBE's text is 8-bit clean

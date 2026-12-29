@@ -784,7 +784,7 @@ comes between in the stream.  A full segment is **sealed** -- it never
 changes again -- and the next number, in a new file, becomes the active
 segment; an item is split at the boundary, since an extent never spans
 segments.  A text item is bounded only by its request (`MAXREQUESTSIZE`,
-1 MiB; `docs/protocol.md`).
+10 MiB; `docs/protocol.md`).
 
 **The segment table** maps each sealed segment to its file, the offset of
 its first byte in it and its length.  It is a copy-on-write radix tree of
