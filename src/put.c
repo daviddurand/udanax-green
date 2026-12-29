@@ -50,7 +50,7 @@ void puttumbler(FILE *outfile, tumbler *tumblerptr) {
     }
     while (place > 0 && tumblerptr->mantissa[place] == 0);
     for (i = 0; i <= place; ++i) {
-        putnum(outfile, (INT)tumblerptr->mantissa[i]); /* < 2^31 in a valid tumbler */
+        putnum(outfile, (INT)tumblerptr->mantissa[i]); /* at most XU_INT_MAX in a valid tumbler */
         if (i < place)
             putc('.', outfile);
     }
