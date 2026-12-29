@@ -214,10 +214,12 @@ else
 WARNINGS += $(GCC_WARNINGS)
 endif
 # -std=c17 is strict ISO C, so POSIX functions (fdopen, select, ...) must be
-# requested explicitly or glibc leaves them undeclared.
+# requested explicitly or glibc leaves them undeclared.  _FILE_OFFSET_BITS=64
+# makes off_t 64 bits on 32-bit Linux (i386), so enf.enf can pass 2 GiB
+# (headers/coredisk.h checks it).
 CPPFLAGS += -I$(INC_DIR) -DXU_WORD_BITS=$(WORD_BITS) -DXU_TUMBLER_PLACES=$(PLACES) \
             -DXU_BLOCKSIZE=$(BLOCKSIZE) \
-            -D_XOPEN_SOURCE=700 \
+            -D_XOPEN_SOURCE=700 -D_FILE_OFFSET_BITS=64 \
             $(DBG_FLAGS)
 CFLAGS   += $(CSTD) -fno-common $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS) $(SAN_FLAGS) $(COV_FLAGS)
 LDFLAGS  += $(ARCH_FLAGS) $(SAN_FLAGS) $(if $(COVERAGE),-fprofile-instr-generate)
