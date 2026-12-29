@@ -197,11 +197,25 @@ into Xanadu's directory, never referenced in place.
     switch the table entry at the next checkpoint, delete the old file
     after that checkpoint commits.  Deduplication by content hash is
     possible later.
-45. **Imports**: a local file becomes a sealed segment by `clonefile()`
-    (APFS) or `FICLONE` (Linux), or a copy, in Xanadu's own directory; a
-    remote upload is streamed into a fresh segment (item 15's note).  Then one
-    granfilade leaf, one POOM leaf and one spanfilade entry for the whole
-    file.
+45. **Local imports**: a local file becomes a sealed segment by
+    `clonefile()` (APFS) or `FICLONE` (Linux), or a copy, in Xanadu's own
+    directory.  Then one granfilade leaf, one POOM leaf and one spanfilade
+    entry for the whole file.  Streamed uploads are item 61 (split off
+    2026-12-29).
+60. **Requests up to 10 MB**: `MAXREQUESTSIZE` (`headers/common.h`)
+    from 1 MiB to 10 MB (2026-12-29), so a text item of nearly 10 MB goes
+    in one INSERT.  The request is buffered whole per connection
+    (`get2fe.c`), so a daemon may hold that much per client until item 15
+    reads requests incrementally.  Tests: the `text-item-of-a-megabyte`
+    scenario in `engine.txt` at the new size, a request just over it ends
+    the connection; `docs/protocol.md`, `docs/storage.md` 2.12.
+61. **Streamed uploads** (after item 15; split from item 45 on
+    2026-12-29): a remote upload is streamed into a fresh segment rather
+    than buffered as one request, so it is not bounded by
+    `MAXREQUESTSIZE`; then one granfilade leaf, one POOM leaf and one
+    spanfilade entry, as for a local import.  Needs the event loop's
+    per-connection buffers (item 15) and a protocol form for a streamed
+    text (`docs/design/protocol-2.md`).
 47. **Deleting content from a permanent store** (legal takedowns, privacy
     requests): decide the policy -- set aside for now (2026-12-27).  With segments, bytes can be blanked by a
     segment rewrite (item 44), leaving I-space, POOMs and links intact;
