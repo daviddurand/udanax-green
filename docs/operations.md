@@ -117,7 +117,7 @@ The details any request can get, by basic message (*argument* names the argument
   * a *text* crum of *N* bytes does not fit in a loaf of `SONSPAYLOAD` bytes (a tumbler is too long)
   * a tumbler exponent below `SHRT_MIN`
   * crum memory (memory.crum_max, *N* bytes)
-  * enf.enf has 2^31 blocks
+  * enf.enf has `XU_BLOCK_MAX` blocks
   * the apexes of the granfilade and the spanfilade do not fit a checkpoint slot
 * 5 `not permitted:`
   * not logged in; the first request must be XACCOUNT

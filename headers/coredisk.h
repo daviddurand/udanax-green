@@ -58,7 +58,7 @@ typedef union unionuberrawdiskloaf {
  * `first`, a multiple of leafspan, with a bit per block (bit j % 8 of byte
  * j / 8: block first + j holds a node of the checkpoint).  An index block
  * at level n has up to `fanout` children, the blocks of the level n-1 nodes
- * covering its range in order (4-byte signed, diskgeti32(); DISKPTRNULL:
+ * covering its range in order (8-byte signed, diskgeti64(); DISKPTRNULL:
  * nothing in that range is listed).  The slot gives the root, its level and the geometry
  * (leafspan, fanout), at most SPACEMAXLEAFSPAN and SPACEMAXFANOUT; a new
  * file gets the maximum unless a test chose smaller (spacemapgeometry()).
@@ -66,13 +66,13 @@ typedef union unionuberrawdiskloaf {
  * (Format 6 kept a 16-byte record per block: its loaves, live bytes and
  * dead-loaf mask.)
  */
-#define SPACEMAPHEADERBYTES 12
+#define SPACEMAPHEADERBYTES 16
 #define SPACEMAXLEAFSPAN ((NUMBYTESINLOAF - SPACEMAPHEADERBYTES) * 8)
-#define SPACEMAXFANOUT ((NUMBYTESINLOAF - SPACEMAPHEADERBYTES) / 4)
+#define SPACEMAXFANOUT ((NUMBYTESINLOAF - SPACEMAPHEADERBYTES) / 8)
 typedef struct {
     unsigned char checksum[4]; /* u32: FNV-1a of the bytes after it */
     unsigned char level[4];    /* u32: 0 for a leaf */
-    unsigned char first[4];    /* i32: the first block number covered */
+    unsigned char first[8];    /* i64: the first block number covered */
     unsigned char data[NUMBYTESINLOAF - SPACEMAPHEADERBYTES];
 } typespacemapblock;
 _Static_assert(sizeof(typespacemapblock) == NUMBYTESINLOAF, "a space-map block is one block");
@@ -84,27 +84,27 @@ _Static_assert(SPACEMAXLEAFSPAN <= 0xFFFF && SPACEMAXFANOUT <= 0xFFFF,
  * A checkpoint slot (one per block, blocks 0 and 1): what a checkpoint
  * commits.  Opening enf.enf uses the valid slot with the higher sequence
  * number; a checkpoint writes the other one, last.  Fixed-width
- * little-endian fields (u32: unsigned 32 bits, i32: signed), then the apex records of
+ * little-endian fields (u32: unsigned 32 bits, i64: signed 64), then the apex records of
  * the granfilade and the spanfilade (rootbytes bytes; each a byte, 0 for
  * none yet, 1 followed by the record as hputapex() packs it).  The
  * checksum covers the fixed fields before it and the records.
  */
 #define ENFMAGIC 0x31475558u /* "XUG1" */
-#define ENFFORMAT 8          /* format version of enf.enf (8: small POOMs inline, TODO 41) */
-#define SLOTHEADERBYTES 48
+#define ENFFORMAT 9          /* format version of enf.enf (9: 64-bit humbers, TODO 42) */
+#define SLOTHEADERBYTES 56
 typedef struct {
     unsigned char magic[4];       /* u32: ENFMAGIC */
     unsigned char format[4];      /* u32: ENFFORMAT */
     unsigned char sequence[8];    /* u64: of the checkpoint; the higher valid slot wins */
     unsigned char blocksize[4];   /* u32: NUMBYTESINLOAF */
     unsigned char places[4];      /* u32: NPLACES */
-    unsigned char highwater[4];   /* i32: blocks below this are in the file */
-    unsigned char maproot[4];     /* i32: root block of the space map, or DISKPTRNULL */
+    unsigned char highwater[8];   /* i64: blocks below this are in the file */
+    unsigned char maproot[8];     /* i64: root block of the space map, or DISKPTRNULL */
     unsigned char maplevel[4];    /* u32: the root's level (0: a leaf) */
     unsigned char mapleafspan[2]; /* u16: blocks per leaf of the space map */
     unsigned char mapfanout[2];   /* u16: children per index block */
     unsigned char rootbytes[2];   /* u16: of roots[] used */
-    unsigned char unused[2];      /* zero */
+    unsigned char digitbits[2];   /* u16: XU_WORD_BITS, the width of a digit */
     unsigned char checksum[4];    /* u32: of the bytes before it and roots[0 .. rootbytes) */
     unsigned char roots[NUMBYTESINLOAF - SLOTHEADERBYTES];
 } typecheckpointslot;
@@ -122,12 +122,24 @@ typedef struct {
     uint64_t sequence;
     uint32_t blocksize;
     uint32_t places;
-    int32_t highwater;
-    int32_t maproot;
+    uint16_t digitbits;
+    int64_t highwater;
+    int64_t maproot;
     uint32_t maplevel;
     uint16_t mapleafspan;
     uint16_t mapfanout;
 } typecheckpoint;
+
+/*
+ * XU_BLOCK_MAX: the largest block number: what INT holds in the small build
+ * (2^31 - 1), and in the ordinary one the largest whose offset in enf.enf
+ * fits a 64-bit off_t.  diskalloc() refuses to go past it (XU_ELIMIT); a
+ * slot or map block naming a larger one is corrupt.
+ */
+#define XU_BLOCK_MAX                                                                               \
+    ((INT)((uint64_t)XU_INT_MAX < (uint64_t)INT64_MAX / NUMBYTESINLOAF                             \
+               ? (uint64_t)XU_INT_MAX                                                              \
+               : (uint64_t)INT64_MAX / NUMBYTESINLOAF))
 
 /* The apexes of the committed (or being committed) granfilade and
    spanfilade, and the sequence number of the last checkpoint
@@ -141,7 +153,7 @@ extern int varcrums; /* defined in entexit.c (was a tentative definition here) *
  * The fixed-width fields of enf.enf (the checkpoint slots and the space-map
  * blocks) are little-endian on every host (TODO 16): diskput16/32/64() store
  * a value at p, low byte first, and diskget16/32/64() read one back;
- * diskputi32() and diskgeti32() are the same for a signed 32-bit value (two's
+ * diskputi64() and diskgeti64() are the same for a signed 64-bit value (two's
  * complement, converted without implementation-defined casts).  Compilers
  * turn these into plain loads and stores on little-endian hosts.  (Until
  * TODO 16 the file was in host byte order, and diskhtonl()/diskntohl(),
@@ -171,13 +183,13 @@ static inline uint32_t diskget32(const unsigned char *p) {
 static inline uint64_t diskget64(const unsigned char *p) {
     return (uint64_t)diskget32(p) | (uint64_t)diskget32(p + 4) << 32;
 }
-static inline void diskputi32(unsigned char *p, int32_t v) {
-    diskput32(p, (uint32_t)v); /* well defined: modulo 2^32 */
+static inline void diskputi64(unsigned char *p, int64_t v) {
+    diskput64(p, (uint64_t)v); /* well defined: modulo 2^64 */
 }
-static inline int32_t diskgeti32(const unsigned char *p) {
-    uint32_t u = diskget32(p);
+static inline int64_t diskgeti64(const unsigned char *p) {
+    uint64_t u = diskget64(p);
 
-    return u <= INT32_MAX ? (int32_t)u : -(int32_t)(UINT32_MAX - u) - 1;
+    return u <= INT64_MAX ? (int64_t)u : -(int64_t)(UINT64_MAX - u) - 1;
 }
 
 /* Crash injection for tests (disk.c): when diskwritelimit is >= 0, that
@@ -240,6 +252,7 @@ void checkspacemap(int fd);
 INT diskhighwater(void);
 void diskfreeextents(void (*fn)(INT length, void *arg), void *arg);
 uint32_t enfchecksum(const void *p, size_t n);
+uint32_t slotchecksum(const typecheckpointslot *slot);
 bool readfully(int fd, off_t off, void *buf, size_t n);
 bool writefully(int fd, off_t off, const void *buf, size_t n);
 

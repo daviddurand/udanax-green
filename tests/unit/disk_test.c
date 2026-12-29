@@ -213,6 +213,45 @@ static bool op_corruptslot(char **in, char **out) {
     return ok;
 }
 
+/* slotset N FIELD VALUE: set a fixed field of checkpoint slot N and sign
+   the slot again, as if a build of another configuration (or a corrupt
+   one with a valid checksum) had written it. */
+static bool op_slotset(char **in, char **out) {
+    (void)out;
+    typecheckpointslot slot;
+    INT n;
+    uint64_t v;
+    int fd;
+    bool ok;
+
+    if (!tl_parse_int(in[0], &n) || (n != 0 && n != 1) || !tl_parse_u64(in[2], &v))
+        return FALSE;
+    fd = open("enf.enf", O_RDWR);
+    ok = fd >= 0 && readfully(fd, (off_t)n * NUMBYTESINLOAF, &slot, sizeof(slot));
+    if (ok) {
+        if (!strcmp(in[1], "digitbits"))
+            diskput16(slot.digitbits, (uint16_t)v);
+        else if (!strcmp(in[1], "places"))
+            diskput32(slot.places, (uint32_t)v);
+        else if (!strcmp(in[1], "highwater"))
+            diskput64(slot.highwater, v);
+        else if (!strcmp(in[1], "maproot"))
+            diskput64(slot.maproot, v);
+        else {
+            tl_fail("unknown slot field %s", in[1]);
+            close(fd);
+            return FALSE;
+        }
+        diskput32(slot.checksum, slotchecksum(&slot));
+        ok = writefully(fd, (off_t)n * NUMBYTESINLOAF, &slot, sizeof(slot));
+    }
+    if (fd >= 0)
+        close(fd);
+    if (!ok)
+        tl_fail("cannot rewrite slot %d", (int)n);
+    return ok;
+}
+
 static bool op_sequence(char **in, char **out) {
     (void)in;
     return want_int("checkpoint sequence", (long long)checkpointsequence, out[0]);
@@ -577,6 +616,7 @@ static const tl_op ops[] = {
     {"reopen", 0, 1, op_reopen, FALSE},
     {"sequence", 0, 1, op_sequence, FALSE},
     {"corruptslot", 1, 0, op_corruptslot, FALSE},
+    {"slotset", 3, 0, op_slotset, FALSE},
     {"filesize", 0, 1, op_filesize, FALSE},
     {"alloc", 0, 1, op_alloc, FALSE},
     {"allocmany", 1, 1, op_allocmany, FALSE},

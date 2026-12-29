@@ -51,6 +51,9 @@
 #   sequence N              the checkpoint sequence number
 #   corruptslot N           overwrite checkpoint slot N (0 or 1) with
 #                           garbage
+#   slotset N FIELD VALUE   set a field of slot N (digitbits, places,
+#                           highwater or maproot) to VALUE and sign the
+#                           slot again (a valid checksum)
 #   filesize N              size of enf.enf in blocks (a whole number)
 #   alloc N                 diskalloc() returns block N
 #   allocmany COUNT N       COUNT diskalloc()s, the last returns block N
@@ -271,6 +274,47 @@ scenario no-valid-slot
     reopen abort
 end
 
+# A file is opened only by a build of its own configuration: block size,
+# tumbler places and digit width (TODO 42: the small build, WORD_BITS=32,
+# cannot read the 64-bit digits the ordinary one may have written, and the
+# ordinary one does not open the small one's files either).
+scenario other-digit-width
+    open new
+    close                           # checkpoint 2, in slot 0
+    w64 slotset 0 digitbits 32
+    w32 slotset 0 digitbits 64
+    reopen abort enf.enf was made by another configuration
+end
+scenario other-places
+    open new
+    close
+    slotset 0 places 11
+    reopen abort enf.enf was made by another configuration
+end
+# Block numbers in the slot are 64-bit; one beyond XU_BLOCK_MAX (2^31 - 1
+# in the small build, 2^63 / the block size in the ordinary one) is
+# corrupt.
+scenario highwater-beyond-the-largest-block
+    open new
+    close
+    w32 slotset 0 highwater 2147483648
+    w64 slotset 0 highwater 4611686018427387904
+    reopen abort enf.enf: bad checkpoint slot
+end
+scenario highwater-negative
+    open new
+    close
+    slotset 0 highwater 18446744073709551615
+    reopen abort enf.enf: bad checkpoint slot
+end
+scenario maproot-beyond-highwater
+    open new
+    putmany 3 600 2
+    close
+    slotset 0 maproot 4294967296
+    reopen abort enf.enf: bad checkpoint slot
+end
+
 # A leaf of the space map holds one bit for each of 8096 blocks (1 KB
 # blocks) or more, so 300 nodes need one map block, a leaf that is the root.
 scenario many-blocks-survive-reopen
@@ -349,18 +393,21 @@ end
 # The fixed-width fields of the slot and the map blocks are little-endian
 # on every host (TODO 16; headers/coredisk.h): the same tree as above.  The
 # second checkpoint goes to slot 0.  Slot: magic "XUG1" (0x31475558), format,
-# sequence 2, places (16), then from byte 24 the high-water mark 20, the
-# map's root 19, its level 3, the leaf span 2 and the fan-out 2.  A leaf
-# (block 10, leaf 1: blocks 2 and 3): level 0, first block 2, bits 0 and 1.
+# sequence 2, places (16), then from byte 24 the high-water mark 20 and the
+# map's root 19 (64 bits each, TODO 42), its level 3, the leaf span 2, the
+# fan-out 2, the bytes of the roots and the digit width.  A leaf (block 10,
+# leaf 1: blocks 2 and 3): level 0, first block 2 (64 bits), bits 0 and 1.
 # An index block at level 1 (block 14, blocks 0 to 3): leaf 0 lists nothing
-# (DISKPTRNULL, -1), leaf 1 is block 10.  The root (19): level 3, first 0,
-# children 17 and 18.
+# (DISKPTRNULL, -1), leaf 1 is block 10 (64 bits each).  The root (19):
+# level 3, first 0, children 17 and 18.
 scenario map-byte-order
     mapgeometry 2 2
     open new
-    bytes 1 0 5855473108000000              # slot 1 of a new file: format 8, sequence 1
+    bytes 1 0 5855473109000000              # slot 1 of a new file: format 9, sequence 1
     bytes 1 8 0100000000000000
-    bytes 1 28 ffffffff00000000             # no map yet: root DISKPTRNULL, level 0
+    bytes 1 32 ffffffffffffffff00000000    # no map yet: root DISKPTRNULL, level 0
+    w64 bytes 1 50 4000                     # 64-bit digits
+    w32 bytes 1 50 2000                     # 32-bit digits: the small build
     put A 600 2
     put B 600 3
     put C 600 4
@@ -370,13 +417,12 @@ scenario map-byte-order
     put G 600 8
     put H 600 9
     checkpoint
-    bytes 0 0 58554731080000000200000000000000
+    bytes 0 0 58554731090000000200000000000000
     p16 bytes 0 20 10000000
-    bytes 0 24 14000000130000000300000002000200
-    bytes 0 42 0000                         # unused
-    bytes 10 4 000000000200000003           # leaf: level, first, bits
-    bytes 14 4 0100000000000000ffffffff0a000000
-    bytes 19 4 03000000000000001100000012000000
+    bytes 0 24 140000000000000013000000000000000300000002000200
+    bytes 10 4 00000000020000000000000003                         # leaf: level, first, bits
+    bytes 14 4 010000000000000000000000ffffffffffffffff0a00000000000000
+    bytes 19 4 03000000000000000000000011000000000000001200000000000000
     reopen existing
     maplevel 3
     get H
