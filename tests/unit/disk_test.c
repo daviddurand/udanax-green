@@ -506,7 +506,8 @@ static bool op_truncate(char **in, char **out) {
 
     if (!tl_parse_int(in[0], &blocks) || !tl_parse_int(in[1], &bytes))
         return FALSE;
-    if (truncate("enf.enf", (off_t)blocks * NUMBYTESINLOAF + bytes) != 0) {
+    /* (off_t)bytes: a test's count of bytes, less than a block */
+    if (truncate("enf.enf", (off_t)blocks * NUMBYTESINLOAF + (off_t)bytes) != 0) {
         tl_fail("cannot truncate enf.enf");
         return FALSE;
     }
@@ -534,7 +535,8 @@ static bool op_bytes(char **in, char **out) {
         want[i] = (unsigned char)v;
     }
     fd = open("enf.enf", O_RDONLY);
-    ok = fd >= 0 && pread(fd, have, n, (off_t)block * NUMBYTESINLOAF + offset) == (ssize_t)n;
+    /* (off_t)offset: a test's offset in a block */
+    ok = fd >= 0 && pread(fd, have, n, (off_t)block * NUMBYTESINLOAF + (off_t)offset) == (ssize_t)n;
     if (fd >= 0)
         close(fd);
     if (!ok) {
