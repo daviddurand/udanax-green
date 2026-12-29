@@ -155,3 +155,11 @@ changes in `docs/design/protocol-2.md`.
   argument is named (and the item of a set numbered), not found and not
   permitted name the address, and the Errors section lists the basic
   messages and the general details under them.
+* **The request size limit** (2026-12-29, TODO 60).  `MAXREQUESTSIZE`
+  was 1 MiB, which bounded a text item to just under a megabyte; it was
+  raised to 10 MiB (10 MiB rather than 10,000,000, and the same in every
+  build, decided with the user) so that a text of nearly 10 MB goes in
+  one INSERT.  The request buffer was kept at the size of the largest
+  request rather than shrunk after a large one: the daemon has a single
+  task, so it holds one such buffer, not one per client (per-connection
+  buffers come with TODO 15).
