@@ -267,7 +267,7 @@ e.g. applying rearrangement offsets.
 | `iaddressfields(t)` | IA -> count | the number of fields: 1 node, 2 account, 3 document, 4 atom; 0 for zero |
 | `tumbleraddfits(a, d)` | P, D (not negative) -> bool | whether `tumbleradd(a, d)` has a result (no `XU_EOVERFLOW`) |
 | `tumblerassertfailed` | message, any | a failed `asserttumbler()` (section 7.3); aborts |
-| `humberput`, `intof`, `lengthof`, `tumblerfixedtoptr`, `tumblerptrtofixed` | digit / any tumbler | disk encoding; digits must be < 2^31, and `intof()` reports a larger humber (only a corrupt `enf.enf` has one) with `gerror()` |
+| `humberput`, `intof`, `lengthof`, `tumblerfixedtoptr`, `packedhumber`, `packedtumbler` | digit / any tumbler | disk encoding; digits must be < 2^31, and `intof()` reports a larger humber (only a corrupt `enf.enf` has one) with `gerror()`; `packedhumber()` and `packedtumbler()` read only before the end of the node and report corrupt data with `gerror()` (docs/storage.md 2.9) |
 
 `tumblerincrement(t, shift, n)` covers several distinct uses, which a
 validator would distinguish by the caller's intent:

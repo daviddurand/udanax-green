@@ -1191,3 +1191,195 @@ scenario versions-are-their-own-owners
     febe 35~0.1.1.0.1.0.1.4~1~1~|5~1~v~0.1.1.0.1.0.1.4~1~0.1.1~1.5~ 35~0.1.1.0.1.0.1.4~5~1~t5~hello
     owners 8                        # granf, spanf, the account, the document, 4 versions
 end
+
+# Corrupt nodes (TODO 59): a field of a node written to enf.enf is
+# overwritten (corrupt) after a restart, and the request that reads the node
+# aborts with gerror(), naming the field: every field is read only before
+# the end of its block (or of its inline node) and is checked against its
+# range.  The fields are in the granfilade's leftmost leaf: the account's
+# orgl crum, whose POOM's apex node is inline (CREATENEWDOCUMENT reads it),
+# and the document's text.  (The reads used to run past the block, or take
+# the corrupt value.)
+scenario corrupt-height-05
+    set test.max_sons=0
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
+    restart
+    set test.max_sons=0
+    init
+    corrupt granf height 05
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.5~ abort enf.enf: a corrupt node (height): not one less than its father's
+end
+
+scenario corrupt-enftype-09
+    set test.max_sons=0
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
+    restart
+    set test.max_sons=0
+    init
+    corrupt granf enftype 09
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.5~ abort enf.enf: a corrupt node (enftype): not its father's
+end
+
+scenario corrupt-sons-81
+    set test.max_sons=0
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
+    restart
+    set test.max_sons=0
+    init
+    corrupt granf sons 81
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.5~ abort enf.enf: a corrupt node (son count): not a humber
+end
+
+scenario corrupt-sons-8400ffff
+    set test.max_sons=0
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
+    restart
+    set test.max_sons=0
+    init
+    corrupt granf sons 8400ffff
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.5~ abort enf.enf: a corrupt node (son count): more sons than a block can hold
+end
+
+scenario corrupt-dsp-82ff
+    set test.max_sons=0
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
+    restart
+    set test.max_sons=0
+    init
+    corrupt granf dsp 82ff
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.5~ abort enf.enf: a corrupt node (dsp): tumbler length out of range
+end
+
+scenario corrupt-dsp-04838000
+    set test.max_sons=0
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
+    restart
+    set test.max_sons=0
+    init
+    corrupt granf dsp 04838000
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.5~ abort enf.enf: a corrupt node (dsp): exponent out of range
+end
+
+scenario corrupt-wid-00
+    set test.max_sons=0
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
+    restart
+    set test.max_sons=0
+    init
+    corrupt granf wid 00
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.5~ abort enf.enf: a corrupt node (wid): tumbler length out of range
+end
+
+scenario corrupt-infotype-05
+    set test.max_sons=0
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
+    restart
+    set test.max_sons=0
+    init
+    corrupt granf infotype 05
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.5~ abort enf.enf: a corrupt node (infotype): out of range
+end
+
+scenario corrupt-textlength-838000
+    set test.max_sons=0
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
+    restart
+    set test.max_sons=0
+    init
+    corrupt granf textlength 838000
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.5~ abort enf.enf: a corrupt node (text length): out of range
+end
+
+scenario corrupt-apexheight-00
+    set test.max_sons=0
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
+    restart
+    set test.max_sons=0
+    init
+    corrupt granf apexheight 00
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.5~ abort enf.enf: a corrupt apex record (height): out of range
+end
+
+scenario corrupt-apexsonblock-01
+    set test.max_sons=0
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
+    restart
+    set test.max_sons=0
+    init
+    corrupt granf apexsonblock 01
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.5~ abort enf.enf: a corrupt apex record (son block): a checkpoint slot
+end
+
+scenario corrupt-inlinelength-838000
+    set test.max_sons=0
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
+    restart
+    set test.max_sons=0
+    init
+    corrupt granf inlinelength 838000
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.5~ abort enf.enf: a corrupt apex record (inline node length): out of range
+end
+
+scenario corrupt-inline-sons-20
+    set test.max_sons=0
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
+    restart
+    set test.max_sons=0
+    init
+    corrupt granf inline.sons 20
+    febe 11~ abort enf.enf: a corrupt node (dsp): past the end
+end
+
+scenario corrupt-inline-homedoc-82ff
+    set test.max_sons=0
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
+    restart
+    set test.max_sons=0
+    init
+    corrupt granf inline.homedoc 82ff
+    febe 11~ abort enf.enf: a corrupt node (home document): tumbler length out of range
+end
+
+scenario corrupt-sonblock-01
+    set test.max_sons=4
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 11~ 11~0.1.1.0.1.0.2~
+    febe 11~ 11~0.1.1.0.1.0.3~
+    febe 11~ 11~0.1.1.0.1.0.4~
+    febe 11~ 11~0.1.1.0.1.0.5~
+    febe 11~ 11~0.1.1.0.1.0.6~
+    restart
+    set test.max_sons=4
+    init
+    corrupt granf sonblock 01
+    febe 35~0.1.1.0.1.0.1~1~1~ abort enf.enf: a corrupt node (son block): a checkpoint slot
+end

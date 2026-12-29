@@ -74,19 +74,6 @@ every changing request, with no disk writes in the middle of a request
    checkpoint (plus log), keeping the client connections.  Needs every
    global (bert open-state, allocator, reaper lists) to be resettable.
 
-59. **The remaining correctness bugs outside the daemon and xumain**
-    (`docs/KNOWN_BUGS.md`; not those in `bed.c`, `socketbe.c` and
-    `xumain.c`, which TODO 52, 15 and 53 restructure, and not the two
-    digit-range notes, which go with item 42): the reads of a node from
-    `enf.enf` check every field against the end of the block and its
-    range and fail with `gerror()` on corrupt data (`corediskin.c`,
-    `tumbleari.c` `tumblerptrtofixed()` and friends; corrupt `enf.enf`
-    stays an internal error, decided in TODO 3); EOF when the input
-    already is stdin (`get2.c`); `write()` bypassing the stdio buffer, so
-    that output can appear out of order (`put.c`).  Each fix its own
-    commit, with the cases that show it (corrupt nodes in
-    `engine-disk.txt` or `disk.txt`).
-
 ## Tumblers
 
 7. **Typed tumblers**, where the validators and assertions

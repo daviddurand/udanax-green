@@ -287,16 +287,20 @@ static bool packroot(const typeapexrecord *root, char **pp, const char *end) {
 
 /* Read a root packed by packroot() at *pp (its enftype is set). */
 static void unpackroot(typeapexrecord *root, char **pp, const char *end) {
+    typepackreader r;
+
     if (*pp >= end || (**pp != 0 && **pp != 1))
         gerror("enf.enf: bad checkpoint slot (roots)\n");
     clear(&root->cwid, sizeof(root->cwid));
     clear(&root->cdsp, sizeof(root->cdsp));
     root->height = 0;
     root->sonorigin.diskblocknumber = DISKPTRNULL;
-    if (*(*pp)++ == 1)
-        hgetapex(pp, root); /* the slot's checksum was right: trusted */
-    if (*pp > end)
-        gerror("enf.enf: bad checkpoint slot (roots)\n");
+    if (*(*pp)++ == 1) {
+        r.p = *pp;
+        r.end = end;
+        hgetapex(&r, root);
+        *pp = r.p;
+    }
 }
 
 /*

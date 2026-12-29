@@ -529,6 +529,20 @@ reaped before (section 2.8).  `fetchorglgr()` makes an orgl's apex with
 orgl crum, without reading anything.  At start-up, `initkluge()` makes the
 two apexes from the records in the checkpoint slot.
 
+Every field is read through a reader that knows where the node ends
+(`typepackreader`, `headers/common.h`: the end of the block, or of the
+inline node; `packedhumber()` and `packedtumbler()`, `src/tumbleari.c`).
+A field that is not a humber `humberput()` writes, runs past the end or
+is out of range -- a tumbler length that does not cover its exponent or
+exceeds `MAXPACKEDTUMBLER`, a digit past its tumbler's length, more than
+`NPLACES` digits, an exponent beyond `SHRT_MAX`, a son count beyond
+`MAXSONSINLOAF`, a height or enftype that does not match the father, an
+unknown infotype, a text length beyond `GRANTEXTLENGTH`, a son block that
+is a checkpoint slot -- means a corrupt `enf.enf`: a `gerror()` that names
+the field, e.g. "enf.enf: a corrupt node (son count): not a humber".  The
+apex records in the checkpoint slot, the block owners, the sweep and
+`releaseorphans()` (section 2.7) read with the same readers.
+
 Blocks are read through a small write-through cache (`src/cashedisk.c`):
 301 slots, direct-mapped by block number.  `diskfree()` drops a freed
 block from it.

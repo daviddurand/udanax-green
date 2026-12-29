@@ -13,8 +13,9 @@
 #     w32 / w64   run the case only when INT is 32 / 64 bits wide.
 #     p11 / p16   run the case only when a tumbler has 11 / 16 places
 #                 (NPLACES; any pN works).
-#   Instead of the expected result(s) the last token may be "abort": the
-#   operation must abort() (gerror/qerror).  Each case runs in its own child
+#   Instead of the expected result(s) the token after the arguments may be
+#   "abort": the operation must abort() (gerror/qerror); words after it are
+#   a message its stderr must contain.  Each case runs in its own child
 #   process, so aborts and crashes are contained.
 #
 # TUMBLERS are written as for xumain: digits separated by dots.  Leading
@@ -66,11 +67,16 @@
 #   totallength BODY TOTAL         calculatetotallength: TOTAL = BODY + the
 #                                  length of the humber holding TOTAL
 #   vartumbler A HEX               tumblerfixedtoptr(A) gives HEX, and
-#                                  tumblerptrtofixed(HEX) gives A back
+#                                  packedtumbler(HEX) gives A back
 #   vtround A                      the same round trip without fixed bytes
 #                                  (both also check tumblerpackedsize(A))
 #   packedsize A N                 tumblerpackedsize(A): the bytes A takes
 #                                  packed, without packing it
+#   packedhumber HEX N BYTES       packedhumber() of exactly the bytes HEX
+#                                  (enf.enf's reader: nothing past them is
+#                                  read) gives N, having read BYTES
+#   packedtumbler HEX A BYTES      packedtumbler() of exactly the bytes HEX
+#                                  gives A, having read BYTES
 
 # ---------------------------------------------------------------- tumblercmp
 cmp 0 0 EQUAL
@@ -744,3 +750,41 @@ packedsize @-200:5 4
 packedsize 2147483647.2147483647 12
 packedsize 2147483648 7
 packedsize 4294967295.1 8
+
+# The readers of packed data from enf.enf (TODO 59): they read nothing past
+# the bytes given, and corrupt data -- not a humber, past the end, out of
+# range -- is a gerror() naming what was read ("test humber" and "test
+# tumbler" here).
+packedhumber 00 0 1
+packedhumber 7f 127 1
+packedhumber 8280 128 2
+packedhumber 857fffffff 2147483647 5
+packedhumber 8205ff 5 2                 # the rest is not read
+packedhumber 82 abort enf.enf: a corrupt test humber: past the end
+packedhumber 85010000 abort enf.enf: a corrupt test humber: past the end
+packedhumber 80 abort enf.enf: a corrupt test humber: not a humber
+packedhumber 81 abort enf.enf: a corrupt test humber: not a humber
+packedhumber 86 abort enf.enf: a corrupt test humber: not a humber
+packedhumber ff abort enf.enf: a corrupt test humber: not a humber
+packedhumber 8580000000 abort intof: a humber above 2^31-1
+
+packedtumbler 030000 0 3
+packedtumbler 08000101000100.01 1.1.0.1.0.1 8
+packedtumbler 030001ff 1 3              # its length: the rest is not read
+packedtumbler 820300 0 3                # a two-byte length humber
+packedtumbler 05837fff01 @-32767:1 5
+packedtumbler 03 abort enf.enf: a corrupt test tumbler: past the end
+packedtumbler 0300 abort enf.enf: a corrupt test tumbler: past the end
+packedtumbler 82 abort enf.enf: a corrupt test tumbler: past the end
+packedtumbler 00 abort enf.enf: a corrupt test tumbler: tumbler length out of range
+packedtumbler 01 abort enf.enf: a corrupt test tumbler: tumbler length out of range
+packedtumbler 820200 abort enf.enf: a corrupt test tumbler: tumbler length out of range
+packedtumbler 82ff00 abort enf.enf: a corrupt test tumbler: tumbler length out of range
+packedtumbler 04838000 abort enf.enf: a corrupt test tumbler: exponent out of range
+packedtumbler 0300828000 abort enf.enf: a corrupt test tumbler: past the end   # a digit past the tumbler's length
+packedtumbler 030080 abort enf.enf: a corrupt test tumbler: not a humber
+packedtumbler 85 abort enf.enf: a corrupt test tumbler: past the end
+packedtumbler 07008580000000 abort intof: a humber above 2^31-1
+p11 packedtumbler 0e.00.0101010101010101010101.01 abort enf.enf: a corrupt test tumbler: more than NPLACES digits
+p16 packedtumbler 13.00.01010101010101010101010101010101.01 abort enf.enf: a corrupt test tumbler: more than NPLACES digits
+p16 packedtumbler 12.00.01010101010101010101010101010101 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1 18

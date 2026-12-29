@@ -137,8 +137,6 @@ extern uint64_t checkpointsequence;
 
 extern int varcrums; /* defined in entexit.c (was a tentative definition here) */
 
-#define hgetfromloaf(ip, lp) (*(ip) = intof((humber)lp), (lp) = ((char *)lp) + lengthof((humber)lp))
-
 /*
  * The fixed-width fields of enf.enf (the checkpoint slots and the space-map
  * blocks) are little-endian on every host (TODO 16): diskput16/32/64() store
@@ -204,7 +202,7 @@ void flushdirtyblocks(void);
 
 /* corediskin.c, corediskout.c: apex records (typeapexrecord, enf.h) */
 void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr);
-void hgetapex(char **pp, typeapexrecord *apex);
+void hgetapex(typepackreader *r, typeapexrecord *apex);
 void hputapex(const typeapexrecord *apex, char **pp);
 INT apexpackedsize(const typeapexrecord *apex, bool exact);
 
