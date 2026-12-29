@@ -75,9 +75,10 @@ const char *tl_fmt_tumbler(const tumbler *t, char *buf, size_t size);
 /* TRUE if sign, exp and all mantissa digits are equal. */
 bool tl_tumbler_same(const tumbler *a, const tumbler *b);
 
-bool tl_parse_int(const char *s, INT *v);   /* decimal, may be negative */
-bool tl_parse_uint(const char *s, UINT *v); /* decimal or 0x hex */
-bool tl_parse_bool(const char *s, bool *v); /* true/false/yes/no/1/0 */
+bool tl_parse_u64(const char *s, uint64_t *v); /* decimal or 0x..., 0 .. 2^64 - 1 */
+bool tl_parse_int(const char *s, INT *v);      /* decimal, may be negative */
+bool tl_parse_uint(const char *s, UINT *v);    /* decimal or 0x hex */
+bool tl_parse_bool(const char *s, bool *v);    /* true/false/yes/no/1/0 */
 /* Hex bytes, e.g. "8280" or "82.80"; returns the count or -1. */
 int tl_parse_hex(const char *s, unsigned char *buf, int max);
 const char *tl_fmt_hex(const unsigned char *buf, int n, char *out, size_t size);

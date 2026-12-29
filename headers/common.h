@@ -224,7 +224,7 @@ typedef struct {
 } typepackreader;
 
 /*
- * intof(h), lengthof(h) -- the value (0 .. 2^31-1) and the length in bytes of
+ * intof(h), lengthof(h) -- the value (0 .. XU_INT_MAX) and the length in bytes of
  * the humber at h; the one-byte case inline.
  * Fixed: a leading "(UINT)" cast applied only to the comparison result
  * (casts bind tighter than ?:), not to the value of the whole expression as

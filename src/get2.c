@@ -88,7 +88,7 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
 
     if (!needchar(taskptr, '\n'))
         return (FALSE);
-    if (!tumblerisvalid(tumblerptr)) { /* a digit >= 2^31 with a 32-bit INT, -0 */
+    if (!tumblerisvalid(tumblerptr)) { /* a digit above XU_INT_MAX, -0 */
         refusearg(XU_EINPUT, "a tumbler that is not normalized");
         return (FALSE);
     }

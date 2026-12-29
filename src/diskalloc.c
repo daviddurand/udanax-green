@@ -47,8 +47,8 @@ INT maximumsetupsize = 0;
 /* Blocks in use: a bit per block below highwater. */
 static unsigned char *inuse;
 static INT inusesize; /* bytes of inuse */
-static INT highwater = FIRSTDATABLOCK;
-static INT lowestfree = FIRSTDATABLOCK; /* no free block below this */
+static typediskloafptrdigit highwater = FIRSTDATABLOCK;
+static typediskloafptrdigit lowestfree = FIRSTDATABLOCK; /* no free block below this */
 
 /* The slot readcheckpoint() chose, for readallocinfo(). */
 static typecheckpoint slotread;
@@ -77,8 +77,39 @@ static void setinuse(INT n, bool used) {
         inuse[n / 8] &= (unsigned char)~(1u << (n % 8));
 }
 
+/*
+ * sonptrbytes() -- the bytes the fan-out counts for a disk pointer not yet
+ * assigned (diskformat.h): the humber length of sonptrbound(highwater),
+ * fixed at opening and after each checkpoint, so that the fan-out's
+ * estimates -- and the decision to keep a POOM inline, made before its sons
+ * are written and again when they are packed -- do not change within a
+ * request and its checkpoint.  Every block number assigned until the next
+ * checkpoint is below the high-water mark then, which is below the bound
+ * unless one request and its checkpoint allocate more blocks than the file
+ * has plus 2^31 (4 TiB at 2 KB): packnode() refuses a node that does not
+ * fit its block, and CHECK_DISK compares the estimates with what was
+ * packed (checksonsbytes()).
+ */
+static INT sonptrbytesnow = 5;
+
+/* The largest block number counted for a file whose high-water mark is
+   high: twice it, plus 2^31; at least 2^32 - 1 (a five-byte humber). */
+uint64_t sonptrbound(typediskloafptrdigit high) {
+    uint64_t b = 2 * (uint64_t)high + ((uint64_t)1 << 31); /* high <= XU_BLOCK_MAX < 2^62 */
+
+    return b < UINT32_MAX ? UINT32_MAX : b;
+}
+
+INT sonptrbytes(void) {
+    return sonptrbytesnow;
+}
+
+static void setsonptrbytes(void) {
+    sonptrbytesnow = (INT)humber64length(sonptrbound(highwater)); /* 5 .. MAXPACKEDHUMBER */
+}
+
 /* Forget which blocks are in use; the file has blocks below highwater. */
-static void resetinuse(INT newhighwater) {
+static void resetinuse(typediskloafptrdigit newhighwater) {
     free(inuse);
     inuse = NULL;
     inusesize = 0;
@@ -86,6 +117,7 @@ static void resetinuse(INT newhighwater) {
     lowestfree = FIRSTDATABLOCK;
     if (highwater > FIRSTDATABLOCK)
         setinuse(highwater - 1, FALSE); /* size the bit array */
+    setsonptrbytes();
 }
 
 /* Mark block n in use (reading the space map); FALSE if it is not a
@@ -98,7 +130,7 @@ bool diskmarkinuse(INT n) {
 }
 
 /* The high-water mark: the blocks of the file are below it. */
-INT diskhighwater(void) {
+typediskloafptrdigit diskhighwater(void) {
     return highwater;
 }
 
@@ -140,9 +172,10 @@ typediskloafptr diskalloc(void) {
     for (n = lowestfree; n < highwater && isinuse(n); ++n)
         ;
     if (n == highwater) {
-        if (highwater == INT32_MAX)
+        if (highwater == XU_BLOCK_MAX)
             /* failure: any request */
-            xu_fail(XU_ELIMIT, "limit exceeded: enf.enf has 2^31 blocks");
+            xu_fail(XU_ELIMIT, "limit exceeded: enf.enf has %" XU_PRId " blocks",
+                    (INT)XU_BLOCK_MAX);
         ++highwater;
     }
     setinuse(n, TRUE);
@@ -205,7 +238,7 @@ uint32_t enfchecksum(const void *p, size_t n) {
  * corrupt or names impossible blocks means enf.enf is damaged: stop.
  */
 bool readallocinfo(int fd) {
-    resetinuse(slotread.highwater);
+    resetinuse((INT)slotread.highwater); /* at most XU_BLOCK_MAX: readcheckpoint() */
     initincorealloctables();
     enffiledes = fd;
     spacemapread(fd, &slotread);
@@ -213,8 +246,8 @@ bool readallocinfo(int fd) {
 }
 
 /* The checksum of slot: its fixed fields and the apex records (as on
-   disk: little-endian). */
-static uint32_t slotchecksum(const typecheckpointslot *slot) {
+   disk: little-endian; also for the tests, which alter a slot). */
+uint32_t slotchecksum(const typecheckpointslot *slot) {
     uint32_t h = enfchecksum(slot, offsetof(typecheckpointslot, checksum));
     const unsigned char *b = slot->roots;
     size_t n = diskget16(slot->rootbytes);
@@ -235,13 +268,13 @@ static void slotpack(const typecheckpoint *cp, size_t rootbytes, typecheckpoints
     diskput64(slot->sequence, cp->sequence);
     diskput32(slot->blocksize, cp->blocksize);
     diskput32(slot->places, cp->places);
-    diskputi32(slot->highwater, cp->highwater);
-    diskputi32(slot->maproot, cp->maproot);
+    diskputi64(slot->highwater, cp->highwater);
+    diskputi64(slot->maproot, cp->maproot);
     diskput32(slot->maplevel, cp->maplevel);
     diskput16(slot->mapleafspan, cp->mapleafspan);
     diskput16(slot->mapfanout, cp->mapfanout);
     diskput16(slot->rootbytes, (uint16_t)rootbytes);
-    diskput16(slot->unused, 0);
+    diskput16(slot->digitbits, cp->digitbits);
     diskput32(slot->checksum, slotchecksum(slot));
 }
 
@@ -257,8 +290,9 @@ static bool readslot(int fd, int which, typecheckpointslot *slot, typecheckpoint
     cp->sequence = diskget64(slot->sequence);
     cp->blocksize = diskget32(slot->blocksize);
     cp->places = diskget32(slot->places);
-    cp->highwater = diskgeti32(slot->highwater);
-    cp->maproot = diskgeti32(slot->maproot);
+    cp->digitbits = diskget16(slot->digitbits);
+    cp->highwater = diskgeti64(slot->highwater);
+    cp->maproot = diskgeti64(slot->maproot);
     cp->maplevel = diskget32(slot->maplevel);
     cp->mapleafspan = diskget16(slot->mapleafspan);
     cp->mapfanout = diskget16(slot->mapfanout);
@@ -308,7 +342,9 @@ static void unpackroot(typeapexrecord *root, char **pp, const char *end) {
  * enf.enf: the roots, the space map's place and the sequence number.  A
  * file without a valid slot (damaged, or not this format) is refused: the
  * backend stops rather than discard its contents.  So is one made with
- * another block size or number of tumbler places.
+ * another block size, number of tumbler places or digit width (the small
+ * build cannot read what the ordinary one may have written, nor the other
+ * way round, docs/storage.md 2.1).
  */
 /* Fixed: an existing file whose header said !hasenftops (e.g. after a
    crash before the header was written, or a short read) was silently
@@ -328,14 +364,16 @@ bool readcheckpoint(int fd) {
     }
     which = !ok1 || (ok0 && cp[0].sequence > cp[1].sequence) ? 0 : 1;
     use = &cp[which];
-    if (use->blocksize != NUMBYTESINLOAF || use->places != NPLACES) {
+    if (use->blocksize != NUMBYTESINLOAF || use->places != NPLACES ||
+        use->digitbits != XU_WORD_BITS) {
         fprintf(stderr,
-                "enf.enf was made with %u-byte blocks and %u-place tumblers; this "
-                "backend uses %d and %d\n",
-                (unsigned)use->blocksize, (unsigned)use->places, (int)NUMBYTESINLOAF, NPLACES);
+                "enf.enf was made with %u-byte blocks, %u-place tumblers and %u-bit digits; "
+                "this backend uses %d, %d and %d\n",
+                (unsigned)use->blocksize, (unsigned)use->places, (unsigned)use->digitbits,
+                (int)NUMBYTESINLOAF, NPLACES, XU_WORD_BITS);
         gerror("enf.enf was made by another configuration\n");
     }
-    if (use->highwater < FIRSTDATABLOCK ||
+    if (use->highwater < FIRSTDATABLOCK || use->highwater > XU_BLOCK_MAX ||
         (use->maproot != DISKPTRNULL &&
          (use->maproot < FIRSTDATABLOCK || use->maproot >= use->highwater)))
         gerror("enf.enf: bad checkpoint slot\n");
@@ -449,7 +487,8 @@ void writecheckpoint(int fd) {
     cp.sequence = checkpointsequence + 1;
     cp.blocksize = NUMBYTESINLOAF;
     cp.places = NPLACES;
-    cp.highwater = (int32_t)highwater;
+    cp.digitbits = XU_WORD_BITS;
+    cp.highwater = highwater;
     slotpack(&cp, rootbytes, &slot);
     diskwritehook((INT)(cp.sequence & 1));
     if (!writefully(fd, (off_t)(cp.sequence & 1) * NUMBYTESINLOAF, &slot, sizeof(slot))) {
@@ -460,6 +499,7 @@ void writecheckpoint(int fd) {
     checkpointsequence = cp.sequence;
     spacecheckpointed();
     trimfile(fd);
+    setsonptrbytes();
 #if CHECK_DISK
     checkspacemap(fd);
 #endif

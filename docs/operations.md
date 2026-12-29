@@ -19,7 +19,7 @@ Protocol 2 (`docs/protocol.md` section 1), in short:
 * A request is its number, then its arguments; a reply is the request's
   number, then its results, or a failure `?CODE~MESSAGE`.
 * **Number**: decimal digits and `~`: `11~`; at most `XU_INT_MAX`
-  (2^31 - 1, or 2^63 - 1 with `WORD_BITS=64`).
+  (2^63 - 1, or 2^31 - 1 in the small build, `WORD_BITS=32`).
 * **Tumbler**: the number of leading zeros, then `.digit` for each
   further digit, then `~`.  The document 1.1.0.1.0.1 is `0.1.1.0.1.0.1~`,
   the V-address 1.1 is `0.1.1~`, a V-width of 5 characters (0.5) is
@@ -61,7 +61,7 @@ not permitted name the address.  Below: the codes and their basic
 messages, then the details any request can get -- malformed arguments,
 tumbler arithmetic, the limits of memory and `enf.enf` -- extracted
 from the source by `tools/operations.py`; in them `NAME` is a constant
-of the build (`NPLACES` 16, `XU_INT_MAX` 2^31 - 1 by default), *N*,
+of the build (`NPLACES` 16, `XU_INT_MAX` 2^63 - 1 by default), *N*,
 *text* and *address* values.  Each operation's own messages are listed
 with its example, from failing cases in
 `tests/unit/data/engine-operations.txt`; `make check` fails if a message
@@ -114,11 +114,10 @@ The details any request can get, by basic message (*argument* names the argument
   * level *N* beyond `NPLACES` digits
   * no I-addresses left in document *address* for the text
 * 3 `limit exceeded:`
-  * *N* does not fit in a humber
   * a *text* crum of *N* bytes does not fit in a loaf of `SONSPAYLOAD` bytes (a tumbler is too long)
   * a tumbler exponent below `SHRT_MIN`
   * crum memory (memory.crum_max, *N* bytes)
-  * enf.enf has 2^31 blocks
+  * enf.enf has `XU_BLOCK_MAX` blocks
   * the apexes of the granfilade and the spanfilade do not fit a checkpoint slot
 * 5 `not permitted:`
   * not logged in; the first request must be XACCOUNT

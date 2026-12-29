@@ -213,6 +213,45 @@ static bool op_corruptslot(char **in, char **out) {
     return ok;
 }
 
+/* slotset N FIELD VALUE: set a fixed field of checkpoint slot N and sign
+   the slot again, as if a build of another configuration (or a corrupt
+   one with a valid checksum) had written it. */
+static bool op_slotset(char **in, char **out) {
+    (void)out;
+    typecheckpointslot slot;
+    INT n;
+    uint64_t v;
+    int fd;
+    bool ok;
+
+    if (!tl_parse_int(in[0], &n) || (n != 0 && n != 1) || !tl_parse_u64(in[2], &v))
+        return FALSE;
+    fd = open("enf.enf", O_RDWR);
+    ok = fd >= 0 && readfully(fd, (off_t)n * NUMBYTESINLOAF, &slot, sizeof(slot));
+    if (ok) {
+        if (!strcmp(in[1], "digitbits"))
+            diskput16(slot.digitbits, (uint16_t)v);
+        else if (!strcmp(in[1], "places"))
+            diskput32(slot.places, (uint32_t)v);
+        else if (!strcmp(in[1], "highwater"))
+            diskput64(slot.highwater, v);
+        else if (!strcmp(in[1], "maproot"))
+            diskput64(slot.maproot, v);
+        else {
+            tl_fail("unknown slot field %s", in[1]);
+            close(fd);
+            return FALSE;
+        }
+        diskput32(slot.checksum, slotchecksum(&slot));
+        ok = writefully(fd, (off_t)n * NUMBYTESINLOAF, &slot, sizeof(slot));
+    }
+    if (fd >= 0)
+        close(fd);
+    if (!ok)
+        tl_fail("cannot rewrite slot %d", (int)n);
+    return ok;
+}
+
 static bool op_sequence(char **in, char **out) {
     (void)in;
     return want_int("checkpoint sequence", (long long)checkpointsequence, out[0]);
@@ -467,7 +506,8 @@ static bool op_truncate(char **in, char **out) {
 
     if (!tl_parse_int(in[0], &blocks) || !tl_parse_int(in[1], &bytes))
         return FALSE;
-    if (truncate("enf.enf", (off_t)blocks * NUMBYTESINLOAF + bytes) != 0) {
+    /* (off_t)bytes: a test's count of bytes, less than a block */
+    if (truncate("enf.enf", (off_t)blocks * NUMBYTESINLOAF + (off_t)bytes) != 0) {
         tl_fail("cannot truncate enf.enf");
         return FALSE;
     }
@@ -495,7 +535,8 @@ static bool op_bytes(char **in, char **out) {
         want[i] = (unsigned char)v;
     }
     fd = open("enf.enf", O_RDONLY);
-    ok = fd >= 0 && pread(fd, have, n, (off_t)block * NUMBYTESINLOAF + offset) == (ssize_t)n;
+    /* (off_t)offset: a test's offset in a block */
+    ok = fd >= 0 && pread(fd, have, n, (off_t)block * NUMBYTESINLOAF + (off_t)offset) == (ssize_t)n;
     if (fd >= 0)
         close(fd);
     if (!ok) {
@@ -544,6 +585,22 @@ static bool op_mapwrites(char **in, char **out) {
     return want_int("map blocks written", spacemapwrites(), out[0]);
 }
 
+/* sonptrbytes N: the fan-out counts an unassigned disk pointer at N bytes;
+   ptrbytesfor H N: it would for a file of high-water mark H. */
+static bool op_sonptrbytes(char **in, char **out) {
+    (void)in;
+    return want_int("sonptrbytes", sonptrbytes(), out[0]);
+}
+static bool op_ptrbytesfor(char **in, char **out) {
+    INT h;
+
+    if (!tl_parse_int(in[0], &h) || h < FIRSTDATABLOCK || h > XU_BLOCK_MAX) {
+        tl_fail("bad high-water mark %s", in[0]);
+        return FALSE;
+    }
+    return want_int("pointer bytes", (INT)humber64length(sonptrbound(h)), out[0]);
+}
+
 /* spacekillblock(): NAME's node is dead (as when it is rewritten). */
 static bool op_kill(char **in, char **out) {
     (void)out;
@@ -577,6 +634,7 @@ static const tl_op ops[] = {
     {"reopen", 0, 1, op_reopen, FALSE},
     {"sequence", 0, 1, op_sequence, FALSE},
     {"corruptslot", 1, 0, op_corruptslot, FALSE},
+    {"slotset", 3, 0, op_slotset, FALSE},
     {"filesize", 0, 1, op_filesize, FALSE},
     {"alloc", 0, 1, op_alloc, FALSE},
     {"allocmany", 1, 1, op_allocmany, FALSE},
@@ -600,6 +658,8 @@ static const tl_op ops[] = {
     {"mapgeometry", 2, 0, op_mapgeometry, FALSE},
     {"maplevel", 0, 1, op_maplevel, FALSE},
     {"mapwrites", 0, 1, op_mapwrites, FALSE},
+    {"sonptrbytes", 0, 1, op_sonptrbytes, FALSE},
+    {"ptrbytesfor", 1, 1, op_ptrbytesfor, FALSE},
     {"space", 1, 1, op_space, FALSE},
     {NULL, 0, 0, NULL, FALSE},
 };

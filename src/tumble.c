@@ -439,7 +439,7 @@ INT lastdigitintumbler(tumbler *tumblerptr) {
     INT n, digit;
 
     n = nstories(tumblerptr);
-    digit = (INT)tumblerptr->mantissa[n - 1]; /* < 2^31 in a valid tumbler */
+    digit = (INT)tumblerptr->mantissa[n - 1]; /* at most XU_INT_MAX in a valid tumbler */
     return (digit);
 }
 
@@ -859,7 +859,7 @@ INT tumblerintdiff(tumbler *aptr, tumbler *bptr) {
 #if CHECK_TUMBLER
     asserttumbler(is1story(&c), &c, "a one-story difference (tumblerintdiff)");
 #endif
-    return ((INT)c.mantissa[0]); /* < 2^31 in a valid tumbler */
+    return ((INT)c.mantissa[0]); /* at most XU_INT_MAX in a valid tumbler */
 }
 
 /*
@@ -874,8 +874,8 @@ INT tumblerintdiff(tumbler *aptr, tumbler *bptr) {
  *   -1  step the subspace digit of a V-position (VP -> VP, makegappm())
  *   k from zero: a one-story displacement at level k (insertpm(),
  *       tumbler2spanset())
- * The target level must be in 0..NPLACES-1 and the digit must stay in
- * range; otherwise xu_fail(XU_EOVERFLOW).  The kinds are the callers' to check (the new
+ * The target level must be in 0..NPLACES-1 and the digit must stay within
+ * 0 .. XU_INT_MAX; otherwise xu_fail(XU_EOVERFLOW).  The kinds are the callers' to check (the new
  * addresses in findisatoinsertgr(), makegappm()'s shift -1).
  */
 void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register tumbler *cptr) {
@@ -932,15 +932,15 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
                 idx + rightshift, NPLACES);
     }
     /* Fixed: the digit could wrap around (n is signed). */
-    /* REVIEW(c17): only a digit that wraps around the tdigit is refused,
-       not one above XU_INT_MAX, which no valid tumbler may have (the kind
-       validators and humberput() refuse it): the address allocations that
-       step a digit by one (the next document, link or text atom: N + 1)
-       would make an invalid address after 2^31 - 1 of them in one place,
-       stored without complaint (and, with WORD_BITS=32, refused only when
-       written, in a checkpoint: an abort).  Not practical to test: it
-       takes some 2^31 allocations. */
-    if (bint >= 0 ? cptr->mantissa[idx + rightshift] > (tdigit)-1 - (tdigit)bint
+    /* Fixed: only a digit that wrapped around the tdigit was refused, not
+       one above XU_INT_MAX, which no valid tumbler may have (the kind
+       validators refuse it, and tumblerfixedtoptr() cannot store it): the
+       address allocations that step a digit by one (the next document,
+       link or text atom: N + 1) would have made an invalid address after
+       XU_INT_MAX of them in one place, stored without complaint and, with
+       32-bit digits, refused only when written, in a checkpoint: an abort.
+       The digit must stay within 0 .. XU_INT_MAX (TODO 42). */
+    if (bint >= 0 ? cptr->mantissa[idx + rightshift] > (tdigit)XU_INT_MAX - (tdigit)bint
                   : cptr->mantissa[idx + rightshift] < (tdigit)-bint)
         /* failure: any request */
         xu_fail(XU_EOVERFLOW, "tumbler overflow: a digit beyond its range");

@@ -107,6 +107,7 @@
   "hashoftumbler() indexes primes[] by digit position up to NPLACES, so t": "Portability",
   "with DISTRIBUTION defined this function (and likewise checkwholesubtre": "Portability",
   "with XU_WORD_BITS=64 these (int) casts truncate i, so values >= 2^31 c": "Portability",
+  "this assumes a 64-bit off_t, but the build does not define _FILE_OFFSE": "Portability",
   "unsigned tdigits are compared by signed subtraction through INT*. If t": "Undefined arithmetic",
   "was \"return (getnumber(...))\" from a function used as a void request h": "Informational (not bugs)",
   "crash if the front end disconnects during the handshake (e.g. input \"P": "Server robustness / security",

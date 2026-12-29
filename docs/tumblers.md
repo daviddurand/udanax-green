@@ -24,12 +24,17 @@ exponent and up to `NPLACES` digits (16 by default, 11 originally;
 
     sign      0 or 1 (negative)
     exp       <= 0: the number of leading zero digits, negated (a short)
-    mantissa  digits; mantissa[0] is the first significant digit
+    mantissa  digits (tdigit); mantissa[0] is the first significant digit
 
 so `0.0.5` is `exp -2, mantissa {5}`, and `1.1.0.1` is
 `exp 0, mantissa {1,1,0,1}`.  A normalized tumbler has `mantissa[0] != 0`
 unless it is zero (`tumblerjustify()` normalizes).  The zero tumbler (all
-digits 0, `exp 0`) is written `0`.
+digits 0, `exp 0`) is written `0`.  A digit is 64 bits in the ordinary
+build and 32 in the small one (`WORD_BITS=32`, `headers/config.h`), and in
+a valid tumbler at most `XU_INT_MAX` (2^63 - 1, or 2^31 - 1): the client
+arguments are refused beyond it, the kind validators refuse it, and on
+disk a digit is a humber of 1 to 9 bytes holding any such value (the
+table of section 5; `docs/storage.md` 2.4).
 
 Throughout, a *level* (or *story*) is a digit position counted from the
 first digit: digit 0 is level 0.  `tumblerlength(t)` is the index of the
@@ -186,7 +191,9 @@ A result that needs more than `NPLACES` digits (the displacement's first
 digit at or beyond `a`'s last place, or its lower digits running past it),
 or a digit that does not fit in a `tdigit`, is an **overflow**:
 `xu_fail(XU_EOVERFLOW)` (`headers/xuerror.h`).  The same holds for
-`tumblerincrement()`, `prefixtumbler()` and `docidandvstream2tumbler()`.
+`prefixtumbler()`, `docidandvstream2tumbler()` and `tumblerincrement()`,
+which also refuses a digit stepped beyond `XU_INT_MAX` (the address
+allocations step a digit by one).
 
 Subtraction `tumblersub(a, b)` is the displacement `d` with `b + d = a`
 (`strongsub()`): `1.14 - 1.1 = 0.13`, `2.1 - 1.5 = 1.1`, and
@@ -267,7 +274,7 @@ e.g. applying rearrangement offsets.
 | `iaddressfields(t)` | IA -> count | the number of fields: 1 node, 2 account, 3 document, 4 atom; 0 for zero |
 | `tumbleraddfits(a, d)` | P, D (not negative) -> bool | whether `tumbleradd(a, d)` has a result (no `XU_EOVERFLOW`) |
 | `tumblerassertfailed` | message, any | a failed `asserttumbler()` (section 7.3); aborts |
-| `humberput`, `intof`, `lengthof`, `tumblerfixedtoptr`, `packedhumber`, `packedtumbler` | digit / any tumbler | disk encoding; digits must be < 2^31, and `intof()` reports a larger humber (only a corrupt `enf.enf` has one) with `gerror()`; `packedhumber()` and `packedtumbler()` read only before the end of the node and report corrupt data with `gerror()` (docs/storage.md 2.9) |
+| `humberput`, `intof`, `lengthof`, `tumblerfixedtoptr`, `packedhumber`, `packedtumbler` | digit / any tumbler | disk encoding; digits must be at most `XU_INT_MAX` (`humber64put()` and `humber64get()` encode any 64-bit value), and `intof()` reports a larger humber (only a corrupt `enf.enf` has one) with `gerror()`; `packedhumber()` and `packedtumbler()` read only before the end of the node and report corrupt data with `gerror()` (docs/storage.md 2.9) |
 
 `tumblerincrement(t, shift, n)` covers several distinct uses, which a
 validator would distinguish by the caller's intent:

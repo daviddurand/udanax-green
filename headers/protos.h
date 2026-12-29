@@ -56,8 +56,8 @@ void deleteversion(tumbler *tp);
 /* cashedisk.c */
 void inithash(void);
 void hashcasheclash(void);
-INT blockisinhash(INT blocknumber);
-INT hash(INT blocknumber);
+INT blockisinhash(typediskloafptrdigit blocknumber);
+INT hash(typediskloafptrdigit blocknumber);
 
 /* context.c */
 typecontext *createcontext(unsigned char type);
@@ -396,7 +396,7 @@ void dumpincoretables(void);
 void dumpfdhashtable(void);
 void dumpfdorderedtable(void);
 void initincorealloctables(void);
-INT fdhash(INT diskblocknumber);
+INT fdhash(typediskloafptrdigit diskblocknumber);
 
 /* ndcuts.c */
 void makecutsnd(typecuc *fullcrumptr, typeknives *knives);
@@ -734,6 +734,9 @@ humber fooalloc(UINT size);
 void foofree(humber ptr);
 UINT calculatetotallength(UINT lengthofbody);
 humber humberput(INT i, humber humberfoo, UINT *lengthofhumberptr);
+humber humber64put(uint64_t n, humber humberfoo, UINT *lengthofhumberptr);
+uint64_t humber64get(humber h);
+UINT humber64length(uint64_t n);
 humber humber3put(INT i, humber humberfoo, UINT *lengthofhumberptr);
 INT functionintof(humber h);
 UINT intlengthoflength(UINT i);

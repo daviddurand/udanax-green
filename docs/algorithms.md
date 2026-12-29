@@ -169,7 +169,9 @@ write for them -- exceeds `SONSPAYLOAD`, the largest node less its header
 displacement and width tumblers, then an upper crum's disk pointer or a
 bottom crum's info (text, an orgl's apex record, a home document).  A
 disk pointer is assigned only when its crum is written, so it counts at
-its longest (`SONPTRBYTES`).  `toomanysons()` and `roomforson()` decide by
+the most a pointer assigned before the next checkpoint can take
+(`sonptrbytes()`: 5 bytes until the file has 2^30 blocks;
+`docs/storage.md` 2.4).  `toomanysons()` and `roomforson()` decide by
 it; typical sons take 15 to 40 bytes, so a 2 KB block holds about 50 to 130
 of them, and a granfilade leaf holds as many text and orgl crums as fit.
 

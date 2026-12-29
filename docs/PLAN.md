@@ -10,21 +10,20 @@ ones go to `docs/history/storage.md`) and revisit the default sizes.
 
 Large data (scheduled 2026-12-27, moved ahead of the protocol and server work 2026-12-28; design in `docs/design/large-data.md`):
 
-1. 64-bit humbers and tumbler digits (TODO 42)
-2. Content outside the trees, in segment files; bytes as atoms (TODO 43, 46)
-3. Segment rewrites: sealing, compression (TODO 44)
-4. Imports: cloned or copied files, streamed uploads (TODO 45)
-5. Backup and copying a live store (TODO 48)
+1. Content outside the trees, in segment files; bytes as atoms (TODO 43, 46)
+2. Segment rewrites: sealing, compression (TODO 44)
+3. Imports: cloned or copied files, streamed uploads (TODO 45)
+4. Backup and copying a live store (TODO 48)
 
 Protocol and server (agreed 2026-12-27; design in `docs/design/protocol-2.md`):
 
-6. Request log with replay; less frequent checkpoints (TODO 4)
-7. Protocol-level tests: a C FEBE client and session files for backend and backenddaemon (TODO 19)
-8. The daemon: per-connection state, bert by connection, safe signal handlers (TODO 52)
-9. The daemon as a poll() event loop with per-connection buffers (TODO 15)
-10. Group commit: one log sync per round of requests (TODO 51)
-11. Daemon access: loopback by default, optional Unix-domain socket (TODO 53)
+5. Request log with replay; less frequent checkpoints (TODO 4)
+6. Protocol-level tests: a C FEBE client and session files for backend and backenddaemon (TODO 19)
+7. The daemon: per-connection state, bert by connection, safe signal handlers (TODO 52)
+8. The daemon as a poll() event loop with per-connection buffers (TODO 15)
+9. Group commit: one log sync per round of requests (TODO 51)
+10. Daemon access: loopback by default, optional Unix-domain socket (TODO 53)
 
 Large data, continued:
 
-12. Large-scale tests (TODO 49)
+11. Large-scale tests (TODO 49)

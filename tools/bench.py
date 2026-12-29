@@ -272,11 +272,12 @@ def long_session(n, rnd):
 # Running
 # ---------------------------------------------------------------------------
 
-def backend_for(block):
+def backend_for(block, word_bits):
     tag = "" if block == 2048 else "-b%d" % block
-    path = os.path.join(ROOT, "build", "w32-anative%s-dnone-cnone" % tag, "backend")
+    path = os.path.join(ROOT, "build", "w%d-anative%s-dnone-cnone" % (word_bits, tag), "backend")
     subprocess.run(["make", "-s", "-C", ROOT, "-j8", "DEBUG=none", "CHECK=none",
-                    "BLOCKSIZE=%d" % block], check=True, stdout=subprocess.DEVNULL)
+                    "WORD_BITS=%d" % word_bits, "BLOCKSIZE=%d" % block],
+                   check=True, stdout=subprocess.DEVNULL)
     return path
 
 
@@ -427,7 +428,7 @@ def run_suite(a):
     work = tempfile.mkdtemp(prefix="xubench.")
     try:
         for block in a.blocks:
-            backend = backend_for(block)
+            backend = backend_for(block, a.word_bits)
             for budget_mb in a.budgets:
                 budget = budget_mb * 1000000
                 for size in a.sizes:
@@ -571,6 +572,8 @@ def main():
     ap.add_argument("--sizes", default="small,medium,long")
     ap.add_argument("--budgets", default="3,16,64,256")
     ap.add_argument("--blocks", default="1024,2048")
+    ap.add_argument("--word-bits", type=int, choices=[32, 64], default=64,
+                    help="64: the ordinary build; 32: the small build")
     ap.add_argument("--long-n", type=int, default=8000)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--sync", action="store_true")

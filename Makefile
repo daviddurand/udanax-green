@@ -6,7 +6,11 @@
 #   xumain         interactive, human-readable debugging front end (xumain.c)
 #
 # Configuration (see headers/config.h):
-#   WORD_BITS=32|64      width of INT, the engine's integer type (default 32)
+#   WORD_BITS=64|32      width of INT, the engine's integer type, and of a
+#                        tumbler digit: 64 (default) is the ordinary build,
+#                        32 the small build (less crum memory, digits and
+#                        block numbers below 2^31; docs/storage.md 2.3).
+#                        enf.enf files are not portable between them.
 #   PLACES=11..32        digits in a tumbler, NPLACES (default 16; build dir
 #                        gets -p<N> otherwise).  enf.enf files are not
 #                        portable between values.
@@ -48,7 +52,7 @@
 #   all (default)  build all three programs
 #   check          build, then run the smoke tests and the unit tests
 #   unit           build and run the data-driven unit tests (tests/unit/)
-#   check-all      check, WORD_BITS=64 check, sanitize and analyze (both
+#   check-all      check, WORD_BITS=32 check, sanitize and analyze (both
 #                  word sizes, and DEBUG=none CHECK=none) at once (their
 #                  output in turn); KNOWN_BUGS_OK is passed through.
 #                  The tests of each check also run concurrently
@@ -72,7 +76,7 @@
 #                  format changes (enf.enf is little-endian everywhere).
 #   compdb         write compile_commands.json (the flags of every source
 #                  and unit-test file, for clangd and other clang tools);
-#                  needs clang.  Honours WORD_BITS etc.; default 32-bit words.
+#                  needs clang.  Honours WORD_BITS etc.; default 64-bit words.
 #   known-bugs     regenerate docs/KNOWN_BUGS.md from the REVIEW(c17) notes
 #   operations     regenerate docs/operations.md's table and examples
 #                  (fails if a note is not classified; see tools/known_bugs.py)
@@ -87,7 +91,7 @@
 #
 # Examples:
 #   make
-#   make WORD_BITS=64
+#   make WORD_BITS=32                 (the small build)
 #   make check KNOWN_BUGS_OK=1
 #   make sanitize
 #   make CC=gcc ADDRESS_BITS=32       (e.g. on a Linux host with multilib)
@@ -97,7 +101,7 @@ ifeq ($(origin CC),default)
 CC := clang
 endif
 
-WORD_BITS    ?= 32
+WORD_BITS    ?= 64
 ADDRESS_BITS ?=
 PLACES       ?= 16
 ifneq ($(shell [ "$(PLACES)" -ge 11 ] 2>/dev/null && [ "$(PLACES)" -le 32 ] && echo ok),ok)
@@ -210,10 +214,12 @@ else
 WARNINGS += $(GCC_WARNINGS)
 endif
 # -std=c17 is strict ISO C, so POSIX functions (fdopen, select, ...) must be
-# requested explicitly or glibc leaves them undeclared.
+# requested explicitly or glibc leaves them undeclared.  _FILE_OFFSET_BITS=64
+# makes off_t 64 bits on 32-bit Linux (i386), so enf.enf can pass 2 GiB
+# (headers/coredisk.h checks it).
 CPPFLAGS += -I$(INC_DIR) -DXU_WORD_BITS=$(WORD_BITS) -DXU_TUMBLER_PLACES=$(PLACES) \
             -DXU_BLOCKSIZE=$(BLOCKSIZE) \
-            -D_XOPEN_SOURCE=700 \
+            -D_XOPEN_SOURCE=700 -D_FILE_OFFSET_BITS=64 \
             $(DBG_FLAGS)
 CFLAGS   += $(CSTD) -fno-common $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS) $(SAN_FLAGS) $(COV_FLAGS)
 LDFLAGS  += $(ARCH_FLAGS) $(SAN_FLAGS) $(if $(COVERAGE),-fprofile-instr-generate)
@@ -390,17 +396,17 @@ analyze:
 	echo "PASS: $(ANALYZER) --analyze ($(BUILD_DIR)): no findings"
 
 # The local configurations of "before committing code" (CLAUDE.md) at once:
-# check, WORD_BITS=64 check and sanitize, each in its own build directory,
+# check, WORD_BITS=32 check and sanitize, each in its own build directory,
 # and the static analyzer with both word sizes and with DEBUG=none
 # CHECK=none; their output printed in turn.  KNOWN_BUGS_OK is passed
 # through.
 check-all:
 	@printf '%s\n' \
 	    "$(MAKE) --no-print-directory check KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
-	    "$(MAKE) --no-print-directory WORD_BITS=64 check KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
+	    "$(MAKE) --no-print-directory WORD_BITS=32 check KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
 	    "$(MAKE) --no-print-directory sanitize KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
 	    "$(MAKE) --no-print-directory analyze" \
-	    "$(MAKE) --no-print-directory WORD_BITS=64 analyze" \
+	    "$(MAKE) --no-print-directory WORD_BITS=32 analyze" \
 	    "$(MAKE) --no-print-directory DEBUG=none CHECK=none analyze" \
 	| sh tests/parallel.sh
 
@@ -408,8 +414,8 @@ check-all:
 # engine reruns included (RUN_UNIT), built with COVERAGE=1; the report
 # covers src/.  Children that abort (the 'abort' cases) write no counts.
 # The merged profile stays in the build directory, for line-by-line views:
-#   xcrun llvm-cov show build/w32-anative-cov/engine_test \
-#       -instr-profile=build/w32-anative-cov/coverage.profdata src/ndcuts.c
+#   xcrun llvm-cov show build/w64-anative-cov/engine_test \
+#       -instr-profile=build/w64-anative-cov/coverage.profdata src/ndcuts.c
 LLVM_PROFDATA ?= $(if $(shell command -v llvm-profdata 2>/dev/null),llvm-profdata,xcrun llvm-profdata)
 LLVM_COV      ?= $(if $(shell command -v llvm-cov 2>/dev/null),llvm-cov,xcrun llvm-cov)
 COV_DIR        = $(BUILD_DIR)/profiles

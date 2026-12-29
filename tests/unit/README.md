@@ -30,7 +30,7 @@ runs the smoke tests and the unit tests.  The data files run concurrently
 runs them one at a time), their output printed in a fixed order, and
 without disk syncs (`disk.unsafe_nosync`: the crash injection cuts writes
 off and needs no real sync; the smoke tests run the programs with syncs).
-`make check-all` runs `check`, `WORD_BITS=64 check` and `sanitize` at the
+`make check-all` runs `check`, `WORD_BITS=32 check` (the small build) and `sanitize` at the
 same time.  `make sanitize` does the same
 with AddressSanitizer and UndefinedBehaviorSanitizer (in
 `build/w<WORD_BITS>-a<ADDR>-san/`).  `make coverage` runs the unit tests
@@ -39,7 +39,7 @@ with `tests/unit/covexit.c` so that the forked children's counts are
 kept) and prints the report for `src/`; the profile stays there
 (`coverage.profdata`) for `llvm-cov show`.  A driver can also be run by hand:
 
-    build/w32-anative/tumbler_test tests/unit/data/tumbler.txt
+    build/w64-anative/tumbler_test tests/unit/data/tumbler.txt
 
 The drivers link the engine and the FEBE front end like `backend` does;
 `stubs.c` provides the few globals and hooks that `be.c` would.
@@ -108,7 +108,7 @@ Every case passes or fails; there is no third outcome.  A failure is
 either expected (`XFAIL`) or unexpected (`FAIL`).  The summary line says
 which, e.g.
 
-    tumbler.txt (WORD_BITS=32): 393 cases: 364 passed, 19 failed (19 expected [known bugs], 0 unexpected), 0 xpass, 10 skipped
+    tumbler.txt (WORD_BITS=64): 393 cases: 364 passed, 19 failed (19 expected [known bugs], 0 unexpected), 0 xpass, 10 skipped
 
 Success means **no bugs detected**.  A driver exits with
 
@@ -131,7 +131,7 @@ success; unexpected failures still fail.
    currently does.  If the case fails because of a bug, do not change the
    expectation: mark it `xfail REF`, and if there is no `REVIEW(c17)` note
    for the bug, add one to the source (and `docs/KNOWN_BUGS.md`).
-3. Run `make unit` (and `make WORD_BITS=64 unit`).
+3. Run `make unit` (and `make WORD_BITS=32 unit`).
 
 A new operation needs a function and an entry in the `ops[]` table of the
 driver; a new group needs a driver `<group>_test.c`, a data file

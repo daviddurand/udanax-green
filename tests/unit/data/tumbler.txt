@@ -59,6 +59,8 @@
 #   subinverts A B BOOL            whether B + (A - B) == A is guaranteed
 #   humberput N HEX                humberput encoding (and its length)
 #   humber3put N HEX               humber3put (always 3 bytes)
+#   humber64put N HEX              humber64put: any value 0 .. 2^64 - 1
+#   humber64get HEX N              humber64get: any value 0 .. 2^64 - 1
 #   humber N                       humberput then intof/lengthof give N back
 #   intof HEX N                    functionintof and the intof macro
 #   lengthof HEX N                 functionlengthof and the lengthof macro
@@ -347,7 +349,17 @@ p11 incr 1.2.3.4.5.6.7.8.9.10.11 1 1 abort
 p16 incr 1.2.3.4.5.6.7.8.9.10.11 1 1 1.2.3.4.5.6.7.8.9.10.11.1
 p16 incr 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16 1 1 abort
 incr 127 0 1 128
-incr 4294967294 0 1 4294967295
+incr 2147483646 0 1 2147483647
+# A digit must stay within 0 .. XU_INT_MAX: a step beyond is an overflow
+# (it used to be refused only where the tdigit wrapped around, so that the
+# address allocations could make an invalid address; TODO 42).
+w32 incr 2147483647 0 1 abort
+w32 incr 2147483640 0 100 abort
+w32 incr 1.2147483647 1 1 1.2147483647.1
+w64 incr 4294967294 0 1 4294967295
+w64 incr 9223372036854775806 0 1 9223372036854775807
+w64 incr 9223372036854775807 0 1 abort
+w64 incr 1.9223372036854775807 0 1 abort
 # A digit that would wrap around is an overflow (it used to wrap silently).
 w32 incr 4294967295 0 1 abort
 w64 incr 18446744073709551615 0 1 abort
@@ -573,7 +585,7 @@ w32 check 2147483648 abort          # a digit that is negative as INT
 
 # ------------------------------------------------------------ humberput
 # Values < 128 are one byte; otherwise a byte 128+N followed by N-1
-# big-endian bytes.
+# big-endian bytes.  humberput() takes 0 .. XU_INT_MAX (TODO 42).
 humberput 0 00
 humberput 1 01
 humberput 126 7e
@@ -592,11 +604,63 @@ humberput 305419896 8512345678
 humberput 2147483647 857fffffff
 humberput -1 abort
 humberput -5 abort
-w64 humberput 2147483648 abort      # humbers hold at most 31 bits (README)
-w64 humberput 4294967295 abort
-# With 64-bit INT the (int) casts let 2^32 + k through as k.
-w64 humberput 4294967296 abort
-w64 humberput 4294967301 abort
+w64 humberput 2147483648 8580000000
+w64 humberput 4294967295 85ffffffff
+# With 64-bit INT the (int) casts once let 2^32 + k through as k.
+w64 humberput 4294967296 860100000000
+w64 humberput 4294967301 860100000005
+w64 humberput 1099511627775 86ffffffffff
+w64 humberput 1099511627776 87010000000000
+w64 humberput 281474976710656 8801000000000000
+w64 humberput 72057594037927936 890100000000000000
+w64 humberput 9223372036854775807 897fffffffffffffff
+
+# humber64put / humber64get: the whole 64-bit range, at each tag boundary.
+humber64put 0 00
+humber64put 127 7f
+humber64put 128 8280
+humber64put 255 82ff
+humber64put 256 830100
+humber64put 65535 83ffff
+humber64put 65536 84010000
+humber64put 16777215 84ffffff
+humber64put 16777216 8501000000
+humber64put 4294967295 85ffffffff
+humber64put 4294967296 860100000000
+humber64put 1099511627775 86ffffffffff
+humber64put 1099511627776 87010000000000
+humber64put 281474976710655 87ffffffffffff
+humber64put 281474976710656 8801000000000000
+humber64put 72057594037927935 88ffffffffffffff
+humber64put 72057594037927936 890100000000000000
+humber64put 9223372036854775807 897fffffffffffffff
+humber64put 9223372036854775808 898000000000000000
+humber64put 18446744073709551615 89ffffffffffffffff
+humber64get 00 0
+humber64get 7f 127
+humber64get 8280 128
+humber64get 82ff 255
+humber64get 830100 256
+humber64get 83ffff 65535
+humber64get 84010000 65536
+humber64get 84ffffff 16777215
+humber64get 8501000000 16777216
+humber64get 85ffffffff 4294967295
+humber64get 860100000000 4294967296
+humber64get 86ffffffffff 1099511627775
+humber64get 87010000000000 1099511627776
+humber64get 87ffffffffffff 281474976710655
+humber64get 8801000000000000 281474976710656
+humber64get 88ffffffffffffff 72057594037927935
+humber64get 890100000000000000 72057594037927936
+humber64get 897fffffffffffffff 9223372036854775807
+humber64get 898000000000000000 9223372036854775808
+humber64get 89ffffffffffffffff 18446744073709551615
+humber64get 8900000000000000ff 255         # longer than needed, but valid
+humber64get 80 abort                       # length 0 is reserved
+humber64get 81 abort                       # TUMBLERMINUS, not a length
+humber64get 8a abort                       # longer than MAXPACKEDHUMBER
+humber64get ff abort
 
 humber3put 0 830000
 humber3put 5 830005
@@ -631,6 +695,10 @@ humber 16777217
 humber 1073741824
 humber 2147483646
 humber 2147483647
+w64 humber 2147483648
+w64 humber 4294967296
+w64 humber 72057594037927936
+w64 humber 9223372036854775807
 
 # -------------------------------------------------------- intof / lengthof
 intof 00 0
@@ -645,12 +713,18 @@ intof 84010000 65536
 intof 84ffffff 16777215
 intof 8501000000 16777216
 intof 857fffffff 2147483647
-intof 8580000000 abort              # above 2^31-1: humberput() never writes it
-intof 85fffffffe abort
-intof 85ffffffff abort
+w32 intof 8580000000 abort          # above XU_INT_MAX: humberput() never writes it
+w32 intof 85ffffffff abort
+w32 intof 860100000000 abort
+w64 intof 8580000000 2147483648
+w64 intof 85ffffffff 4294967295
+w64 intof 860100000000 4294967296
+w64 intof 897fffffffffffffff 9223372036854775807
+w64 intof 898000000000000000 abort  # above XU_INT_MAX
+w64 intof 89ffffffffffffffff abort
 intof 80 abort                      # length 0 is reserved
 intof 81 abort
-intof 86 abort
+intof 8a abort                      # longer than MAXPACKEDHUMBER
 intof ff abort
 lengthof 00 1
 lengthof 7f 1
@@ -658,8 +732,10 @@ lengthof 8280 2
 lengthof 830100 3
 lengthof 84010000 4
 lengthof 8501000000 5
+lengthof 860100000000 6
+lengthof 89ffffffffffffffff 9
 lengthof 80 abort
-lengthof 86 abort
+lengthof 8a abort
 
 # ---------------------------------------------- length-of-length helpers
 # lengthoflength() reads the length field of a vartumbler, which
@@ -671,8 +747,10 @@ lengthoflength 8280 2
 lengthoflength 830100 3
 lengthoflength 84010000 4
 lengthoflength 8501000000 5
+lengthoflength 860100000000 6
+lengthoflength 897fffffffffffffff 9
 lengthoflength 80 abort
-lengthoflength 86 abort
+lengthoflength 8a abort
 
 intlengthoflength 0 1
 intlengthoflength 1 1
@@ -687,7 +765,10 @@ intlengthoflength 16777215 4
 intlengthoflength 16777216 5
 intlengthoflength 2147483647 5
 intlengthoflength 4294967294 5
-intlengthoflength 4294967295 abort
+intlengthoflength 4294967295 5
+w64 intlengthoflength 4294967296 6
+w64 intlengthoflength 9223372036854775807 9
+w64 intlengthoflength 18446744073709551615 9
 
 totallength 0 1
 totallength 1 2
@@ -724,6 +805,8 @@ vartumbler 1.255.256 08.00.01.82ff.830100
 vartumbler 65535.65536 09.00.83ffff.84010000
 vartumbler 16777216 07.00.8501000000
 vartumbler 2147483647 07.00.857fffffff
+w64 vartumbler 4294967296 08.00.860100000000
+w64 vartumbler 9223372036854775807 0b.00.897fffffffffffffff
 vartumbler @-127:1 03.7f.01
 vartumbler @-128:1 04.8280.01
 vartumbler @-200:5 04.82c8.05
@@ -739,17 +822,25 @@ vtround 2147483647.2147483647.2147483647.2147483647.2147483647.2147483647.214748
 vtround @-32767:1
 vtround @-1000:65536.1
 vtround -1 abort                    # negative tumblers cannot be stored
-w32 vtround 2147483648 abort
+w32 vtround 2147483648 abort        # a digit above XU_INT_MAX
 w32 vtround 4294967295 abort
+w64 vtround 2147483648.4294967296.1099511627776.9223372036854775807
+w64 vtround 9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807
+p16 w64 vtround 9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807
+w64 vtround 9223372036854775808 abort
+w64 vtround 18446744073709551615 abort
 
 # tumblerpackedsize (the fan-out by bytes, TODO 36a): the length of the
-# encoding above; a digit that packing refuses counts as 5 bytes.
+# encoding above; a digit that packing refuses counts as the humber it
+# would take.
 packedsize 0 3
 packedsize 1.1.0.1.0.1 8
 packedsize @-200:5 4
 packedsize 2147483647.2147483647 12
 packedsize 2147483648 7
 packedsize 4294967295.1 8
+w64 packedsize 9223372036854775807 11
+w64 packedsize 18446744073709551615 11
 
 # The readers of packed data from enf.enf (TODO 59): they read nothing past
 # the bytes given, and corrupt data -- not a humber, past the end, out of
@@ -764,9 +855,13 @@ packedhumber 82 abort enf.enf: a corrupt test humber: past the end
 packedhumber 85010000 abort enf.enf: a corrupt test humber: past the end
 packedhumber 80 abort enf.enf: a corrupt test humber: not a humber
 packedhumber 81 abort enf.enf: a corrupt test humber: not a humber
-packedhumber 86 abort enf.enf: a corrupt test humber: not a humber
+packedhumber 8a abort enf.enf: a corrupt test humber: not a humber
 packedhumber ff abort enf.enf: a corrupt test humber: not a humber
-packedhumber 8580000000 abort intof: a humber above 2^31-1
+packedhumber 89010203 abort enf.enf: a corrupt test humber: past the end
+w32 packedhumber 8580000000 abort intof: a humber above XU_INT_MAX
+w64 packedhumber 8580000000 2147483648 5
+w64 packedhumber 897fffffffffffffff 9223372036854775807 9
+w64 packedhumber 898000000000000000 abort intof: a humber above XU_INT_MAX
 
 packedtumbler 030000 0 3
 packedtumbler 08000101000100.01 1.1.0.1.0.1 8
@@ -784,7 +879,8 @@ packedtumbler 04838000 abort enf.enf: a corrupt test tumbler: exponent out of ra
 packedtumbler 0300828000 abort enf.enf: a corrupt test tumbler: past the end   # a digit past the tumbler's length
 packedtumbler 030080 abort enf.enf: a corrupt test tumbler: not a humber
 packedtumbler 85 abort enf.enf: a corrupt test tumbler: past the end
-packedtumbler 07008580000000 abort intof: a humber above 2^31-1
+w32 packedtumbler 07008580000000 abort intof: a humber above XU_INT_MAX
+w64 packedtumbler 07008580000000 2147483648 7
 p11 packedtumbler 0e.00.0101010101010101010101.01 abort enf.enf: a corrupt test tumbler: more than NPLACES digits
 p16 packedtumbler 13.00.01010101010101010101010101010101.01 abort enf.enf: a corrupt test tumbler: more than NPLACES digits
 p16 packedtumbler 12.00.01010101010101010101010101010101 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1 18

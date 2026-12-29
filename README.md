@@ -16,14 +16,14 @@ compatibility with the original behaviour needs to be preserved.
 
 Requires GNU Make and a C17 compiler (clang or gcc).
 
-    make                 # build all programs (32-bit INT, native pointers)
+    make                 # build all programs (64-bit INT and digits, native pointers)
     make check           # build, then run the smoke tests and unit tests
     make unit            # build and run only the unit tests (tests/unit/)
     make sanitize        # 'make check' built with -fsanitize=address,undefined
-    make check-all       # check, WORD_BITS=64 check, sanitize and analyze, at the same time
+    make check-all       # check, WORD_BITS=32 check, sanitize and analyze, at the same time
     make analyze         # clang's static analyzer over src/ and tests/unit/
     make coverage        # the unit tests with clang's source coverage: report for src/
-    make WORD_BITS=64    # 64-bit INT
+    make WORD_BITS=32    # the small build: 32-bit INT and digits
     make PLACES=11       # tumblers of 11 digits (default 16)
     make BLOCKSIZE=4096  # 4 KB disk blocks (default 2048)
     make check-linux     # gcc + all tests in a native Linux container (Docker)
@@ -69,10 +69,13 @@ unexpected results, add `KNOWN_BUGS_OK=1`:
 
 `headers/config.h` controls the sizes that matter to this code:
 
-* **Word size** (`XU_WORD_BITS`, set by `WORD_BITS=32|64`, default 32): the
+* **Word size** (`XU_WORD_BITS`, set by `WORD_BITS=64|32`, default 64): the
   width of `INT`/`UINT`, the engine's general integer type (counts, disk block
-  numbers, tumbler digits).  Format strings for `INT` use the `XU_PRId`,
-  `XU_PRIu` and `XU_PRIx` macros.
+  numbers, tumbler digits).  64 is the ordinary build: digits, widths and
+  block numbers up to 2^63 - 1.  32 is the small build: 26 to 64% less
+  crum memory, with the limits of 2^31 - 1 (docs/storage.md sections 2.1
+  and 2.11).  Format strings for `INT` use the `XU_PRId`, `XU_PRIu` and
+  `XU_PRIx` macros.
 * **Tumbler places** (`XU_TUMBLER_PLACES`, set by `PLACES=11..32`, default
   16): `NPLACES`, the number of digits a tumbler holds; longer addresses are
   an overflow error.  The original was 11, which a link in a version of a
@@ -83,7 +86,7 @@ unexpected results, add `KNOWN_BUGS_OK=1`:
   `BLOCKSIZE=512|1024|...`, a power of two, default 2048): the size of a
   disk block of `enf.enf`, which holds one node of an enfilade, and so
   also sets the fan-out and the longest text crum (`GRANTEXTLENGTH`,
-  1,893 bytes with 2 KB blocks, 869 with 1 KB; text in memory takes only
+  1,821 bytes with 2 KB blocks, 797 with 1 KB; text in memory takes only
   its length).  Files are not portable between values.  The tests pass
   at 1, 2 and 4 KB; at 512 some do not (TODO 29).
 * **Address size** (`XU_ADDRESS_BITS`): detected from the compiler target;
@@ -91,17 +94,16 @@ unexpected results, add `KNOWN_BUGS_OK=1`:
   32-bit programs, so 32-bit-address builds must be done elsewhere (e.g. an
   i386 Linux container).
 
-The disk file (`enf.enf`) has the same format for both word sizes and on
-every host: the checkpoint slots and the space-map blocks use fixed-width
-little-endian fields, and everything else is stored in the "humber"
-variable-length encoding, most significant byte first.  Humbers hold
-values up to 2^31 - 1, so with `WORD_BITS=64` values of 2^31 or more cannot be
-stored (`humberput()` refuses them, and one read back from a file is
-reported as corruption).  A file can be moved between
-big- and little-endian machines (but not between builds with another block
-size or number of tumbler places).
+The disk file (`enf.enf`) is the same on every host: the checkpoint slots
+and the space-map blocks use fixed-width little-endian fields (64-bit for
+block numbers), and everything else is stored in the "humber"
+variable-length encoding, most significant byte first, which holds any
+64-bit value in 1 to 9 bytes.  A file can be moved between big- and
+little-endian machines, but not between builds with another block size,
+number of tumbler places or word size: the ordinary build may store values
+the small one cannot read, so the slot records the digit width.
 
-`enf.enf` (format 8) starts with two checkpoint slots (blocks 0 and 1);
+`enf.enf` (format 9) starts with two checkpoint slots (blocks 0 and 1);
 each records the apexes of the granfilade and spanfilade and the root of
 the space map (which blocks are in use) and carries a sequence number
 and checksum, and opening the file uses the newer valid one.  Every other
@@ -186,7 +188,7 @@ TOML.  The file uses a subset of TOML:
 
     # crum memory (enfilade nodes in core)
     [memory]
-    crum_budget = 64_000_000    # crum bytes kept cached between requests
+    crum_budget = 128_000_000   # crum bytes kept cached between requests
     crum_low_water = 98         # once over the budget, reap down to this percent of it
     crum_max = 0                # never more than this; 0: no limit
 
@@ -213,7 +215,7 @@ engine tests again that way, with `crum_low_water = 50`); the
 defaults were chosen from the production-size benchmarks
 (`tools/bench.py`, docs/storage.md section 2.11), and production can use gigabytes (sizes are `size_t`: up to
 1 TB with 64-bit addresses, 2 GB with 32-bit ones).  The size of
-`enf.enf` is limited only by the device (and 2^31 blocks).  Settings that
+`enf.enf` is limited only by the device (and 2^31 blocks in the small build).  Settings that
 change the format of `enf.enf` are compile-time (`PLACES`, `BLOCKSIZE`, `WORD_BITS`).
 `disk.unsafe_nosync` and `stats.file` are for benchmarks: the first skips
 the two syncs of each checkpoint (a crash of the machine may then lose or
@@ -261,7 +263,7 @@ instead of a block (1: never).
 
 | Compiler / platform              | WORD_BITS | Address | Run with         |
 |----------------------------------|-----------|---------|------------------|
-| Apple clang 21, macOS arm64      | 32, 64    | 64      | `make check`, `make sanitize` |
+| Apple clang 21, macOS arm64      | 64, 32    | 64      | `make check`, `make sanitize` |
 | gcc 12, Debian arm64 (container) | 32, 64    | 64      | `make check-linux` |
 | gcc 12, Debian i386 (container)  | 32, 64    | 32      | `make check32`   |
 | gcc 12, Debian s390x, big-endian (container) | 32, 64 | 64 | `make check-be` |

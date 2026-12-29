@@ -12,7 +12,7 @@
 
 set -u
 REV=${1:-HEAD}
-FLAGS="-E -P -std=c17 -Iheaders -DXU_WORD_BITS=32 -D_XOPEN_SOURCE=700 -Wno-builtin-macro-redefined -D__LINE__=0"
+FLAGS="-E -P -std=c17 -Iheaders -DXU_WORD_BITS=64 -D_XOPEN_SOURCE=700 -D_FILE_OFFSET_BITS=64 -Wno-builtin-macro-redefined -D__LINE__=0"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/comments-only.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM

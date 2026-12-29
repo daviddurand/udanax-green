@@ -11,22 +11,22 @@
 /*
  * Disk encoding of integers and tumblers (docs/tumblers.md).
  *
- * A humber encodes a count 0 <= n < 2^31: if n < 128 it is the single byte
- * n; otherwise its first byte is 128 + k, where k (2..5) is its total
- * length, followed by the k - 1 bytes of n, most significant first.  (129
- * is also TUMBLERMINUS, a sign marker, unused: negative tumblers are not
- * stored.)
+ * A humber encodes a count 0 <= n < 2^64: if n < 128 it is the single byte
+ * n; otherwise its first byte is 128 + k, where k (2..MAXPACKEDHUMBER, 9)
+ * is its total length, followed by the k - 1 bytes of n, most significant
+ * first, as few as hold n.  (129 is also TUMBLERMINUS, a sign marker,
+ * unused: negative tumblers are not stored.)  humber64put() and
+ * humber64get() take the whole range; the engine's values are INTs, 0 ..
+ * XU_INT_MAX, and go through humberput() and functionintof() (intof()),
+ * which refuse anything larger.  So a value has the same encoding in every
+ * build, and a store written by the ordinary build (XU_INT_MAX 2^63 - 1)
+ * can hold values that the small one (2^31 - 1) cannot read -- the digit
+ * width is recorded in the checkpoint slot (docs/storage.md 2.3).
  *
  * A vartumbler (a tumbler on disk) is a humber holding its total length
  * (counting that humber), a humber holding -exp, and one humber per
- * significant digit.  The format does not depend on XU_WORD_BITS; with
- * 64-bit INT, values >= 2^31 cannot be stored (see humberput).
+ * significant digit.
  */
-/* Various integers relating to humbers */
-#define FIRSTCHAR 0x100
-#define SECONDCHAR 0x10000
-#define THIRDCHAR 0x1000000
-#define FOURTHCHAR 0xffffffff
 
 /* --------- Routines below set and change tumblers -------- */
 
@@ -75,8 +75,8 @@ static UINT humberbytes(const unsigned char *p, ptrdiff_t avail, const char *wha
 }
 
 /*
- * packedhumber(r, what) -- the humber at r->p: 0 .. 2^31-1 (a larger one is
- * corrupt, functionintof()).
+ * packedhumber(r, what) -- the humber at r->p: 0 .. XU_INT_MAX (a larger one
+ * is corrupt, functionintof()).
  */
 INT packedhumber(typepackreader *r, const char *what) {
     UINT n = humberbytes((const unsigned char *)r->p, r->end - r->p, what);
@@ -123,7 +123,7 @@ void packedtumbler(typepackreader *r, tumbler *t, const char *what) {
     for (i = 0; in.p < in.end; i++) {
         if (i >= NPLACES)
             packedcorrupt(what, "more than NPLACES digits");
-        t->mantissa[i] = (tdigit)packedhumber(&in, what); /* 0 .. 2^31-1 */
+        t->mantissa[i] = (tdigit)packedhumber(&in, what); /* 0 .. XU_INT_MAX */
     }
     r->p += length;
 }
@@ -131,7 +131,8 @@ void packedtumbler(typepackreader *r, tumbler *t, const char *what) {
 /*
  * tumblerfixedtoptr(t, p) -- encode t as a vartumbler at p; returns its
  * length.  Any non-negative kind (a negative t is a gerror()).  Every digit
- * must be < 2^31 (see humberput).
+ * must be at most XU_INT_MAX, as in every valid tumbler (a larger one is a
+ * gerror()).
  */
 INT tumblerfixedtoptr(tumbler *ptr, humber p) {
     UINT tumblerlength;
@@ -152,7 +153,9 @@ INT tumblerfixedtoptr(tumbler *ptr, humber p) {
     tumblerlength += lengthofexponent;
     numberofsignificantdigits = (UINT)nstories(ptr); /* 0 .. NPLACES */
     for (i = 0; i < numberofsignificantdigits; i++) {
-        humberput((INT)ptr->mantissa[i], p, &digitlength);
+        if (ptr->mantissa[i] > (tdigit)XU_INT_MAX)
+            gerror("tumblerfixedtoptr: a digit above XU_INT_MAX\n");
+        humberput((INT)ptr->mantissa[i], p, &digitlength); /* fits: checked above */
         p += digitlength;
         tumblerlength += digitlength;
     }
@@ -166,10 +169,9 @@ INT tumblerfixedtoptr(tumbler *ptr, humber p) {
 /*
  * tumblerpackedsize(t) -- the length tumblerfixedtoptr() would give t,
  * without encoding it: what t takes in a loaf (the fan-out by bytes,
- * packedsonsize() in genf.c).  Any non-negative kind.  A digit of 2^31 or
- * more, which tumblerfixedtoptr() refuses, counts as the longest humber
- * (MAXPACKEDHUMBER bytes), so this never fails on a tumbler that packing
- * would refuse.
+ * packedsonsize() in genf.c).  Any non-negative kind.  A digit above
+ * XU_INT_MAX, which tumblerfixedtoptr() refuses, counts as the humber it
+ * would take, so this never fails on a tumbler that packing would refuse.
  */
 UINT tumblerpackedsize(tumbler *ptr) {
     UINT body, i, n;
@@ -177,8 +179,7 @@ UINT tumblerpackedsize(tumbler *ptr) {
     body = intlengthoflength((UINT)-ptr->exp);
     n = (UINT)nstories(ptr); /* 0 .. NPLACES */
     for (i = 0; i < n; i++)
-        body += ptr->mantissa[i] > INT32_MAX ? MAXPACKEDHUMBER
-                                             : intlengthoflength((UINT)ptr->mantissa[i]);
+        body += intlengthoflength((UINT)ptr->mantissa[i]);
     return (calculatetotallength(body));
 }
 
@@ -209,69 +210,64 @@ UINT calculatetotallength(/* of tumbler ie adds length of exponent in length of 
     UINT n;
 
     /* the smallest n such that the total, lengthofbody + n, fits in n bytes */
-    for (n = 1; n <= 5; ++n) {
-        if (lengthofbody <= FOURTHCHAR - 1 - n && intlengthoflength(lengthofbody + n) == n)
+    for (n = 1; n <= MAXPACKEDHUMBER; ++n) {
+        if (intlengthoflength(lengthofbody + n) == n)
             return (lengthofbody + n);
     }
     gerror("difficultly large length");
 }
-humber humberput(
-    /*unsigned*/
-    INT i, humber humberfoo, UINT *lengthofhumberptr) {
-    /* Fixed: the checks cast i to int, which with XU_WORD_BITS=64 truncated
-       it: values >= 2^32 could pass (2^32+5 was stored as 5).  Humbers hold
-       0 .. 2^31-1 (README); a larger value -- e.g. a tumbler digit a client
-       sent -- is refused instead of being stored wrongly. */
+/*
+ * humber64length(n) -- the bytes humber64put() takes for n: 1 to
+ * MAXPACKEDHUMBER.
+ */
+UINT humber64length(uint64_t n) {
+    UINT k;
+
+    if (n < 128)
+        return 1;
+    for (k = 1; n; n >>= 8)
+        ++k; /* the tag byte and one byte per significant byte of n */
+    return k;
+}
+
+/*
+ * humber64put(n, p, len) -- encode n (any 64-bit value) at p; *len gets its
+ * length.  Returns p.
+ */
+humber humber64put(uint64_t n, humber humberfoo, UINT *lengthofhumberptr) {
+    UINT k = humber64length(n), j;
+
+    *lengthofhumberptr = k;
+    if (k == 1) {
+        *humberfoo = (unsigned char)n; /* n < 128 */
+        return humberfoo;
+    }
+    humberfoo[0] = (unsigned char)(128 + k); /* k <= MAXPACKEDHUMBER */
+    for (j = k - 1; j >= 1; --j, n >>= 8)
+        humberfoo[j] = (unsigned char)(n & 0xff);
+    return humberfoo;
+}
+
+/*
+ * humberput(i, p, len) -- encode i, 0 .. XU_INT_MAX, at p (humber64put()).
+ * A negative i is a gerror(): every caller passes a count, a length or a
+ * digit, which the engine keeps within that range (the FEBE readers and the
+ * read-phase checks bound what a client sends by XU_INT_MAX).
+ */
+/* Fixed: humbers held 0 .. 2^31 - 1 while the engine's values went up to
+   XU_INT_MAX, 2^63 - 1 with 64-bit INT: a client could make the backend
+   keep a larger digit (a COPY of an I-span 2^31 wide made a POOM crum that
+   wide), and humberput() then refused it with xu_fail(XU_ELIMIT) in the
+   checkpoint, after the request had changed state -- an abort.  Humbers
+   hold 64 bits (TODO 42), so every INT the engine may keep can be
+   written.  (Earlier still, the checks cast i to int, which truncated it:
+   2^32 + 5 was stored as 5.) */
+humber humberput(INT i, humber humberfoo, UINT *lengthofhumberptr) {
     if (i < 0) {
         fprintf(stderr, "humberput of %" XU_PRId "\n", i);
         gerror("humberput of negative number\n");
     }
-    /* REVIEW(c17): with WORD_BITS=64 a client can make the backend store a
-       digit of 2^31 or more -- FEBE numbers go up to 2^63 - 1, and the
-       read-phase checks bound digits by XU_INT_MAX, not by what a humber
-       holds: a COPY of an I-span 2^31 wide makes a POOM crum that wide --
-       and this xu_fail() then aborts the backend in the checkpoint, after
-       the request has changed state.  TODO 42 makes humbers 64-bit. */
-    if (i > INT32_MAX)
-        /* failure: any request */
-        xu_fail(XU_ELIMIT, "limit exceeded: %" XU_PRId " does not fit in a humber", i);
-    /* each (unsigned char) below takes one byte of i, 0 .. 2^31-1 */
-    if (i < 128) {
-        *lengthofhumberptr = 1;
-        *humberfoo = (unsigned char)i;
-    }
-    else /*if(i<256*256*256*256) impossible for a 32 bit int */ {
-        /* NOTE zzz check to see that compiler does the 256*256 at compile time */
-        /*and fix these damn shifts sometime to be efficient*/
-        if (i < FIRSTCHAR) {
-            *lengthofhumberptr = 2;
-            *(humberfoo) = 128 + 2;
-            *(humberfoo + 1) = (unsigned char)i;
-        }
-        else if (i < SECONDCHAR) {
-            *lengthofhumberptr = 3;
-            *(humberfoo) = 128 + 3;
-            *(humberfoo + 1) = (unsigned char)(i >> 8);
-            *(humberfoo + 2) = (unsigned char)(i & 0xff);
-        }
-        else if (i < THIRDCHAR) {
-            *lengthofhumberptr = 4;
-            *(humberfoo) = 128 + 4;
-            *(humberfoo + 1) = (unsigned char)(i >> 16);
-            *(humberfoo + 2) = (unsigned char)(i >> 8 & 0xff);
-            *(humberfoo + 3) = (unsigned char)(i & 0xff);
-        }
-        else {
-            *lengthofhumberptr = 5;
-            *(humberfoo) = 128 + 5;
-            *(humberfoo + 1) = (unsigned char)(i >> 24);
-            *(humberfoo + 2) = (unsigned char)(i >> 16 & 0xff);
-            *(humberfoo + 3) = (unsigned char)(i >> 8 & 0xff);
-            *(humberfoo + 4) = (unsigned char)(i & 0xff);
-        }
-    }
-    /*fprintf(stderr,"humberput puts %d\n",i);*/
-    return (humberfoo);
+    return humber64put((uint64_t)i, humberfoo, lengthofhumberptr);
 }
 
 /*
@@ -286,7 +282,7 @@ humber humber3put(
         fprintf(stderr, "humber3put of %" XU_PRId "\n", i);
         gerror("humber3put of negative number\n");
     }
-    if (i < SECONDCHAR) {
+    if (i < 0x10000) {
         *lengthofhumberptr = 3;
         *(humberfoo) = 128 + 3;
         *(humberfoo + 1) = (unsigned char)(i >> 8);
@@ -301,95 +297,53 @@ humber humber3put(
 }
 
 /*
- * functionintof(h) -- decode the humber at h (the intof() macro inlines the
- * one-byte case): 0 .. 2^31-1, what humberput() writes, so it fits an INT
- * with either word size.
+ * humber64get(h) -- decode the humber at h: any 64-bit value.  A tag that
+ * humber64put() never writes (128, 129, or a length above MAXPACKEDHUMBER)
+ * is a gerror() -- the callers that read enf.enf check it first
+ * (humberbytes()).  (A longer encoding than needed, e.g. 82 05 for 5, is
+ * accepted.)
  */
-INT functionintof(humber h) {
-    INT k;
-    INT i;
-    if (((unsigned)h[0]) <= 127) {
-        return (h[0]);
+uint64_t humber64get(humber h) {
+    uint64_t v = 0;
+    UINT k, j;
+
+    if (h[0] <= 127)
+        return h[0];
+    k = (UINT)(h[0] - 128);
+    if (k < 2 || k > MAXPACKEDHUMBER) {
+        fprintf(stderr, "humber tag %u\n", (unsigned)h[0]);
+        gerror("intof: not a humber\n");
     }
-    else {
-        k = h[0] - 128;
-        switch (k) {
-            case 0: /* reserved for chge or wierd stuff */
-                fprintf(stderr, "case %" XU_PRId " in intof first 6 bytes: ", k);
-                for (i = 0; i < 6; i++)
-                    fprintf(stderr, "%x ", h[i]);
-                gerror("weird length 0 in intof \n");
-                break;
-            case 2:
-                /*fprintf(stderr,"%x ",h[1]);*/
-                return (h[1]);
-            case 3:
-                /*fprintf(stderr,"%x %x ",h[1],h[2]);*/
-                return ((h[1] << 8) + h[2]);
-            case 4:
-                /*fprintf(stderr,"%x %x %x ",h[1],h[2],h[3]);*/
-                return ((((h[1] << 8) + h[2]) << 8) + h[3]);
-            case 5:
-                /*fprintf(stderr,"%x %x %x %x ",h[1],h[2],h[3],h[4]);*/
-                /* Fixed: h[] was promoted to (signed) int, so for h[1] >= 0x80
-                   the last << 8 overflowed int (undefined behaviour).  Now
-                   assembled in uint32_t; same result where it was defined. */
-                {
-                    uint32_t v = ((uint32_t)h[1] << 24) | ((uint32_t)h[2] << 16) |
-                                 ((uint32_t)h[3] << 8) | (uint32_t)h[4];
-                    /* Fixed: values up to 2^32-2 were returned (only 2^32-1
-                       was refused), though humberput() never writes more
-                       than 2^31-1; with 32-bit words a corrupt one became a
-                       negative INT where the callers store it (a son count
-                       that passed varunpackloaf()'s MAXSONSINLOAF check, so
-                       the read ran far past the block). */
-                    if (v > INT32_MAX) {
-                        gerror("intof: a humber above 2^31-1 (corrupt enf.enf)\n");
-                    }
-                    return ((INT)v);
-                }
-            default:
-                fprintf(stderr, "case %" XU_PRId " in intof close by bytes: ", k);
-                for (i = -8; i < 0; i++)
-                    fprintf(stderr, "%x ", h[i]);
-                fprintf(stderr, ": ");
-                for (i = 0; i < 6; i++)
-                    fprintf(stderr, "%x ", h[i]);
-                fprintf(stderr, "\n");
-                for (i = -8; i < 0; i++)
-                    fprintf(stderr, "%d ", h[i]);
-                fprintf(stderr, ": ");
-                for (i = 0; i < 6; i++)
-                    fprintf(stderr, "%d ", h[i]);
-                fprintf(stderr, "\n");
-                gerror("\nin intof default case\n");
-                return (33333);
-        }
-    }
-    return 0; /* for lint */
+    for (j = 1; j < k; ++j)
+        v = v << 8 | h[j];
+    return v;
 }
 
 /*
- * intlengthoflength(n) -- bytes humberput() would use for n.
+ * functionintof(h) -- decode the humber at h (the intof() macro inlines the
+ * one-byte case): 0 .. XU_INT_MAX, what humberput() writes; anything larger
+ * is a gerror() (a corrupt enf.enf, or one written by the ordinary build
+ * read by the small one, which the slot's digit width prevents).
+ */
+/* Fixed: values up to 2^32 - 2 were returned (only 2^32 - 1 was refused),
+   though humberput() wrote at most 2^31 - 1; with 32-bit words a corrupt
+   one became a negative INT where the callers store it (a son count that
+   passed varunpackloaf()'s MAXSONSINLOAF check, so the read ran far past
+   the block).  And the five-byte case assembled the value in (signed) int,
+   which overflowed for a first byte of 0x80 or more. */
+INT functionintof(humber h) {
+    uint64_t v = humber64get(h);
+
+    if (v > (uint64_t)XU_INT_MAX)
+        gerror("intof: a humber above XU_INT_MAX (corrupt enf.enf)\n");
+    return (INT)v; /* at most XU_INT_MAX */
+}
+
+/*
+ * intlengthoflength(n) -- bytes humberput() would use for n (any UINT).
  */
 UINT intlengthoflength(UINT i) {
-    if (i < 128) {
-        return (1);
-    }
-    else if (i < FIRSTCHAR) {
-        return (2);
-    }
-    else if (i < SECONDCHAR) {
-        return (3);
-    }
-    else if (i < THIRDCHAR) {
-        return (4);
-    }
-    else if (i < FOURTHCHAR) {
-        return (5);
-    }
-    gerror("impossible  in intlengthof\n");
-    return (0);
+    return humber64length((uint64_t)i);
 }
 
 /*
@@ -406,15 +360,9 @@ UINT lengthoflength(humber ptr) { /* YUCK */
             return (12134);
         case 129:
             return (1 + lengthoflength(ptr + 1));
-        case 130:
-            return (2);
-        case 131:
-            return (3);
-        case 132:
-            return (4);
-        case 133:
-            return (5);
         default:
+            if (*ptr >= 128 + 2 && *ptr <= 128 + MAXPACKEDHUMBER)
+                return (UINT)(*ptr - 128);
             fprintf(stderr, "case %d in lengthoflength close by bytes:\n\t", ptr[-1]);
             for (i = -6; i < 0; i++)
                 fprintf(stderr, "%x ", ptr[i - 1]);
@@ -459,16 +407,9 @@ UINT functionlengthof(/* length of humber or vartumbler */
         case 129:                           /* negative */
             return (1 + lengthof(ptr + 1)); /* is this right if we use 1 in the length of length*/
 
-        case 133:
-            return (5);
-        case 132:
-            return (4);
-        case 131:
-            return (3);
-        case 130:
-            return (2);
-
         default:
+            if (ptr[-1] >= 128 + 2 && ptr[-1] <= 128 + MAXPACKEDHUMBER)
+                return (UINT)(ptr[-1] - 128);
             fprintf(stderr, "case %d in lengthof close by bytes:\n\t", ptr[-1]);
             for (i = -6; i < 0; i++)
                 fprintf(stderr, "%x ", ptr[i - 1]);
