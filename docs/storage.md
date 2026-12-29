@@ -67,13 +67,19 @@ the file given with `-c FILE`) changes some, and `-o KEY=VALUE` options
 unknown key, a value of the wrong type or out of range stops the program.
 The storage-related settings are `memory.crum_budget` (default 128,000,000
 bytes), `memory.crum_low_water` (default 98) and `memory.crum_max`
-(default 0, no limit); see section 2.8.  Two settings are for benchmarks
+(default 0, no limit); see section 2.8.  `import.directory` (default
+empty: none) is the directory IMPORT and IMPORTDOCUMENT take files from,
+and `import.append_max` (default 524,288,000 bytes, 500 MiB) the size
+from which an import gets segments of its own (section 2.12).  Two
+settings are for benchmarks
 (section 2.11): `disk.unsafe_nosync` skips the syncs of each checkpoint,
-and `stats.file` writes per-request counters.  Three are for tests:
+and `stats.file` writes per-request counters.  Five are for tests:
 `test.max_sons` also splits a crum with more sons than that,
 `test.inline_bytes` lowers the size up to which a POOM's apex node is
-inline (section 2.4), and `test.segment_shift` makes a new store's
-segments smaller than 4 GiB (section 2.12).
+inline (section 2.4), `test.segment_shift` makes a new store's
+segments smaller than 4 GiB, `test.import_copy` copies an import that
+would be cloned, and `test.import_fault` makes an import fail as if its
+file could not be opened or read, or the disk were full (section 2.12).
 
 Settings that change the format of `enf.enf` are compile-time, so that a
 file can never be opened by a build that would misread it:
@@ -755,7 +761,7 @@ The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
 
 ### 2.12 Content in segment files
 
-All content -- the bytes of inserted text, which may be any bytes (UTF-8
+All content -- the bytes of inserted or imported text, which may be any bytes (UTF-8
 text or binary data alike: the byte is the atom) -- is outside the trees,
 in **segment files** in the directory `enf.seg/` beside `enf.enf`, named
 by a number in 16 hex digits (`src/segment.c`, `headers/segment.h`).  The
@@ -820,8 +826,39 @@ from a node must lie within a segment's bytes (`segextentvalid()`).
 through the operating system's page cache (`segread()`), into the
 request's memory.
 
-**Crash injection** (section 4): every append, sync of a segment file and
-sync of a directory is a crash point (`segwritehook()`, `segwritelimit`).
+**Imports** (IMPORT, IMPORTDOCUMENT and `backend -i FILE`;
+`docs/protocol.md`) take a whole file as one text item, without its bytes
+passing through a request, so they are not bounded by `MAXREQUESTSIZE`:
+only by the document's I-addresses (`XU_INT_MAX` bytes, 2^31 - 1 in the
+small build).  In the request's read phase the file's bytes go into the
+segment files where no checkpoint names them (`segimport()`,
+`src/segment.c`; `src/import.c`): a file smaller than `import.append_max`
+(500 MiB) is appended to the active segment, past its length, if it fits
+in the room left there; any other is **cloned** -- `fclonefileat()` on
+APFS, `FICLONE` on Linux: the clone shares the file's blocks,
+copy-on-write, so later changes to the file never reach it -- or, where
+the file system cannot (another device, no clones), **copied**, into a
+new file for the segments after the active one.  A failure there -- the
+file unreadable, the disk full -- refuses the request and takes the bytes
+back: cut off the active segment, or the new file removed
+(`segimportabandon()`); so does any later failure of the read phase
+(`readphasecleanup()` calls `importdone()`).  In the change phase the
+bytes become the segments' (`segimportcommit()`): the active segment's
+length grows; or the active segment is sealed (even if not full, or
+empty), the import's segments -- the next numbers, as many as its length
+needs, each the range of the one file at its offset there -- go into the
+table, sealed, and the segment after them is the active one.  The
+granfilade gets one extent per segment the bytes are in
+(`importtextgr()`): for a file up to a segment's range (4 GiB) one
+granfilade entry, one POOM entry and one spanfilade entry.  The
+checkpoint syncs the new file and `enf.seg/` as it does the appends; a
+crash before it commits leaves bytes past the active segment's committed
+length, cut off at opening, or a file no checkpoint names, removed there
+as an orphan.
+
+**Crash injection** (section 4): every append, clone or copy of an
+import, sync of a segment file and sync of a directory is a crash point
+(`segwritehook()`, `segwritelimit`).
 
 ## 3. Why it is this way
 

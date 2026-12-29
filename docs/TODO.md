@@ -58,7 +58,10 @@ every changing request, with no disk writes in the middle of a request
    (`docs/storage.md` 2.12), a request that carries large content (an import or upload)
    should be logged with its content named by stream address rather than
    as raw bytes, so that it is not written twice; the segment is synced
-   before the log record (`docs/design/large-data.md` section 4).
+   before the log record (`docs/design/large-data.md` section 4).  An
+   IMPORT or IMPORTDOCUMENT must be logged so: it names a file of the
+   import directory, which may have changed or gone by the time the log
+   is replayed.
 51. **Group commit** (after items 4 and 15): one log sync for several
    requests.  Each sync forces the drive to flush its cache, so grouping is
    the main lever for both speed and SSD wear (`docs/storage.md` section
@@ -164,10 +167,12 @@ the engine's global state serializes requests anyway, and one process owns
    (readiness on the raw fd, blocking reads, blocking writes) and the
    `socketbe.c` login note.  Tests: item 19's xfail cases for each of those
    hangs pass; many clients (more than 25); a client that sends a request a
-   byte at a time.  Large uploads (items 43, 45): a request runs only
-   when its whole frame is there, so a large import would be held in
+   byte at a time.  Large uploads (item 61): a request runs only
+   when its whole frame is there, so a large upload would be held in
    memory whole; the body of a large frame should instead be streamed into
    a fresh segment file as it arrives (`docs/design/large-data.md` section 4).
+   A local import (IMPORT, IMPORTDOCUMENT) copies its file, if it cannot
+   clone it, within its request: the other clients wait meanwhile.
 53. **Daemon access** (after item 15): listen on the loopback interface by
    default (`daemon.bind`), and optionally on a Unix-domain socket
    (`daemon.socket`) whose permissions say who may connect.  Narrows the
@@ -182,9 +187,9 @@ the engine's global state serializes requests anyway, and one process owns
 
 Decided 2026-12-27 (`docs/design/large-data.md` section 2): 64-bit humbers; all
 content out of the trees into an append-only byte stream kept in external
-segment files; the byte as the atom (these built: items 42, 43, 46);
-imported content cloned or copied
-into Xanadu's directory, never referenced in place.
+segment files; the byte as the atom; imported content cloned or copied
+into Xanadu's directory, never referenced in place (all built: items 42,
+43, 45, 46).
 
 44. **Segment rewrites**: sealing the active segment by age (it is sealed
     when full: `docs/storage.md` 2.12);
@@ -197,11 +202,6 @@ into Xanadu's directory, never referenced in place.
     switch the table entry at the next checkpoint, delete the old file
     after that checkpoint commits.  Deduplication by content hash is
     possible later.
-45. **Local imports**: a local file becomes a sealed segment by
-    `clonefile()` (APFS) or `FICLONE` (Linux), or a copy, in Xanadu's own
-    directory.  Then one granfilade leaf, one POOM leaf and one spanfilade
-    entry for the whole file.  Streamed uploads are item 61 (split off
-    2026-12-29).
 61. **Streamed uploads** (after item 15; split from item 45 on
     2026-12-29): a remote upload is streamed into a fresh segment rather
     than buffered as one request, so it is not bounded by

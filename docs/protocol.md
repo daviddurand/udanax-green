@@ -161,6 +161,28 @@ terminal, so only xumain has them (`src/xumain.c`); over FEBE they are
 unknown requests (code 6).  `?` or `help` at xumain's prompt lists the
 requests it has (`src/get2.c`), from the same table.
 
+**Imports.**  IMPORT (39) inserts a file into a document open for
+writing, at a V-address, and replies with the bytes imported;
+IMPORTDOCUMENT (40) makes a new document in the session's account
+holding a file from V-position 1.1, and replies with the document and the
+bytes.  The file is not sent: the request names it, a text item, in the
+**import directory** (the setting `import.directory`), where the operator
+or another program has put it.  Without that setting the requests are
+refused (code 5).  The name must be a plain file name -- no `/`, not `.`
+or `..` -- of a regular file, not a symbolic link (opened with
+`O_NOFOLLOW`; `src/import.c`), so a client cannot make the backend read
+anything else it can read: `enf.enf`, the segment files, the system's
+files.  The file's bytes are stored in the request's read phase, so a
+file that cannot be read, or a full disk, refuses the request and changes
+nothing (`docs/storage.md` 2.12).  The daemon runs nothing else while it
+copies a large file (or clones it: much faster where the file system
+can), as it runs nothing else while it reads a request (TODO 15).
+`backend -i FILE` does an IMPORTDOCUMENT of any file the operator names
+(through links too) outside a session, in the default account, prints
+the new document and the bytes and exits (status 1, with the message, if
+it fails); the store must not be open in another process at the time
+(`enf.enf` is not locked: `docs/KNOWN_BUGS.md`).
+
 ## 2. The front ends and the request cycle
 
 | Program | Main | Talks over | Account |

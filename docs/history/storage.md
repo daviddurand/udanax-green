@@ -1463,3 +1463,71 @@ sync flushes on its own.
   crum memory 12 to 32 MB instead of 29 to 53; block reads of retrieval
   five to thirty times fewer; 4.1 blocks per checkpoint in the load
   instead of 6.2.
+
+## 12. Local imports (TODO 45, decided 2026-12-27, built 2026-12-29)
+
+The third step of the large-data work (`docs/design/large-data.md`);
+what is built is described in `docs/storage.md` 2.12 and
+`docs/protocol.md` (Imports).  Moved from that design when it was built:
+its decision and its plan, as written on 2026-12-27; then what was
+decided while building it.
+
+### 12.1 The decision and the plan (large-data.md sections 2 and 3.2)
+
+**Decision 5: imported content is cloned or copied** into Xanadu's own
+directory.  Maintainers can reach those files; end users cannot.  A
+user's file is never referenced in place: editing it would break
+permanence.  A specific import may become a segment file of its own.
+
+**The plan** (section 3.2): an import becomes a sealed segment of its own
+-- a file cloned by `clonefile()` (APFS) or `FICLONE` (Linux), or copied,
+or a remote upload streamed into a fresh file -- named by consecutive
+table entries if it is larger than a segment's range; and the orphan
+sweep at opening already removes the file of an import whose checkpoint
+never came.  Remote uploads were split off as TODO 61 (2026-12-29),
+since they need the daemon's per-connection buffers (TODO 15).
+
+### 12.2 Decided while building it (2026-12-29)
+
+With the user:
+
+* **How an import is invoked.**  Letting a client name any file the
+  server can read would let it read `enf.enf`, the segment files or the
+  system's files, so a client names a file only in an **import
+  directory** the operator sets (`import.directory`; without it the
+  requests are refused), by a plain name, a regular file, not through a
+  link.  Two FEBE requests: IMPORT into a document open for writing, at a
+  V-address, like INSERT (its reply gives the bytes, which the client
+  does not know); IMPORTDOCUMENT into a new document, like
+  CREATENEWDOCUMENT.  And a command, `backend -i FILE`, that imports any
+  file the operator names into a new document outside a session.  (Other
+  choices considered: only an offline tool, or xumain only.)
+* **Small files are appended** to the active segment, as INSERT's text
+  is; only a file of 500 MiB or more (`import.append_max`) gets segments
+  of its own.  One that does not fit in the room left in the active
+  segment gets segments of its own too, whatever its size, so that the
+  read phase never has to seal a segment (rather than splitting it, as
+  INSERT does, whose seal could not be undone in the read phase).
+* **Failures come in the read phase**: the bytes are put in place before
+  anything persistent changes, where no checkpoint names them, so an
+  unreadable file or a full disk refuses the request (code 1 or 3)
+  instead of aborting the backend.
+
+By the implementer:
+
+* An import's own segments take the numbers after the active segment,
+  which is sealed even if it is not full or empty (segment numbers are
+  plentiful: 2^31 at the default range); the next number is active.  All
+  of an import's segments are ranges of its one file, at their offsets.
+* An empty file is refused (code 1).  A file that has become shorter
+  since it was opened is imported as it is; one that has become longer
+  is cut to the length it had.
+* A clone keeps the file's mode, perhaps read-only, and segment files are
+  opened for writing, so the clone is made writable (`chmod()`); where
+  that fails, the file is copied.
+* For the operations reference to show every failure, `test.import_fault`
+  injects the errors a test cannot otherwise cause (an open or read that
+  fails, a full disk).
+* Found on the way: `enf.enf` is not locked, so two processes may open
+  one store -- now easier, with `backend -i` -- and damage it
+  (`docs/KNOWN_BUGS.md`).

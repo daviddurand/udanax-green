@@ -108,6 +108,7 @@ The details any request can get, by basic message (*argument* names the argument
   * a digit beyond its range
   * a displacement that starts beyond `NPLACES` digits
   * a sum of more than `NPLACES` digits
+  * an insertion of more than *N* bytes
   * an insertion of more than `XU_INT_MAX` atoms
   * an insertion of more than `XU_INT_MAX` bytes
   * document.0.V-position of more than `NPLACES` digits
@@ -157,6 +158,8 @@ The details any request can get, by basic message (*argument* names the argument
 | 36 | [CLOSE](#36-close) | close a document |
 | 37 | [BASE](#37-base) | set, clear or report the base address for relative addresses |
 | 38 | [CREATENODE_OR_ACCOUNT](#38-createnode_or_account) | create a node or an account |
+| 39 | [IMPORT](#39-import) | insert a file of the import directory into a document at a V-address |
+| 40 | [IMPORTDOCUMENT](#40-importdocument) | create a document in the account holding a file of the import directory |
 
 xumain's own requests (debugging; over FEBE they are unknown requests, code 6):
 
@@ -617,5 +620,48 @@ Create a node or an account.
 Its own failures (the general ones are under [Errors](#errors)):
 
 * 1: bad argument: account or node: not an account or node (at most two fields, not zero) -- `> 17:38~0.1.1.0.1.0.1~`
+
+### 39 IMPORT
+
+Insert a file of the import directory into a document at a V-address.
+
+* Arguments: document, V-address, file: the name of a file in the import directory (the setting import.directory), a text item; a plain name, not a symbolic link.
+* Reply: the number of bytes imported.
+* Given: D1 created and open for writing; the import directory "drop" holds the file "hello", "hello world".
+
+```text
+> 31:39~0.1.1.0.1.0.1~0.1.1~t5~hello
+< 6:39~11~
+```
+
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 1: bad argument: file: not a file name in the import directory -- `> 34:39~0.1.1.0.1.0.1~0.1.1~t8~../hello`
+* 1: bad argument: file sub: not a regular file -- `> 29:39~0.1.1.0.1.0.1~0.1.1~t3~sub`
+* 1: bad argument: file empty: empty -- `> 31:39~0.1.1.0.1.0.1~0.1.1~t5~empty`
+* 1: bad argument: file hello: cannot read it: Input/output error -- `> 31:39~0.1.1.0.1.0.1~0.1.1~t5~hello`
+* 3: limit exceeded: cannot store file hello: No space left on device -- `> 31:39~0.1.1.0.1.0.1~0.1.1~t5~hello`
+* 4: not found: file nosuch -- `> 32:39~0.1.1.0.1.0.1~0.1.1~t6~nosuch`
+* 4: not found: the import directory -- `> 31:39~0.1.1.0.1.0.1~0.1.1~t5~hello`
+* 5: not permitted: document 1.1.0.1.0.9 not open for writing -- `> 31:39~0.1.1.0.1.0.9~0.1.1~t5~hello`
+* 5: not permitted: file link is a symbolic link -- `> 30:39~0.1.1.0.1.0.1~0.1.1~t4~link`
+* 5: not permitted: imports are not enabled (import.directory) -- `> 31:39~0.1.1.0.1.0.1~0.1.1~t5~hello`
+
+### 40 IMPORTDOCUMENT
+
+Create a document in the account holding a file of the import directory.
+
+* Arguments: file: the name of a file in the import directory, as for IMPORT.
+* Reply: the new document, holding the file's bytes from V-position 1.1; the number of bytes imported.
+* Given: the import directory "drop" holds the file "hello", "hello world".
+
+```text
+> 11:40~t5~hello
+< 20:40~0.1.1.0.1.0.1~11~
+```
+
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 4: not found: file nosuch -- `> 12:40~t6~nosuch`
 
 <!-- end generated -->
