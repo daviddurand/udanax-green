@@ -118,6 +118,7 @@ The details any request can get, by basic message (*argument* names the argument
   * a tumbler exponent below `SHRT_MIN`
   * crum memory (memory.crum_max, *N* bytes)
   * enf.enf has `XU_BLOCK_MAX` blocks
+  * no segment numbers left for the text
   * the apexes of the granfilade and the spanfilade do not fit a checkpoint slot
 * 5 `not permitted:`
   * not logged in; the first request must be XACCOUNT
@@ -194,8 +195,8 @@ Insert text into a document at a V-address.
 
 Its own failures (the general ones are under [Errors](#errors)):
 
+* 1: bad argument: text set, item 1: a text of 100000 bytes, longer than the rest of the request -- `> 33:0~0.1.1.0.1.0.1~0.1.1~1~t100000~x`
 * 2: tumbler overflow: an insertion past V-position 2147483647 -- `> 38:0~0.1.1.0.1.0.1~0.1.2147483647~1~t2~ab`
-* 3: limit exceeded: text set, item 1: a text of 100000 bytes, more than a text item holds -- `> 33:0~0.1.1.0.1.0.1~0.1.1~1~t100000~x`
 * 5: not permitted: document 1.1.0.1.0.9 not open for writing -- `> 29:0~0.1.1.0.1.0.9~0.1.1~1~t2~ab`
 
 ### 1 RETRIEVEDOCVSPANSET

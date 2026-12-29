@@ -9,8 +9,11 @@
  * directory.  The operations are documented at the top of the data file.
  */
 #include <unistd.h>
+#include <sys/stat.h>
+#include <dirent.h>
 #include "testlib.h"
 #include "coredisk.h"
+#include "segment.h"
 #include "alloc.h"
 #include "settings.h"
 
@@ -45,6 +48,10 @@ static int hexdigit(char c) {
    and \ before any other character that character.  Decodes S up to its
    end or an unescaped STOP character ('\0' for none) into BUF, sets *ENDP
    (if not NULL) to where it stopped, and returns the decoded length. */
+/* The most bytes of requests or replies a febe case handles (\\*N:X makes
+   long texts). */
+#define FEBEBUF (1 << 21)
+
 static size_t unescapeto(const char *s, char stop, char *buf, size_t size, const char **endp) {
     size_t n = 0;
     int hi, lo;
@@ -54,7 +61,18 @@ static size_t unescapeto(const char *s, char stop, char *buf, size_t size, const
             buf[n++] = *s;
             continue;
         }
-        ++s; /* the escaped character, not NUL */
+        ++s;                                             /* the escaped character, not NUL */
+        if (*s == '*' && isdigit((unsigned char)s[1])) { /* \*N:X -- X, N times */
+            char *colon;
+            unsigned long count = strtoul(s + 1, &colon, 10);
+
+            if (*colon == ':' && colon[1]) {
+                for (; count > 0 && n + 1 < size; --count)
+                    buf[n++] = colon[1];
+                s = colon + 1;
+                continue;
+            }
+        }
         if (*s == 'x' && (hi = hexdigit(s[1])) >= 0 && (lo = hexdigit(s[2])) >= 0) {
             buf[n++] = (char)(hi * 16 + lo); /* a byte, 0 .. 255 */
             s += 2;
@@ -92,32 +110,33 @@ static bool op_ealloc(char **in, char **out) {
 }
 
 /* A slab with room for one granfilade crum and EXTRA bytes of what crums
-   own (slabopen(), credel.c): a crum with TEXT1, then a second crum, which
-   does not fit, with TEXT2.  Freeing both must give back all the memory
-   (and not free() TEXT2 as if it were its own allocation when it is in
-   the first crum's slab). */
+   own (slabopen(), credel.c): an orgl crum with the inline node NODE1, then
+   a second crum, which does not fit, with NODE2 (each with its apex
+   record).  Freeing both must give back all the memory (and not free()
+   NODE2 as if it were its own allocation when it is in the first crum's
+   slab).  (Until TODO 43 the crums were text crums holding the texts.) */
 static bool op_slabspill(char **in, char **out) {
     (void)out;
-    char text1[GRANTEXTLENGTH + 1], text2[GRANTEXTLENGTH + 1];
+    char node1[256], node2[256];
     size_t len1, len2, before = crummemoryinuse();
     INT extra;
     typecbc *c1, *c2;
 
     if (!tl_parse_int(in[0], &extra))
         return FALSE;
-    len1 = unescape(in[1], text1, sizeof(text1));
-    len2 = unescape(in[2], text2, sizeof(text2));
+    len1 = unescape(in[1], node1, sizeof(node1));
+    len2 = unescape(in[2], node2, sizeof(node2));
     slabopen(1, crumsize(0, GRAN), (size_t)extra);
     c1 = (typecbc *)createcrum(0, GRAN);
-    c1->cinfo.infotype = GRANTEXT;
-    crumtextset(c1, text1, (unsigned)len1);
+    c1->cinfo.infotype = GRANORGL;
+    crumapexsetinline(c1, node1, (unsigned)len1);
     c2 = (typecbc *)createcrum(0, GRAN);
-    c2->cinfo.infotype = GRANTEXT;
-    crumtextset(c2, text2, (unsigned)len2);
+    c2->cinfo.infotype = GRANORGL;
+    crumapexsetinline(c2, node2, (unsigned)len2);
     slabclose();
-    if (memcmp(c1->cinfo.granstuff.textstuff.textstring, text1, len1) != 0 ||
-        memcmp(c2->cinfo.granstuff.textstuff.textstring, text2, len2) != 0) {
-        tl_fail("the texts were not kept");
+    if (memcmp(c1->cinfo.granstuff.orglstuff.apex->inlinenode, node1, len1) != 0 ||
+        memcmp(c2->cinfo.granstuff.orglstuff.apex->inlinenode, node2, len2) != 0) {
+        tl_fail("the nodes were not kept");
         return FALSE;
     }
     freecrum((typecorecrum *)c2);
@@ -131,27 +150,25 @@ static bool op_slabspill(char **in, char **out) {
 
 /* ---------------- dumps ---------------- */
 
-/* dumpinfo() of a GRANTEXT crum holding TEXT (padded with 'X' to
-   GRANTEXTLENGTH, not NUL-terminated) with textlength LEN prints OUT. */
+/* dumpinfo() of a GRANTEXT crum whose extent is STREAMADDR and LEN bytes
+   prints OUT (after "text:  "). */
 static bool op_dumpinfo(char **in, char **out) {
     typegranbottomcruminfo *info;
-    char buf[2 * GRANTEXTLENGTH], expect[GRANTEXTLENGTH + 32], crumtext[GRANTEXTLENGTH];
+    char buf[256], expect[256];
     FILE *f;
     int saved;
-    size_t n, len;
+    size_t n;
     INT textlen;
+    uint64_t addr;
     bool ok;
 
-    if (!tl_parse_int(in[1], &textlen))
+    if (!tl_parse_u64(in[0], &addr) || !tl_parse_int(in[1], &textlen))
         return FALSE;
     info = malloc(sizeof(*info));
     memset(info, 0, sizeof(*info));
     info->infotype = GRANTEXT;
-    len = unescape(in[0], buf, sizeof(buf));
-    memset(crumtext, 'X', sizeof(crumtext));
-    memcpy(crumtext, buf, len < GRANTEXTLENGTH ? len : GRANTEXTLENGTH);
-    info->granstuff.textstuff.textstring = crumtext;
-    info->granstuff.textstuff.textlength = (unsigned)textlen;
+    info->granstuff.textstuff.streamaddr = (int64_t)addr;
+    info->granstuff.textstuff.textlength = textlen;
     fflush(stderr);
     if (!(f = tmpfile())) {
         tl_fail("op_dumpinfo: tmpfile");
@@ -172,7 +189,7 @@ static bool op_dumpinfo(char **in, char **out) {
     fclose(f);
     free(info);
     if (out[0]) {
-        char text[GRANTEXTLENGTH + 1];
+        char text[200];
         unescape(out[0], text, sizeof(text));
         snprintf(expect, sizeof(expect), "text:  %s\n", text);
     }
@@ -188,7 +205,7 @@ static bool op_vtext(char **in, char **out) {
     typecontext *c;
     typeispan ispan;
     typetext *t;
-    char text[GRANTEXTLENGTH + 1];
+    char text[4096];
     size_t len;
     bool ok;
 
@@ -199,18 +216,26 @@ static bool op_vtext(char **in, char **out) {
         return FALSE;
     len = unescape(in[1], text, sizeof(text));
     c->contextinfo.granbottomcruminfo.infotype = GRANTEXT;
-    c->contextinfo.granbottomcruminfo.granstuff.textstuff.textstring = text;
-    c->contextinfo.granbottomcruminfo.granstuff.textstuff.textlength = (unsigned)len;
+    /* the text in a segment of a store of its own (TODO 43) */
+    segnewstore();
+    if (len > 0) {
+        INT done;
+
+        /* all of it: a new store's first segment has room */
+        c->contextinfo.granbottomcruminfo.granstuff.textstuff.streamaddr =
+            segappend(text, (INT)len, &done);
+    }
+    c->contextinfo.granbottomcruminfo.granstuff.textstuff.textlength = (INT)len;
     t = malloc(sizeof(*t));
     memset(t, 0, sizeof(*t));
-    context2vtext(c, &ispan, (typevstuffset)t);
+    context2vtext(&task, c, &ispan, (typevstuffset)t);
     if (!strcmp(out[0], "none")) {
         ok = t->length == 0;
         if (!ok)
             tl_fail("context2vtext: got %" XU_PRId " bytes \"%.*s\", expected none", t->length,
                     (int)(t->length > 0 && t->length < 100 ? t->length : 0), t->string);
     }
-    else if (t->length < 0 || t->length > GRANTEXTLENGTH) {
+    else if (t->length < 0 || t->length > (INT)len) {
         tl_fail("context2vtext: length %" XU_PRId, t->length);
         ok = FALSE;
     }
@@ -305,7 +330,7 @@ static bool op_init(char **in, char **out) {
 /* Build the FEBE input for REQUESTS: requests separated by '|' (a literal
    '|' is written \|), each unescaped and sent as "LENGTH:request". */
 static size_t framerequests(const char *requests, char *buf, size_t size) {
-    char body[16384];
+    static char body[FEBEBUF];
     size_t n = 0, len;
     const char *s = requests;
 
@@ -373,7 +398,8 @@ static long unframereplies(const char *got, size_t gotlen, char *buf, size_t siz
    compares the output as it is, framing and messages included, to test the
    framing itself. */
 static bool runfebe(char **in, char **out, bool raw) {
-    char req[16384], expect[16384], unframed[16384], *got = NULL;
+    static char req[FEBEBUF], expect[FEBEBUF], unframed[FEBEBUF];
+    char *got = NULL;
     size_t reqlen, explen, gotlen = 0;
     long len;
     long pos;
@@ -480,6 +506,28 @@ static bool op_crash(char **in, char **out) {
     diskwritelimit = n;
     (void)runfebe(&in[1], noout, FALSE);
     diskwritelimit = -1;
+    return op_restart(in, out);
+}
+
+/* segcrash N REQUESTS: as crash, with the steps on the segment files cut
+   off after N -- the appends of the requests, then the syncs of the
+   checkpoint's first step (each segment file with new bytes, then the
+   directories of new files): the process ends at the (N+1)th, or after
+   the requests if there are no more. */
+static bool op_segcrash(char **in, char **out) {
+    char *noout[1] = {NULL};
+    INT n;
+
+    if (!engineup) {
+        tl_fail("segcrash before init");
+        return FALSE;
+    }
+    if (!tl_parse_int(in[0], &n) || n < 0)
+        return FALSE;
+    diskcrashstatus = TL_CRASH_EXIT;
+    segwritelimit = n;
+    (void)runfebe(&in[1], noout, FALSE);
+    segwritelimit = -1;
     return op_restart(in, out);
 }
 
@@ -681,9 +729,10 @@ static void cf_node(typepackreader r, const char *prefix, const char *block, INT
             cf_note(prefix, "infotype", r.p, block);
             info = packedhumber(&r, "infotype");
             if (info == GRANTEXT) {
+                cf_note(prefix, "streamaddr", r.p, block);
+                (void)packedhumber64(&r, "streamaddr");
                 cf_note(prefix, "textlength", r.p, block);
-                length = packedhumber(&r, "textlength");
-                r.p += length;
+                (void)packedhumber(&r, "textlength");
             }
             else if (info == GRANORGL) {
                 cf_note(prefix, "apexheight", r.p, block);
@@ -1018,6 +1067,120 @@ static bool treefits(typecuc *c, INT *nodes) {
     return TRUE;
 }
 
+/* The text crums (extents) of the tree under c, read in as needed. */
+static INT countextents(typecorecrum *c) {
+    typecorecrum *son;
+    INT n = 0;
+
+    if (c->height == 0)
+        return ((typecbc *)c)->cinfo.infotype == GRANTEXT;
+    for (son = findleftson((typecuc *)c); son; son = son->rightbro)
+        n += countextents(son);
+    return n;
+}
+
+/* extents N: the granfilade holds N text crums (TODO 43: contiguous inserts
+   widen one). */
+static bool op_extents(char **in, char **out) {
+    (void)out;
+    INT want, got;
+
+    if (!tl_parse_int(in[0], &want))
+        return FALSE;
+    if ((got = countextents((typecorecrum *)granf)) != want) {
+        tl_fail("%" XU_PRId " text crums, expected %" XU_PRId, got, want);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* segsize N: the active segment's file holds N bytes (stat()ed: what was
+   appended, committed or not). */
+static bool op_segsize(char **in, char **out) {
+    (void)out;
+    struct stat st;
+    char path[64];
+    INT want;
+
+    if (!tl_parse_int(in[0], &want))
+        return FALSE;
+    snprintf(path, sizeof(path), "%s/%016llx", SEGDIR, (unsigned long long)SEGFIRST);
+    if (stat(path, &st) != 0) {
+        tl_fail("segsize: cannot stat %s", path);
+        return FALSE;
+    }
+    if ((INT)st.st_size != want) { /* a test's file: small */
+        tl_fail("the segment has %lld bytes, expected %" XU_PRId, (long long)st.st_size, want);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* segfiles COUNT BYTES: enf.seg holds COUNT segment files of BYTES bytes in
+   all. */
+static bool op_segfiles(char **in, char **out) {
+    (void)out;
+    INT wantn, wantb, n = 0, bytes = 0;
+    DIR *d;
+    struct dirent *e;
+    struct stat st;
+    char path[sizeof(SEGDIR) + 300];
+
+    if (!tl_parse_int(in[0], &wantn) || !tl_parse_int(in[1], &wantb))
+        return FALSE;
+    if ((d = opendir(SEGDIR))) {
+        while ((e = readdir(d))) {
+            if (e->d_name[0] == '.')
+                continue;
+            snprintf(path, sizeof(path), "%s/%s", SEGDIR, e->d_name);
+            if (stat(path, &st) == 0) {
+                ++n;
+                bytes += (INT)st.st_size; /* a test's files: small */
+            }
+        }
+        closedir(d);
+    }
+    if (n != wantn || bytes != wantb) {
+        tl_fail("%" XU_PRId " segment files of %" XU_PRId " bytes, expected %" XU_PRId
+                " of %" XU_PRId,
+                n, bytes, wantn, wantb);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* segtable SEALED LEVEL: SEALED segments are sealed (in the segment table),
+   whose root is at level LEVEL. */
+static bool op_segtable(char **in, char **out) {
+    (void)out;
+    INT sealed, level;
+
+    if (!tl_parse_int(in[0], &sealed) || !tl_parse_int(in[1], &level))
+        return FALSE;
+    if (segsealedcount() != sealed || segtablelevel() != level) {
+        tl_fail("%lld sealed segments, table at level %d; expected %" XU_PRId " and %" XU_PRId,
+                (long long)segsealedcount(), segtablelevel(), sealed, level);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* segremove N: remove the file of segment N (a damaged store). */
+static bool op_segremove(char **in, char **out) {
+    (void)out;
+    INT seg;
+    char path[64];
+
+    if (!tl_parse_int(in[0], &seg))
+        return FALSE;
+    snprintf(path, sizeof(path), "%s/%016llx", SEGDIR, (unsigned long long)seg);
+    if (unlink(path) != 0) {
+        tl_fail("segremove: cannot remove %s", path);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 /* height WHICH MAX: the granfilade (granf), the spanfilade (spanf) or the
    POOM of a document (its address) is at most MAX high, and every node of
    it fits a loaf (the fan-out by bytes, TODO 36a). */
@@ -1275,9 +1438,15 @@ static const tl_op ops[] = {
     {"restart", 0, 0, op_restart, TRUE},
     {"reap", 1, 0, op_reap, FALSE},
     {"crash", 2, 0, op_crash, TRUE},
+    {"segcrash", 2, 0, op_segcrash, TRUE},
     {"febeoneof", 1, 2, op_febeoneof, FALSE},
     {"blockwrites", 2, 0, op_blockwrites, FALSE},
     {"checktrees", 0, 0, op_checktrees, FALSE},
+    {"extents", 1, 0, op_extents, FALSE},
+    {"segsize", 1, 0, op_segsize, FALSE},
+    {"segfiles", 2, 0, op_segfiles, FALSE},
+    {"segtable", 2, 0, op_segtable, FALSE},
+    {"segremove", 1, 0, op_segremove, FALSE},
     {"markblocks", 0, 0, op_markblocks, FALSE},
     {"blocksgrown", 1, 0, op_blocksgrown, FALSE},
     {"orphans", 1, 0, op_orphans, FALSE},

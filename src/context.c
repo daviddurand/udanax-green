@@ -9,6 +9,7 @@
 #include <assert.h>
 #include "xanadu.h"
 #include "enf.h"
+#include "segment.h"
 
 INT contextnum = 0;
 INT c2dontextnum = 0;
@@ -316,7 +317,7 @@ bool context2vstuff(typetask *taskptr, typecontext *context, typeispan *ispanptr
             foocontext("context after item= ", context);
 #endif
             ((typeitemheader *)vstuffset)->itemid = TEXTID;
-            context2vtext(context, ispanptr, vstuffset);
+            context2vtext(taskptr, context, ispanptr, vstuffset);
             if (((typetext *)vstuffset)->length == 0)
                 return (FALSE);
             break;
@@ -338,7 +339,11 @@ bool context2vstuff(typetask *taskptr, typecontext *context, typeispan *ispanptr
     return (TRUE);
 }
 
-void context2vtext(typecontext *context, typeispan *ispanptr, typevstuffset vstuffset) {
+/* The text of the text crum context restricted to the I-span ispanptr, into
+   vstuffset (a typetext; its bytes read from the segment files into
+   taskptr's memory); length 0 if they do not overlap. */
+void context2vtext(typetask *taskptr, typecontext *context, typeispan *ispanptr,
+                   typevstuffset vstuffset) {
     typeisa crumistart, crumiend, ispanstart, ispanend;
     INT i, vtlength, textlength;
 
@@ -355,8 +360,7 @@ void context2vtext(typecontext *context, typeispan *ispanptr, typevstuffset vstu
     movetumbler(&ispanptr->stream, &ispanstart);
     tumbleradd(&ispanstart, &ispanptr->width, &ispanend);
     i = 0;
-    vtlength = (INT)context->contextinfo.granbottomcruminfo.granstuff.textstuff
-                   .textlength; /* at most GRANTEXTLENGTH */
+    vtlength = (INT)context->contextinfo.granbottomcruminfo.granstuff.textstuff.textlength;
     if (tumblercmp(&crumistart, &ispanstart) == LESS) {
 #if DEBUG_ENF
         foo("first if\n\ti = tumblerintdiff (&ispanstart, &crumistart)\n");
@@ -377,8 +381,6 @@ void context2vtext(typecontext *context, typeispan *ispanptr, typevstuffset vstu
      * is limited to what the crum holds from i on, and no overlap gives
      * length 0 (which the caller treats as "nothing here"). */
     textlength = (INT)context->contextinfo.granbottomcruminfo.granstuff.textstuff.textlength;
-    if (textlength > GRANTEXTLENGTH)
-        textlength = GRANTEXTLENGTH;
     if (i < 0 || i >= textlength || vtlength <= 0) {
         i = 0;
         vtlength = 0;
@@ -387,6 +389,8 @@ void context2vtext(typecontext *context, typeispan *ispanptr, typevstuffset vstu
         vtlength = textlength - i;
     }
     ((typetext *)vstuffset)->length = vtlength;
-    movmem(&context->contextinfo.granbottomcruminfo.granstuff.textstuff.textstring[i],
-           ((typetext *)vstuffset)->string, ((typetext *)vstuffset)->length);
+    ((typetext *)vstuffset)->string = taskalloc(taskptr, vtlength ? vtlength : 1);
+    /* the bytes are in the segment files (TODO 43) */
+    segread(context->contextinfo.granbottomcruminfo.granstuff.textstuff.streamaddr + i,
+            ((typetext *)vstuffset)->string, vtlength);
 }

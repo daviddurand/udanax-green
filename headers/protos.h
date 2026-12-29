@@ -76,7 +76,8 @@ void prologuecontextnd(typecontext *ptr, typedsp *grasp, typedsp *reach);
 INT index2itemid(INT index, typecontext *context);
 bool context2vstuff(typetask *taskptr, typecontext *context, typeispan *ispanptr,
                     typevstuffset *vstuffsetptr);
-void context2vtext(typecontext *context, typeispan *ispanptr, typevstuffset vstuffset);
+void context2vtext(typetask *taskptr, typecontext *context, typeispan *ispanptr,
+                   typevstuffset vstuffset);
 
 /* corediskin.c */
 void initkluge(typecuc **granfptr, typecuc **spanfptr);
@@ -124,8 +125,6 @@ void testforreservedness(char *msg);
 INT unreserveall(void);
 void subtreefree(typecorecrum *ptr);
 void freecrum(typecorecrum *ptr);
-void crumtextset(typecbc *ptr, const char *text, unsigned length);
-void crumtextappend(typecbc *ptr, const char *text, unsigned length);
 typeapexrecord *crumapexrecord(typecbc *ptr);
 void crumapexsetinline(typecbc *ptr, const char *node, unsigned n);
 void loaffree(typecuc *father);
@@ -367,7 +366,6 @@ typerequest dorequest(typetask *taskptr);
 
 /* insert.c */
 void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *info);
-bool fillupcbcseq(typecbc *ptr, tumbler *crumboundary, typegranbottomcruminfo *info);
 
 /* insertnd.c */
 void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid *width,
@@ -727,6 +725,7 @@ void docidandvstream2tumbler(tumbler *docid, tumbler *vstream, tumbler *tumblept
 /* tumbleari.c */
 _Noreturn void packedcorrupt(const char *what, const char *why);
 INT packedhumber(typepackreader *r, const char *what);
+int64_t packedhumber64(typepackreader *r, const char *what);
 void packedtumbler(typepackreader *r, tumbler *t, const char *what);
 INT tumblerfixedtoptr(tumbler *ptr, humber p);
 UINT tumblerpackedsize(tumbler *ptr);

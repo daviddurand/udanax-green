@@ -1305,7 +1305,20 @@ scenario corrupt-textlength-838000
     set test.max_sons=0
     init
     corrupt granf textlength 838000
-    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.5~ abort enf.enf: a corrupt node (text length): out of range
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.5~ abort enf.enf: a corrupt node (text extent): beyond what the segments hold
+end
+# A stream address in a segment that does not exist (2, not the active
+# segment 1) is corrupt too (TODO 43).
+scenario corrupt-streamaddr-860200000000
+    set test.max_sons=0
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 35~0.1.1.0.1.0.1~0~
+    restart
+    set test.max_sons=0
+    init
+    corrupt granf streamaddr 860200000000
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.5~ abort enf.enf: a corrupt node (text extent): beyond what the segments hold
 end
 
 scenario corrupt-apexheight-00
@@ -1382,4 +1395,148 @@ scenario corrupt-sonblock-01
     init
     corrupt granf sonblock 01
     febe 35~0.1.1.0.1.0.1~1~1~ abort enf.enf: a corrupt node (son block): a checkpoint slot
+end
+
+# ------------------------------------------- content in segment files (TODO 43)
+# Inserted text is appended to the active segment file (enf.seg/...) at
+# once; a granfilade text crum holds its extent.  An insert that continues
+# a text crum's extent both in I-space and in the stream widens it -- also
+# an insert in the middle of the V-stream, since I-addresses are allocated
+# at the end -- so a document typed in many requests is one extent.
+scenario contiguous-inserts-widen-one-extent
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 0~
+    extents 1
+    segsize 5
+    febe 0~0.1.1.0.1.0.1~0.1.6~1~t5~world 0~
+    febe 0~0.1.1.0.1.0.1~0.1.3~1~t2~XY 0~
+    extents 1
+    segsize 12
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.12~ 5~1~t12~heXYlloworld
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    extents 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.12~ 5~1~t12~heXYlloworld
+    febe 0~0.1.1.0.1.0.1~0.1.13~2~t1~!t1~? 0~
+    extents 1
+    segsize 14
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.5~ 5~1~t5~rld!?
+end
+# Text of two documents interleaved in the stream: each document's next
+# insert continues its I-space but not the stream, so it is a new extent.
+scenario interleaved-documents-make-separate-extents
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|11~|35~0.1.1.0.1.0.2~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.2~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t2~aa|0~0.1.1.0.1.0.2~0.1.1~1~t2~bb|0~0.1.1.0.1.0.1~0.1.3~1~t2~cc 0~0~0~
+    extents 3
+    segsize 6
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.4~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.2~ 5~1~t4~aacc5~1~t2~bb
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.4~ 35~0.1.1.0.1.0.1~5~1~t4~aacc
+end
+# Bytes appended by a request that did not commit -- here its checkpoint
+# crashed before writing anything to enf.enf, after the segment's sync --
+# are cut off when the store is opened; the next insert goes where they
+# were, and continues the committed extent.
+scenario uncommitted-bytes-are-cut-at-opening
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segsize 5
+    crash 0 0~0.1.1.0.1.0.1~0.1.6~1~t5~world
+    segsize 10
+    init
+    segsize 5
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.10~ 35~0.1.1.0.1.0.1~5~1~t5~hello
+    febe 0~0.1.1.0.1.0.1~0.1.6~1~t3~abc 0~
+    extents 1
+    segsize 8
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.8~ 5~1~t8~helloabc
+end
+# Content is bytes (TODO 46): any byte, NUL included, is stored and
+# returned as it was sent, before and after a restart.
+scenario binary-content-round-trips
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t6~\x00\xff\x80\x7e\x0d\x00 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.6~ 5~1~t6~\x00\xff\x80\x7e\x0d\x00
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.4~ 35~0.1.1.0.1.0.1~5~1~t4~\xff\x80\x7e\x0d
+end
+
+# Full segments are sealed and the next one, in a file of its own, takes
+# the appends; the segment table records the sealed ones.  An item is split
+# at segment boundaries into extents (an extent never spans segments), and
+# retrieved whole across them.  test.segment_shift=4 makes 16-byte segments;
+# a store keeps the shift it was made with.
+scenario segments-fill-and-seal
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t40~ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn 0~
+    extents 3
+    segfiles 3 40
+    segtable 2 0
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t40~ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.4~ 5~1~t4~OPQR
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    segtable 2 0
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.30~1.11~ 5~1~t11~defghijklmn
+    febe 0~0.1.1.0.1.0.1~0.1.41~1~t10~0123456789 0~
+    extents 4
+    segfiles 4 50
+    segtable 3 0
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.39~1.12~ 5~1~t12~mn0123456789
+end
+# Many sealed segments make the table a tree: 63 records per leaf (2 KB
+# blocks), so 124 sealed segments take two leaves under a root of level 1.
+scenario segment-table-of-two-levels
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t2000~A\*1998:aZ 0~
+    extents 125
+    segfiles 125 2000
+    segtable 124 1
+    checktrees
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    segtable 124 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~|5~1~v~0.1.1.0.1.0.1~1~0.1.1007~1.20~|5~1~v~0.1.1.0.1.0.1~1~0.1.1999~1.2~ 5~1~t3~Aaa5~1~t20~aaaaaaaaaaaaaaaaaaaa5~1~t2~aZ
+    febe 0~0.1.1.0.1.0.1~0.1.2001~1~t3~xyz 0~
+    segtable 125 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1999~1.5~ 5~1~t5~aZxyz
+end
+# A request that did not commit leaves its appends -- past the active
+# segment's committed length, and a new segment file it started -- which
+# opening cuts off and removes (an orphan: no checkpoint names it).
+scenario uncommitted-segment-is-an-orphan
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t10~0123456789 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    crash 0 0~0.1.1.0.1.0.1~0.1.11~1~t20~abcdefghijklmnopqrst
+    segfiles 2 30
+    init
+    segfiles 1 10
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.30~ 35~0.1.1.0.1.0.1~5~1~t10~0123456789
+    febe 0~0.1.1.0.1.0.1~0.1.11~1~t6~ABCDEF 0~
+    extents 1
+    segfiles 1 16
+end
+# A sealed segment's file that is missing means the store is damaged: it
+# is not opened.
+scenario missing-segment-file
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t20~0123456789abcdefghij 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    restart
+    segremove 1
+    init abort segment file: cannot use it
 end

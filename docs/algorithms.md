@@ -35,10 +35,11 @@ it.  The backend has three kinds (`cenftype`):
 | spanfilade | `SPAN` | 2: `ORGLRANGE`, `SPANRANGE` | which documents and link ends refer to which I-spans | backend |
 
 * The **granfilade** (`granf`) is the store of everything permanent,
-  ordered by I-address.  Its bottom crums hold either text (`GRANTEXT`: up
-  to `GRANTEXTLENGTH` bytes, 1,893 with 2 KB blocks, at consecutive I-addresses) or an
-  *orgl* (`GRANORGL`): the POOM of the document, link, account or node at
-  that address.  Text is never changed or deleted once it is here.
+  ordered by I-address.  Its bottom crums hold either text (`GRANTEXT`: an
+  extent, the stream address and length of bytes at consecutive
+  I-addresses, which are in the segment files, `docs/storage.md` 2.12) or
+  an *orgl* (`GRANORGL`): the POOM of the document, link, account or node
+  at that address.  Text is never changed or deleted once it is here.
 * A **POOM** ("permutation matrix") is one document's current
   arrangement.  Each bottom crum is a run of atoms that are consecutive in
   both spaces: "V-positions `v .. v+n` show the atoms `i .. i+n`".  Drawn
@@ -177,15 +178,14 @@ of them, and a granfilade leaf holds as many text and orgl crums as fit.
 
 The size is computed when it is needed rather than kept in the crum: a
 son's size changes wherever its tumblers do -- a width that gains a digit,
-a displacement moved by an edit, text appended to a text crum -- which
+a displacement moved by an edit, a text crum's extent widened -- which
 happens in many places, and a crum can grow too big without gaining a son.
 The balancing code (below) splits where sons are added; before a
 checkpoint writes the trees, `fitsubtree()` (`src/split.c`) splits every
 modified crum that has grown too big, so every node fits by construction.
 Under `CHECK_DISK`, `checksonsbytes()` compares `packedsonsize()` with what
 was actually packed.  A single son too big for a node -- possible only
-with very long tumblers, or a text crum near `GRANTEXTLENGTH` with a long
-width -- cannot be split: it is refused as a limit (`xu_fail(XU_ELIMIT)`),
+with very long tumblers -- cannot be split: it is refused as a limit (`xu_fail(XU_ELIMIT)`),
 which, coming after the request has changed something, aborts it.
 
 For the tests, the setting `test.max_sons` also splits a crum with more

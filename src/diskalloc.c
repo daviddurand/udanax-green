@@ -34,6 +34,7 @@
 #include <unistd.h>
 #include "crum.h"
 #include "coredisk.h"
+#include "segment.h"
 #include "settings.h"
 #include "stats.h"
 
@@ -218,6 +219,7 @@ void initheader(void) {
     resetinuse(FIRSTDATABLOCK);
     initincorealloctables();
     spacemapnew();
+    segnewstore();
 }
 
 /* FNV-1a, for the checkpoint slots and the space map. */
@@ -242,6 +244,7 @@ bool readallocinfo(int fd) {
     initincorealloctables();
     enffiledes = fd;
     spacemapread(fd, &slotread);
+    segopen(fd, &slotread);
     return (TRUE);
 }
 
@@ -275,6 +278,11 @@ static void slotpack(const typecheckpoint *cp, size_t rootbytes, typecheckpoints
     diskput16(slot->mapfanout, cp->mapfanout);
     diskput16(slot->rootbytes, (uint16_t)rootbytes);
     diskput16(slot->digitbits, cp->digitbits);
+    diskputi64(slot->activesegment, cp->activesegment);
+    diskputi64(slot->activelength, cp->activelength);
+    diskput16(slot->segshift, cp->segshift);
+    diskput16(slot->tablelevel, cp->tablelevel);
+    diskputi64(slot->tableroot, cp->tableroot);
     diskput32(slot->checksum, slotchecksum(slot));
 }
 
@@ -291,6 +299,11 @@ static bool readslot(int fd, int which, typecheckpointslot *slot, typecheckpoint
     cp->blocksize = diskget32(slot->blocksize);
     cp->places = diskget32(slot->places);
     cp->digitbits = diskget16(slot->digitbits);
+    cp->activesegment = diskgeti64(slot->activesegment);
+    cp->activelength = diskgeti64(slot->activelength);
+    cp->segshift = diskget16(slot->segshift);
+    cp->tablelevel = diskget16(slot->tablelevel);
+    cp->tableroot = diskgeti64(slot->tableroot);
     cp->highwater = diskgeti64(slot->highwater);
     cp->maproot = diskgeti64(slot->maproot);
     cp->maplevel = diskget32(slot->maplevel);
@@ -481,13 +494,16 @@ void writecheckpoint(int fd) {
                     "checkpoint slot");
         rootbytes = (size_t)(p - (char *)slot.roots);
     }
+    segsync();          /* the content they refer to, first (segment.c) */
     flushdirtyblocks(); /* the nodes written since the last checkpoint */
     spacemapwrite(fd, &cp);
+    segtablewrite(fd, &cp); /* the segment table's changed blocks (segment.c) */
     syncenffile(fd);
     cp.sequence = checkpointsequence + 1;
     cp.blocksize = NUMBYTESINLOAF;
     cp.places = NPLACES;
     cp.digitbits = XU_WORD_BITS;
+    segcheckpoint(&cp);
     cp.highwater = highwater;
     slotpack(&cp, rootbytes, &slot);
     diskwritehook((INT)(cp.sequence & 1));
@@ -498,9 +514,11 @@ void writecheckpoint(int fd) {
     syncenffile(fd);
     checkpointsequence = cp.sequence;
     spacecheckpointed();
+    segtablecheckpointed();
     trimfile(fd);
     setsonptrbytes();
 #if CHECK_DISK
     checkspacemap(fd);
+    checksegtable(fd);
 #endif
 }

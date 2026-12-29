@@ -9,8 +9,23 @@
 /* insert.d - enfilade crum insertion routines */
 
 #include "crum.h"
+#include "segment.h"
 
 /* use with GRAN */
+
+/* The text crum ptr, whose I-addresses start at offset, ends where the
+   text info (an extent) starts, both in I-space (address) and in the
+   stream: info can widen it. */
+static bool textcontinues(typecbc *ptr, typedsp *offset, tumbler *address,
+                          typegranbottomcruminfo *info) {
+    typegrantext *t = &ptr->cinfo.granstuff.textstuff;
+    tumbler end;
+
+    if (!segcontinues(t->streamaddr + t->textlength, info->granstuff.textstuff.streamaddr))
+        return FALSE;
+    tumblerincrement(&offset->dsas[WIDTH], 0, t->textlength, &end);
+    return tumblereq(&end, address);
+}
 
 /* Fixed: the new bottom crum was adopted (and its father marked modified)
    before it had its info and widths: splitcrumupwards() ran first, and any
@@ -33,17 +48,17 @@ void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *i
     movewisp(&context->totaloffset, &offset);
     crumcontextfree(context);
 
-    if (/* crum can be extended */
-        info->infotype == GRANTEXT && ptr->cinfo.infotype == GRANTEXT &&
-        ptr->cinfo.granstuff.textstuff.textlength < GRANTEXTLENGTH) {
-        if (!fillupcbcseq(ptr, &nextaddress, info)) {
-            ivemodified((typecorecrum *)ptr);
-            /* A granfilade leaf holds as many bottom crums as fit (TODO
-               36a), so the longer text can overflow it. */
-            if (splitcrumupwards(findfather((typecorecrum *)ptr)))
-                recombine(fullcrumptr);
-            return;
-        }
+    if (info->infotype == GRANTEXT && ptr->cinfo.infotype == GRANTEXT &&
+        textcontinues(ptr, &offset, address, info)) {
+        /* the text continues ptr's extent: widen it (TODO 43; text crums
+           used to fill up to GRANTEXTLENGTH bytes) */
+        ptr->cinfo.granstuff.textstuff.textlength += info->granstuff.textstuff.textlength;
+        ivemodified((typecorecrum *)ptr);
+        /* A granfilade leaf holds as many bottom crums as fit (TODO 36a), and
+           the longer length can take a byte more. */
+        if (splitcrumupwards(findfather((typecorecrum *)ptr)))
+            recombine(fullcrumptr);
+        return;
     }
     reserve((typecorecrum *)ptr);
     new = createcrum(0, (INT)ptr->cenftype);
@@ -51,15 +66,7 @@ void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *i
     if (info->infotype == GRANORGL) {
         info->granstuff.orglstuff.orglptr->leftbroorfather = new;
     }
-    ((typecbc *)new)->cinfo = *info;
-    if (info->infotype == GRANTEXT) {
-        /* info's text is borrowed (from the request): the crum gets its own
-           copy (crumtextset(), credel.c) */
-        ((typecbc *)new)->cinfo.granstuff.textstuff.textstring = NULL;
-        ((typecbc *)new)->cinfo.granstuff.textstuff.textlength = 0;
-        crumtextset((typecbc *)new, info->granstuff.textstuff.textstring,
-                    info->granstuff.textstuff.textlength);
-    }
+    ((typecbc *)new)->cinfo = *info; /* a text crum's extent, or an orgl */
     /*in GRAN */
     if (iszerotumbler(&ptr->cwid.dsas[WIDTH])) { /* last crum in granf */
         tumblerclear(&new->cwid.dsas[WIDTH]);
@@ -84,26 +91,4 @@ void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *i
     if (splitsomething) {
         recombine(fullcrumptr);
     }
-}
-
-/* Append as much of info's text to the text crum ptr as fits it
-   (GRANTEXTLENGTH), advancing *crumboundary past what was added; what is
-   left stays in info.  FALSE if all of info's text went in (the crum is
-   not full then), TRUE if the crum is full and text is left. */
-/* Fixed: the copying loop wrote textstring[GRANTEXTLENGTH] (one past the
-   end) and read one past the end of the source text before backing off. */
-bool fillupcbcseq(typecbc *ptr, tumbler *crumboundary, typegranbottomcruminfo *info) {
-    typegrantext *t = &info->granstuff.textstuff;
-    unsigned have = ptr->cinfo.granstuff.textstuff.textlength;
-    unsigned n = t->textlength;
-
-    if (have > GRANTEXTLENGTH)
-        gerror("fillupcbcseq: text crum too long\n");
-    if (n > GRANTEXTLENGTH - have)
-        n = GRANTEXTLENGTH - have;
-    crumtextappend(ptr, t->textstring, n);
-    tumblerincrement(crumboundary, 0, (INT)n, crumboundary);
-    t->textstring += n;
-    t->textlength -= n;
-    return (t->textlength > 0);
 }

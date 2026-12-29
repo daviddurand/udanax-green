@@ -27,6 +27,7 @@ bool unsafenosync = FALSE;
 char statsfilename[STATSFILENAMEMAX];
 int testmaxsons = 0;
 int testinlinebytes = 0;
+int testsegmentshift = 32;
 
 typedef enum { S_INT, S_BOOL, S_STRING } settingtype;
 
@@ -64,6 +65,8 @@ static const setting settings[] = {
      "TCP port backenddaemon listens on"},
     {"test.max_sons", S_INT, &testmaxsons, sizeof(testmaxsons), 0, 65535,
      "for tests only: a crum with more sons than this is split, as one whose sons do not fit a loaf is, so that small documents make deep trees (0: no limit; else at least 3)"},
+    {"test.segment_shift", S_INT, &testsegmentshift, sizeof(testsegmentshift), 4, 40,
+     "for tests only: a new store's segments take 2^this bytes of content each (32, 4 GiB, unless a test needs them to fill up)"},
     {"test.inline_bytes", S_INT, &testinlinebytes, sizeof(testinlinebytes), 0, INLINEAPEXBYTES,
      "for tests only: a POOM's apex node is kept inline in its orgl crum when the record takes at most this many bytes, instead of the built-in limit (0: the built-in limit; 1: never inline)"},
 };

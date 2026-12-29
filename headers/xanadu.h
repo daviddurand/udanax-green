@@ -63,11 +63,16 @@ typedef struct structitemheader {
     typeitemid itemid;
 } typeitemheader;
 
+/* A text item: length bytes at string, in task memory (taskalloc()) or
+   borrowed for the task's lifetime.  Any length: a request's items are
+   bounded by the request (MAXREQUESTSIZE), a retrieval's by what it finds.
+   (Until TODO 43 string was an array of GRANTEXTLENGTH bytes, the most a
+   text crum or a FEBE text item held.) */
 typedef struct structtypetext {
     struct structtypetext *next;
     typeitemid itemid;
     INT length;
-    char string[GRANTEXTLENGTH];
+    char *string;
 } typetext;
 typedef typetext *typetextset;
 

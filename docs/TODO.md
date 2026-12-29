@@ -55,7 +55,7 @@ every changing request, with no disk writes in the middle of a request
    benchmarks before and after.  Later, not scheduled: let the reaper
    write modified crums to fresh blocks between checkpoints, so that memory
    no longer forces checkpoints.  With content outside the trees
-   (item 43), a request that carries large content (an import or upload)
+   (`docs/storage.md` 2.12), a request that carries large content (an import or upload)
    should be logged with its content named by stream address rather than
    as raw bytes, so that it is not written twice; the segment is synced
    before the log record (`docs/design/large-data.md` section 4).
@@ -180,23 +180,14 @@ the engine's global state serializes requests anyway, and one process owns
 
 ## Large data (`docs/design/large-data.md`)
 
-Decided 2026-12-27 (`docs/design/large-data.md` section 2): 64-bit humbers (built); all
+Decided 2026-12-27 (`docs/design/large-data.md` section 2): 64-bit humbers; all
 content out of the trees into an append-only byte stream kept in external
-segment files; the byte as the atom; imported content cloned or copied
+segment files; the byte as the atom (these built: items 42, 43, 46);
+imported content cloned or copied
 into Xanadu's directory, never referenced in place.
 
-43. **Content outside the trees**:
-    granfilade text crums become extent crums holding a stream address
-    instead of the bytes; a segment table (a copy-on-write structure in
-    `enf.enf`, committed by the checkpoint) maps stream addresses to
-    segment files; one active segment takes appends, its committed length
-    recorded by the checkpoint, which syncs the segment before the slot;
-    orphan segment files are removed at opening; crash injection
-    (`docs/storage.md` section 4) for each step.  `GRANTEXTLENGTH` and the
-    per-element text limit go; contiguous inserts widen one crum; retrieval
-    reads segments (page cache or `mmap`).  Re-run the production-size
-    benchmarks (`docs/storage.md` 2.11).  Changes the format.
-44. **Segment rewrites**: sealing the active segment (by size or age);
+44. **Segment rewrites**: sealing the active segment by age (it is sealed
+    when full: `docs/storage.md` 2.12);
     compression of sealed segments in independent frames with a seek table
     (e.g. zstd's seekable format), only where a sample compresses, the
     codec recorded in the segment table, with a cache of decompressed
@@ -211,11 +202,6 @@ into Xanadu's directory, never referenced in place.
     remote upload is streamed into a fresh segment (item 15's note).  Then one
     granfilade leaf, one POOM leaf and one spanfilade entry for the whole
     file.
-46. **8-bit content**: bytes as atoms for UTF-8 text and binary data
-    alike.  The protocol side, 8-bit clean text, is built: FEBE stores and
-    returns any bytes as sent (`docs/protocol.md` section 1).  Content types (an optional
-    per-document "this is UTF-8" flag or the like) are set aside for now
-    (2026-12-27); clients must not cut a UTF-8 sequence.
 47. **Deleting content from a permanent store** (legal takedowns, privacy
     requests): decide the policy -- set aside for now (2026-12-27).  With segments, bytes can be blanked by a
     segment rewrite (item 44), leaving I-space, POOMs and links intact;
@@ -259,10 +245,10 @@ section and items 3, 4 and 19.
     setting like `PLACES`, recorded in the header and checked at open; a
     runtime value would need the arrays sized by `NUMBYTESINLOAF` to go).
     Larger blocks suit SSDs, which care more about write size than
-    locality, and raise the largest node.  Once content is out of the
-    trees (item 43), the block size no longer bounds a text chunk
-    (`GRANTEXTLENGTH`) and matters only for the fan-out and the longest
-    tumblers.  Overlaps item 14.
+    locality, and raise the largest node.  With content out of the trees
+    (`docs/storage.md` 2.12) the block size bounds no text and matters only
+    for the fan-out and the longest tumblers; `enf.enf` is a twelfth of its
+    size with the text, so re-measure.  Overlaps item 14.
     Testing: small blocks stress the disk code as a small crum budget
     stresses the reaper (more block boundaries, frees and crash points;
     deeper trees and more splits), so `make check` should also run a
@@ -290,9 +276,10 @@ section and items 3, 4 and 19.
     empty regions (rewriting them, and their path, at the next
     checkpoint), or with hole punching for free stretches
     (`F_PUNCHHOLE`, `fallocate()`) so that the space is given back to the
-    drive.  With content outside the trees (item 43) `enf.enf` holds only
-    trees and is much smaller, so the cost in file size matters less:
-    re-measure then.
+    drive.  With content outside the trees `enf.enf` holds only trees and
+    is much smaller (1.2 MB instead of 21.2 after the medium load,
+    `docs/storage.md` 2.11), so the cost in file size matters less:
+    re-measure.
 
 ## Editing semantics
 

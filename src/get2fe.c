@@ -448,19 +448,18 @@ bool gettext(typetask *taskptr, typetext *textptr) {
        inserted ("t5~abc" at the end of a request inserted "abc\0\0").  Now
        that text is 8-bit clean NUL is a byte like any other, so such a text
        is refused (code 1). */
-    if (textptr->length < 0 || textptr->length > GRANTEXTLENGTH) {
-        /* (GRANTEXTLENGTH depends on the block size: not in the message) */
-        refusearg(XU_ELIMIT, "a text of %" XU_PRId " bytes, more than a text item holds",
-                  textptr->length);
-        return (FALSE);
-    }
-    if (taskptr->framed &&
-        textptr->length > taskptr->reqlen - taskptr->reqpos + (taskptr->charinbuff ? 1 : 0)) {
+    /* A text item is bounded only by its request (TODO 43: there was a
+       per-item limit, GRANTEXTLENGTH, the most a text crum held, refused
+       with code 3). */
+    if (textptr->length < 0 || textptr->length > MAXREQUESTSIZE ||
+        (taskptr->framed &&
+         textptr->length > taskptr->reqlen - taskptr->reqpos + (taskptr->charinbuff ? 1 : 0))) {
         /* failure: any request */
         refusearg(XU_EINPUT, "a text of %" XU_PRId " bytes, longer than the rest of the request",
                   textptr->length);
         return (FALSE);
     }
+    textptr->string = taskalloc(taskptr, textptr->length ? textptr->length : 1);
     for (i = 0; i < textptr->length; ++i) {
         textptr->string[i] = pullc(taskptr);
         /*fprintf (logfile, "%c", textptr->string[i]);*/

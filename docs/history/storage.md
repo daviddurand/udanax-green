@@ -39,6 +39,7 @@ sections of this file.
 | 2026-12-27 | the byte order of `enf.enf` fixed (little-endian) on every host (TODO 16) | 8 |
 | | 64-bit humbers and digits decided, with a small 32-bit build (section 10) | 8 |
 | 2026-12-29 | 64-bit humbers, digits and block numbers; the digit width in the slot; unassigned pointers counted by the file's size (TODO 42; section 10) | 9 |
+| | content outside the trees, in segment files; text crums hold extents; the segment table; GRANTEXTLENGTH gone (TODO 43, 46; section 11) | 10 |
 
 ## 2. Earlier forms of today's mechanisms
 
@@ -525,7 +526,7 @@ space map) and the slot: 24 times fewer at 8,000 inserts, and a quarter
 of the CPU time.  The wall time does not change: it is the two full syncs
 per request (TODO 4); and `enf.enf` is the same size (TODO 28, 36).
 
-## 7. Production-size benchmarks, 2026-12-25 to 2026-12-27 (TODO 33 to 41, 37)
+## 7. Production-size benchmarks, 2026-12-25 to 2026-12-29 (TODO 33 to 42, 37)
 
 The workloads and how to run them are in section 2.11.  These are the
 results as each step was measured, in order.
@@ -1014,7 +1015,66 @@ low-water mark 98; `tools/bench.py run --sizes small,medium,long
 * **The syncs**: as in section 2.11.
 
 The figures of the ordinary 64-bit build that replaced these, and of the
-small build, are in section 2.11 (TODO 42, section 10 here).
+small build, follow (TODO 42, section 10 here).
+
+**The figures of 2026-12-29**, before TODO 43 (commit 89e6b5f; macOS on Apple
+silicon, APFS; the ordinary build -- 64-bit words and digits --
+`DEBUG=none CHECK=none`, 2 KB blocks, low-water mark 98; `tools/bench.py
+run --sizes small,medium,long --budgets 3,64 --blocks 2048`, and the same
+with `--word-bits 32` for the small build):
+
+| workload | budget | requests | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB |
+|---|---|---|---|---|---|---|---|---|---|---|
+| medium load | 64 MB | 35,201 | 3.9 | 0 | 0.29 | 0 | 6.2 | 52.9 | 63.9 | 21.2 |
+| medium edit | 64 MB | 11,294 | 1.7 | 0 | 0.36 | 2,447 | 6.6 | 37.6 | 47.4 | 22.0 |
+| medium read-hot | 64 MB | 21,626 | 0.7 | 0 | 0.03 | 5,343 | -- | 28.7 | 36.9 | 21.2 |
+| medium read-cold | 64 MB | 22,001 | 0.7 | 0 | 0.03 | 9,395 | -- | 41.2 | 51.8 | 21.2 |
+| medium links | 64 MB | 6,121 | 0.2 | 0 | 0.04 | 3,777 | -- | 36.2 | 45.3 | 21.2 |
+| long | 64 MB | 16,003 | 1.9 | 0 | 0.34 | 0 | 7.1 | 13.3 | 19.2 | 1.1 |
+| medium load | 3 MB | 35,201 | 3.9 | 3,055 (0.0 ms) | 0.28 | 9,229 | 6.2 | 3.2 | 13.6 | 21.2 |
+| medium edit | 3 MB | 11,294 | 1.7 | 5,955 (0.1 ms) | 0.36 | 19,376 | 6.5 | 4.5 | 12.6 | 22.2 |
+| medium read-cold | 3 MB | 22,001 | 0.9 | 9,317 (0.1 ms) | 0.05 | 48,692 | -- | 3.2 | 11.1 | 21.2 |
+| long | 3 MB | 16,003 | 2.0 | 4,253 (0.1 ms) | 0.41 | 75,616 | 7.3 | 5.4 | 21.6 | 2.5 |
+
+The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
+38.9 MB (medium load), 24.9 (edit), 21.6 (read-hot), 32.5 (read-cold),
+24.6 (links), 8.1 (long); block reads with 3 MB 17,664 (medium edit),
+46,764 (read-cold), 42,430 (long), and the long session's `enf.enf` 1.7
+MB; CPU time, writes and the size of `enf.enf` otherwise the same.
+
+* **At 64 MB nothing is reaped**: the medium database takes 29 to 53 MB
+  of crums.  The default budget is 128 MB (decided 2026-12-29), so that it
+  keeps room for twice that in the ordinary build.  64-bit digits make a tumbler 144 bytes instead of
+  80, and every crum holds four, so crum memory is 26 to 64% larger than
+  in the small build (22 to 39 MB) -- the text in the granfilade's crums,
+  which does not grow, keeps it below the 60 to 70% of the crums
+  themselves.  With 3 MB every workload reaps, at most 0.1 ms at a time,
+  and reads several times as many blocks.
+* **Larger crums cost reads at a small budget**: 10% more block reads in
+  the medium edits than the small build, 78% more in the long session,
+  whose POOM, reaped and read back, has leaves of 13 sons on average
+  instead of 25 (48 with 64 MB), and whose `enf.enf` ends 2.5 MB instead of
+  1.7.
+* **`enf.enf`** after the medium load is 1.29 times the text (21.2 MB for
+  16.4 MB) in both builds -- values below 2^31 keep their humbers -- and
+  about the same after the edits: every block holds a live node or a page
+  of the space map but for a few free ones (7 to 16 at the end of a
+  session).
+* **Writes**: a checkpoint writes 6 to 8 blocks (the path of each modified
+  tree, the changed map pages and the slot), 13 to 17 KB, in 4 to 7 runs
+  of consecutive block numbers (section 2.6) -- as many as with 32-bit
+  digits, since an unassigned pointer counts 5 bytes, not 9 (section 2.4).
+* **The trees**: the granfilade and spanfilade are 3 levels high (about
+  105 sons per upper granfilade node; 28 to 31 per upper and 33 to 41 per
+  leaf spanfilade node); the long session's POOM is 3 levels high with 41
+  to 48 sons per node, the medium documents' POOMs 1 to 3 (most inline in
+  their orgl crums).
+* **Peak RSS with a 3 MB budget** is 11 to 22 MB, several times crum
+  memory: slabs of many sizes, freed and read back as the reaper churns,
+  fragment the heap (`docs/NOTES.md`).
+
+The figures with content in segment files that replaced these are in
+section 2.11 (TODO 43, section 11 here).
 
 ## 8. Crash injection: earlier forms
 
@@ -1261,3 +1321,145 @@ measurable.
   ordinary build 26 to 64% above the small build's, as section 10.3
   measured; `enf.enf` and CPU time unchanged; with a 3 MB budget 10% more
   block reads in the medium edits and 78% more in the long session.
+
+## 11. Content outside the trees (TODO 43, 46, decided 2026-12-27, built 2026-12-29)
+
+The second step of the large-data work (`docs/design/large-data.md`).
+Moved from that design when it was built: how text was stored, the
+decisions it used and its section 3.2, as written on 2026-12-27; then
+what was decided while building it.
+
+### 11.1 Text in the granfilade, before TODO 43
+
+**Text lives in the granfilade.**  A granfilade bottom crum (`GRANTEXT`)
+holds at most `GRANTEXTLENGTH` bytes (`headers/diskformat.h`: 1,821 at
+2 KB blocks), derived from the largest node, so the fan-out, the block
+size and the largest text chunk depend on each other.  A FEBE text
+element is limited to the same size (`src/get2fe.c`).  `inserttextgr()`
+(`src/granf2.c`) makes one bottom crum per element (or extends the last
+one, `insert.c`), so a long text costs about one granfilade block per
+1.9 KB, held in crum memory and the block cache while in use.  The POOM
+does not grow with text size: one insert gets one I-span, one POOM entry.
+Only `insert.c`, `credel.c`, `granf2.c`, `context.c`, `corediskin.c`,
+`corediskout.c` and `test.c` touch the text bytes.
+
+**Content is bytes.**  FEBE's text is 8-bit clean (`docs/protocol.md`
+section 1), so any bytes can be stored; there are no content types to
+tell UTF-8 text from binary data (TODO 46).
+
+### 11.2 The decisions it used (large-data.md section 2)
+
+2. **All content moves out of the trees** into one conceptual,
+   append-only byte stream.  Granfilade bottom crums point into it.
+3. **The atom is the byte.**  V-positions, I-addresses and widths count
+   bytes, for text (UTF-8) and binary alike.
+4. **The stream lives in external files** (segments), not in a region of
+   `enf.enf`.
+
+### 11.3 The design (large-data.md section 3.2)
+
+**Extent crums.**  A text bottom crum becomes an extent crum: its
+`cdsp` and `cwid` give the I-span as now, and instead of the bytes it
+holds one value, the **stream address** where they start (a humber).  A
+leaf entry is then about 15 to 25 bytes whatever the length of the
+content, so:
+
+* `GRANTEXTLENGTH`, the per-element limit of FEBE and the coupling of
+  fan-out, block size and text chunk all go;
+* an insert that continues the previous one both in I-space and in the
+  stream widens the existing crum instead of adding one.  Estimate for
+  the medium benchmark (`docs/storage.md` 2.11: 16.4 MB in inserts of 800
+  characters): about 8,600 text crums today, nearly a block each; with
+  extents about 2,000 entries (one per document, if each document's
+  inserts are contiguous in the stream), some 50 to 100 blocks;
+* importing a file is one segment, one granfilade leaf, one POOM leaf
+  (inline in the orgl crum, TODO 41: no block) and one spanfilade entry;
+* small edits cost about what they cost now -- the path to the root is
+  still rewritten, copy on write -- plus a small append; crum memory no
+  longer holds text, and reads go through the operating system's page
+  cache (or `mmap`, which suits immutable files).
+
+The POOM and the spanfilade do not change: neither holds content.  The
+granfilade still maps I-addresses to orgls and to content.
+
+**Why it fits.**  The I-space already behaves as an append-only stream:
+a document's text I-addresses are allocated contiguously and never
+reused, and deleting text changes only POOMs.  So the stream is never
+rewritten for editing, and needs no garbage collection.
+
+**Stream addresses, not file positions.**  Leaves hold conceptual stream
+addresses.  A **segment table** maps a range of stream addresses to a
+segment file and an offset in it; nothing else knows about files.  The
+address space can be sparse -- each segment may get a range of its own,
+2^63 leaves room -- and segments can be moved, merged, compressed or put
+on another device by changing the table alone, never the trees.  The
+table must scale to many segments (every import is one), so it is a
+persistent, copy-on-write structure of blocks in `enf.enf`, committed by
+the checkpoint like the trees, not a list in the slot.
+
+**Segments.**  One **active** segment takes the appends of ordinary
+inserts; it is **sealed** at some size or age, and a sealed segment never
+changes.  An import becomes a sealed segment of its own: a local file by
+`clonefile()` (APFS) or `FICLONE` (Linux) -- instant, copy on write --
+or a copy where cloning is impossible; a remote upload by streaming it
+into a fresh segment file.
+
+**Crash safety.**  The checkpoint records the committed length of the
+active segment (and the table, which names the sealed ones).  A
+checkpoint writes the stream data and the nodes, syncs both, then writes
+the slot, so content is durable before anything refers to it.  Bytes
+past the committed length (from a request that failed, or a crash) are
+overwritten by the next append.  A segment file that the committed table
+does not name (an import or upload interrupted before its checkpoint) is
+an orphan, removed when the store is opened.  On macOS `F_FULLFSYNC`
+(`syncenffile()`, `src/diskalloc.c`) flushes the whole drive cache, so
+an `fsync()` of the segment followed by the existing full sync of
+`enf.enf` should add no barrier (not measured); on Linux each file's
+sync flushes on its own.
+
+### 11.4 Decided while building it (2026-12-29)
+
+* **Stages**, reviewed by the user after the second: text items of any
+  length (no format change); segment files and extents (format 10); the
+  segment table and the orphans; crash injection; docs and benchmarks.
+* **The segment table**: a radix tree keyed by segment number, the
+  stream address shifted right by 32 (the shift recorded in the slot),
+  in the space map's block format and with its copy-on-write scheme.
+  Considered: a shift of 40 (1 TiB per segment), which the user found
+  too coarse -- small segment files and ad-hoc imports would waste
+  address space, and a large import must fit; a B-tree of explicit ranges,
+  a new tree type; and a third one-dimensional enfilade beside the
+  granfilade and spanfilade, which would give exact ranges with the
+  enfilade code.  The shift is only the map's granularity: a large file
+  takes consecutive entries (each names a file and an offset in it), a
+  small one wastes only address numbers (2^31 ranges of 4 GiB).  Decided
+  with the user: the radix tree, shift 32.
+* **The active segment is not in the table**: its file is its number,
+  its bytes start at 0, and the slot has its committed length, so a store
+  whose first segment is not full has no table, and the table changes
+  only when a segment is sealed.  (A first version put it in the table:
+  every new store then had a table block, which moved every block number
+  the disk tests know.)
+* **Committed length and appends** (decided with the user): the active
+  segment and its committed length in the slot; bytes appended at once,
+  in the request's change phase, and cut off at opening if no checkpoint
+  committed them -- not buffered until the checkpoint, which would keep
+  text in memory.
+* **Stream addresses of 64 bits in both builds** (decided with the user):
+  decision 9 had 32 in the small build, which would limit its whole store
+  to 2 GiB of content and make the segment split differ by build.
+* **The wire** (decided with the user): `GRANTEXTLENGTH` went; a text item
+  is bounded only by its request (`MAXREQUESTSIZE`, 1 MiB), and the code-3
+  failure for a long item with it.  Streaming large uploads and replies
+  stays with TODO 45 and 15.
+* **Retrieval** reads with `pread()` through the page cache, not `mmap`,
+  which a truncated file turns into SIGBUS.
+* **TODO 46** (bytes as atoms) needed nothing more: FEBE was already
+  8-bit clean, and content types stay set aside.
+* **Crash injection** for the segments got a counter of its own
+  (`segcrash`), so that the existing crash scenarios keep their numbering.
+* **Measured** (`docs/storage.md` 2.11, 2026-12-29): `enf.enf` after the
+  medium load 1.2 MB instead of 21.2 (the text, 16.4 MB, in the segments);
+  crum memory 12 to 32 MB instead of 29 to 53; block reads of retrieval
+  five to thirty times fewer; 4.1 blocks per checkpoint in the load
+  instead of 6.2.

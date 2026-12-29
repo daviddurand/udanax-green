@@ -12,6 +12,7 @@
 #include <unistd.h>
 #include "crum.h"
 #include "coredisk.h"
+#include "segment.h"
 #include "stats.h"
 void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber);
 
@@ -248,6 +249,7 @@ void closediskfile(void) {
     if (dirtyblockcount() != 0)
         gerror("closediskfile: blocks that no checkpoint has written\n");
     enffileopen = FALSE;
+    segclose();
     if (close(enffiledes) != 0) {
         perror("close in closediskfile");
         gerror("close failed");

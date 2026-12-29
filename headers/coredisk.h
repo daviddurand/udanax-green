@@ -90,22 +90,27 @@ _Static_assert(SPACEMAXLEAFSPAN <= 0xFFFF && SPACEMAXFANOUT <= 0xFFFF,
  * checksum covers the fixed fields before it and the records.
  */
 #define ENFMAGIC 0x31475558u /* "XUG1" */
-#define ENFFORMAT 9          /* format version of enf.enf (9: 64-bit humbers, TODO 42) */
-#define SLOTHEADERBYTES 56
+#define ENFFORMAT 10         /* format version of enf.enf (10: content in segment files, TODO 43) */
+#define SLOTHEADERBYTES 84
 typedef struct {
-    unsigned char magic[4];       /* u32: ENFMAGIC */
-    unsigned char format[4];      /* u32: ENFFORMAT */
-    unsigned char sequence[8];    /* u64: of the checkpoint; the higher valid slot wins */
-    unsigned char blocksize[4];   /* u32: NUMBYTESINLOAF */
-    unsigned char places[4];      /* u32: NPLACES */
-    unsigned char highwater[8];   /* i64: blocks below this are in the file */
-    unsigned char maproot[8];     /* i64: root block of the space map, or DISKPTRNULL */
-    unsigned char maplevel[4];    /* u32: the root's level (0: a leaf) */
-    unsigned char mapleafspan[2]; /* u16: blocks per leaf of the space map */
-    unsigned char mapfanout[2];   /* u16: children per index block */
-    unsigned char rootbytes[2];   /* u16: of roots[] used */
-    unsigned char digitbits[2];   /* u16: XU_WORD_BITS, the width of a digit */
-    unsigned char checksum[4];    /* u32: of the bytes before it and roots[0 .. rootbytes) */
+    unsigned char magic[4];         /* u32: ENFMAGIC */
+    unsigned char format[4];        /* u32: ENFFORMAT */
+    unsigned char sequence[8];      /* u64: of the checkpoint; the higher valid slot wins */
+    unsigned char blocksize[4];     /* u32: NUMBYTESINLOAF */
+    unsigned char places[4];        /* u32: NPLACES */
+    unsigned char highwater[8];     /* i64: blocks below this are in the file */
+    unsigned char maproot[8];       /* i64: root block of the space map, or DISKPTRNULL */
+    unsigned char maplevel[4];      /* u32: the root's level (0: a leaf) */
+    unsigned char mapleafspan[2];   /* u16: blocks per leaf of the space map */
+    unsigned char mapfanout[2];     /* u16: children per index block */
+    unsigned char rootbytes[2];     /* u16: of roots[] used */
+    unsigned char digitbits[2];     /* u16: XU_WORD_BITS, the width of a digit */
+    unsigned char activesegment[8]; /* i64: the active segment (segment.h) */
+    unsigned char activelength[8];  /* i64: its committed length in bytes */
+    unsigned char segshift[2];      /* u16: log2 of a segment's range of stream addresses */
+    unsigned char tablelevel[2];    /* u16: the segment table root's level (0: a leaf) */
+    unsigned char tableroot[8];     /* i64: the segment table's root block */
+    unsigned char checksum[4];      /* u32: of the bytes before it and roots[0 .. rootbytes) */
     unsigned char roots[NUMBYTESINLOAF - SLOTHEADERBYTES];
 } typecheckpointslot;
 /* Fixed: with the uint64_t sequence, the slot had 4 bytes of trailing
@@ -123,6 +128,11 @@ typedef struct {
     uint32_t blocksize;
     uint32_t places;
     uint16_t digitbits;
+    uint16_t segshift;
+    uint16_t tablelevel;
+    int64_t tableroot;
+    int64_t activesegment;
+    int64_t activelength;
     int64_t highwater;
     int64_t maproot;
     uint32_t maplevel;

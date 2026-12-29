@@ -50,12 +50,9 @@
    block with a short owner address has room for a little more.) */
 #define MAXNODEBYTES (NUMBYTESINLOAF - MAXBLOCKOWNERBYTES)
 
-/* The most text in one granfilade bottom crum (and in one text element of
-   a request): its node, with the other fields of a text crum and a short
-   address (64 bytes), must fit the largest node.  So it grows with the
-   block size.  (863 with 1 KB blocks until TODO 36b, 869 since; a fixed 950
-   before the block owner.) */
-#define GRANTEXTLENGTH (MAXNODEBYTES - 64)
+/* (GRANTEXTLENGTH, the most text in one granfilade bottom crum and in one
+   text element of a request, derived from the largest node, went with TODO
+   43: a text crum holds an extent, its bytes are in the segment files.) */
 
 /*
  * Fan-out of the enfilades, by bytes (docs/storage.md 2.4, TODO 36a): a
@@ -100,7 +97,6 @@
 _Static_assert(MAXSONSINLOAF < 0x10000, "NODEHEADERBYTES counts three bytes for the son count");
 _Static_assert(XU_BLOCKSIZE >= 512 && (XU_BLOCKSIZE & (XU_BLOCKSIZE - 1)) == 0,
                "XU_BLOCKSIZE must be a power of two, at least 512");
-_Static_assert(GRANTEXTLENGTH > 0, "a block must hold a text crum");
 _Static_assert(2 * MAXPACKEDTUMBLER + 1 + INLINEAPEXBYTES <= SONSPAYLOAD,
                "an orgl crum with its POOM inline must fit a node");
 

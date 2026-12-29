@@ -19,6 +19,7 @@
 
 #include "players.h"
 #define MAX_PLAYERS 5
+#define XUMAINTEXTCHUNK 65536 /* bytes per text item read from a file (getmuchtext()) */
 int user = 0;
 PLAYER player[MAX_PLAYERS];
 
@@ -155,9 +156,11 @@ bool getmuchtext(
     INT numinstring = 0;
     INT temp;
 
-    numinstring = 0;
+    /* whole lines, up to about XUMAINTEXTCHUNK bytes per text item */
+    textptr->string = taskalloc(taskptr, XUMAINTEXTCHUNK + 1);
+    textptr->string[0] = '\0';
     for (;;) {
-        if (!fgets(textptr->string + numinstring, (int)(GRANTEXTLENGTH - numinstring),
+        if (!fgets(textptr->string + numinstring, (int)(XUMAINTEXTCHUNK + 1 - numinstring),
                    taskptr->inp)) {
             break;
         }
@@ -166,12 +169,9 @@ bool getmuchtext(
             break;
         }
         numinstring += temp;
-        if (numinstring >= GRANTEXTLENGTH) {
+        if (numinstring >= XUMAINTEXTCHUNK) {
             break;
         }
-    }
-    if (numinstring > GRANTEXTLENGTH) {
-        gerror(" got too much in getmuchtext");
     }
     if (numinstring == 0) {
         textptr->length = 0;

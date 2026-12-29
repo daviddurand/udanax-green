@@ -56,7 +56,8 @@ extern int portname;           /* daemon.port */
 extern bool unsafenosync;      /* disk.unsafe_nosync: skip the syncs (benchmarks only) */
 #define STATSFILENAMEMAX 1024
 extern char statsfilename[STATSFILENAMEMAX]; /* stats.file: "" = no stats (stats.c) */
-extern int testmaxsons; /* test.max_sons: also split beyond this many sons; 0 = no limit */
+extern int testsegmentshift; /* test.segment_shift: log2 of a new store's segment size */
+extern int testmaxsons;      /* test.max_sons: also split beyond this many sons; 0 = no limit */
 extern int
     testinlinebytes; /* test.inline_bytes: limit of an inline POOM apex record; 0 = INLINEAPEXBYTES */
 
