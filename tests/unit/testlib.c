@@ -114,6 +114,17 @@ bool tl_parse_uint(const char *s, UINT *v) {
     return TRUE;
 }
 
+bool tl_parse_u64(const char *s, uint64_t *v) {
+    unsigned long long x;
+
+    if (!parse_ull(s, &x, NULL) || x > UINT64_MAX) {
+        tl_fail("bad unsigned 64-bit number '%s'", s);
+        return FALSE;
+    }
+    *v = (uint64_t)x;
+    return TRUE;
+}
+
 bool tl_parse_int(const char *s, INT *v) {
     unsigned long long x;
     bool neg = (*s == '-');

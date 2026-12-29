@@ -376,7 +376,7 @@ static bool op_check(char **in, char **out) {
 
 /* ---------------- humbers ---------------- */
 
-#define HBUF 64
+#define HBUF (MAXPACKEDTUMBLER + 16) /* a packed tumbler, with room to spare */
 
 static bool want_bytes(const char *what, const unsigned char *got, int ngot, const char *expect) {
     unsigned char e[HBUF];
@@ -411,8 +411,8 @@ static bool op_humberput(char **in, char **out) {
         tl_fail("humberput did not return its buffer");
         return FALSE;
     }
-    if (len > 5) {
-        tl_fail("humberput length %" XU_PRIu " > 5", len);
+    if (len > MAXPACKEDHUMBER) {
+        tl_fail("humberput length %" XU_PRIu " > MAXPACKEDHUMBER", len);
         return FALSE;
     }
     return want_bytes("humberput", buf, (int)len, out[0]);
@@ -497,6 +497,46 @@ static bool op_totallength(char **in, char **out) {
         return FALSE;
     r = calculatetotallength(v);
     return out[0] ? want_uint("calculatetotallength", r, out[0]) : TRUE;
+}
+
+/* humber64put: the encoding of any 64-bit value (and its length). */
+static bool op_humber64put(char **in, char **out) {
+    unsigned char buf[HBUF];
+    UINT len = 0;
+    uint64_t v;
+
+    if (!tl_parse_u64(in[0], &v))
+        return FALSE;
+    memset(buf, 0xee, sizeof(buf));
+    if (humber64put(v, buf, &len) != buf) {
+        tl_fail("humber64put did not return its buffer");
+        return FALSE;
+    }
+    if (len != humber64length(v)) {
+        tl_fail("humber64put length %" XU_PRIu " != humber64length %" XU_PRIu, len,
+                humber64length(v));
+        return FALSE;
+    }
+    return want_bytes("humber64put", buf, (int)len, out[0]);
+}
+
+/* humber64get of HEX: N (decimal, any 64-bit value). */
+static bool op_humber64get(char **in, char **out) {
+    unsigned char buf[HBUF];
+    uint64_t v, want;
+
+    if (hexarg(in[0], buf) <= 0)
+        return FALSE;
+    v = humber64get(buf);
+    if (!out[0])
+        return TRUE;
+    if (!tl_parse_u64(out[0], &want))
+        return FALSE;
+    if (v != want) {
+        tl_fail("humber64get = %llu, expected %s", (unsigned long long)v, out[0]);
+        return FALSE;
+    }
+    return TRUE;
 }
 
 /* humberput, then decode with intof/lengthof: must give the value back. */
@@ -668,6 +708,8 @@ static const tl_op ops[] = {
     {"check", 1, 1, op_check, FALSE},
     {"humberput", 1, 1, op_humberput, FALSE},
     {"humber3put", 1, 1, op_humber3put, FALSE},
+    {"humber64put", 1, 1, op_humber64put, FALSE},
+    {"humber64get", 1, 1, op_humber64get, FALSE},
     {"intof", 1, 1, op_intof, FALSE},
     {"lengthof", 1, 1, op_lengthof, FALSE},
     {"lengthoflength", 1, 1, op_lengthoflength, FALSE},

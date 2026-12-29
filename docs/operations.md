@@ -114,7 +114,6 @@ The details any request can get, by basic message (*argument* names the argument
   * level *N* beyond `NPLACES` digits
   * no I-addresses left in document *address* for the text
 * 3 `limit exceeded:`
-  * *N* does not fit in a humber
   * a *text* crum of *N* bytes does not fit in a loaf of `SONSPAYLOAD` bytes (a tumbler is too long)
   * a tumbler exponent below `SHRT_MIN`
   * crum memory (memory.crum_max, *N* bytes)

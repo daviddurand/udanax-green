@@ -28,9 +28,10 @@
 #define NUMDISKBLOCKSINLOAF 1
 #define NUMBYTESINLOAF (NUMDISKBLOCKSINLOAF * XU_BLOCKSIZE)
 
-/* Bounds on packed values: a humber takes at most 5 bytes, a packed
-   tumbler at most its length, exponent and XU_TUMBLER_PLACES digits. */
-#define MAXPACKEDHUMBER 5
+/* Bounds on packed values: a humber takes at most 9 bytes (a tag and a
+   64-bit value, src/tumbleari.c), a packed tumbler at most its length,
+   exponent and XU_TUMBLER_PLACES digits. */
+#define MAXPACKEDHUMBER 9
 #define MAXPACKEDTUMBLER ((2 + XU_TUMBLER_PLACES) * MAXPACKEDHUMBER)
 
 /*
