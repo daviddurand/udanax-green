@@ -349,7 +349,17 @@ p11 incr 1.2.3.4.5.6.7.8.9.10.11 1 1 abort
 p16 incr 1.2.3.4.5.6.7.8.9.10.11 1 1 1.2.3.4.5.6.7.8.9.10.11.1
 p16 incr 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16 1 1 abort
 incr 127 0 1 128
-incr 4294967294 0 1 4294967295
+incr 2147483646 0 1 2147483647
+# A digit must stay within 0 .. XU_INT_MAX: a step beyond is an overflow
+# (it used to be refused only where the tdigit wrapped around, so that the
+# address allocations could make an invalid address; TODO 42).
+w32 incr 2147483647 0 1 abort
+w32 incr 2147483640 0 100 abort
+w32 incr 1.2147483647 1 1 1.2147483647.1
+w64 incr 4294967294 0 1 4294967295
+w64 incr 9223372036854775806 0 1 9223372036854775807
+w64 incr 9223372036854775807 0 1 abort
+w64 incr 1.9223372036854775807 0 1 abort
 # A digit that would wrap around is an overflow (it used to wrap silently).
 w32 incr 4294967295 0 1 abort
 w64 incr 18446744073709551615 0 1 abort

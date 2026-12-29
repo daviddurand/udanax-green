@@ -24,15 +24,8 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Overflow / silent truncation | 1 |
 | Server robustness / security | 10 |
-| **Total** | **11** |
-
-## Overflow / silent truncation (1)
-
-Results that need more digits than a tumbler holds (NPLACES = 11) are cut short without an error, so different values can collide.
-
-- `src/tumble.c:935` -- only a digit that wraps around the tdigit is refused, not one above XU_INT_MAX, which no valid tumbler may have (the kind validators and humberput() refuse it): the address allocations that step a digit by one (the ne...
+| **Total** | **10** |
 
 ## Server robustness / security (10)
 
