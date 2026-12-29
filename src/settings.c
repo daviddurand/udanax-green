@@ -28,6 +28,10 @@ char statsfilename[STATSFILENAMEMAX];
 int testmaxsons = 0;
 int testinlinebytes = 0;
 int testsegmentshift = 32;
+char importdirectory[IMPORTDIRECTORYMAX];
+long long importappendmax = 500LL << 20;
+bool testimportcopy = FALSE;
+int testimportfault = 0;
 
 typedef enum { S_INT, S_BOOL, S_STRING } settingtype;
 
@@ -61,12 +65,20 @@ static const setting settings[] = {
      "for benchmarks only: skip the syncs of enf.enf at each checkpoint (a crash of the machine may then lose or corrupt it)"},
     {"stats.file", S_STRING, statsfilename, sizeof(statsfilename), 0, 0,
      "write per-request counters and a summary at exit to this file, for benchmarks (tools/bench.py); empty: none"},
+    {"import.directory", S_STRING, importdirectory, sizeof(importdirectory), 0, 0,
+     "the directory the IMPORT and IMPORTDOCUMENT requests take files from, by name; empty: those requests are refused"},
+    {"import.append_max", S_INT, &importappendmax, sizeof(importappendmax), 0, LLONG_MAX,
+     "an imported file smaller than this many bytes is appended to the active segment, if it fits there; a larger one is cloned or copied into segments of its own"},
     {"daemon.port", S_INT, &portname, sizeof(portname), 1, 65535,
      "TCP port backenddaemon listens on"},
     {"test.max_sons", S_INT, &testmaxsons, sizeof(testmaxsons), 0, 65535,
      "for tests only: a crum with more sons than this is split, as one whose sons do not fit a loaf is, so that small documents make deep trees (0: no limit; else at least 3)"},
     {"test.segment_shift", S_INT, &testsegmentshift, sizeof(testsegmentshift), 4, 40,
      "for tests only: a new store's segments take 2^this bytes of content each (32, 4 GiB, unless a test needs them to fill up)"},
+    {"test.import_copy", S_BOOL, &testimportcopy, sizeof(testimportcopy), 0, 0,
+     "for tests only: an imported file that gets segments of its own is copied, never cloned"},
+    {"test.import_fault", S_INT, &testimportfault, sizeof(testimportfault), 0, 3,
+     "for tests only: an import fails as if 1: its file could not be opened, 2: read, 3: stored (a full disk); 0: no fault"},
     {"test.inline_bytes", S_INT, &testinlinebytes, sizeof(testinlinebytes), 0, INLINEAPEXBYTES,
      "for tests only: a POOM's apex node is kept inline in its orgl crum when the record takes at most this many bytes, instead of the built-in limit (0: the built-in limit; 1: never inline)"},
 };

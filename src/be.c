@@ -26,15 +26,56 @@ static char inputbuffer[BUFSIZ];
 bool logstuff;
 static typetask *taskptrx;
 
+/* backend -i: the file, and what the import made */
+static const char *importpath;
+static typeisa importeddoc;
+static INT importedlength;
+
+static void importlocal(typetask *taskptr) {
+    int64_t size;
+
+    xu_readphase(); /* until the new address is known (createorglgr()) */
+    size = importopenpath(importpath);
+    if (!doimportdocument(taskptr, size, &importeddoc, &importedlength))
+        gerror("backend -i: the import failed after its checks\n");
+    importdone();
+}
+
+/* backend -i FILE: an IMPORTDOCUMENT of any file, in the default account,
+   outside a session; the exit status is 1 if it fails. */
+_Noreturn static void importmain(void) {
+    typetask task;
+
+    init(1);
+    inittask(&task);
+    task.inp = stdin;
+    task.outp = stdout;
+    task.errp = stderr;
+    initmagicktricks();
+    movetumbler(&defaultaccount, &task.account);
+    if (xu_runlocal(importlocal, &task) != XU_OK) {
+        fprintf(stderr, "backend -i: %s\n", xu_failmessage());
+        exit(1);
+    }
+    printf("%s %" XU_PRId "\n", tumblerstring(&importeddoc), importedlength);
+    fflush(stdout);
+    diskexit(); /* exits */
+    exit(0);
+}
+
 static void usage(const char *progname) {
     fprintf(stderr,
             "usage: %s [-c file] [-o key=value]... [-l logfile]\n"
+            "       %s [-c file] [-o key=value]... -i file\n"
             "  -c file     read the settings from file (default: ./xanadu.toml if it\n"
             "              exists)\n"
             "  -o key=value  change one setting (repeatable); -o help lists them\n"
             "  -l logfile  append a transcript of the front-end/back-end protocol\n"
-            "              traffic to logfile\n",
-            progname);
+            "              traffic to logfile\n"
+            "  -i file     import file into a new document in the default account,\n"
+            "              print the document and the bytes imported, and exit; the\n"
+            "              store must not be open in another process\n",
+            progname, progname);
     exit(2);
 }
 
@@ -47,7 +88,7 @@ int main(int argc, char *argv[]) {
     char *overrides[64];
 
     /* Parsed before stderr is redirected, so errors reach the user. */
-    while ((opt = getopt(argc, argv, "c:o:l:")) != -1) {
+    while ((opt = getopt(argc, argv, "c:o:l:i:")) != -1) {
         switch (opt) {
             case 'c':
                 settingsfile = optarg;
@@ -60,6 +101,9 @@ int main(int argc, char *argv[]) {
             case 'l':
                 transcript = openfebelog(optarg);
                 break;
+            case 'i':
+                importpath = optarg;
+                break;
             default:
                 usage(argv[0]);
         }
@@ -67,6 +111,12 @@ int main(int argc, char *argv[]) {
     if (optind != argc)
         usage(argv[0]);
     settingsload(settingsfile, overrides, noverrides);
+    if (importpath) {
+        if (transcript)
+            usage(argv[0]);
+        febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null", "a");
+        importmain();
+    }
 
     taskptrx = &task;
     febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null", "a");

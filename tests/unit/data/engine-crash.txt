@@ -2133,3 +2133,172 @@ scenario crash-sealing-a-segment-5
     febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t13~XYZ0123456789 35~0.1.1.0.1.0.1~5~1~t33~XYZ0123456789abcdefghijklmnopqrst
     checktrees
 end
+
+# ------------------------------------------ crashes and imports (TODO 45)
+# An import's steps on the segment files: the append or the clone or copy
+# (in its read phase), then in its checkpoint the sync of the file and of
+# enf.seg, so N runs from 0 to 3.  A new process finds the document as
+# before the request or as after it, never anything else; the import's
+# own file, if no checkpoint names it, is removed when the store is opened.
+# (Where N is past the last step nothing is cut.)
+scenario segcrash-import-appended-0
+    set import.directory=drop
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 0 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set import.directory=drop
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t3~XYZ 5~1~t24~XYhello,\simported\sworldZ
+    checktrees
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f 39~21~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.60~ 35~0.1.1.0.1.0.1~5~1~t24~hello,\simported\sworldXYZ 35~0.1.1.0.1.0.1~5~1~t45~hello,\simported\sworldXYhello,\simported\sworldZ
+    checktrees
+end
+scenario segcrash-import-appended-1
+    set import.directory=drop
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 1 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set import.directory=drop
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t3~XYZ 5~1~t24~XYhello,\simported\sworldZ
+    checktrees
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f 39~21~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.60~ 35~0.1.1.0.1.0.1~5~1~t24~hello,\simported\sworldXYZ 35~0.1.1.0.1.0.1~5~1~t45~hello,\simported\sworldXYhello,\simported\sworldZ
+    checktrees
+end
+scenario segcrash-import-appended-2
+    set import.directory=drop
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 2 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set import.directory=drop
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t3~XYZ 5~1~t24~XYhello,\simported\sworldZ
+    checktrees
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f 39~21~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.60~ 35~0.1.1.0.1.0.1~5~1~t24~hello,\simported\sworldXYZ 35~0.1.1.0.1.0.1~5~1~t45~hello,\simported\sworldXYhello,\simported\sworldZ
+    checktrees
+end
+scenario segcrash-import-appended-3
+    set import.directory=drop
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 3 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set import.directory=drop
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t3~XYZ 5~1~t24~XYhello,\simported\sworldZ
+    checktrees
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f 39~21~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.60~ 35~0.1.1.0.1.0.1~5~1~t24~hello,\simported\sworldXYZ 35~0.1.1.0.1.0.1~5~1~t45~hello,\simported\sworldXYhello,\simported\sworldZ
+    checktrees
+end
+scenario segcrash-import-own-segment-0
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 0 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set import.directory=drop
+    set import.append_max=10
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t3~XYZ 5~1~t24~XYhello,\simported\sworldZ
+    checktrees
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f 39~21~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.60~ 35~0.1.1.0.1.0.1~5~1~t24~hello,\simported\sworldXYZ 35~0.1.1.0.1.0.1~5~1~t45~hello,\simported\sworldXYhello,\simported\sworldZ
+    checktrees
+end
+scenario segcrash-import-own-segment-1
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 1 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set import.directory=drop
+    set import.append_max=10
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t3~XYZ 5~1~t24~XYhello,\simported\sworldZ
+    checktrees
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f 39~21~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.60~ 35~0.1.1.0.1.0.1~5~1~t24~hello,\simported\sworldXYZ 35~0.1.1.0.1.0.1~5~1~t45~hello,\simported\sworldXYhello,\simported\sworldZ
+    checktrees
+end
+scenario segcrash-import-own-segment-2
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 2 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set import.directory=drop
+    set import.append_max=10
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t3~XYZ 5~1~t24~XYhello,\simported\sworldZ
+    checktrees
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f 39~21~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.60~ 35~0.1.1.0.1.0.1~5~1~t24~hello,\simported\sworldXYZ 35~0.1.1.0.1.0.1~5~1~t45~hello,\simported\sworldXYhello,\simported\sworldZ
+    checktrees
+end
+scenario segcrash-import-own-segment-3
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 3 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set import.directory=drop
+    set import.append_max=10
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t3~XYZ 5~1~t24~XYhello,\simported\sworldZ
+    checktrees
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f 39~21~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.60~ 35~0.1.1.0.1.0.1~5~1~t24~hello,\simported\sworldXYZ 35~0.1.1.0.1.0.1~5~1~t45~hello,\simported\sworldXYhello,\simported\sworldZ
+    checktrees
+end
+# A crash before the checkpoint of an import into a segment of its own
+# commits: its file, synced and named in enf.seg, is an orphan, removed
+# when the store is opened; the document is as before.
+scenario crash-before-an-import-commits
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    crash 0 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    segfiles 2 24
+    init
+    segfiles 1 3
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~XYZ
+    checktrees
+end

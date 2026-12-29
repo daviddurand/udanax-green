@@ -1530,6 +1530,143 @@ scenario uncommitted-segment-is-an-orphan
     extents 1
     segfiles 1 16
 end
+# ------------------------------------------ imports (TODO 45)
+# A file of the import directory smaller than import.append_max (500 MiB)
+# is appended to the active segment, as INSERT's text is: an import after
+# text of the same document continues its extent.  Retrieved whole and in
+# part, also after a restart.
+scenario import-appended-to-the-active-segment
+    set import.directory=drop
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 39~0.1.1.0.1.0.1~0.1.3~t1~f 39~21~
+    extents 1
+    segfiles 1 24
+    segtable 0 0
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.30~ 5~1~t24~XYhello,\simported\sworldZ
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.8~ 5~1~t8~imported
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.30~ 35~0.1.1.0.1.0.1~5~1~t24~XYhello,\simported\sworldZ
+    febe 0~0.1.1.0.1.0.1~0.1.25~1~t1~! 0~
+    extents 1
+    segfiles 1 25
+end
+# A file of at least import.append_max bytes gets segments of its own: it
+# is cloned (or copied) into a new file, the segment after the active one,
+# which is sealed (even if not full; here empty); the next segment is
+# active.  Its bytes are one extent; the text inserted after it is in the
+# new active segment.
+scenario import-into-a-segment-of-its-own
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f 39~21~
+    extents 1
+    segfiles 1 21
+    segtable 2 0
+    febe 0~0.1.1.0.1.0.1~0.1.22~1~t3~XYZ 0~
+    extents 2
+    segfiles 2 24
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.30~ 5~1~t24~hello,\simported\sworldXYZ
+    checktrees
+    restart
+    set import.directory=drop
+    set import.append_max=10
+    init
+    segtable 2 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.8~ 35~0.1.1.0.1.0.1~5~1~t8~worldXYZ
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f 39~21~
+    segfiles 3 45
+    segtable 4 0
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.50~ 5~1~t45~hello,\simported\sworldhello,\simported\sworldXYZ
+end
+# The same, copied rather than cloned (as on a file system without
+# clones, or across file systems).
+scenario import-copied-into-a-segment-of-its-own
+    set import.directory=drop
+    set import.append_max=10
+    set test.import_copy=true
+    init
+    file drop/f hello,\simported\sworld
+    febe 40~t1~f 40~0.1.1.0.1.0.1~21~
+    segfiles 1 21
+    segtable 2 0
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.30~ 35~0.1.1.0.1.0.1~5~1~t21~hello,\simported\sworld
+end
+# A file larger than a segment's range takes several consecutive segments,
+# all in its one file (each at its offset there), and as many extents; it
+# is retrieved across their boundaries.  16-byte segments.
+scenario import-of-several-segments
+    set import.directory=drop
+    set import.append_max=0
+    set test.segment_shift=4
+    init
+    file drop/f ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwx
+    febe 40~t1~f 40~0.1.1.0.1.0.1~50~
+    extents 4
+    segfiles 1 50
+    segtable 5 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.22~ 35~0.1.1.0.1.0.1~5~1~t22~NOPQRSTUVWXYZabcdefghi
+    febe 0~0.1.1.0.1.0.1~0.1.51~1~t3~xyz 0~
+    restart
+    init
+    segtable 5 0
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.60~ 35~0.1.1.0.1.0.1~5~1~t53~ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxxyz
+    checktrees
+end
+# A file that cannot be read, or whose bytes cannot be stored, is refused
+# in the read phase: the bytes already put in the segment files are taken
+# back (cut off the active segment, or the import's own file removed), and
+# nothing has changed.  So when the request fails after they are stored:
+# IMPORTDOCUMENT in an account that does not exist.
+scenario failed-imports-leave-nothing
+    set import.directory=drop
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    set test.import_fault=2
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f ?1~
+    segsize 3
+    set test.import_fault=3
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f ?3~
+    segsize 3
+    set import.append_max=10
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f ?3~
+    set test.import_fault=2
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f ?1~
+    segfiles 1 3
+    set test.import_fault=0
+    febe 34~0.1.1.0.5~ 34~
+    febe 40~t1~f ?4~
+    segfiles 1 3
+    set import.append_max=524288000
+    febe 40~t1~f ?4~
+    segsize 3
+    segtable 0 0
+    febe 34~0.1.1.0.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.30~ 34~5~1~t3~XYZ
+    febe 40~t1~f 40~0.1.1.0.1.0.2~21~
+    restart
+    init
+    febe 35~0.1.1.0.1.0.2~1~1~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.30~ 35~0.1.1.0.1.0.2~5~1~t21~hello,\simported\sworld
+end
+# Too long a file is refused before it is read: in the small build a
+# document holds at most 2^31 - 1 bytes.
+scenario import-too-long
+    set import.directory=drop
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    w32 sparsefile drop/big 2147483648
+    w32 febe 39~0.1.1.0.1.0.1~0.1.1~t3~big ?2~
+    w32 febe 40~t3~big ?2~
+    segfiles 0 0
+end
+
 # A sealed segment's file that is missing means the store is damaged: it
 # is not opened.
 scenario missing-segment-file

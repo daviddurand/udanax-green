@@ -8,6 +8,8 @@
  * Each scenario runs in a fresh child process in an empty temporary
  * directory.  The operations are documented at the top of the data file.
  */
+#include <errno.h>
+#include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
 #include <dirent.h>
@@ -1182,6 +1184,80 @@ static bool op_segremove(char **in, char **out) {
     return TRUE;
 }
 
+/* ---------------- files to import (TODO 45) ---------------- */
+
+/* Make the directories of path (relative, in the test's directory). */
+static bool makeparents(const char *path) {
+    char dir[512];
+    const char *p;
+
+    for (p = path; (p = strchr(p, '/')) != NULL; ++p) {
+        if ((size_t)(p - path) >= sizeof(dir)) {
+            tl_fail("path too long: %s", path);
+            return FALSE;
+        }
+        memcpy(dir, path, (size_t)(p - path));
+        dir[p - path] = '\0';
+        if (mkdir(dir, 0777) != 0 && errno != EEXIST) {
+            tl_fail("cannot make the directory %s: %s", dir, strerror(errno));
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+/* file PATH CONTENT: write the file PATH (its directories made as need be)
+   holding CONTENT (escaped as for febe; \*N:X makes long ones). */
+static bool op_file(char **in, char **out) {
+    (void)out;
+    static char content[FEBEBUF];
+    size_t n = unescape(in[1], content, sizeof(content));
+    FILE *f;
+
+    if (!makeparents(in[0]))
+        return FALSE;
+    if (!(f = fopen(in[0], "wb")) || fwrite(content, 1, n, f) != n || fclose(f) != 0) {
+        tl_fail("cannot write %s", in[0]);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* sparsefile PATH SIZE: the file PATH of SIZE bytes, all of them holes
+   (zeros): an empty file, or one too large to import. */
+static bool op_sparsefile(char **in, char **out) {
+    (void)out;
+    long long size;
+    char *end;
+    int fd;
+
+    errno = 0;
+    size = strtoll(in[1], &end, 10); /* 64 bits in every build */
+    if (*end || errno || size < 0) {
+        tl_fail("bad size '%s'", in[1]);
+        return FALSE;
+    }
+    if (!makeparents(in[0]))
+        return FALSE;
+    if ((fd = open(in[0], O_WRONLY | O_CREAT | O_TRUNC, 0666)) < 0 ||
+        ftruncate(fd, (off_t)size) != 0 || close(fd) != 0) {
+        tl_fail("cannot make %s of %lld bytes", in[0], size);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* symlink TARGET PATH: the symbolic link PATH to TARGET. */
+static bool op_symlink(char **in, char **out) {
+    (void)out;
+
+    if (!makeparents(in[1]) || symlink(in[0], in[1]) != 0) {
+        tl_fail("cannot make the link %s", in[1]);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 /* height WHICH MAX: the granfilade (granf), the spanfilade (spanf) or the
    POOM of a document (its address) is at most MAX high, and every node of
    it fits a loaf (the fan-out by bytes, TODO 36a). */
@@ -1448,6 +1524,9 @@ static const tl_op ops[] = {
     {"segfiles", 2, 0, op_segfiles, FALSE},
     {"segtable", 2, 0, op_segtable, FALSE},
     {"segremove", 1, 0, op_segremove, FALSE},
+    {"file", 2, 0, op_file, FALSE},
+    {"sparsefile", 2, 0, op_sparsefile, FALSE},
+    {"symlink", 2, 0, op_symlink, FALSE},
     {"markblocks", 0, 0, op_markblocks, FALSE},
     {"blocksgrown", 1, 0, op_blocksgrown, FALSE},
     {"orphans", 1, 0, op_orphans, FALSE},

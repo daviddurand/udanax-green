@@ -39,5 +39,16 @@ void segtablewrite(int fd, typecheckpoint *cp);
 void segcheckpoint(typecheckpoint *cp);
 void segtablecheckpointed(void);
 void checksegtable(int fd);
+typedef enum {
+    SEGIMPORTED,       /* the bytes are in place */
+    SEGIMPORTEMPTY,    /* the file is empty now */
+    SEGIMPORTREAD,     /* it could not be read (errno) */
+    SEGIMPORTWRITE,    /* the bytes could not be stored (errno) */
+    SEGIMPORTNONUMBERS /* no segment numbers left */
+} segimportstatus;
+segimportstatus segimport(int srcfd, int64_t *length, int *err);
+typestreamaddr segimportcommit(void);
+void segimportabandon(void);
+INT segextentroom(typestreamaddr a);
 
 #endif /* XU_SEGMENT_H */

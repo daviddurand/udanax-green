@@ -175,15 +175,32 @@ static void replyfailed(typetask *taskptr, typereply *reply, xu_status code) {
 /* After xu_fail() in a request's read phase: free what the request was
    using when it was jumped out of.  Nothing persistent has changed (that is
    what the read phase means); in memory, crums may be left reserved,
-   contexts allocated, a node's slab open.  None of these outlives a request
-   otherwise, so all of them go.  Pinned orgls and task memory are released
+   contexts allocated, a node's slab open; an import's file may be open and
+   its bytes in the segment files, where no checkpoint names them.  None of
+   these outlives a request otherwise, so all of them go.  Pinned orgls and task memory are released
    for every request (unpinorgls(), tfree()). */
 static void readphasecleanup(void) {
+    importdone(); /* the file closed, its bytes taken back */
     slabclose();
     contextfreeall();
     (void)unreserveall();
     if (enfiladesmodified())
         gerror("a request changed the enfilades in its read phase\n");
+}
+
+/* Run fn as a request without a front end (backend -i): its read phase's
+   failure is returned (the message in xu_failmessage()), not answered, and
+   what it changed is checkpointed, as dorequest() does. */
+xu_status xu_runlocal(void (*fn)(typetask *), typetask *taskptr) {
+    xu_status code;
+
+    xu_clearfailure();
+    code = xu_runrequest(fn, taskptr);
+    if (code != XU_OK)
+        readphasecleanup();
+    requestcheckpoint();
+    unpinorgls(taskptr);
+    return code;
 }
 
 /*

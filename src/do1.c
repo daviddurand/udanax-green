@@ -222,6 +222,60 @@ bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextse
             /*   docopy */);
 }
 
+/*
+ * doimport(taskptr, &doc, &vsa, size, &length) -- IMPORT (TODO 45): as
+ * doinsert() with the request's file (importopen(); size bytes when
+ * opened) for the text.
+ * Every check comes first, the file's bytes going into the segment files
+ * the last of them (importstore(): a failure there refuses the request, and
+ * one after it takes them back, importdone()); *lengthptr is the bytes
+ * imported.
+ */
+bool doimport(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, int64_t size,
+              INT *lengthptr) {
+    typehint hint;
+    typespanset ispanset;
+    typeorgl docorgl;
+    int64_t n = size;
+
+    makehint(DOCUMENT, ATOM, TEXTATOM, docisaptr, &hint);
+    docorgl = requireorgl(taskptr, docisaptr, WRITEBERT, "document");
+    importcheck(n, XU_INT_MAX);
+    checkvroom(taskptr, docorgl, vsaptr, (INT)n); /* n <= XU_INT_MAX: checked */
+    importstore(&n);                              /* n can only get smaller */
+    *lengthptr = (INT)n;
+    return (importtextingranf(taskptr, granf, &hint, (INT)n, &ispanset) &&
+            docopy(taskptr, docisaptr, vsaptr, (typespecset)ispanset));
+}
+
+/*
+ * doimportdocument(taskptr, size, &newdoc, &length) -- IMPORTDOCUMENT
+ * (TODO 45): a new document in the session's account, as
+ * CREATENEWDOCUMENT makes, with the request's file's bytes at V-position 1.1,
+ * as doimport() puts them.  The file's bytes go into the segment files
+ * before the document is made (createorglgr(), which begins the change
+ * phase); a new document's text starts at I-address doc.0.1.1 and at
+ * V-position 1.1, so it has room for XU_INT_MAX - 1 bytes.
+ */
+bool doimportdocument(typetask *taskptr, int64_t size, typeisa *newdocisaptr, INT *lengthptr) {
+    typehint hint;
+    typespanset ispanset;
+    tumbler vsa;
+    int64_t n = size;
+
+    importcheck(n, XU_INT_MAX - 1);
+    importstore(&n);
+    *lengthptr = (INT)n; /* n <= XU_INT_MAX - 1: checked */
+    makehint(ACCOUNT, DOCUMENT, 0, &taskptr->account, &hint);
+    if (!createorglingranf(taskptr, granf, &hint, newdocisaptr))
+        return (FALSE);
+    makehint(DOCUMENT, ATOM, TEXTATOM, newdocisaptr, &hint);
+    tumblerclear(&vsa);
+    vsa.mantissa[0] = vsa.mantissa[1] = 1; /* 1.1 */
+    return (importtextingranf(taskptr, granf, &hint, (INT)n, &ispanset) &&
+            docopyinternal(taskptr, newdocisaptr, &vsa, (typespecset)ispanset));
+}
+
 bool dodeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
     typeorgl docorgl;
 

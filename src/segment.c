@@ -25,14 +25,33 @@
  * first on.  A checkpoint rewrites only the leaves that changed and their
  * paths to the root, into new blocks; the old ones are freed once it is
  * durable (segtablecheckpointed()), so the last checkpoint's table is never
- * written.  The table changes only when a segment is sealed (and, later,
- * imported, rewritten or moved: TODO 44, 45).
+ * written.  The table changes only when a segment is sealed or a file is
+ * imported into segments of its own (and, later, when one is rewritten or
+ * moved: TODO 44).
+ *
+ * An import (segimport(), TODO 45) puts a file's bytes into the segment
+ * files in its request's read phase, where no checkpoint names them yet, so
+ * that every failure -- an unreadable file, a full disk -- refuses the
+ * request (import.c says why): a file smaller than import.append_max is appended to the active
+ * segment, past its length, if it fits there; a larger one is cloned
+ * (clonefile() on APFS, FICLONE on Linux) or else copied into a file of its
+ * own, the segments after the active one.  segimportcommit(), in the change
+ * phase, makes those bytes the segments' (the active segment's length, or
+ * the table's records); segimportabandon() undoes segimport() when the
+ * request fails before.
  */
+#include <assert.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#if defined(__APPLE__)
+#include <sys/clonefile.h> /* fclonefileat() */
+#elif defined(__linux__)
+#include <linux/fs.h> /* FICLONE */
+#include <sys/ioctl.h>
+#endif
 #include "segment.h"
 #include "settings.h"
 #include "stats.h"
@@ -86,6 +105,15 @@ static struct {
 static int nextfd;
 static bool fdsready;
 
+/* The import between segimport() and segimportcommit() or
+   segimportabandon(), if pending. */
+static struct {
+    bool pending;
+    bool own;       /* in segments of its own (else appended to the active one) */
+    int64_t first;  /* own: its first segment, whose number names its file */
+    int64_t length; /* its bytes */
+} imp;
+
 /*
  * Crash injection for the segment files (as diskwritehook() for enf.enf,
  * docs/storage.md section 4): called before every append, sync of a segment
@@ -110,7 +138,7 @@ static void segpath(int64_t file, char *buf, size_t size) {
     snprintf(buf, size, "%s/%016llx", SEGDIR, (unsigned long long)file);
 }
 
-static void segfail(const char *what, int64_t file) {
+_Noreturn static void segfail(const char *what, int64_t file) {
     char path[64];
     int e = errno;
 
@@ -487,7 +515,7 @@ void segnewstore(void) {
 }
 
 /* Remove the segment files the table does not name: made by a request that
-   did not commit (a new segment) -- or by an import, later (TODO 45). */
+   did not commit (a new segment, or an import's own). */
 static void removeorphans(void) {
     DIR *d = opendir(SEGDIR);
     struct dirent *e;
@@ -695,9 +723,246 @@ void segsync(void) {
    root and level are segtablewrite()'s); from now on the appends are
    committed (once the slot is durable). */
 void segcheckpoint(typecheckpoint *cp) {
+    assert(!imp.pending); /* committed or abandoned in its request */
     cp->segshift = (uint16_t)segshift;
     cp->activesegment = activeseg;
     cp->activelength = written;
     committed = written;
     dirnew = filesnew = FALSE;
+}
+
+/* ------------------------------------------------------------ imports */
+
+#define IMPORTCHUNK (1 << 20) /* bytes copied at a time */
+
+/* Copy the first n bytes of the file srcfd into fd at offset off.  Returns
+   the bytes copied (fewer if the file ends first), or -1 with errno set and
+   *readfail telling a read from a write that failed. */
+static int64_t copybytes(int srcfd, int fd, int64_t off, int64_t n, bool *readfail) {
+    char *buf = malloc(IMPORTCHUNK);
+    int64_t done = 0;
+    ssize_t got;
+    int e = 0;
+
+    if (!buf)
+        gerror("segimport: out of memory\n");
+    while (done < n) {
+        errno = 0;
+        got = pread(srcfd, buf, (size_t)min(n - done, IMPORTCHUNK), (off_t)done);
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (testimportfault == 2) { /* for the tests: as if the file could not be read */
+            got = -1;
+            errno = EIO;
+        }
+        if (got < 0) {
+            e = errno;
+            *readfail = TRUE;
+            done = -1;
+            break;
+        }
+        if (got == 0)
+            break;                /* the file is shorter now */
+        if (testimportfault == 3) /* for the tests: as if the disk were full */
+            errno = ENOSPC;
+        if (testimportfault == 3 || !writefully(fd, (off_t)(off + done), buf, (size_t)got)) {
+            e = errno ? errno : EIO;
+            *readfail = FALSE;
+            done = -1;
+            break;
+        }
+        done += got;
+    }
+    free(buf);
+    errno = e;
+    return done;
+}
+
+/* Clone the file srcfd as a new file path, sharing its blocks: FALSE if
+   the file system cannot (another device, no clones) -- copy it then. */
+static bool clonebytes(int srcfd, const char *path) {
+#if defined(__APPLE__)
+    if (fclonefileat(srcfd, AT_FDCWD, path, 0) != 0)
+        return FALSE;
+    /* the clone has the file's mode, perhaps read-only: segment files are
+       opened for writing (segslot()) */
+    if (chmod(path, 0644) != 0) {
+        (void)unlink(path); /* the copy makes it again */
+        return FALSE;
+    }
+    return TRUE;
+#elif defined(__linux__) && defined(FICLONE)
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0666);
+    bool ok;
+
+    if (fd < 0)
+        return FALSE;
+    ok = ioctl(fd, FICLONE, srcfd) == 0;
+    if (close(fd) != 0)
+        ok = FALSE;
+    if (!ok)
+        (void)unlink(path); /* the copy makes it again */
+    return ok;
+#else
+    (void)srcfd;
+    (void)path;
+    return FALSE;
+#endif
+}
+
+/* Forget the import's own file: closed without a sync, and removed. */
+static void dropimportfile(void) {
+    char path[64];
+    int i;
+
+    for (i = 0; i < SEGFDS; ++i) {
+        if (segfds[i].fd >= 0 && segfds[i].file == imp.first) {
+            segfds[i].dirty = FALSE;
+            closefd(i);
+        }
+    }
+    segpath(imp.first, path, sizeof(path));
+    if (unlink(path) != 0 && errno != ENOENT)
+        segfail("cannot remove an abandoned import", imp.first);
+}
+
+/*
+ * segimport(srcfd, &length, &err) -- the read phase of an import: put the
+ * first *length (> 0) bytes of the file srcfd into the segment files, past
+ * anything a checkpoint names, so that nothing persistent changes: appended
+ * to the active segment past its length if there are fewer than
+ * import.append_max and they fit there; else cloned, or copied, into a new
+ * file for the segments after the active one.  *length becomes the bytes
+ * there were, if the file has become shorter (a longer one is cut to
+ * *length).  Returns SEGIMPORTED, or why not (the bytes undone; *err the
+ * errno of a failed read or write).  segimportcommit() or
+ * segimportabandon() follows in the same request; a crash in between
+ * leaves bytes that opening the store cuts off or removes (segopen()).
+ */
+segimportstatus segimport(int srcfd, int64_t *length, int *err) {
+    int64_t n = *length, got, k, size;
+    bool readfail = FALSE, copy;
+    char path[64];
+    struct stat st;
+    int i, fd;
+
+    assert(!imp.pending && n > 0);
+    *err = 0;
+    if (n < importappendmax && n <= segrange() - written) {
+        i = segslot(activeseg, TRUE);
+        segfds[i].dirty = TRUE;
+        segwritehook(); /* as an append */
+        if ((got = copybytes(srcfd, segfds[i].fd, written, n, &readfail)) <= 0) {
+            *err = errno;
+            if (ftruncate(segfds[i].fd, (off_t)written) != 0)
+                segfail("cannot cut an abandoned import off", activeseg);
+            return got == 0 ? SEGIMPORTEMPTY : readfail ? SEGIMPORTREAD : SEGIMPORTWRITE;
+        }
+        imp.own = FALSE;
+    }
+    else {
+        k = (n - 1) / segrange() + 1;
+        if (activeseg > (INT64_MAX >> segshift) - k - 1)
+            return SEGIMPORTNONUMBERS;
+        imp.first = activeseg + 1;
+        segpath(imp.first, path, sizeof(path));
+        errno = 0;
+        if (mkdir(SEGDIR, 0777) == 0)
+            dirnew = TRUE;
+        else if (errno != EEXIST)
+            segfail("cannot make the directory", imp.first);
+        if (unlink(path) != 0 && errno != ENOENT) /* (an orphan: no checkpoint names it) */
+            segfail("cannot remove", imp.first);
+        segwritehook(); /* the clone or copy */
+        copy = testimportcopy || testimportfault || !clonebytes(srcfd, path);
+        if (copy) {
+            errno = 0;
+            if ((fd = open(path, O_RDWR | O_CREAT | O_EXCL, 0666)) < 0) {
+                *err = errno;
+                return SEGIMPORTWRITE;
+            }
+            if (close(fd) != 0)
+                perror("close segment");
+        }
+        filesnew = TRUE;
+        i = segslot(imp.first, FALSE);
+        if (i < 0)
+            segfail("missing, just made", imp.first);
+        segfds[i].dirty = TRUE;
+        if (copy)
+            got = copybytes(srcfd, segfds[i].fd, 0, n, &readfail);
+        else if (fstat(segfds[i].fd, &st) != 0)
+            segfail("cannot stat", imp.first);
+        else if ((size = (int64_t)st.st_size) > n && ftruncate(segfds[i].fd, (off_t)n) != 0)
+            segfail("cannot cut a clone to the file's length", imp.first);
+        else
+            got = min(size, n);
+        if (got <= 0) {
+            *err = errno;
+            dropimportfile();
+            return got == 0 ? SEGIMPORTEMPTY : readfail ? SEGIMPORTREAD : SEGIMPORTWRITE;
+        }
+        imp.own = TRUE;
+    }
+    imp.length = got;
+    imp.pending = TRUE;
+    *length = got;
+    return SEGIMPORTED;
+}
+
+/* The change phase of an import: its bytes become the segments' -- the
+   active segment's, or segments of their own after it, the next one active
+   (the old one sealed, even if not full).  Returns the stream address of
+   its first byte; they are contiguous, in pieces of at most a segment
+   (segextentroom()). */
+typestreamaddr segimportcommit(void) {
+    typestreamaddr a;
+    int64_t k, i, s;
+
+    assert(imp.pending);
+    imp.pending = FALSE;
+    if (!imp.own) {
+        a = activeseg * segrange() + written;
+        written += imp.length;
+        return a;
+    }
+    k = (imp.length - 1) / segrange() + 1;
+    sealsegment(imp.first + k);
+    segs = grow(segs, &segcap, imp.first + k, sizeof(*segs));
+    while (nsegs < imp.first + k)
+        memset(&segs[nsegs++], 0, sizeof(*segs));
+    for (i = 0; i < k; ++i) {
+        s = imp.first + i;
+        segs[s].file = imp.first;
+        segs[s].offset = i * segrange();
+        segs[s].length = min(segrange(), imp.length - i * segrange());
+        segs[s].flags = SEGPRESENT | SEGSEALED;
+        marksegdirty(s);
+    }
+    return imp.first * segrange();
+}
+
+/* The request failed after segimport(): its bytes are cut off the active
+   segment, or its file removed.  Nothing to do without one. */
+void segimportabandon(void) {
+    int i;
+
+    if (!imp.pending)
+        return;
+    imp.pending = FALSE;
+    if (imp.own) {
+        dropimportfile();
+        return;
+    }
+    i = segslot(activeseg, TRUE);
+    if (ftruncate(segfds[i].fd, (off_t)written) != 0)
+        segfail("cannot cut an abandoned import off", activeseg);
+}
+
+/* The bytes from stream address a to the end of its segment's range (at
+   most XU_INT_MAX): an extent never spans segments. */
+INT segextentroom(typestreamaddr a) {
+    int64_t room = segrange() - (a & (segrange() - 1));
+
+    return room > XU_INT_MAX ? XU_INT_MAX : (INT)room; /* fits: just checked */
 }
