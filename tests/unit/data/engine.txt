@@ -60,6 +60,11 @@
 #                            crash in a request's checkpoint), or as restart
 #                            does if there are no more; either way the
 #                            scenario goes on in a new process
+#   segcrash N REQUESTS      as crash, with the steps on the segment files
+#                            cut off after N: the appends of the requests,
+#                            then their checkpoint's syncs of each segment
+#                            file with new bytes and of the directories of
+#                            new files (TODO 43)
 #   febeoneof REQUESTS OUT1 OUT2
 #                            as febe, but either output passes
 #   blockwrites REQUESTS MAX run REQUESTS as febe does (replies not

@@ -1865,3 +1865,271 @@ scenario crash-moving-poom-in-delete-after-8-writes-small-map
     checktrees
     febeoneof 1~0.1.1.0.1.0.1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.26~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.51~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.76~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.101~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.126~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.151~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.176~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.201~1.25~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.226~1.25~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.225~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.237~ 1~1~0.1.1~1.237~5~1~t25~A\sdisplacement\ssays\s"move5~1~t25~\sby\sN\sat\slevel\sL":\sits\sle5~1~t25~ading\szeros\sare\sthe\sexpon5~1~t25~ent\s(the\slevel),\snot\ssepa5~1~t25~rators.\s\sWidths\sof\sspans\s5~1~t25~and\sof\senfilade\snodes\s(`c5~1~t25~wid`)\sand\snode\soffsets\sre5~1~t25~lative\sto\stheir\sparent\s((5~1~t25~phase\stwo)\s`cdsp`)\sare\sdi5~1~t12~splacements.10~2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.199~0.1.1.0.1.0.1.0.1.200~0.1.1.0.1.0.1.1.0.1.212~1.26~ 1~1~0.1.1~1.222~5~1~t25~\sNsays\s"move\sby\sat\slevel\s5~1~t25~L":\sits\sleading\szeros\sare5~1~t25~\sthe\sexponent\s(the\slevel)5~1~t25~,\snot\sseparators.\s\sWidths5~1~t25~\sof\sspans\sand\sof\senfilade5~1~t25~\snodes\s(`cwid`)\sand\snode\s5~1~t25~offsets\srelative\sto\stheir5~1~t25~\sparent\s(`cdsp`)\sare\sdis(5~1~t22~phase\stwo)\splacements.5~0~10~4~0.1.1.0.1.0.1.0.1.29~0.1.1.0.1.0.1.1.0.1.1~1.2~0.1.1.0.1.0.1.0.1.16~0.1.1.0.1.0.1.1.0.1.3~1.13~0.1.1.0.1.0.1.0.1.31~0.1.1.0.1.0.1.1.0.1.16~1.184~0.1.1.0.1.0.1.0.1.215~0.1.1.0.1.0.1.1.0.1.212~1.11~
 end
+
+# ------------------------------------------ crashes and the segment files (TODO 43)
+# segcrash cuts the steps on the segment files: the appends of a request
+# (in its change phase), then in its checkpoint's first step the sync of
+# each segment file with new bytes and of the directories of new files.  A
+# first insert into a new store takes 4 such steps (append, the file, the
+# directory enf.seg, the store's directory), so N runs from 0 to 4.  A new
+# process must find the text as before the request or as after it; then
+# editing goes on, and the store is reopened and checked again.  (Where N
+# is past the last step nothing is cut, and the document the request
+# opened is still open: opening it again is refused, code 5.)
+scenario segcrash-first-insert-0
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    segcrash 0 0~0.1.1.0.1.0.1~0.1.1~1~t5~hello
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~0~ 5~1~t5~hello
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~abc 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~abc 35~0.1.1.0.1.0.1~5~1~t8~abchello
+    checktrees
+end
+scenario segcrash-first-insert-1
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    segcrash 1 0~0.1.1.0.1.0.1~0.1.1~1~t5~hello
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~0~ 5~1~t5~hello
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~abc 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~abc 35~0.1.1.0.1.0.1~5~1~t8~abchello
+    checktrees
+end
+scenario segcrash-first-insert-2
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    segcrash 2 0~0.1.1.0.1.0.1~0.1.1~1~t5~hello
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~0~ 5~1~t5~hello
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~abc 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~abc 35~0.1.1.0.1.0.1~5~1~t8~abchello
+    checktrees
+end
+scenario segcrash-first-insert-3
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    segcrash 3 0~0.1.1.0.1.0.1~0.1.1~1~t5~hello
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~0~ 5~1~t5~hello
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~abc 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~abc 35~0.1.1.0.1.0.1~5~1~t8~abchello
+    checktrees
+end
+scenario segcrash-first-insert-4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    segcrash 4 0~0.1.1.0.1.0.1~0.1.1~1~t5~hello
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~0~ 5~1~t5~hello
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~abc 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~abc 35~0.1.1.0.1.0.1~5~1~t8~abchello
+    checktrees
+end
+
+# An insert that fills the active segment and starts the next (16-byte
+# segments): the appends of its two pieces, then the syncs of both files
+# and of the directory (the new file's name): 5 steps, N from 0 to 5.
+# Then the same request with its checkpoint's writes to enf.enf cut
+# (crash N): the nodes, the segment table's leaf (the sealed segment) and
+# the slot.
+scenario segcrash-sealing-a-segment-0
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t10~0123456789 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 0 0~0.1.1.0.1.0.1~0.1.11~1~t20~abcdefghijklmnopqrst
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t10~0123456789 5~1~t30~0123456789abcdefghijklmnopqrst
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t13~XYZ0123456789 35~0.1.1.0.1.0.1~5~1~t33~XYZ0123456789abcdefghijklmnopqrst
+    checktrees
+end
+scenario segcrash-sealing-a-segment-1
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t10~0123456789 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 1 0~0.1.1.0.1.0.1~0.1.11~1~t20~abcdefghijklmnopqrst
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t10~0123456789 5~1~t30~0123456789abcdefghijklmnopqrst
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t13~XYZ0123456789 35~0.1.1.0.1.0.1~5~1~t33~XYZ0123456789abcdefghijklmnopqrst
+    checktrees
+end
+scenario segcrash-sealing-a-segment-2
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t10~0123456789 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 2 0~0.1.1.0.1.0.1~0.1.11~1~t20~abcdefghijklmnopqrst
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t10~0123456789 5~1~t30~0123456789abcdefghijklmnopqrst
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t13~XYZ0123456789 35~0.1.1.0.1.0.1~5~1~t33~XYZ0123456789abcdefghijklmnopqrst
+    checktrees
+end
+scenario segcrash-sealing-a-segment-3
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t10~0123456789 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 3 0~0.1.1.0.1.0.1~0.1.11~1~t20~abcdefghijklmnopqrst
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t10~0123456789 5~1~t30~0123456789abcdefghijklmnopqrst
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t13~XYZ0123456789 35~0.1.1.0.1.0.1~5~1~t33~XYZ0123456789abcdefghijklmnopqrst
+    checktrees
+end
+scenario segcrash-sealing-a-segment-4
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t10~0123456789 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 4 0~0.1.1.0.1.0.1~0.1.11~1~t20~abcdefghijklmnopqrst
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t10~0123456789 5~1~t30~0123456789abcdefghijklmnopqrst
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t13~XYZ0123456789 35~0.1.1.0.1.0.1~5~1~t33~XYZ0123456789abcdefghijklmnopqrst
+    checktrees
+end
+scenario segcrash-sealing-a-segment-5
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t10~0123456789 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 5 0~0.1.1.0.1.0.1~0.1.11~1~t20~abcdefghijklmnopqrst
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t10~0123456789 5~1~t30~0123456789abcdefghijklmnopqrst
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t13~XYZ0123456789 35~0.1.1.0.1.0.1~5~1~t33~XYZ0123456789abcdefghijklmnopqrst
+    checktrees
+end
+scenario crash-sealing-a-segment-0
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t10~0123456789 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    crash 0 0~0.1.1.0.1.0.1~0.1.11~1~t20~abcdefghijklmnopqrst
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t10~0123456789 5~1~t30~0123456789abcdefghijklmnopqrst
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t13~XYZ0123456789 35~0.1.1.0.1.0.1~5~1~t33~XYZ0123456789abcdefghijklmnopqrst
+    checktrees
+end
+scenario crash-sealing-a-segment-1
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t10~0123456789 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    crash 1 0~0.1.1.0.1.0.1~0.1.11~1~t20~abcdefghijklmnopqrst
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t10~0123456789 5~1~t30~0123456789abcdefghijklmnopqrst
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t13~XYZ0123456789 35~0.1.1.0.1.0.1~5~1~t33~XYZ0123456789abcdefghijklmnopqrst
+    checktrees
+end
+scenario crash-sealing-a-segment-2
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t10~0123456789 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    crash 2 0~0.1.1.0.1.0.1~0.1.11~1~t20~abcdefghijklmnopqrst
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t10~0123456789 5~1~t30~0123456789abcdefghijklmnopqrst
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t13~XYZ0123456789 35~0.1.1.0.1.0.1~5~1~t33~XYZ0123456789abcdefghijklmnopqrst
+    checktrees
+end
+scenario crash-sealing-a-segment-3
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t10~0123456789 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    crash 3 0~0.1.1.0.1.0.1~0.1.11~1~t20~abcdefghijklmnopqrst
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t10~0123456789 5~1~t30~0123456789abcdefghijklmnopqrst
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t13~XYZ0123456789 35~0.1.1.0.1.0.1~5~1~t33~XYZ0123456789abcdefghijklmnopqrst
+    checktrees
+end
+scenario crash-sealing-a-segment-4
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t10~0123456789 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    crash 4 0~0.1.1.0.1.0.1~0.1.11~1~t20~abcdefghijklmnopqrst
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t10~0123456789 5~1~t30~0123456789abcdefghijklmnopqrst
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t13~XYZ0123456789 35~0.1.1.0.1.0.1~5~1~t33~XYZ0123456789abcdefghijklmnopqrst
+    checktrees
+end
+scenario crash-sealing-a-segment-5
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t10~0123456789 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    crash 5 0~0.1.1.0.1.0.1~0.1.11~1~t20~abcdefghijklmnopqrst
+    init
+    febeoneof 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~ ?5~
+    febeoneof 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 5~1~t10~0123456789 5~1~t30~0123456789abcdefghijklmnopqrst
+    checktrees
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 0~
+    restart
+    init
+    febeoneof 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t13~XYZ0123456789 35~0.1.1.0.1.0.1~5~1~t33~XYZ0123456789abcdefghijklmnopqrst
+    checktrees
+end

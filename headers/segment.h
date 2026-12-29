@@ -21,6 +21,8 @@ typedef int64_t typestreamaddr;
 #define SEGFIRST 1       /* the first segment of a new store */
 #define SEGDIR "enf.seg" /* the segments' directory, beside enf.enf */
 
+extern INT segwritelimit; /* crash injection (segment.c) */
+
 void segnewstore(void);
 void segopen(int fd, const typecheckpoint *cp);
 void segclose(void);

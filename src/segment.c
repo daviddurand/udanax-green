@@ -86,6 +86,22 @@ static struct {
 static int nextfd;
 static bool fdsready;
 
+/*
+ * Crash injection for the segment files (as diskwritehook() for enf.enf,
+ * docs/storage.md section 4): called before every append, sync of a segment
+ * file and sync of a directory; when segwritelimit is 0 or more, that many
+ * more are done and the process ends at the next one.
+ */
+INT segwritelimit = -1;
+
+static void segwritehook(void) {
+    if (segwritelimit < 0)
+        return;
+    if (segwritelimit == 0)
+        _exit(diskcrashstatus);
+    --segwritelimit;
+}
+
 static int64_t segrange(void) {
     return (int64_t)1 << segshift;
 }
@@ -123,6 +139,7 @@ static void syncfd(int i) {
     if (segfds[i].fd < 0 || !segfds[i].dirty)
         return;
     segfds[i].dirty = FALSE;
+    segwritehook();   /* (a crash point even without the syncs, for the tests) */
     if (unsafenosync) /* benchmarks only (settings.c) */
         return;
     ++xustats.syncs;
@@ -591,6 +608,7 @@ typestreamaddr segappend(const char *bytes, INT n, INT *len) {
     *len = min(n, segroom());
     i = segslot(activeseg, TRUE); /* the active segment's file: its number */
     segfds[i].dirty = TRUE;
+    segwritehook();
     if (!writefully(segfds[i].fd, (off_t)written, bytes, (size_t)*len))
         segfail("cannot write", activeseg);
     a = activeseg * segrange() + written;
@@ -641,8 +659,12 @@ void segread(typestreamaddr a, char *buf, INT n) {
 
 /* Make a directory's entries durable. */
 static void syncdir(const char *dir) {
-    int fd = open(dir, O_RDONLY);
+    int fd;
 
+    segwritehook();   /* (a crash point even without the syncs, for the tests) */
+    if (unsafenosync) /* benchmarks only (settings.c) */
+        return;
+    fd = open(dir, O_RDONLY);
     if (fd < 0 || fsync(fd) != 0) {
         perror(dir);
         gerror("segment file: cannot sync its directory\n");
@@ -662,9 +684,7 @@ void segsync(void) {
     int i;
 
     for (i = 0; i < SEGFDS; ++i)
-        syncfd(i);    /* (a file evicted from the cache was synced then) */
-    if (unsafenosync) /* benchmarks only (settings.c) */
-        return;
+        syncfd(i); /* (a file evicted from the cache was synced then) */
     if (filesnew)
         syncdir(SEGDIR);
     if (dirnew)

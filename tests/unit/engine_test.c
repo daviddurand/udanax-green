@@ -509,6 +509,28 @@ static bool op_crash(char **in, char **out) {
     return op_restart(in, out);
 }
 
+/* segcrash N REQUESTS: as crash, with the steps on the segment files cut
+   off after N -- the appends of the requests, then the syncs of the
+   checkpoint's first step (each segment file with new bytes, then the
+   directories of new files): the process ends at the (N+1)th, or after
+   the requests if there are no more. */
+static bool op_segcrash(char **in, char **out) {
+    char *noout[1] = {NULL};
+    INT n;
+
+    if (!engineup) {
+        tl_fail("segcrash before init");
+        return FALSE;
+    }
+    if (!tl_parse_int(in[0], &n) || n < 0)
+        return FALSE;
+    diskcrashstatus = TL_CRASH_EXIT;
+    segwritelimit = n;
+    (void)runfebe(&in[1], noout, FALSE);
+    segwritelimit = -1;
+    return op_restart(in, out);
+}
+
 /* blockwrites: the blocks written to enf.enf in the current checkpoint
    (cleared when a checkpoint slot, block 0 or 1, is written: its end), the
    most any checkpoint wrote, and the first block written twice in one. */
@@ -1416,6 +1438,7 @@ static const tl_op ops[] = {
     {"restart", 0, 0, op_restart, TRUE},
     {"reap", 1, 0, op_reap, FALSE},
     {"crash", 2, 0, op_crash, TRUE},
+    {"segcrash", 2, 0, op_segcrash, TRUE},
     {"febeoneof", 1, 2, op_febeoneof, FALSE},
     {"blockwrites", 2, 0, op_blockwrites, FALSE},
     {"checktrees", 0, 0, op_checktrees, FALSE},
