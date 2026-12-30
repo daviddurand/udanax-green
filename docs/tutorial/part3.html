@@ -10,24 +10,570 @@
 <nav class="top"><a href="index.html">Contents</a> &middot; <a href="part1.html">Part I: Enfilades</a> &middot; <a href="part2.html">Part II: Documents and links</a> &middot; <a href="part3.html">Part III: Tumblers</a></nav>
 
 <h1 id="part-iii-tumblers">Part III: Tumblers</h1>
-<nav class="toc"><ol><li><a href="#11-tumblers-as-addresses">11. Tumblers as addresses</a></li><li><a href="#12-order">12. Order</a></li><li><a href="#13-arithmetic-points-and-displacements">13. Arithmetic: points and displacements</a></li><li><a href="#14-v-positions-and-subspaces">14. V-positions and subspaces</a></li><li><a href="#15-the-spanfilade-s-keys">15. The spanfilade's keys</a></li><li><a href="#16-what-the-enfilade-asks-of-tumblers">16. What the enfilade asks of tumblers</a></li></ol></nav>
+<nav class="toc"><ol><li><a href="#11-one-line-of-addresses">11. One line of addresses</a></li><li><a href="#12-fields-nodes-accounts-documents-elements">12. Fields: nodes, accounts, documents, elements</a></li><li><a href="#13-arithmetic-points-and-displacements">13. Arithmetic: points and displacements</a></li><li><a href="#14-v-positions-and-subspaces">14. V-positions and subspaces</a></li><li><a href="#15-the-spanfilade-s-keys">15. The spanfilade's keys</a></li><li><a href="#16-what-the-enfilade-asks-of-tumblers">16. What the enfilade asks of tumblers</a></li><li><a href="#17-room-to-grow">17. Room to grow</a></li></ol></nav>
 <p>Parts I and II used plain integers for every address, position, width and displacement.  The real system uses <strong>tumblers</strong>: numbers written as a sequence of non-negative integers separated by dots, such as <code>1.1.0.1.0.1.0.1.13</code>.  A tumbler can have any number of digits, and each digit can be as large as needed.</p>
 <p>Tumblers solve a problem that integers leave open.  The store holds content from many servers, accounts, documents and versions, all of them created at different times by different owners, and everything in it must have a permanent address in <em>one</em> ordered space &ndash; the I-space of Part II.  With integers, new content can only go at the end, so the content of a document would be scattered across the space as it is typed over the years, and "everything in this document" would not be a range. Tumblers give every owner a part of the space of its own, which it can fill for ever without running into its neighbours, and every such part is a single interval of the ordered space.</p>
-<h2 id="11-tumblers-as-addresses">11. Tumblers as addresses</h2>
-<p>An I-address is a tumbler made of up to four <strong>fields</strong>, separated by single zero digits:</p>
+<h2 id="11-one-line-of-addresses">11. One line of addresses</h2>
+<p>Tumblers are ordered <strong>lexicographically</strong>: digit by digit from the left, a shorter tumbler counting as if extended by zeros, so that a tumbler comes before everything that extends it.  <code>1</code> &lt; <code>1.1</code> &lt; <code>1.2</code> &lt; <code>2</code>.  All tumblers lie on one line, and the system's whole address space &ndash; every server, account, document, version, byte and link &ndash; is laid out along it.</p>
+<p>The pictures in this part show stretches of that line, with tumblers as ticks, and brackets under the line for the spans that belong together: a bracket starts at a tumbler and runs up to, but not including, the next one shown after it.  An ellipsis (...) stands for more tumblers of the same kind.</p>
+<p>The first digits name <strong>nodes</strong>, the servers.  A node can have sub-nodes, made by appending a digit: <code>1.1</code>, <code>1.2</code>, ... are sub-nodes of node <code>1</code>.</p>
+<figure>
+<svg width="384pt" height="128pt"
+ viewBox="0.00 0.00 384.00 128.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 124)">
+<g id="edge1" class="edge">
+<path fill="none" stroke="#555555" d="M0.97,-88C16.27,-88 315.2,-88 367.87,-88"/>
+<polygon fill="#555555" stroke="#555555" points="367.67,-90.1 373.67,-88 367.67,-85.9 367.67,-90.1"/>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="#555555" d="M14.36,-84.74C14.36,-86.22 14.36,-89.57 14.36,-91.14"/>
+</g>
+<g id="node5" class="node">
+<text xml:space="preserve" text-anchor="middle" x="14.36" y="-98.88" font-family="Menlo" font-size="10.00">1</text>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="#555555" d="M47.86,-84.74C47.86,-86.22 47.86,-89.57 47.86,-91.14"/>
+</g>
+<g id="node8" class="node">
+<text xml:space="preserve" text-anchor="middle" x="47.86" y="-98.88" font-family="Menlo" font-size="10.00">1.1</text>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="#555555" d="M113.26,-84.74C113.26,-86.22 113.26,-89.57 113.26,-91.14"/>
+</g>
+<g id="node11" class="node">
+<text xml:space="preserve" text-anchor="middle" x="113.26" y="-98.88" font-family="Menlo" font-size="10.00">1.2</text>
+</g>
+<g id="node12" class="node">
+<text xml:space="preserve" text-anchor="middle" x="144.76" y="-92.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge5" class="edge">
+<path fill="none" stroke="#555555" d="M201.86,-84.74C201.86,-86.22 201.86,-89.57 201.86,-91.14"/>
+</g>
+<g id="node15" class="node">
+<text xml:space="preserve" text-anchor="middle" x="201.86" y="-98.88" font-family="Menlo" font-size="10.00">2</text>
+</g>
+<g id="edge6" class="edge">
+<path fill="none" stroke="#555555" d="M235.36,-84.74C235.36,-86.22 235.36,-89.57 235.36,-91.14"/>
+</g>
+<g id="node18" class="node">
+<text xml:space="preserve" text-anchor="middle" x="235.36" y="-98.88" font-family="Menlo" font-size="10.00">2.1</text>
+</g>
+<g id="node19" class="node">
+<text xml:space="preserve" text-anchor="middle" x="266.86" y="-92.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge7" class="edge">
+<path fill="none" stroke="#555555" d="M323.96,-84.74C323.96,-86.22 323.96,-89.57 323.96,-91.14"/>
+</g>
+<g id="node22" class="node">
+<text xml:space="preserve" text-anchor="middle" x="323.96" y="-98.88" font-family="Menlo" font-size="10.00">3</text>
+</g>
+<g id="node23" class="node">
+<text xml:space="preserve" text-anchor="middle" x="351.96" y="-92.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge8" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M12.18,-58C24.97,-58 182.79,-58 195.1,-58"/>
+</g>
+<g id="edge9" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M11.36,-58.65C11.36,-59.95 11.36,-62.87 11.36,-64.25"/>
+</g>
+<g id="edge10" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M195.86,-58.65C195.86,-59.95 195.86,-62.87 195.86,-64.25"/>
+</g>
+<g id="node30" class="node">
+<text xml:space="preserve" text-anchor="middle" x="103.56" y="-44.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#1d3557">node 1</text>
+</g>
+<g id="edge11" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M199.62,-58C209.29,-58 308.03,-58 317.27,-58"/>
+</g>
+<g id="edge12" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M198.86,-58.65C198.86,-59.95 198.86,-62.87 198.86,-64.25"/>
+</g>
+<g id="edge13" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M317.96,-58.65C317.96,-59.95 317.96,-62.87 317.96,-64.25"/>
+</g>
+<g id="node37" class="node">
+<text xml:space="preserve" text-anchor="middle" x="258.46" y="-44.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#1d3557">node 2</text>
+</g>
+<g id="edge14" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M321.53,-58C326.68,-58 365.02,-58 370.98,-58"/>
+</g>
+<g id="edge15" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M320.96,-58.65C320.96,-59.95 320.96,-62.87 320.96,-64.25"/>
+</g>
+<g id="edge16" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M371.76,-58.65C371.76,-59.95 371.76,-62.87 371.76,-64.25"/>
+</g>
+<g id="node44" class="node">
+<text xml:space="preserve" text-anchor="middle" x="346.36" y="-44.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#1d3557">node 3</text>
+</g>
+<g id="edge17" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M45.56,-28C51.99,-28 100.59,-28 106.64,-28"/>
+</g>
+<g id="edge18" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M44.86,-28.65C44.86,-29.95 44.86,-32.87 44.86,-34.25"/>
+</g>
+<g id="edge19" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M107.26,-28.65C107.26,-29.95 107.26,-32.87 107.26,-34.25"/>
+</g>
+<g id="node51" class="node">
+<text xml:space="preserve" text-anchor="middle" x="76.06" y="-14.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">node 1.1</text>
+</g>
+<g id="edge20" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M110.81,-28C117.76,-28 188.72,-28 195.36,-28"/>
+</g>
+<g id="edge21" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M110.26,-28.65C110.26,-29.95 110.26,-32.87 110.26,-34.25"/>
+</g>
+<g id="edge22" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M195.86,-28.65C195.86,-29.95 195.86,-32.87 195.86,-34.25"/>
+</g>
+<g id="node58" class="node">
+<text xml:space="preserve" text-anchor="middle" x="153.06" y="-14.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">node 1.2 ...</text>
+</g>
+<g id="edge23" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M232.91,-28C239.86,-28 310.82,-28 317.46,-28"/>
+</g>
+<g id="edge24" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M232.36,-28.65C232.36,-29.95 232.36,-32.87 232.36,-34.25"/>
+</g>
+<g id="edge25" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M317.96,-28.65C317.96,-29.95 317.96,-32.87 317.96,-34.25"/>
+</g>
+<g id="node65" class="node">
+<text xml:space="preserve" text-anchor="middle" x="275.16" y="-14.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">node 2.1 ...</text>
+</g>
+</g>
+</svg>
+
+<figcaption>Figure 1. Nodes.  Everything under node 1 &ndash; its sub-nodes 1.1, 1.2, ..., and everything they hold &ndash; comes before node 2.</figcaption></figure>
+<p>The tumblers a bracket covers are exactly the ones that start with its first tumbler's digits: the line is divided by prefixes, and every bracket is an interval.  This is what makes the rest work.</p>
+<h2 id="12-fields-nodes-accounts-documents-elements">12. Fields: nodes, accounts, documents, elements</h2>
+<p>An I-address is made of up to four <strong>fields</strong>, separated by single zero digits:</p>
 <p>node . 0 . account . 0 . document . 0 . element</p>
-<p>A field is one or more non-zero digits.  For example, <code>1.1.0.1.0.1.0.1.13</code> is</p>
-<table><thead><tr><th>Field</th><th>Digits</th><th>Meaning</th></tr></thead><tbody><tr><td>node</td><td><code>1.1</code></td><td>a server (node 1, its first sub-node)</td></tr><tr><td>account</td><td><code>1</code></td><td>the first account on that server</td></tr><tr><td>document</td><td><code>1</code></td><td>the account's first document</td></tr><tr><td>element</td><td><code>1.13</code></td><td>byte 13 of the document's text</td></tr></tbody></table>
-<p>and shorter tumblers name the things that contain it: <code>1.1.0.1.0.1</code> is the document, <code>1.1.0.1</code> the account, <code>1.1</code> the server.</p>
-<p><strong>Ownership.</strong>  Each address is the root of all the addresses that extend it, and whoever owns it allocates under it, without asking anyone else: a server makes accounts under its node, an account makes documents under its account, and a document's content gets addresses under the document.  Within a field, more digits make sub-things of the same kind: <code>1.1</code> is a sub-node of node <code>1</code>, the account <code>1.1.0.1.3</code> a sub-account of <code>1.1.0.1</code>.  Since a field can always take another digit, and a digit can always grow, there is always room: no allocation ever renumbers anything.</p>
-<p><strong>The node is the server's own field.</strong>  Every address a server makes starts with its node, so the servers that share a store &ndash; or exchange content &ndash; never make the same address.  A server's node is chosen once, when its store is created.</p>
-<p><strong>Versions</strong> are sub-documents: the first version of document <code>1.1.0.1.0.1</code> is <code>1.1.0.1.0.1.1</code>, a version of that version is <code>1.1.0.1.0.1.1.1</code>, and so on.  A new version shares its original's content (section 8), which keeps the addresses it was first stored at; only content typed into the version gets addresses under the version. So an I-address records where content <em>originated</em>: the document it was first typed into.  Every byte of a document of many versions and quotations carries its provenance in its address, at no cost.</p>
-<p><strong>The element field</strong> says what kind of thing is stored and which one. Its first digit is the kind: <code>1</code> for text, <code>2</code> for links.  So <code>1.1.0.1.0.1.0.1.13</code> is the 13th byte of text stored in the document, and <code>1.1.0.1.0.1.0.2.3</code> the third link made in it.  A link has an I-address like content, which is where its map is kept (section 9).</p>
-<h2 id="12-order">12. Order</h2>
-<p>Tumblers are ordered <strong>lexicographically</strong>, digit by digit from the left, a shorter tumbler counting as if extended by zeros.  So</p>
-<p>1.1  &lt;  1.1.0.1  &lt;  1.1.0.1.0.1  &lt;  1.1.0.1.0.1.0.1.13  &lt;  1.1.0.1.0.1.1  &lt;  1.1.0.1.0.2  &lt;  1.1.0.1.1  &lt;  1.2</p>
-<p>Look at what comes between <code>1.1.0.1.0.1</code> (a document) and <code>1.1.0.1.0.2</code> (the next document): the first document's content (whose addresses continue with <code>.0.</code>) and then its versions (which continue with a non-zero digit), and nothing else.  Because fields are separated by a <em>single</em> zero, and a field never contains a zero, everything an address owns &ndash; its content, its versions, their content, their versions &ndash; lies in one interval, before anything owned by the next address at the same level.  The whole hierarchy of servers, accounts, documents, versions and content is laid out on one line, and every subtree of the hierarchy is an interval of that line.</p>
-<p>This is what Part II needed.  The store is one enfilade ordered by I-address; "all the content of this document", "all of this account", "everything on this server" are each a single span of it.  And a span of I-addresses, the unit in which links and the spanfilade refer to content, can name a few bytes or a whole account equally well.</p>
+<p>A field is one or more non-zero digits, so a zero digit always marks the start of the next field, and an address never has two zeros in a row.</p>
+<p><strong>Accounts.</strong>  The accounts on node <code>1.1</code> are <code>1.1.0.1</code>, <code>1.1.0.2</code>, <code>1.1.0.3</code>, ...: the node's address, a separating <code>0</code>, and an account number.  Like nodes, accounts have sub-accounts, made by appending a digit within the field: <code>1.1.0.1.1</code>, <code>1.1.0.1.2</code>, ... are sub-accounts of <code>1.1.0.1</code>.</p>
+<figure>
+<svg width="633pt" height="158pt"
+ viewBox="0.00 0.00 633.00 158.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 154)">
+<g id="edge1" class="edge">
+<path fill="none" stroke="#555555" d="M3.7,-118C25.49,-118 547.09,-118 617.31,-118"/>
+<polygon fill="#555555" stroke="#555555" points="616.91,-120.1 622.91,-118 616.91,-115.9 616.91,-120.1"/>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="#555555" d="M17,-114.74C17,-116.22 17,-119.57 17,-121.14"/>
+</g>
+<g id="node5" class="node">
+<text xml:space="preserve" text-anchor="middle" x="17" y="-128.88" font-family="Menlo" font-size="10.00">1.1</text>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="#555555" d="M68,-114.74C68,-116.22 68,-119.57 68,-121.14"/>
+</g>
+<g id="node8" class="node">
+<text xml:space="preserve" text-anchor="middle" x="68" y="-128.88" font-family="Menlo" font-size="10.00">1.1.0.1</text>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="#555555" d="M140,-114.74C140,-116.22 140,-119.57 140,-121.14"/>
+</g>
+<g id="node11" class="node">
+<text xml:space="preserve" text-anchor="middle" x="140" y="-128.88" font-family="Menlo" font-size="10.00">1.1.0.1.1</text>
+</g>
+<g id="node12" class="node">
+<text xml:space="preserve" text-anchor="middle" x="192.5" y="-122.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge5" class="edge">
+<path fill="none" stroke="#555555" d="M238,-114.74C238,-116.22 238,-119.57 238,-121.14"/>
+</g>
+<g id="node15" class="node">
+<text xml:space="preserve" text-anchor="middle" x="238" y="-128.88" font-family="Menlo" font-size="10.00">1.1.0.2</text>
+</g>
+<g id="edge6" class="edge">
+<path fill="none" stroke="#555555" d="M344,-114.74C344,-116.22 344,-119.57 344,-121.14"/>
+</g>
+<g id="node18" class="node">
+<text xml:space="preserve" text-anchor="middle" x="344" y="-128.88" font-family="Menlo" font-size="10.00">1.1.0.3</text>
+</g>
+<g id="node19" class="node">
+<text xml:space="preserve" text-anchor="middle" x="389.5" y="-122.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge7" class="edge">
+<path fill="none" stroke="#555555" d="M473.2,-114.74C473.2,-116.22 473.2,-119.57 473.2,-121.14"/>
+</g>
+<g id="node22" class="node">
+<text xml:space="preserve" text-anchor="middle" x="473.2" y="-128.88" font-family="Menlo" font-size="10.00">1.1.1</text>
+</g>
+<g id="node23" class="node">
+<text xml:space="preserve" text-anchor="middle" x="511.7" y="-122.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge8" class="edge">
+<path fill="none" stroke="#555555" d="M596.6,-114.74C596.6,-116.22 596.6,-119.57 596.6,-121.14"/>
+</g>
+<g id="node26" class="node">
+<text xml:space="preserve" text-anchor="middle" x="596.6" y="-128.88" font-family="Menlo" font-size="10.00">1.2</text>
+</g>
+<g id="edge9" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M14.65,-88C35.97,-88 573.41,-88 590.2,-88"/>
+</g>
+<g id="edge10" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M14,-88.65C14,-89.95 14,-92.87 14,-94.25"/>
+</g>
+<g id="edge11" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M590.6,-88.65C590.6,-89.95 590.6,-92.87 590.6,-94.25"/>
+</g>
+<g id="node33" class="node">
+<text xml:space="preserve" text-anchor="middle" x="302.3" y="-74.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#1d3557">node 1.1</text>
+</g>
+<g id="edge12" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M65.74,-58C77.32,-58 220.17,-58 231.31,-58"/>
+</g>
+<g id="edge13" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M65,-58.65C65,-59.95 65,-62.87 65,-64.25"/>
+</g>
+<g id="edge14" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M232,-58.65C232,-59.95 232,-62.87 232,-64.25"/>
+</g>
+<g id="node40" class="node">
+<text xml:space="preserve" text-anchor="middle" x="148.5" y="-44.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">account 1.1.0.1</text>
+</g>
+<g id="edge15" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M235.66,-58C244.02,-58 329.41,-58 337.4,-58"/>
+</g>
+<g id="edge16" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M235,-58.65C235,-59.95 235,-62.87 235,-64.25"/>
+</g>
+<g id="edge17" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M338,-58.65C338,-59.95 338,-62.87 338,-64.25"/>
+</g>
+<g id="node47" class="node">
+<text xml:space="preserve" text-anchor="middle" x="286.5" y="-44.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">account 1.1.0.2</text>
+</g>
+<g id="edge18" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M341.81,-58C352.05,-58 456.68,-58 466.47,-58"/>
+</g>
+<g id="edge19" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M341,-58.65C341,-59.95 341,-62.87 341,-64.25"/>
+</g>
+<g id="edge20" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M467.2,-58.65C467.2,-59.95 467.2,-62.87 467.2,-64.25"/>
+</g>
+<g id="node54" class="node">
+<text xml:space="preserve" text-anchor="middle" x="404.1" y="-44.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">account 1.1.0.3 ...</text>
+</g>
+<g id="edge21" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M470.97,-58C480.74,-58 580.56,-58 589.9,-58"/>
+</g>
+<g id="edge22" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M470.2,-58.65C470.2,-59.95 470.2,-62.87 470.2,-64.25"/>
+</g>
+<g id="edge23" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M590.6,-58.65C590.6,-59.95 590.6,-62.87 590.6,-64.25"/>
+</g>
+<g id="node61" class="node">
+<text xml:space="preserve" text-anchor="middle" x="530.4" y="-44.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">sub&#45;node 1.1.1 ...</text>
+</g>
+<g id="edge24" class="edge">
+<path fill="none" stroke="#a07830" stroke-width="1.4" d="M137.61,-28C145.32,-28 224.08,-28 231.45,-28"/>
+</g>
+<g id="edge25" class="edge">
+<path fill="none" stroke="#a07830" stroke-width="1.4" d="M137,-28.65C137,-29.95 137,-32.87 137,-34.25"/>
+</g>
+<g id="edge26" class="edge">
+<path fill="none" stroke="#a07830" stroke-width="1.4" d="M232,-28.65C232,-29.95 232,-32.87 232,-34.25"/>
+</g>
+<g id="node68" class="node">
+<text xml:space="preserve" text-anchor="middle" x="184.5" y="-14.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#a07830">sub&#45;accounts</text>
+</g>
+</g>
+</svg>
+
+<figcaption>Figure 2. Inside node 1.1.  Its accounts come first (each with its sub-accounts and everything they hold), then its sub-nodes.</figcaption></figure>
+<p>The <code>0</code> is what puts a node's accounts <em>inside</em> the node's bracket but <em>before</em> its sub-nodes: <code>1.1.0.3</code> &lt; <code>1.1.1</code>, because 0 &lt; 1 in the third digit.</p>
+<p><strong>Documents</strong> are numbered the same way within an account: <code>1.1.0.1.0.1</code>, <code>1.1.0.1.0.2</code>, <code>1.1.0.1.0.3</code>, ....  A <strong>version</strong> of a document is a sub-document, made by appending a digit within the document field: the versions of <code>1.1.0.1.0.1</code> are <code>1.1.0.1.0.1.1</code>, <code>1.1.0.1.0.1.2</code>, ..., and a version of a version is <code>1.1.0.1.0.1.1.1</code>.  In the next picture, <em>A</em> stands for the account <code>1.1.0.1</code>.</p>
+<figure>
+<svg width="655pt" height="158pt"
+ viewBox="0.00 0.00 655.00 158.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 154)">
+<g id="edge1" class="edge">
+<path fill="none" stroke="#555555" d="M1.09,-118C23.72,-118 565.61,-118 638.56,-118"/>
+<polygon fill="#555555" stroke="#555555" points="638.44,-120.1 644.44,-118 638.44,-115.9 638.44,-120.1"/>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="#555555" d="M14.36,-114.74C14.36,-116.22 14.36,-119.57 14.36,-121.14"/>
+</g>
+<g id="node5" class="node">
+<text xml:space="preserve" text-anchor="middle" x="14.36" y="-128.88" font-family="Menlo" font-size="10.00">A</text>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="#555555" d="M54.86,-114.74C54.86,-116.22 54.86,-119.57 54.86,-121.14"/>
+</g>
+<g id="node8" class="node">
+<text xml:space="preserve" text-anchor="middle" x="54.86" y="-128.88" font-family="Menlo" font-size="10.00">A.0.1</text>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="#555555" d="M112.86,-114.74C112.86,-116.22 112.86,-119.57 112.86,-121.14"/>
+</g>
+<g id="node11" class="node">
+<text xml:space="preserve" text-anchor="middle" x="112.86" y="-128.88" font-family="Menlo" font-size="10.00">A.0.1.1</text>
+</g>
+<g id="edge5" class="edge">
+<path fill="none" stroke="#555555" d="M218.86,-114.74C218.86,-116.22 218.86,-119.57 218.86,-121.14"/>
+</g>
+<g id="node14" class="node">
+<text xml:space="preserve" text-anchor="middle" x="218.86" y="-128.88" font-family="Menlo" font-size="10.00">A.0.1.2</text>
+</g>
+<g id="node15" class="node">
+<text xml:space="preserve" text-anchor="middle" x="264.36" y="-122.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge6" class="edge">
+<path fill="none" stroke="#555555" d="M348.06,-114.74C348.06,-116.22 348.06,-119.57 348.06,-121.14"/>
+</g>
+<g id="node18" class="node">
+<text xml:space="preserve" text-anchor="middle" x="348.06" y="-128.88" font-family="Menlo" font-size="10.00">A.0.2</text>
+</g>
+<g id="edge7" class="edge">
+<path fill="none" stroke="#555555" d="M448.26,-114.74C448.26,-116.22 448.26,-119.57 448.26,-121.14"/>
+</g>
+<g id="node21" class="node">
+<text xml:space="preserve" text-anchor="middle" x="448.26" y="-128.88" font-family="Menlo" font-size="10.00">A.0.3</text>
+</g>
+<g id="node22" class="node">
+<text xml:space="preserve" text-anchor="middle" x="486.76" y="-122.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge8" class="edge">
+<path fill="none" stroke="#555555" d="M519.46,-114.74C519.46,-116.22 519.46,-119.57 519.46,-121.14"/>
+</g>
+<g id="node25" class="node">
+<text xml:space="preserve" text-anchor="middle" x="519.46" y="-128.88" font-family="Menlo" font-size="10.00">A.1</text>
+</g>
+<g id="node26" class="node">
+<text xml:space="preserve" text-anchor="middle" x="550.96" y="-122.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge9" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M12.07,-88C35.32,-88 619.18,-88 641.97,-88"/>
+</g>
+<g id="edge10" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M11.36,-88.65C11.36,-89.95 11.36,-92.87 11.36,-94.25"/>
+</g>
+<g id="edge11" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M642.66,-88.65C642.66,-89.95 642.66,-92.87 642.66,-94.25"/>
+</g>
+<g id="node33" class="node">
+<text xml:space="preserve" text-anchor="middle" x="327.06" y="-74.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#1d3557">account A</text>
+</g>
+<g id="edge12" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M52.69,-58C69.18,-58 325.29,-58 341.28,-58"/>
+</g>
+<g id="edge13" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M51.86,-58.65C51.86,-59.95 51.86,-62.87 51.86,-64.25"/>
+</g>
+<g id="edge14" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M342.06,-58.65C342.06,-59.95 342.06,-62.87 342.06,-64.25"/>
+</g>
+<g id="node40" class="node">
+<text xml:space="preserve" text-anchor="middle" x="196.96" y="-44.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">document A.0.1</text>
+</g>
+<g id="edge15" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M345.68,-58C353.57,-58 434.16,-58 441.7,-58"/>
+</g>
+<g id="edge16" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M345.06,-58.65C345.06,-59.95 345.06,-62.87 345.06,-64.25"/>
+</g>
+<g id="edge17" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M442.26,-58.65C442.26,-59.95 442.26,-62.87 442.26,-64.25"/>
+</g>
+<g id="node47" class="node">
+<text xml:space="preserve" text-anchor="middle" x="393.66" y="-44.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">document A.0.2</text>
+</g>
+<g id="edge18" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M446.03,-58C453.05,-58 506.17,-58 512.79,-58"/>
+</g>
+<g id="edge19" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M445.26,-58.65C445.26,-59.95 445.26,-62.87 445.26,-64.25"/>
+</g>
+<g id="edge20" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M513.46,-58.65C513.46,-59.95 513.46,-62.87 513.46,-64.25"/>
+</g>
+<g id="node54" class="node">
+<text xml:space="preserve" text-anchor="middle" x="479.36" y="-44.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">A.0.3 ...</text>
+</g>
+<g id="edge21" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M517.27,-58C527.51,-58 632.14,-58 641.93,-58"/>
+</g>
+<g id="edge22" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M516.46,-58.65C516.46,-59.95 516.46,-62.87 516.46,-64.25"/>
+</g>
+<g id="edge23" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M642.66,-58.65C642.66,-59.95 642.66,-62.87 642.66,-64.25"/>
+</g>
+<g id="node61" class="node">
+<text xml:space="preserve" text-anchor="middle" x="579.56" y="-44.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">sub&#45;account A.1 ...</text>
+</g>
+<g id="edge24" class="edge">
+<path fill="none" stroke="#a07830" stroke-width="1.4" d="M110.52,-28C118.88,-28 204.27,-28 212.26,-28"/>
+</g>
+<g id="edge25" class="edge">
+<path fill="none" stroke="#a07830" stroke-width="1.4" d="M109.86,-28.65C109.86,-29.95 109.86,-32.87 109.86,-34.25"/>
+</g>
+<g id="edge26" class="edge">
+<path fill="none" stroke="#a07830" stroke-width="1.4" d="M212.86,-28.65C212.86,-29.95 212.86,-32.87 212.86,-34.25"/>
+</g>
+<g id="node68" class="node">
+<text xml:space="preserve" text-anchor="middle" x="161.36" y="-14.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#a07830">version A.0.1.1</text>
+</g>
+<g id="edge27" class="edge">
+<path fill="none" stroke="#a07830" stroke-width="1.4" d="M216.67,-28C226.91,-28 331.54,-28 341.33,-28"/>
+</g>
+<g id="edge28" class="edge">
+<path fill="none" stroke="#a07830" stroke-width="1.4" d="M215.86,-28.65C215.86,-29.95 215.86,-32.87 215.86,-34.25"/>
+</g>
+<g id="edge29" class="edge">
+<path fill="none" stroke="#a07830" stroke-width="1.4" d="M342.06,-28.65C342.06,-29.95 342.06,-32.87 342.06,-34.25"/>
+</g>
+<g id="node75" class="node">
+<text xml:space="preserve" text-anchor="middle" x="278.96" y="-14.12" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#a07830">version A.0.1.2 ...</text>
+</g>
+</g>
+</svg>
+
+<figcaption>Figure 3. Inside account A = 1.1.0.1: its documents, each followed by its versions, then the sub-accounts.</figcaption></figure>
+<p><strong>Elements</strong> are the things a document holds.  The element field's first digit says what kind they are, <code>1</code> for text and <code>2</code> for links, and its second digit which one.  Writing <em>D</em> for the document <code>1.1.0.1.0.1</code>, the bytes of its text are at <em>D</em><code>.0.1.1</code>, <em>D</em><code>.0.1.2</code>, ..., and the links made in it at <em>D</em><code>.0.2.1</code>, <em>D</em><code>.0.2.2</code>, ....  A link has an I-address like a byte, which is where its map is kept (section 9).</p>
+<figure>
+<svg width="614pt" height="128pt"
+ viewBox="0.00 0.00 614.00 128.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 124)">
+<g id="edge1" class="edge">
+<path fill="none" stroke="#555555" d="M1.04,-88C22.18,-88 527.24,-88 597.16,-88"/>
+<polygon fill="#555555" stroke="#555555" points="596.99,-90.1 602.99,-88 596.99,-85.9 596.99,-90.1"/>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="#555555" d="M14.36,-84.74C14.36,-86.22 14.36,-89.57 14.36,-91.14"/>
+</g>
+<g id="node5" class="node">
+<text xml:space="preserve" text-anchor="middle" x="14.36" y="-98.88" font-family="Menlo" font-size="10.00">D</text>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="#555555" d="M61.86,-84.74C61.86,-86.22 61.86,-89.57 61.86,-91.14"/>
+</g>
+<g id="node8" class="node">
+<text xml:space="preserve" text-anchor="middle" x="61.86" y="-98.88" font-family="Menlo" font-size="10.00">D.0.1.1</text>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="#555555" d="M126.86,-84.74C126.86,-86.22 126.86,-89.57 126.86,-91.14"/>
+</g>
+<g id="node11" class="node">
+<text xml:space="preserve" text-anchor="middle" x="126.86" y="-98.88" font-family="Menlo" font-size="10.00">D.0.1.2</text>
+</g>
+<g id="node12" class="node">
+<text xml:space="preserve" text-anchor="middle" x="172.36" y="-92.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge5" class="edge">
+<path fill="none" stroke="#555555" d="M217.86,-84.74C217.86,-86.22 217.86,-89.57 217.86,-91.14"/>
+</g>
+<g id="node15" class="node">
+<text xml:space="preserve" text-anchor="middle" x="217.86" y="-98.88" font-family="Menlo" font-size="10.00">D.0.2.1</text>
+</g>
+<g id="edge6" class="edge">
+<path fill="none" stroke="#555555" d="M282.86,-84.74C282.86,-86.22 282.86,-89.57 282.86,-91.14"/>
+</g>
+<g id="node18" class="node">
+<text xml:space="preserve" text-anchor="middle" x="282.86" y="-98.88" font-family="Menlo" font-size="10.00">D.0.2.2</text>
+</g>
+<g id="node19" class="node">
+<text xml:space="preserve" text-anchor="middle" x="328.36" y="-92.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge7" class="edge">
+<path fill="none" stroke="#555555" d="M359.86,-84.74C359.86,-86.22 359.86,-89.57 359.86,-91.14"/>
+</g>
+<g id="node22" class="node">
+<text xml:space="preserve" text-anchor="middle" x="359.86" y="-98.88" font-family="Menlo" font-size="10.00">D.1</text>
+</g>
+<g id="node23" class="node">
+<text xml:space="preserve" text-anchor="middle" x="391.36" y="-92.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge8" class="edge">
+<path fill="none" stroke="#555555" d="M442.66,-84.74C442.66,-86.22 442.66,-89.57 442.66,-91.14"/>
+</g>
+<g id="node26" class="node">
+<text xml:space="preserve" text-anchor="middle" x="442.66" y="-98.88" font-family="Menlo" font-size="10.00">D.2</text>
+</g>
+<g id="node27" class="node">
+<text xml:space="preserve" text-anchor="middle" x="474.16" y="-92.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge9" class="edge">
+<path fill="none" stroke="#555555" d="M548.66,-84.74C548.66,-86.22 548.66,-89.57 548.66,-91.14"/>
+</g>
+<g id="node30" class="node">
+<text xml:space="preserve" text-anchor="middle" x="548.66" y="-98.88" font-family="Menlo" font-size="10.00">1.1.0.1.0.2</text>
+</g>
+<g id="edge10" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M11.75,-58C27.46,-58 518.8,-58 541.82,-58"/>
+</g>
+<g id="edge11" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M11.36,-58.65C11.36,-59.95 11.36,-62.87 11.36,-64.25"/>
+</g>
+<g id="edge12" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M542.66,-58.65C542.66,-59.95 542.66,-62.87 542.66,-64.25"/>
+</g>
+<g id="node37" class="node">
+<text xml:space="preserve" text-anchor="middle" x="276.96" y="-44.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#1d3557">document D</text>
+</g>
+<g id="edge13" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M59.54,-28C70.23,-28 203.16,-28 211.45,-28"/>
+</g>
+<g id="edge14" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M58.86,-28.65C58.86,-29.95 58.86,-32.87 58.86,-34.25"/>
+</g>
+<g id="edge15" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M211.86,-28.65C211.86,-29.95 211.86,-32.87 211.86,-34.25"/>
+</g>
+<g id="node44" class="node">
+<text xml:space="preserve" text-anchor="middle" x="135.36" y="-14.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">text: D.0.1</text>
+</g>
+<g id="edge16" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M215.26,-28C223.03,-28 341.9,-28 353.03,-28"/>
+</g>
+<g id="edge17" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M214.86,-28.65C214.86,-29.95 214.86,-32.87 214.86,-34.25"/>
+</g>
+<g id="edge18" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M353.86,-28.65C353.86,-29.95 353.86,-32.87 353.86,-34.25"/>
+</g>
+<g id="node51" class="node">
+<text xml:space="preserve" text-anchor="middle" x="284.36" y="-14.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">links: D.0.2</text>
+</g>
+<g id="edge19" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M357.37,-28C363.74,-28 427.85,-28 435.84,-28"/>
+</g>
+<g id="edge20" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M356.86,-28.65C356.86,-29.95 356.86,-32.87 356.86,-34.25"/>
+</g>
+<g id="edge21" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M436.66,-28.65C436.66,-29.95 436.66,-32.87 436.66,-34.25"/>
+</g>
+<g id="node58" class="node">
+<text xml:space="preserve" text-anchor="middle" x="396.76" y="-14.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">version D.1</text>
+</g>
+<g id="edge22" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M440.32,-28C448.68,-28 534.07,-28 542.06,-28"/>
+</g>
+<g id="edge23" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M439.66,-28.65C439.66,-29.95 439.66,-32.87 439.66,-34.25"/>
+</g>
+<g id="edge24" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M542.66,-28.65C542.66,-29.95 542.66,-32.87 542.66,-34.25"/>
+</g>
+<g id="node65" class="node">
+<text xml:space="preserve" text-anchor="middle" x="491.16" y="-14.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">version D.2 ...</text>
+</g>
+</g>
+</svg>
+
+<figcaption>Figure 4. Inside document D = 1.1.0.1.0.1: its text, its links, then its versions, each holding its own content and versions in turn.</figcaption></figure>
+<p>Put together, the full address <code>1.1.0.1.0.1.0.1.13</code> is node <code>1.1</code>, account <code>1</code>, document <code>1</code>, element <code>1.13</code>: byte 13 of the text of the first document of the first account on node 1.1.  Each shorter prefix names something that contains it.</p>
+<p><strong>Ownership.</strong>  Each address owns the bracket it starts, and whoever holds it allocates under it, without asking anyone else: a server makes accounts under its node, an account makes documents under itself, and a document's content gets addresses under the document.  There is always room: a field can always take another digit, and a digit can always grow, so no allocation ever renumbers anything, and nothing allocated in one bracket can land in another.</p>
+<p><strong>The node is the server's own field.</strong>  Every address a server makes starts with its node, so servers that share a store, or exchange content, never make the same address.  A server's node is chosen once, when its store is created.</p>
+<p><strong>Versions and provenance.</strong>  A new version shares its original's content (section 8), which keeps the addresses it was first stored at; only content typed into the version gets addresses in the version's bracket.  So an I-address records where content <em>originated</em>: the document it was first typed into.  In a document made of many versions and quotations, every byte carries its provenance in its address, at no cost.</p>
+<p><strong>Every owner is an interval.</strong>  Because every bracket is an interval of the line, "all the content of this document", "all of this account" and "everything on this server" are each a single span.  The store is one enfilade ordered by I-address, and a span of I-addresses &ndash; the unit in which links and the spanfilade refer to content &ndash; can name a few bytes or a whole account equally well.</p>
 <h2 id="13-arithmetic-points-and-displacements">13. Arithmetic: points and displacements</h2>
 <p>Parts I and II added displacements to positions and subtracted positions to get displacements.  Tumblers have both operations, but they are not the integer ones, because a tumbler has digits at different <em>levels</em>: a position in a document's text is at a deeper level than the document itself.</p>
 <p>A <strong>displacement</strong> says "move by <em>n</em> at level <em>L</em>": it is written with <em>L</em> leading zeros, then <em>n</em>, then possibly more digits.  <code>0.13</code> moves by 13 at level 1; <code>0.0.0.1</code> moves by 1 at level 3.</p>
@@ -51,6 +597,132 @@
 <p>All document entries have keys starting with <code>4</code>, so "which documents contain this content?" searches the span from <code>4</code> to <code>5</code> in the referrer dimension; "which links have their from end on this content?" searches from <code>1</code> to <code>2</code>; and a search for the links of one account searches the keys <code>1.</code> followed by the account's span.</p>
 <h2 id="16-what-the-enfilade-asks-of-tumblers">16. What the enfilade asks of tumblers</h2>
 <p>Every operation of Parts I and II &ndash; summing widths upward, accumulating displacements downward, normalizing a node by moving its children's smallest dsp into its own, cutting, moving blocks by negative offsets &ndash; was written with + and -.  With tumblers in place of integers the same algorithms work, provided the tumbler operations keep the properties the algorithms rely on: that composing displacements is associative, that moving by a difference lands where it should (<em>b</em> + (<em>a</em> - <em>b</em>) = <em>a</em>), and that adding the same displacement to two positions does not reverse their order.  Within one level all of these hold, as they do for integers. Across levels they hold for the uses the system makes of them, but not for every pair of tumblers.  The appendix states the properties and why each operation needs them.</p>
+<h2 id="17-room-to-grow">17. Room to grow</h2>
+<p>The fields of an address are fixed &ndash; node, account, document, element &ndash; but <em>within</em> a field, the line can be divided further without disturbing anything already there.  Nothing about the order or the arithmetic depends on how many kinds of element a document has, or how many digits a position has.</p>
+<p><strong>A new kind of element.</strong>  A document holds text at <em>D</em><code>.0.1</code> and links at <em>D</em><code>.0.2</code>.  A third kind &ndash; say, some structure that is neither text nor link &ndash; could be given <em>D</em><code>.0.3</code>.  Its bracket falls after the links and before the versions, inside the document's bracket, and every existing address keeps its place.</p>
+<figure>
+<svg width="477pt" height="128pt"
+ viewBox="0.00 0.00 477.00 128.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 124)">
+<g id="edge1" class="edge">
+<path fill="none" stroke="#555555" d="M1.12,-88C20.39,-88 400.7,-88 460.48,-88"/>
+<polygon fill="#555555" stroke="#555555" points="460.12,-90.1 466.12,-88 460.12,-85.9 460.12,-90.1"/>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="#555555" d="M14.36,-84.74C14.36,-86.22 14.36,-89.57 14.36,-91.14"/>
+</g>
+<g id="node5" class="node">
+<text xml:space="preserve" text-anchor="middle" x="14.36" y="-98.88" font-family="Menlo" font-size="10.00">D</text>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="#555555" d="M61.86,-84.74C61.86,-86.22 61.86,-89.57 61.86,-91.14"/>
+</g>
+<g id="node8" class="node">
+<text xml:space="preserve" text-anchor="middle" x="61.86" y="-98.88" font-family="Menlo" font-size="10.00">D.0.1.1</text>
+</g>
+<g id="node9" class="node">
+<text xml:space="preserve" text-anchor="middle" x="107.36" y="-92.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="#555555" d="M152.86,-84.74C152.86,-86.22 152.86,-89.57 152.86,-91.14"/>
+</g>
+<g id="node12" class="node">
+<text xml:space="preserve" text-anchor="middle" x="152.86" y="-98.88" font-family="Menlo" font-size="10.00">D.0.2.1</text>
+</g>
+<g id="node13" class="node">
+<text xml:space="preserve" text-anchor="middle" x="198.36" y="-92.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge5" class="edge">
+<path fill="none" stroke="#555555" d="M243.86,-84.74C243.86,-86.22 243.86,-89.57 243.86,-91.14"/>
+</g>
+<g id="node16" class="node">
+<text xml:space="preserve" text-anchor="middle" x="243.86" y="-98.12" font-family="Menlo-Bold" font-size="10.00">D.0.3.1</text>
+</g>
+<g id="node17" class="node">
+<text xml:space="preserve" text-anchor="middle" x="289.36" y="-92.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge6" class="edge">
+<path fill="none" stroke="#555555" d="M320.86,-84.74C320.86,-86.22 320.86,-89.57 320.86,-91.14"/>
+</g>
+<g id="node20" class="node">
+<text xml:space="preserve" text-anchor="middle" x="320.86" y="-98.88" font-family="Menlo" font-size="10.00">D.1</text>
+</g>
+<g id="node21" class="node">
+<text xml:space="preserve" text-anchor="middle" x="352.36" y="-92.55" font-family="Helvetica,sans-Serif" font-size="11.00">…</text>
+</g>
+<g id="edge7" class="edge">
+<path fill="none" stroke="#555555" d="M411.86,-84.74C411.86,-86.22 411.86,-89.57 411.86,-91.14"/>
+</g>
+<g id="node24" class="node">
+<text xml:space="preserve" text-anchor="middle" x="411.86" y="-98.88" font-family="Menlo" font-size="10.00">1.1.0.1.0.2</text>
+</g>
+<g id="edge8" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M12,-58C29.22,-58 388.42,-58 405.25,-58"/>
+</g>
+<g id="edge9" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M11.36,-58.65C11.36,-59.95 11.36,-62.87 11.36,-64.25"/>
+</g>
+<g id="edge10" class="edge">
+<path fill="none" stroke="#1d3557" stroke-width="1.4" d="M405.86,-58.65C405.86,-59.95 405.86,-62.87 405.86,-64.25"/>
+</g>
+<g id="node31" class="node">
+<text xml:space="preserve" text-anchor="middle" x="208.56" y="-44.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#1d3557">document D</text>
+</g>
+<g id="edge11" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M59.42,-28C66.57,-28 139.52,-28 146.35,-28"/>
+</g>
+<g id="edge12" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M58.86,-28.65C58.86,-29.95 58.86,-32.87 58.86,-34.25"/>
+</g>
+<g id="edge13" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M146.86,-28.65C146.86,-29.95 146.86,-32.87 146.86,-34.25"/>
+</g>
+<g id="node38" class="node">
+<text xml:space="preserve" text-anchor="middle" x="102.86" y="-14.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">text</text>
+</g>
+<g id="edge14" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M150.42,-28C157.57,-28 230.52,-28 237.35,-28"/>
+</g>
+<g id="edge15" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M149.86,-28.65C149.86,-29.95 149.86,-32.87 149.86,-34.25"/>
+</g>
+<g id="edge16" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M237.86,-28.65C237.86,-29.95 237.86,-32.87 237.86,-34.25"/>
+</g>
+<g id="node45" class="node">
+<text xml:space="preserve" text-anchor="middle" x="193.86" y="-14.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">links</text>
+</g>
+<g id="edge17" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M241.69,-28C249.31,-28 306.95,-28 314.13,-28"/>
+</g>
+<g id="edge18" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M240.86,-28.65C240.86,-29.95 240.86,-32.87 240.86,-34.25"/>
+</g>
+<g id="edge19" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M314.86,-28.65C314.86,-29.95 314.86,-32.87 314.86,-34.25"/>
+</g>
+<g id="node52" class="node">
+<text xml:space="preserve" text-anchor="middle" x="277.86" y="-14.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">new: D.0.3</text>
+</g>
+<g id="edge20" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M318.42,-28C325.57,-28 398.52,-28 405.35,-28"/>
+</g>
+<g id="edge21" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M317.86,-28.65C317.86,-29.95 317.86,-32.87 317.86,-34.25"/>
+</g>
+<g id="edge22" class="edge">
+<path fill="none" stroke="#2e7d32" stroke-width="1.4" d="M405.86,-28.65C405.86,-29.95 405.86,-32.87 405.86,-34.25"/>
+</g>
+<g id="node59" class="node">
+<text xml:space="preserve" text-anchor="middle" x="361.86" y="-14.13" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#2e7d32">versions</text>
+</g>
+</g>
+</svg>
+
+<figcaption>Figure 5. A third kind of element, D.0.3 (in bold), fits between the links and the versions; nothing else moves.</figcaption></figure>
+<p>The same holds in V: a document's V-space has a subspace per kind of element (section 14), and a subspace <code>3</code> would sit after <code>2</code> in it.</p>
+<p><strong>Deeper positions.</strong>  A V-position is two digits, subspace and position, and a V-span runs between two of them.  Nothing in the order or the arithmetic stops positions from having more steps: <code>1.3.7</code> could be position 7 within part 3 of the text, a span from <code>1.3</code> with width <code>0.1</code> would cover all of part 3, and inserting into part 3 would move positions only up to the start of part 4, as an insertion into the text now moves positions only up to the start of the links.  Multi-step positions would give a document's V-space a hierarchy of its own &ndash; chapters, sections, paragraphs &ndash; with the same enfilades and the same operations.</p>
+<p>This is the general property of tumblers: whatever has an address can be subdivided, at any time, by appending digits, and the subdivision is an interval of the parent's place on the line.  The system can grow new kinds of things inside existing ones without renumbering anything.</p>
 <nav class="bottom"><a href="index.html">Contents</a> &middot; <a href="part1.html">Part I: Enfilades</a> &middot; <a href="part2.html">Part II: Documents and links</a> &middot; <a href="part3.html">Part III: Tumblers</a></nav>
 <footer>Generated from <code>docs/tutorial/src/part3.md</code> by
 <code>tools/tutorial.py</code> (<code>make tutorial</code>); do not edit.</footer>

@@ -17,78 +17,140 @@ Tumblers give every owner a part of the space of its own, which it can
 fill for ever without running into its neighbours, and every such part is
 a single interval of the ordered space.
 
-## 11. Tumblers as addresses
+## 11. One line of addresses
 
-An I-address is a tumbler made of up to four **fields**, separated by
-single zero digits:
+Tumblers are ordered **lexicographically**: digit by digit from the left,
+a shorter tumbler counting as if extended by zeros, so that a tumbler
+comes before everything that extends it.  `1` < `1.1` < `1.2` < `2`.  All
+tumblers lie on one line, and the system's whole address space -- every
+server, account, document, version, byte and link -- is laid out along
+it.
+
+The pictures in this part show stretches of that line, with tumblers as
+ticks, and brackets under the line for the spans that belong together: a
+bracket starts at a tumbler and runs up to, but not including, the next
+one shown after it.  An ellipsis (...) stands for more tumblers of the
+same kind.
+
+The first digits name **nodes**, the servers.  A node can have
+sub-nodes, made by appending a digit: `1.1`, `1.2`, ... are sub-nodes of
+node `1`.
+
+```line
+caption: Nodes.  Everything under node 1 -- its sub-nodes 1.1, 1.2, ..., and everything they hold -- comes before node 2.
+items: 1 | 1.1 | 1.2 | ... | 2 | 2.1 | ... | 3 | ...
+bracket 1-4 row=1 "node 1"
+bracket 5-7 row=1 "node 2"
+bracket 8-9 row=1 "node 3"
+bracket 2-2 row=2 "node 1.1"
+bracket 3-4 row=2 "node 1.2 ..."
+bracket 6-7 row=2 "node 2.1 ..."
+```
+
+The tumblers a bracket covers are exactly the ones that start with its
+first tumbler's digits: the line is divided by prefixes, and every
+bracket is an interval.  This is what makes the rest work.
+
+## 12. Fields: nodes, accounts, documents, elements
+
+An I-address is made of up to four **fields**, separated by single zero
+digits:
 
     node . 0 . account . 0 . document . 0 . element
 
-A field is one or more non-zero digits.  For example,
-`1.1.0.1.0.1.0.1.13` is
+A field is one or more non-zero digits, so a zero digit always marks the
+start of the next field, and an address never has two zeros in a row.
 
-| Field | Digits | Meaning |
-|---|---|---|
-| node | `1.1` | a server (node 1, its first sub-node) |
-| account | `1` | the first account on that server |
-| document | `1` | the account's first document |
-| element | `1.13` | byte 13 of the document's text |
+**Accounts.**  The accounts on node `1.1` are `1.1.0.1`, `1.1.0.2`,
+`1.1.0.3`, ...: the node's address, a separating `0`, and an account
+number.  Like nodes, accounts have sub-accounts, made by appending a
+digit within the field: `1.1.0.1.1`, `1.1.0.1.2`, ... are sub-accounts of
+`1.1.0.1`.
 
-and shorter tumblers name the things that contain it: `1.1.0.1.0.1` is the
-document, `1.1.0.1` the account, `1.1` the server.
+```line
+caption: Inside node 1.1.  Its accounts come first (each with its sub-accounts and everything they hold), then its sub-nodes.
+items: 1.1 | 1.1.0.1 | 1.1.0.1.1 | ... | 1.1.0.2 | 1.1.0.3 | ... | 1.1.1 | ... | 1.2
+bracket 1-9 row=1 "node 1.1"
+bracket 2-4 row=2 "account 1.1.0.1"
+bracket 5-5 row=2 "account 1.1.0.2"
+bracket 6-7 row=2 "account 1.1.0.3 ..."
+bracket 8-9 row=2 "sub-node 1.1.1 ..."
+bracket 3-4 row=3 "sub-accounts"
+```
 
-**Ownership.**  Each address is the root of all the addresses that
-extend it, and whoever owns it allocates under it, without asking anyone
-else: a server makes accounts under its node, an account makes documents
-under its account, and a document's content gets addresses under the
-document.  Within a field, more digits make sub-things of the same kind:
-`1.1` is a sub-node of node `1`, the account `1.1.0.1.3` a sub-account of
-`1.1.0.1`.  Since a field can always take another digit, and a digit can
-always grow, there is always room: no allocation ever renumbers anything.
+The `0` is what puts a node's accounts *inside* the node's bracket but
+*before* its sub-nodes: `1.1.0.3` < `1.1.1`, because 0 < 1 in the third
+digit.
+
+**Documents** are numbered the same way within an account:
+`1.1.0.1.0.1`, `1.1.0.1.0.2`, `1.1.0.1.0.3`, ....  A **version** of a
+document is a sub-document, made by appending a digit within the
+document field: the versions of `1.1.0.1.0.1` are `1.1.0.1.0.1.1`,
+`1.1.0.1.0.1.2`, ..., and a version of a version is
+`1.1.0.1.0.1.1.1`.  In the next picture, *A* stands for the account
+`1.1.0.1`.
+
+```line
+caption: Inside account A = 1.1.0.1: its documents, each followed by its versions, then the sub-accounts.
+items: A | A.0.1 | A.0.1.1 | A.0.1.2 | ... | A.0.2 | A.0.3 | ... | A.1 | ...
+bracket 1-10 row=1 "account A"
+bracket 2-5 row=2 "document A.0.1"
+bracket 6-6 row=2 "document A.0.2"
+bracket 7-8 row=2 "A.0.3 ..."
+bracket 9-10 row=2 "sub-account A.1 ..."
+bracket 3-3 row=3 "version A.0.1.1"
+bracket 4-5 row=3 "version A.0.1.2 ..."
+```
+
+**Elements** are the things a document holds.  The element field's first
+digit says what kind they are, `1` for text and `2` for links, and its
+second digit which one.  Writing *D* for the document `1.1.0.1.0.1`, the
+bytes of its text are at *D*`.0.1.1`, *D*`.0.1.2`, ..., and the links made
+in it at *D*`.0.2.1`, *D*`.0.2.2`, ....  A link has an I-address like a
+byte, which is where its map is kept (section 9).
+
+```line
+caption: Inside document D = 1.1.0.1.0.1: its text, its links, then its versions, each holding its own content and versions in turn.
+items: D | D.0.1.1 | D.0.1.2 | ... | D.0.2.1 | D.0.2.2 | ... | D.1 | ... | D.2 | ... | 1.1.0.1.0.2
+bracket 1-11 row=1 "document D"
+bracket 2-4 row=2 "text: D.0.1"
+bracket 5-7 row=2 "links: D.0.2"
+bracket 8-9 row=2 "version D.1"
+bracket 10-11 row=2 "version D.2 ..."
+```
+
+Put together, the full address `1.1.0.1.0.1.0.1.13` is node `1.1`,
+account `1`, document `1`, element `1.13`: byte 13 of the text of the
+first document of the first account on node 1.1.  Each shorter prefix
+names something that contains it.
+
+**Ownership.**  Each address owns the bracket it starts, and whoever
+holds it allocates under it, without asking anyone else: a server makes
+accounts under its node, an account makes documents under itself, and a
+document's content gets addresses under the document.  There is always
+room: a field can always take another digit, and a digit can always
+grow, so no allocation ever renumbers anything, and nothing allocated in
+one bracket can land in another.
 
 **The node is the server's own field.**  Every address a server makes
-starts with its node, so the servers that share a store -- or exchange
-content -- never make the same address.  A server's node is chosen once,
+starts with its node, so servers that share a store, or exchange
+content, never make the same address.  A server's node is chosen once,
 when its store is created.
 
-**Versions** are sub-documents: the first version of document
-`1.1.0.1.0.1` is `1.1.0.1.0.1.1`, a version of that version is
-`1.1.0.1.0.1.1.1`, and so on.  A new version shares its original's
+**Versions and provenance.**  A new version shares its original's
 content (section 8), which keeps the addresses it was first stored at;
-only content typed into the version gets addresses under the version.
-So an I-address records where content *originated*: the document it was
-first typed into.  Every byte of a document of many versions and
-quotations carries its provenance in its address, at no cost.
+only content typed into the version gets addresses in the version's
+bracket.  So an I-address records where content *originated*: the
+document it was first typed into.  In a document made of many versions
+and quotations, every byte carries its provenance in its address, at no
+cost.
 
-**The element field** says what kind of thing is stored and which one.
-Its first digit is the kind: `1` for text, `2` for links.  So
-`1.1.0.1.0.1.0.1.13` is the 13th byte of text stored in the document, and
-`1.1.0.1.0.1.0.2.3` the third link made in it.  A link has an I-address
-like content, which is where its map is kept (section 9).
-
-## 12. Order
-
-Tumblers are ordered **lexicographically**, digit by digit from the left,
-a shorter tumbler counting as if extended by zeros.  So
-
-    1.1  <  1.1.0.1  <  1.1.0.1.0.1  <  1.1.0.1.0.1.0.1.13  <  1.1.0.1.0.1.1  <  1.1.0.1.0.2  <  1.1.0.1.1  <  1.2
-
-Look at what comes between `1.1.0.1.0.1` (a document) and
-`1.1.0.1.0.2` (the next document): the first document's content (whose
-addresses continue with `.0.`) and then its versions (which continue with
-a non-zero digit), and nothing else.  Because fields are separated by a
-*single* zero, and a field never contains a zero, everything an address
-owns -- its content, its versions, their content, their versions -- lies
-in one interval, before anything owned by the next address at the same
-level.  The whole hierarchy of servers, accounts, documents, versions and
-content is laid out on one line, and every subtree of the hierarchy is an
-interval of that line.
-
-This is what Part II needed.  The store is one enfilade ordered by
-I-address; "all the content of this document", "all of this account",
-"everything on this server" are each a single span of it.  And a span of
-I-addresses, the unit in which links and the spanfilade refer to content,
-can name a few bytes or a whole account equally well.
+**Every owner is an interval.**  Because every bracket is an interval of
+the line, "all the content of this document", "all of this account" and
+"everything on this server" are each a single span.  The store is one
+enfilade ordered by I-address, and a span of I-addresses -- the unit in
+which links and the spanfilade refer to content -- can name a few bytes
+or a whole account equally well.
 
 ## 13. Arithmetic: points and displacements
 
@@ -222,3 +284,45 @@ reverse their order.  Within one level all of these hold, as they do for integer
 Across levels they hold for the uses the system makes of them, but not
 for every pair of tumblers.  The appendix states the properties and why
 each operation needs them.
+
+## 17. Room to grow
+
+The fields of an address are fixed -- node, account, document, element --
+but *within* a field, the line can be divided further without disturbing
+anything already there.  Nothing about the order or the arithmetic
+depends on how many kinds of element a document has, or how many digits
+a position has.
+
+**A new kind of element.**  A document holds text at *D*`.0.1` and links
+at *D*`.0.2`.  A third kind -- say, some structure that is neither text
+nor link -- could be given *D*`.0.3`.  Its bracket falls after the links
+and before the versions, inside the document's bracket, and every
+existing address keeps its place.
+
+```line
+caption: A third kind of element, D.0.3 (in bold), fits between the links and the versions; nothing else moves.
+items: D | D.0.1.1 | ... | D.0.2.1 | ... | D.0.3.1* | ... | D.1 | ... | 1.1.0.1.0.2
+bracket 1-9 row=1 "document D"
+bracket 2-3 row=2 "text"
+bracket 4-5 row=2 "links"
+bracket 6-7 row=2 "new: D.0.3"
+bracket 8-9 row=2 "versions"
+```
+
+The same holds in V: a document's V-space has a subspace per kind of
+element (section 14), and a subspace `3` would sit after `2` in it.
+
+**Deeper positions.**  A V-position is two digits, subspace and
+position, and a V-span runs between two of them.  Nothing in the order or
+the arithmetic stops positions from having more steps: `1.3.7` could be
+position 7 within part 3 of the text, a span from `1.3` with width `0.1`
+would cover all of part 3, and inserting into part 3 would move positions
+only up to the start of part 4, as an insertion into the text now moves
+positions only up to the start of the links.  Multi-step positions would
+give a document's V-space a hierarchy of its own -- chapters, sections,
+paragraphs -- with the same enfilades and the same operations.
+
+This is the general property of tumblers: whatever has an address can be
+subdivided, at any time, by appending digits, and the subdivision is an
+interval of the parent's place on the line.  The system can grow new
+kinds of things inside existing ones without renumbering anything.

@@ -10,6 +10,7 @@ Two kinds of fenced block become figures:
 
 ```tree               a one-dimensional enfilade (section "Tree blocks")
 ```poom               a two-dimensional enfilade: the I x V plane and the tree
+```line               tumblers on a line, with brackets (line_figure())
 ```refs               rows of I-spans (the spanfilade): "LABEL: START+LEN ..."
 ```dot                Graphviz source, laid out by dot (or by neato with
                       "layout=neato" inside the graph)
@@ -563,6 +564,100 @@ def refs_figure(body, lineno0):
     return figure(render_dot('\n'.join(out), args=['-n2']), cap)
 
 
+# ----------------------------------------------------------- line blocks
+
+LINE_COLOURS = ['#1d3557', '#2e7d32', '#a07830', '#1f6f8b', '#7b3f8c']
+
+
+def line_figure(body, lineno0):
+    """Tumblers on a line, with brackets under it.
+
+    items: T | T | ... | T          (in order; "..." is an ellipsis;
+                                     a trailing * marks an item bold)
+    bracket A-B row=N "label"       (items A to B, numbered from 1, cover
+                                     the line from A up to the item after B)
+    """
+    items, brackets, cap = [], [], ''
+    for k, raw in enumerate(body):
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith('caption:'):
+            cap = line[len('caption:'):].strip()
+        elif line.startswith('items:'):
+            items = [t.strip() for t in line[len('items:'):].split('|')]
+        elif line.startswith('bracket'):
+            m = re.match(r'bracket\s+(\d+)-(\d+)\s+row=(\d+)\s+"(.*)"$', line)
+            if not m:
+                fail(lineno0 + k, 'bad bracket: ' + line)
+            a, b, row = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            if not 1 <= a <= b <= len(items):
+                fail(lineno0 + k, 'bracket items out of range')
+            brackets.append((a - 1, b - 1, row, m.group(4)))
+        else:
+            fail(lineno0 + k, 'expected items:, bracket or caption:')
+    xs, x = [], 20.0
+    widths = []
+    for t in items:
+        label = t.rstrip('*')
+        w = 26.0 if label == '...' else max(len(label) * 7.0 + 16, 30.0)
+        widths.append(w)
+    for i, w in enumerate(widths):
+        if i:
+            x += (widths[i - 1] + w) / 2
+        xs.append(x)
+    # widen the line where a bracket is too short for its label
+    tail = widths[-1] / 2 + 10
+    for _ in range(3):
+        for a, b, row, label in brackets:
+            need = len(label) * 5.8 + 16
+            x2 = xs[b + 1] - 6 if b + 1 < len(xs) else xs[-1] + tail - 4
+            short = need - (x2 - (xs[a] - 3))
+            if short > 0:
+                if b + 1 < len(xs):
+                    for j in range(b + 1, len(xs)):
+                        xs[j] += short
+                else:
+                    tail += short
+    xend = xs[-1] + tail
+    out = ['digraph L {', 'layout=neato;',
+           'graph [bgcolor="transparent", fontname="Helvetica"];',
+           'node [shape=point, width=0.01, style=invis, label=""];',
+           'edge [arrowhead=none, color="#555555"];']
+    n = [0]
+    def pt(x, y, attrs=''):
+        n[0] += 1
+        out.append('l%d [pos="%.1f,%.1f!"%s];' % (n[0], x, y, attrs))
+        return 'l%d' % n[0]
+    def seg(x1, y1, x2, y2, attrs=''):
+        out.append('%s -> %s [%s];' % (pt(x1, y1), pt(x2, y2), attrs))
+    seg(xs[0] - 14, 0, xend, 0, 'arrowhead=normal, arrowsize=0.6')
+    for t, x in zip(items, xs):
+        label = t.rstrip('*')
+        bold = t.endswith('*')
+        if label == '...':
+            pt(x, 9, ', style="", shape=plaintext, fontname="Helvetica", '
+               'fontsize=11, label="&#8230;"')
+            continue
+        seg(x, -4, x, 4)
+        pt(x, 14, ', style="", shape=plaintext, fontname="%s", fontsize=10, '
+           'label="%s"' % ('Menlo-Bold' if bold else 'Menlo', q(label)))
+    for a, b, row, label in brackets:
+        colour = LINE_COLOURS[(row - 1) % len(LINE_COLOURS)]
+        x1 = xs[a] - 3
+        x2 = xs[b + 1] - 6 if b + 1 < len(xs) else xend - 4
+        y = -(row * 30)
+        style = 'color="%s", penwidth=1.4' % colour
+        seg(x1, y, x2, y, style)
+        seg(x1, y, x1, y + 7, style)
+        seg(x2, y, x2, y + 7, style)
+        pt((x1 + x2) / 2, y - 10, ', style="", shape=plaintext, '
+           'fontname="Helvetica", fontsize=10, fontcolor="%s", label="%s"'
+           % (colour, q(label)))
+    out.append('}')
+    return figure(render_dot('\n'.join(out), args=['-n2']), cap)
+
+
 def render_dot(src, args=()):
     layout = 'neato' if re.search(r'\blayout\s*=\s*"?neato', src) else 'dot'
     r = subprocess.run([layout, *args, '-Tsvg'], input=src.encode(),
@@ -637,6 +732,8 @@ def convert(text):
             if kind == 'tree':
                 root, opts, cap = parse_tree(body, i + 2)
                 out.append(figure(render_dot(tree_to_dot(root, opts)), cap))
+            elif kind == 'line':
+                out.append(line_figure(body, i + 2))
             elif kind == 'refs':
                 out.append(refs_figure(body, i + 2))
             elif kind == 'poom':
