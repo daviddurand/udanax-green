@@ -234,10 +234,12 @@ DEPFLAGS  = -MMD -MP
 MAIN_SRCS  := be.c bed.c xumain.c socketbe.c
 FEBE_SRCS  := get1fe.c get2fe.c putfe.c
 XU_SRCS    := get1.c get2.c put.c
+# The FEBE client (no engine code): the protocol tests link it.
+CLIENT_SRCS := febeclient.c
 
 # Everything else is the engine proper, shared by all programs.
 ALL_SRCS    := $(notdir $(wildcard $(SRC_DIR)/*.c))
-ENGINE_SRCS := $(filter-out $(MAIN_SRCS) $(FEBE_SRCS) $(XU_SRCS),$(ALL_SRCS))
+ENGINE_SRCS := $(filter-out $(MAIN_SRCS) $(FEBE_SRCS) $(XU_SRCS) $(CLIENT_SRCS),$(ALL_SRCS))
 
 obj = $(addprefix $(OBJ_DIR)/,$(1:.c=.o))
 
@@ -259,11 +261,11 @@ UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o \
 
 # Protocol tests (tests/protocol/): protocol_test runs the sessions of
 # tests/protocol/data/*.txt against backend and backenddaemon, with the FEBE
-# client febeclient.c.  No engine code is linked.
+# client src/febeclient.c.  No engine code is linked.
 PROTO_DIR     := tests/protocol
 PROTO_OBJ_DIR := $(OBJ_DIR)/protocol
 PROTO_PROG    := $(BUILD_DIR)/protocol_test
-PROTO_OBJS    := $(PROTO_OBJ_DIR)/protocol_test.o $(PROTO_OBJ_DIR)/febeclient.o \
+PROTO_OBJS    := $(PROTO_OBJ_DIR)/protocol_test.o $(call obj,febeclient.c) \
                  $(if $(COVERAGE),$(UNIT_OBJ_DIR)/covexit.o)
 
 # ---------------------------------------------------------------------------
@@ -548,7 +550,7 @@ CLANG_FORMAT ?= $(if $(shell command -v clang-format 2>/dev/null),clang-format,u
 
 format:
 	$(CLANG_FORMAT) -i $(SRC_DIR)/*.c $(INC_DIR)/*.h $(UNIT_DIR)/*.c $(UNIT_DIR)/*.h \
-	    $(PROTO_DIR)/*.c $(PROTO_DIR)/*.h
+	    $(PROTO_DIR)/*.c
 
 # BUILD_DIR always starts with build/w (above); the case guards against an
 # empty or changed value reaching rm -rf.
