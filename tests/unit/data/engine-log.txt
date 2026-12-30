@@ -126,12 +126,14 @@ scenario log-trigger-request-count
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.6~ 5~1~t6~abcdef
 end
 
-# log.checkpoint_bytes=2000: a request that would take the log past it is
-# checkpointed (the log grows by the request's bytes, a little more than
-# 600 for a big insert; the test is on a generous upper bound of the record).
+# log.checkpoint_bytes=1300: a request whose record would take the log past
+# it is checkpointed.  The log is its header (16 bytes) and the records,
+# each the request's bytes and about 40 more: about 760 bytes after the
+# document and the first big insert (some 660) and the small one, about
+# 1,420 with the second big insert, which is therefore checkpointed.
 scenario log-trigger-bytes
     set log.checkpoint_requests=100
-    set log.checkpoint_bytes=2000
+    set log.checkpoint_bytes=1300
     init
     febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
     febe 0~0.1.1.0.1.0.1~0.1.1~1~t600~XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX 0~
@@ -145,7 +147,7 @@ scenario log-trigger-bytes
     logged 1
     kill
     set log.checkpoint_requests=100
-    set log.checkpoint_bytes=2000
+    set log.checkpoint_bytes=1300
     init
     logged 0
     febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~

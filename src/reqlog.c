@@ -43,9 +43,8 @@
 #define LOGFORMAT 1
 #define LOGPROTOCOL 2 /* FEBE protocol 2 (docs/protocol.md section 1) */
 #define LOGHEADERBYTES 16
-#define RECFIXED 18                            /* length, sequence, connection, flags, hasbase */
-#define RECTRAILER 8                           /* the checksum */
-#define RECMAXTUMBLER (2 * (NPLACES + 2) * 10) /* a packed tumbler, generously */
+#define RECFIXED 18  /* length, sequence, connection, flags, hasbase */
+#define RECTRAILER 8 /* the checksum */
 
 bool reqlogreplaying;
 INT logwritelimit = -1;
@@ -192,9 +191,13 @@ static size_t putrecord(unsigned char *buf, typetask *taskptr) {
 void reqlogcommit(typetask *taskptr) {
     static unsigned char *buf;
     static size_t bufsize;
-    size_t need = RECFIXED + 2 * RECMAXTUMBLER + 4 + (size_t)taskptr->reqlen + RECTRAILER, n;
+    size_t need, n;
 
     assert(!reqlogreplaying);
+    /* The record's length (putrecord()). */
+    need = RECFIXED + tumblerpackedsize(&beginaccount) +
+           (beginhasbase ? tumblerpackedsize(&beginbase) : 0) + 4 + (size_t)taskptr->reqlen +
+           RECTRAILER;
     if (logfd < 0 || forcecheckpoint || taskptr->interactive || !taskptr->framed ||
         taskptr->reqlen > logrecordmax ||
         (long long)(lastseq - checkpointed) + 1 >= logcheckpointrequests ||
@@ -212,6 +215,7 @@ void reqlogcommit(typetask *taskptr) {
     }
     assert(buf); /* need > 0, so it was allocated above if not before */
     n = putrecord(buf, taskptr);
+    assert(n == need);
     loghook();
     if (logwritelimit == 0) { /* the next step crashes: tear the record */
         (void)writefully(logfd, logend, buf, n / 2);
