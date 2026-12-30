@@ -189,6 +189,22 @@ section.
     is much smaller (1.2 MB instead of 21.2 after the medium load,
     `docs/storage.md` 2.11), so the cost in file size matters less:
     re-measure.
+65. **The server's node address, set once** (not scheduled; asked for
+    2026-12-30 with `INSTALL.md`, whose section 4.2 refers to it): every
+    new store makes the default account 1.1.0.1 (`defaultaccount`,
+    `createdefaultaccount()`, `src/entexit.c`), so every server allocates
+    the same addresses under node 1.1 and the documents of two servers
+    cannot be told apart.  Choose the node when a store is created -- a
+    setting or option read only when `enf.enf` does not exist -- record it
+    in the checkpoint slot (a format change, `ENFFORMAT`), make the
+    default account under it (node.0.1), and use that account wherever
+    `defaultaccount` is used now (`backend`, `xumain`, `backend -i`).  The
+    setting given to an existing store with a different node is refused.
+    `INSTALL.md` section 4.2 then describes the step.  Tests: a store made
+    with node 1.7 makes 1.7.0.1.0.1 for its first document, and keeps the
+    node when reopened and after a replay of the request log; another node
+    for an existing store is refused; the protocol tests' default login
+    (`tests/protocol/README.md`, `open`).
 
 ## Editing semantics
 
