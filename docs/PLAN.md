@@ -10,9 +10,9 @@ ones go to `docs/history/storage.md`) and revisit the default sizes.
 
 Protocol and server (agreed 2026-12-27, reordered 2026-12-29; design in `docs/design/protocol-2.md`):
 
-1. Protocol-level tests: a C FEBE client and session files for backend and backenddaemon (TODO 19)
-2. The daemon: per-connection state, bert by connection, safe signal handlers (TODO 52)
-3. The daemon as a poll() event loop with per-connection buffers (TODO 15)
+1. The daemon: per-connection state, bert by connection, safe signal handlers (TODO 52)
+2. The daemon as a poll() event loop with per-connection buffers (TODO 15)
+3. The daemon restarts on its own port: SO_REUSEADDR (TODO 63)
 4. Streamed uploads into a fresh segment (TODO 61)
 5. Group commit: one log sync per round of requests (TODO 51)
 6. A simple TUI to drive the protocol (TODO 62)

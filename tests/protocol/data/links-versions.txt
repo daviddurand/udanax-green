@@ -1,0 +1,67 @@
+# Links and versions, against backend and backenddaemon (format:
+# tests/protocol/README.md).  D1 = 1.1.0.1.0.1 ("+.0.1~").
+
+# Links: made, followed, found from and to, their end sets; still there
+# after a kill.
+session links both
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t11~hello\sworld 0~
+    A req 27~+.0.1~1~v~+.0.1~1~0.1.1~1.5~1~v~+.0.1~1~0.1.7~1.5~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    A req 27~+.0.1~1~v~+.0.1~1~0.1.1~1.1~1~v~+.0.1~1~0.1.6~1.1~0~ 27~0.1.1.0.1.0.1.0.2.2~
+    A req 18~2~+.0.1.0.2.1~ 18~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~
+    A req 18~1~+.0.1.0.2.2~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~
+    A req 18~1~+.0.1.0.2.9~ ?4~not\sfound:*
+    A req 30~1~v~+.0.1~1~0.1.1~1.5~0~0~0~ 30~2~0.1.1.0.1.0.1.0.2.1~0.1.1.0.1.0.1.0.2.2~
+    A req 30~0~1~v~+.0.1~1~0.1.7~1.5~0~0~ 30~1~0.1.1.0.1.0.1.0.2.1~
+    A req 29~1~v~+.0.1~1~0.1.1~1.5~0~0~0~ 29~2~
+    A req 31~1~v~+.0.1~1~0.1.1~1.5~0~0~0~+.0.1.0.2.1~1~ 31~1~0.1.1.0.1.0.1.0.2.2~
+    kill
+    restart
+    A open
+    A req 30~1~v~+.0.1~1~0.1.1~1.5~0~0~0~ 30~2~0.1.1.0.1.0.1.0.2.1~0.1.1.0.1.0.1.0.2.2~
+    A req 28~1~v~+.0.1~1~0.1.1~1.11~ 28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.6~0~
+end
+
+# Versions: CREATENEWVERSION, editing the version leaves the original as
+# it was, SHOWRELATIONOF2VERSIONS pairs what they share; an OPEN of a
+# document open for writing elsewhere in the same session, with
+# BERTMODECOPYIF, makes a version.
+session versions both
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t11~hello\sworld 0~
+    A req 13~+.0.1~ 13~0.1.1.0.1.0.1.1~
+    A req 35~+.0.1.1~2~1~ 35~0.1.1.0.1.0.1.1~
+    A req 12~+.0.1.1~0.1.1~1.6~ 12~
+    A req 0~+.0.1.1~0.1.6~1~t1~! 0~
+    A req 5~1~v~+.0.1.1~1~0.1.1~1.6~ 5~1~t6~world!
+    A req 5~1~v~+.0.1~1~0.1.1~1.11~ 5~1~t11~hello\sworld
+    A req 10~1~v~+.0.1~1~0.1.1~1.11~1~v~+.0.1.1~1~0.1.1~1.6~ 10~1~0.1.1.0.1.0.1.0.1.7~0.1.1.0.1.0.1.1.0.1.1~1.5~
+    A req 35~+.0.1~1~1~ ?5~not\spermitted:*
+    A req 35~+.0.1~1~2~ 35~0.1.1.0.1.0.1.2~
+    A req 5~1~v~+.0.1.2~1~0.1.1~1.11~ 5~1~t11~hello\sworld
+    A req 36~+.0.1~ 36~
+    A req 36~+.0.1~ ?5~not\spermitted:*
+    kill
+    restart
+    A open
+    A req 35~+.0.1.1~1~1~ 35~0.1.1.0.1.0.1.1~
+    A req 5~1~v~+.0.1.1~1~0.1.1~1.6~ 5~1~t6~world!
+    A req 35~+.0.1.2~1~1~ 35~0.1.1.0.1.0.1.2~
+    A req 5~1~v~+.0.1.2~1~0.1.1~1.11~ 5~1~t11~hello\sworld
+end
+
+# Accounts: CREATENODE_OR_ACCOUNT, then XACCOUNT moves the session (and its
+# base address) to the new account, where new documents go.
+session accounts both
+    A open
+    A req 38~0.1.1.0.2~ 38~0.1.1.0.2~
+    A req 34~0.1.1.0.2~ 34~
+    A req 37~+~ 37~0.1.1.0.2~
+    A req 11~ 11~0.1.1.0.2.0.1~
+    A req 34~0.1.1~ ?1~bad\sargument:\saccount:*
+    A req 11~ 11~0.1.1.0.2.0.2~
+end

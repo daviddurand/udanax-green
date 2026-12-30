@@ -1,0 +1,132 @@
+# Protocol tests
+
+Sessions of FEBE requests and replies (`docs/protocol.md`) run against
+the real programs: `backend` over pipes and `backenddaemon` over TCP,
+with several clients at once, servers killed and restarted.  They test
+what the unit tests, which run the engine in-process, cannot: the
+handshake, framing and failure replies on the wire, the daemon's login
+and its handling of several clients, the request log across real
+crashes, and the daemon's hangs (as `xfail` cases).
+
+| File | Covers |
+|------|--------|
+| `febeclient.c`, `febeclient.h` | a small FEBE client: connect over TCP or start `backend` on pipes, the handshake, framed requests, raw bytes, framed replies, each read and write with a time limit.  No engine code, so it builds wherever the tests run; other front ends may link it |
+| `protocol_test.c` | the driver: reads a data file, runs its sessions against the servers they name, reports as the unit-test drivers do |
+| `data/editing.txt` | insert, retrieve, rearrange, delete, copy, the base address, 8-bit text, a 1 MiB text; what survives a QUIT and a kill |
+| `data/links-versions.txt` | links (made, followed, found, their end sets), versions and the open modes that make them, accounts |
+| `data/failures.txt` | the handshake (protocol 1 refused), framing (the empty request, newlines between requests, bytes a handler does not read, a request without a length), a failure reply of each kind, tumbler overflow |
+| `data/daemon.txt` | the daemon's login (and refused logins), clients that go away during the handshake, the login or before their reply, descriptors above 32, the base address per connection, two clients on one store, a restart on the same port (`xfail`) |
+| `data/daemon-hangs.txt` | the daemon's hangs, `xfail` cases naming their notes: a partial request, a connection that sends no handshake, requests sent together, a client that does not read, a new connection accepted only between rounds |
+| `data/reqlog.txt` | the request log with syncs: a server killed after its replies replays the log; checkpoints when idle, at QUIT and when the daemon's last client has gone |
+| `data/recover.txt` | kill and recover: the server killed at every point of a scripted session, restarted, and the state checked |
+
+`make check` builds `protocol_test` into the build directory and runs
+each data file as a job of its own, concurrently with the unit tests
+(`tests/parallel.sh`).  By hand:
+
+    build/w64-anative/protocol_test build/w64-anative tests/protocol/data/editing.txt
+
+Each session runs, once per server it names, in a fresh temporary
+directory (`XU_PROTO_KEEP=1` keeps them and prints their names), with
+its own servers, which are killed at its end.  A daemon listens on a
+port the kernel picks as free (bind to port 0), passed as `-o
+daemon.port=N`; if another program takes it first the daemon fails to
+bind and the next one is tried, so concurrent runs do not collide.
+
+## Data file format
+
+As in the unit tests (`tests/unit/README.md`): one step per line, `#`
+starts a comment (at the start of a token), tokens are separated by
+blanks.
+
+    session NAME SERVERS [OPTION]...
+        [PREFIX]... [CLIENT] STEP ARGUMENTS...
+        ...
+    end
+
+SERVERS is `backend`, `daemon` or `both` (the session runs once against
+each).  OPTIONs: `timeout=S`, the time limit of every read and write, in
+seconds (default 10; only a failing step waits that long); `fds=N`, the
+daemon inherits N open descriptors, so that its own are above N; and
+settings, `KEY=VALUE`, passed to the server as `-o KEY=VALUE`
+(`log.checkpoint_idle=1`).
+
+A CLIENT is a capital letter, `A` to `Z` (default `A`): a connection to
+the daemon, or, against `backend`, the backend that client started (so
+a session for both servers has one client at a time).  The steps:
+
+| Step | What it does |
+|------|--------------|
+| `open [ACCOUNT]` | connect (start a backend), do the handshake and log in: XACCOUNT of ACCOUNT, default `0.1.1.0.1`, answered `34~` |
+| `connect` | connect (start a backend), nothing sent |
+| `handshake` | send a line, a newline and `P2~`; expect `\nP2~` |
+| `req REQUEST REPLY` | send REQUEST framed, read one framed reply and match it |
+| `send REQUEST` | send REQUEST framed, read nothing |
+| `expect REPLY` | read one framed reply and match it |
+| `raw BYTES` | send BYTES as they are (no frame) |
+| `read BYTES` | read exactly BYTES, unframed |
+| `silent S` | nothing arrives for S seconds (and the connection stays open) |
+| `eof` | the server closes the connection, sending nothing more |
+| `close` | close the connection (and wait for its backend to exit) |
+| `exit [STATUS]` | close the connection; its backend must exit with STATUS (default 0) |
+| `kill` | SIGKILL the servers: the daemon, or every backend of the session |
+| `restart [sameport]` | start the daemon again unless it is running, on a new port (or on its port again); nothing for `backend`, whose next client starts one |
+| `alive` | the daemon (or client A's backend) is still running |
+| `pause S` | wait S seconds |
+| `filesize FILE N` | FILE (in the session's directory) has N bytes; `>N`, `<N`; `-` absent.  Polled until it holds, up to the step's time limit |
+| `errlog TEXT...` | `backenderror` contains TEXT (the words joined by blanks) |
+
+Requests and replies are written unframed, the client adding and
+removing the `LENGTH:`, with escapes for the bytes a token cannot hold:
+`\s` a blank, `\n`, `\t`, `\\`, `\xHH` any byte, `\{N*C}` N copies of the
+character C (`t1048576~\{1048576*z}`), and in replies `\*` and `\_`.  A
+REPLY matches exactly; a trailing `*` matches any reply that starts with
+what is before it (`?5~not\spermitted:*`), and `_` alone any reply.
+Addresses are those of the protocol, `0.1.1.0.1.0.1~`, or relative to
+the session's base address, `+.0.1~`.
+
+Step prefixes, as in the unit tests: `xfail REF` (a known bug, REF its
+note in `docs/KNOWN_BUGS.md`, `file:line`, or `NEW-file.c:function`),
+`w32`/`w64`, `a32`/`a64`, `pN` (run only in that configuration), and
+`timeout=S`, this step's time limit (`xfail ... timeout=1` for a step
+that a hang stops: it fails in a second, and passes -- an XPASS -- once
+the hang is fixed).  A `pN` (or `wN`, `aN`) before `session` applies to
+the whole session.
+
+**Kill and recover** blocks check that a crash loses no answered request
+and leaves nothing half-done:
+
+    recover NAME SERVERS [OPTION]...
+        step REQUEST
+        ...
+        probe REQUEST
+        ...
+    end
+
+The steps are run in order on one client; the probes are read-only
+requests that show the state (opening documents for reading, retrieving
+them).  First, for every k from 0 to the number of steps, a reference run:
+k steps, QUIT, and the probes on a fresh connection (to a new backend, or
+the same daemon); the steps' replies are recorded.  Then for every k: k
+steps (their replies must be the recorded ones), SIGKILL, restart, the
+probes -- which must give the reference after k steps; and k steps, step
+k + 1 sent, SIGKILL at a random moment within the longest time step
+k + 1 took in the reference runs, restart, the probes -- the reference
+after k or k + 1 steps.  Each kill point is a case.  The seed of the
+random moments is printed (`XU_PROTO_SEED=N` repeats them), and for each
+block how many of the kills during a change found it done.
+
+## How cases run and are reported
+
+Every step is a case, run once per server, and reported as in the unit
+tests: nothing for a pass; `FAIL` (with the reason and the end of the
+server's `backenderror`), `XFAIL`, `XPASS` or `SKIP`, each with the
+server, e.g.
+
+    tests/protocol/data/daemon-hangs.txt:13: XFAIL (daemon) [src/bed.c:165]: ...
+        -> no reply: timed out
+
+A failed step (an `XFAIL` too) stops its session for that server: the
+connections' state is unknown, so the steps after it are `SKIP`ped.
+The summary line and the exit status (0, 1 only expected failures, 2
+something unexpected) are those of the unit-test drivers.

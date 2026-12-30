@@ -1145,8 +1145,12 @@ the triggers (`logged N`, `idle SECONDS`), that imports are checkpointed
 and replay right after their file changed, the account and base of each
 record, and OPENs that make a version.  `make check` also replays the
 edit, version, link and operation scenarios from the log (section 2.13,
-Determinism), and `tests/smoke.sh` kills a real `backend` after its
-replies and checks that the next one replays its requests.
+Determinism), and the protocol tests (`tests/protocol/`) kill a real
+`backend` and `backenddaemon` after their replies and check that the next
+one replays the requests, and kill them at every point of a scripted
+session, after each reply and during each request, checking that what
+recovers is the state after the answered requests (or one more), never
+anything between (`data/recover.txt`).
 
 When a change to the disk format changes the writes of a checkpoint,
 regenerate `engine-crash.txt` (`tools/testgen/gen_engine_crash.py`,

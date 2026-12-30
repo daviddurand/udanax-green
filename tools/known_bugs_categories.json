@@ -34,6 +34,8 @@
   }
  ],
  "notes": {
+  "no SO_REUSEADDR: the daemon closes its connections first (QUIT, a refu": "Server robustness / security",
+  "the listening socket is not in this select(): a new connection is acce": "Server robustness / security",
   "getaccount() clears the account, so xumain works in account 0, not in ": "Logic errors",
   "the getisa() result is ignored, so a request without (or with a malfor": "Server robustness / security",
   "a CLOSE of a document this connection does not have open succeeds (\"36": "Error handling / crash consistency",

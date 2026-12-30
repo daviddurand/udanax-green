@@ -205,6 +205,11 @@ int open_sock(void) /* Open the main socket. */
     FD_ZERO(&inputfds);
     fprintf(stderr, "calling bind s = %d \n", s);
 
+    /* REVIEW(c17): no SO_REUSEADDR: the daemon closes its connections
+       first (QUIT, a refused login, its exit or a crash), which leaves them
+       in TIME_WAIT on its port for a minute or more, and until then a
+       restarted daemon -- after a crash, or a clean stop -- cannot bind
+       the port and exits ("Address already in use"). */
     if (bind(s, (const struct sockaddr *)&sockaddr, sizeof(sockaddr)) < 0) {
         perror("bind()");
         exit(1);
@@ -213,7 +218,7 @@ int open_sock(void) /* Open the main socket. */
         perror("listen()");
         exit(1);
     }
-    /* clients may connect from here on (tests/smoke.sh waits for this) */
+    /* clients may connect from here on (the protocol tests wait for this) */
     fprintf(stderr, "listening on port %d\n", portname);
     fflush(stderr);
     return (s);

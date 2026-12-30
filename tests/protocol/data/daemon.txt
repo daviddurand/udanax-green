@@ -1,0 +1,120 @@
+# backenddaemon over TCP: the login, clients that go away at awkward
+# moments, several clients, descriptors above 32 (format:
+# tests/protocol/README.md; the daemon: docs/protocol.md section 2).
+
+# The login is the connection's first request, an XACCOUNT answered "34~".
+# A bad OPEN fails (code 1) and the session goes on.
+session login daemon
+    A connect
+    A raw x\n\nP2~
+    A read \nP2~
+    A req 34~0.1.1.0.1~ 34~
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~0.1.1.0.1.0.1~7~1~ ?1~bad\sargument:\stype:\s7,\snot\s0\sto\s2
+    A req 16~ 16~
+    A eof
+    alive
+end
+
+# A refused login -- an account that does not parse (code 1), a first
+# request that is not XACCOUNT (code 5) -- is answered with a failure reply
+# and the connection is closed.  The daemon serves the next client.
+session login-bad-account daemon
+    A connect
+    A handshake
+    A req 34~x ?1~*
+    A eof
+    B open
+    B req 11~ 11~0.1.1.0.1.0.1~
+end
+session login-not-xaccount daemon
+    A connect
+    A handshake
+    A req 11~ ?5~*
+    A eof
+    errlog login refused
+    B open
+    B req 11~ 11~0.1.1.0.1.0.1~
+end
+
+# Clients that go away during the handshake, the login, or before reading
+# their reply are dropped; the daemon goes on.
+session gone-in-handshake daemon
+    A connect
+    A raw x\n
+    A close
+    B open
+    B req 11~ 11~0.1.1.0.1.0.1~
+    alive
+end
+session gone-in-login daemon
+    A connect
+    A raw x\n\nP2~13:34~
+    A close
+    B open
+    B req 11~ 11~0.1.1.0.1.0.1~
+    alive
+end
+session gone-before-reply daemon
+    A open
+    A send 11~
+    A close
+    B open
+    B req 11~ 11~0.1.1.0.1.0.2~
+    alive
+end
+
+# Descriptors above 32 (the old fd bitmask and fdtoplayer[32] limit): the
+# daemon inherits 40 open descriptors, so its socket and clients get
+# higher ones.
+session many-descriptors daemon fds=40
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 16~ 16~
+end
+
+# The base address (BASE) is per connection: it starts as the login
+# account, and one client's BASE does not move another's.
+session base-per-connection daemon
+    A open
+    A req 37~+.0.1~ 37~0.1.1.0.1.0.1~
+    B open 0.1.1.0.2
+    B req 37~+~ 37~0.1.1.0.2~
+    A req 37~+~ 37~0.1.1.0.1.0.1~
+    B req 16~ 16~
+    A req 16~ 16~
+end
+
+# Two clients on one store: each sees the other's changes; a document open
+# for writing on one connection cannot be opened (BERTMODEONLY) on the
+# other, but a new version can (BERTMODECOPYIF); once closed it can.
+session two-clients daemon
+    A open
+    B open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t5~hello 0~
+    B req 35~+.0.1~1~1~ ?5~not\spermitted:*
+    B req 35~+.0.1~1~2~ 35~0.1.1.0.1.0.1.1~
+    B req 5~1~v~+.0.1.1~1~0.1.1~1.5~ 5~1~t5~hello
+    B req 11~ 11~0.1.1.0.1.0.2~
+    A req 36~+.0.1~ 36~
+    B req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    B req 0~+.0.1~0.1.6~1~t7~,\sworld 0~
+    A req 35~+.0.1~1~1~ ?5~not\spermitted:*
+    B req 16~ 16~
+    B eof
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.12~ 5~1~t12~hello,\sworld
+end
+
+# A daemon restarted on its port soon after it served a client -- after a
+# crash, or after its clients quit -- must be able to listen again.
+session restart-same-port daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    kill
+    xfail src/socketbe.c:208 restart sameport
+    A open
+    A req 11~ 11~0.1.1.0.1.0.2~
+end

@@ -1,18 +1,16 @@
 #!/bin/sh
-# Smoke test: check that each program starts up and answers a few requests.
+# Smoke test: check that each program starts up and answers a few requests,
+# and their command-line options.  FEBE sessions against backend and
+# backenddaemon are the protocol tests (tests/protocol/).
 #
-# Usage: tests/smoke.sh BUILD_DIR [PLACES]
-#
-# PLACES is the number of digits in a tumbler the programs were built with
-# (NPLACES, make PLACES=...; default 16).
+# Usage: tests/smoke.sh BUILD_DIR
 #
 # Each program writes enf.enf (and logs) into its current directory, so every
 # test runs in a fresh temporary directory.
 
 set -u
 
-BUILD_DIR=${1:?usage: $0 BUILD_DIR [PLACES]}
-PLACES=${2:-16}
+BUILD_DIR=${1:?usage: $0 BUILD_DIR}
 case $BUILD_DIR in
     /*) ;;
     *) BUILD_DIR=$(pwd)/$BUILD_DIR ;;
@@ -269,59 +267,20 @@ else
     fail "backend -l (transcript: $(od -c transcript 2>&1 | head -3))"
 fi
 
-# --- backend: an address overflow reaches the request dispatcher ------------
-# Versions of versions of 1.1.0.1.0.1 (the first document) until the next
-# one would need PLACES + 1 digits.  The overflow is detected in the
-# request's read phase: dorequest() answers with a failure reply, code 2
-# and a message, and the backend goes on (a document is still made, then
-# QUIT is answered).
-mkdir "$TMP/backend3" && cd "$TMP/backend3" || exit 1
-d=0.1.1.0.1.0.1
-req="$(fr 11~)"
-k=0
-while [ $k -lt $((PLACES - 5)) ]; do req="$req$(fr "13~$d~")"; d="$d.1"; k=$((k + 1)); done
-out=$(printf '\nP2~%s%s%s' "$req" "$(fr 11~)" "$(fr 16~)" |
-    with_timeout 10 "$BUILD_DIR/backend" 2>/dev/null)
-tail=$(printf '%s%s' "$(fr 11~0.1.1.0.1.0.2~)" "$(fr 16~)")
-case ${out%"$tail"} in
-    *:\?2~?*) failed=yes ;;
-    *) failed=no ;;
-esac
-if grep -q 'request 13 failed (tumbler overflow)' backenderror 2>/dev/null &&
-    [ "${out%"$tail"}" != "$out" ] && [ $failed = yes ]; then
-    pass "backend answers an address overflow with code 2 and goes on"
-else
-    fail "backend overflow (got: ...$(printf '%s' "$out" | tail -c 40); backenderror: $(tail -2 backenderror 2>&1))"
-fi
-
-# --- backend: insert and retrieve, and a retrieve with document 0 -----------
-# create (11~), open it for writing (35~ doc~2~1~), insert "hello world" at
-# 1.1, retrieve 1.3 width 0.4, past the end, the whole text; then a
-# retrieve whose vspec names document 0, which must fail (code 1) instead
-# of aborting the backend (do2.c), and quit.
-mkdir "$TMP/backend2" && cd "$TMP/backend2" || exit 1
+# --- backend: the benchmark settings (stats.file, disk.unsafe_nosync) ---------
+# A session -- create (11~), open it for writing (35~ doc~2~1~), insert
+# "hello world" at 1.1, three retrieves, a retrieve whose vspec names
+# document 0 (code 1), quit -- with per-request counters: a configuration
+# line, a header, one line per request, and at exit a summary, the layout
+# of the blocks written and of the free space, and the shape of the trees;
+# the replies are unchanged.  (A checkpoint for every changing request, so
+# that the requests' lines show the checkpoints' writes.)  The FEBE
+# sessions themselves are tested in tests/protocol/.
+mkdir "$TMP/backend-stats" && cd "$TMP/backend-stats" || exit 1
 d=0.1.1.0.1.0.1~
-out=$( (printf '\nP2~'
-    fr 11~; fr "35~${d}2~1~"; fr "0~${d}0.1.1~1~t11~hello world"
-    fr "5~1~v~${d}1~0.1.3~1.4~"; fr "5~1~v~${d}1~0.1.20~1.3~"; fr "5~1~v~${d}1~0.1.1~1.30~"
-    fr 5~1~v~0~1~0.1.1~1.13~; fr 16~) |
-    with_timeout 10 "$BUILD_DIR/backend" 2>&1)
 expect=$(printf '\nP2~'
     fr "11~$d"; fr "35~$d"; fr 0~; fr "5~1~t4~llo "; fr 5~0~; fr "5~1~t11~hello world"
     fr '?1~bad argument: spec set, item 1: 0, which names nothing'; fr 16~)
-if [ "$out" = "$expect" ]; then
-    pass "backend inserts and retrieves text, fails a retrieve from document 0"
-else
-    fail "backend insert/retrieve (got: $(printf '%s' "$out" | od -c | head -5))"
-fi
-
-# --- backend: the benchmark settings (stats.file, disk.unsafe_nosync) ---------
-# The same session with per-request counters: a configuration line, a
-# header, one line per request, and at exit a summary, the layout of the blocks written and of
-# the free space, and the shape of the trees; the replies
-# are unchanged.  (A checkpoint for every changing request, so that the
-# requests' lines show the checkpoints' writes.)
-mkdir "$TMP/backend-stats" && cd "$TMP/backend-stats" || exit 1
 out=$( (printf '\nP2~'
     fr 11~; fr "35~${d}2~1~"; fr "0~${d}0.1.1~1~t11~hello world"
     fr "5~1~v~${d}1~0.1.3~1.4~"; fr "5~1~v~${d}1~0.1.20~1.3~"; fr "5~1~v~${d}1~0.1.1~1.30~"
@@ -361,289 +320,6 @@ else
     fail "xumain document 0 / deep address"
     echo "$out" | tail -20 | sed 's/^/    /'
 fi
-
-# --- backenddaemon: FEBE over TCP -------------------------------------------
-# launch_daemon [manyfds]: start a backenddaemon in the current directory on
-# a free port ($port, $pid), and wait until it listens ("listening on port"
-# in backenderror; start-up is slow with sanitizers).  The ports count up
-# from one derived from the PID; a port that is taken -- by another program,
-# or by the daemon of a concurrent check (check-all runs several, with
-# nearby PIDs) -- makes the daemon's bind() fail, and the next is tried.
-# With manyfds the daemon inherits 40 extra open descriptors, so its socket
-# and clients get descriptors above 40.
-nextport=$((20000 + $$ % 20000))
-launch_daemon() {
-    tries=0
-    while :; do
-        nextport=$((nextport + 1))
-        if [ $nextport -ge 40000 ]; then
-            nextport=20001
-        fi
-        port=$nextport
-        printf '[daemon]\nport = %d\n' "$port" >xanadu.toml
-        : >backenderror
-        if [ "${1:-}" = manyfds ]; then
-            perl -e '$^F = 1000; my @keep;
-                for (1 .. 40) { open(my $h, "<", "/dev/null") or die; push @keep, $h }
-                exec { $ARGV[0] } @ARGV or die "exec: $!"' "$BUILD_DIR/backenddaemon" &
-        else
-            "$BUILD_DIR/backenddaemon" &
-        fi
-        pid=$!
-        n=0
-        while [ $n -lt 150 ]; do
-            if grep -q 'listening on port' backenderror 2>/dev/null; then
-                return 0
-            fi
-            if ! kill -0 "$pid" 2>/dev/null; then
-                break
-            fi
-            sleep 0.1
-            n=$((n + 1))
-        done
-        if kill -0 "$pid" 2>/dev/null; then
-            return 0 # still starting after 15 s: the tests will tell
-        fi
-        wait "$pid" 2>/dev/null
-        tries=$((tries + 1))
-        if ! grep -q 'bind()' backenderror 2>/dev/null || [ $tries -ge 20 ]; then
-            return 1 # it died for another reason: the tests will tell
-        fi
-    done
-}
-
-if command -v nc >/dev/null 2>&1; then
-    mkdir "$TMP/daemon" && cd "$TMP/daemon" || exit 1
-    launch_daemon
-    # The handshake (any line, newlines, P2~), the login (XACCOUNT 34~ of
-    # 1.1.0.1, answered 34~), create a document, quit.  Requests are paced
-    # like a real front end: the daemon select()s on the raw socket but
-    # reads through stdio, so requests that arrive together sit unseen in
-    # the FILE buffer (see the REVIEW(c17) note in bed.c).
-    # The OPEN (35~) with type 7 is invalid and must just fail (code 1).
-    out=$( (printf 'x\n\nP2~'; sleep 1; fr 34~0.1.1.0.1~; sleep 1; fr 11~; sleep 1
-        fr 35~0.1.1.0.1.0.1~7~1~; sleep 1; fr 16~; sleep 1) |
-        with_timeout 10 nc localhost "$port" 2>&1)
-    if kill -0 "$pid" 2>/dev/null; then
-        alive=yes
-    else
-        alive=no
-    fi
-    kill "$pid" 2>/dev/null
-    wait "$pid" 2>/dev/null
-    if [ "$alive" = yes ] &&
-        [ "$out" = "$(printf '\nP2~%s%s%s%s' "$(fr 34~)" "$(fr 11~0.1.1.0.1.0.1~)" "$(fr '?1~bad argument: type: 7, not 0 to 2')" "$(fr 16~)")" ]; then
-        pass "backenddaemon logs a client in, creates a document, rejects a bad OPEN"
-    else
-        fail "backenddaemon (alive=$alive, got: $(printf '%s' "$out" | od -c | head -3))"
-        sed 's/^/    /' backenderror 2>/dev/null
-    fi
-else
-    echo "SKIP: backenddaemon (nc not found)"
-fi
-
-# --- backenddaemon robustness (FEBE over TCP, client written in perl) -------
-# febe PORT STEP...: a FEBE client.  Steps: s:TEXT sends TEXT (\n is a
-# newline), p:SECS pauses, r:SECS reads for up to SECS seconds (or until
-# the daemon closes), c closes the connection at once.  Prints what it read.
-febe() {
-    perl -MIO::Socket::INET -MTime::HiRes=time -e '
-        my $port = shift;
-        my $s = IO::Socket::INET->new(PeerAddr => "127.0.0.1", PeerPort => $port,
-                                      Proto => "tcp") or exit 2;
-        my $out = "";
-        $SIG{PIPE} = "IGNORE"; # a write after the daemon closed fails
-        for (@ARGV) {
-            my ($op, $arg) = split /:/, $_, 2;
-            if ($op eq "s") {
-                $arg =~ s/\\n/\n/g;
-                syswrite($s, $arg);
-            } elsif ($op eq "p") {
-                select(undef, undef, undef, $arg);
-            } elsif ($op eq "r") {
-                my $end = time + $arg;
-                while ((my $left = $end - time) > 0) {
-                    my $rin = "";
-                    vec($rin, fileno($s), 1) = 1;
-                    last unless select($rin, undef, undef, $left);
-                    last unless sysread($s, my $buf, 4096);
-                    $out .= $buf;
-                }
-            } elsif ($op eq "c") {
-                close $s;
-                last;
-            }
-        }
-        print $out;' "$@"
-}
-
-# start_daemon NAME [manyfds]: launch_daemon in $TMP/NAME.
-start_daemon() {
-    mkdir "$TMP/$1" && cd "$TMP/$1" || exit 1
-    launch_daemon "${2:-}"
-}
-
-# The handshake, then the login as account ACCOUNT (FEBE), as febe steps.
-login() {
-    printf '%s\n' 's:x\n\nP2~' 'r:1' "s:$(fr "34~$1~")" 'r:1'
-}
-
-# A normal, paced session: handshake, login, create a document, quit.
-daemon_works() {
-    # shellcheck disable=SC2046 # one febe step per line
-    out=$(IFS='
-'; febe "$port" $(login 0.1.1.0.1) "s:$(fr 11~)" 'r:2' "s:$(fr 16~)" 'r:2')
-    case $out in
-        "$(printf '\nP2~3:34~17:11~')"*:16~) return 0 ;;
-    esac
-    return 1
-}
-
-stop_daemon() {
-    kill "$pid" 2>/dev/null
-    wait "$pid" 2>/dev/null
-}
-
-# Clients that go away at awkward moments must be dropped without taking
-# the daemon down or hanging it.
-for bad in 'handshake:s:x\n' \
-    "login:s:x\\n\\nP2~$(fr 34~0.1.1.0.1~ | cut -c1-6)" \
-    "request:s:x\\n\\nP2~$(fr 34~0.1.1.0.1~)$(fr 11~)"; do
-    what=${bad%%:*}
-    start_daemon "daemon-eof-$what"
-    febe "$port" "${bad#*:}" c >/dev/null
-    sleep 1
-    if kill -0 "$pid" 2>/dev/null && daemon_works; then
-        pass "backenddaemon survives a client that closes during the $what"
-    else
-        fail "backenddaemon after a client closed during the $what (got: $(printf '%s' "$out" | od -c | head -3))"
-        sed 's/^/    /' backenderror 2>/dev/null | tail -20
-    fi
-    stop_daemon
-done
-
-# A refused login -- an account that does not parse (code 1), a first
-# request that is not XACCOUNT (code 5) -- is answered with a failure
-# reply and the connection closed: the request after it gets no reply.
-# The daemon goes on serving others.
-for bad in "account:?1~:$(fr 34~x)" "request:?5~:$(fr 11~)"; do
-    what=${bad%%:*}
-    rest=${bad#*:}
-    code=${rest%%:*}
-    start_daemon "daemon-refused-$what"
-    out=$(febe "$port" 's:x\n\nP2~' 'r:1' "s:${rest#*:}" 'r:2' "s:$(fr 11~)" 'r:2')
-    case $out in
-        "$(printf '\nP2~')"[0-9]*:"$code"*0.1.1*) ok=no ;;
-        "$(printf '\nP2~')"[0-9]*:"$code"*) ok=yes ;;
-        *) ok=no ;;
-    esac
-    if [ $ok = yes ] && kill -0 "$pid" 2>/dev/null && daemon_works; then
-        pass "backenddaemon refuses a login with a bad $what and closes the connection"
-    else
-        fail "backenddaemon with a login with a bad $what (got: $(printf '%s' "$out" | od -c | head -3))"
-        sed 's/^/    /' backenderror 2>/dev/null | tail -20
-    fi
-    stop_daemon
-done
-
-# Descriptors above 32 (the old fd bitmask and fdtoplayer[32] limit).
-start_daemon daemon-manyfds manyfds
-if kill -0 "$pid" 2>/dev/null && daemon_works; then
-    pass "backenddaemon serves a client on a descriptor above 40"
-else
-    fail "backenddaemon with descriptors above 40 (got: $(printf '%s' "$out" | od -c | head -3))"
-    sed 's/^/    /' backenderror 2>/dev/null | tail -20
-fi
-stop_daemon
-
-# --- backend: the request log (TODO 4) ---------------------------------------
-# Changing requests are logged and synced, not checkpointed: a backend killed
-# (SIGKILL) after its replies loses nothing -- the next one replays enf.log,
-# checkpoints and empties it (its header, 16 bytes, is left).  Then, with
-# log.checkpoint_idle=1, a backend whose client says nothing for a while
-# checkpoints by itself (the log is back to its header while it waits).
-mkdir "$TMP/backend-log" && cd "$TMP/backend-log" || exit 1
-d=0.1.1.0.1.0.1~
-(printf '\nP2~'; fr 11~; fr "35~${d}2~1~"; fr "0~${d}0.1.1~1~t11~hello world"; sleep 3) |
-    "$BUILD_DIR/backend" >killed.out 2>&1 &
-bpid=$!
-sleep 1.5
-logged=$(wc -c <enf.log | tr -d ' ')
-kill -9 "$bpid" 2>/dev/null
-wait "$bpid" 2>/dev/null
-out=$( (printf '\nP2~'; fr "35~${d}1~1~"; fr "5~1~v~${d}1~0.1.1~1.11~"; fr 16~) |
-    with_timeout 10 "$BUILD_DIR/backend" 2>&1)
-if [ "$(cat killed.out)" = "$(printf '\nP2~'; fr "11~$d"; fr "35~$d"; fr 0~)" ] &&
-    [ "$logged" -gt 16 ] && [ "$(wc -c <enf.log | tr -d ' ')" -eq 16 ] &&
-    [ "$out" = "$(printf '\nP2~'; fr "35~$d"; fr "5~1~t11~hello world"; fr 16~)" ]; then
-    pass "backend killed after its replies: the next one replays the request log"
-else
-    fail "backend request log replay (log $logged bytes when killed; got: $(printf '%s' "$out" | od -c | head -3))"
-    sed 's/^/    /' backenderror 2>/dev/null | tail -20
-fi
-(printf '\nP2~'; fr "35~${d}2~1~"; fr "0~${d}0.1.12~1~t1~!"; sleep 4) |
-    "$BUILD_DIR/backend" -o log.checkpoint_idle=1 >idle.out 2>&1 &
-bpid=$!
-sleep 0.7
-logged=$(wc -c <enf.log | tr -d ' ')
-sleep 2.5
-idle=$(wc -c <enf.log | tr -d ' ')
-kill -9 "$bpid" 2>/dev/null
-wait "$bpid" 2>/dev/null
-if [ "$logged" -gt 16 ] && [ "$idle" -eq 16 ]; then
-    pass "backend checkpoints the request log once idle (log.checkpoint_idle)"
-else
-    fail "backend idle checkpoint (log $logged bytes after the request, $idle when idle)"
-    sed 's/^/    /' backenderror 2>/dev/null | tail -20
-fi
-
-# The daemon logs changing requests too, and checkpoints when its last
-# client has gone (before it waits for the next): a session that creates a
-# document and quits leaves enf.log at its header (16 bytes) once the
-# daemon has seen it go (its select() times out every 2 s).
-start_daemon daemon-log
-# shellcheck disable=SC2046 # one febe step per line
-(IFS='
-'; febe "$port" $(login 0.1.1.0.1) "s:$(fr 11~)" 'r:1' 'p:2' "s:$(fr 16~)" 'r:1') >log.out &
-fpid=$!
-sleep 2.8 # (each r:1 reads for a second)
-logged=$(wc -c <enf.log | tr -d ' ') # while the client is connected
-wait "$fpid"
-out=$(cat log.out)
-sleep 3
-idle=$(wc -c <enf.log | tr -d ' ')
-if [ "$out" = "$(printf '\nP2~3:34~17:11~0.1.1.0.1.0.1~3:16~')" ] && [ "$logged" -gt 16 ] &&
-    [ "$idle" -eq 16 ]; then
-    pass "backenddaemon logs a changing request and checkpoints when its client has gone"
-else
-    fail "backenddaemon request log (got: $out; log $logged bytes, then $idle)"
-    sed 's/^/    /' backenderror 2>/dev/null | tail -20
-fi
-stop_daemon
-
-# The base address (BASE, 37) is per connection: it starts as the login
-# account, and one client's BASE does not change another's.  A sets its
-# base, B logs in (another account) and reports its own, then A reports.
-start_daemon daemon-base
-# shellcheck disable=SC2046 # one febe step per line
-(IFS='
-'; febe "$port" $(login 0.1.1.0.1) "s:$(fr '37~+.0.1~')" 'r:1' \
-    'p:2' "s:$(fr '37~+~')" 'r:1' "s:$(fr 16~)" 'r:1') >base-a.out &
-apid=$!
-sleep 1.5
-# shellcheck disable=SC2046 # one febe step per line
-bout=$(IFS='
-'; febe "$port" $(login 0.1.1.0.2) "s:$(fr '37~+~')" 'r:1' "s:$(fr 16~)" 'r:1')
-wait "$apid"
-aout=$(cat base-a.out)
-if [ "$aout" = "$(printf '\nP2~')3:34~17:37~0.1.1.0.1.0.1~17:37~0.1.1.0.1.0.1~3:16~" ] &&
-    [ "$bout" = "$(printf '\nP2~')3:34~13:37~0.1.1.0.2~3:16~" ]; then
-    pass "backenddaemon keeps a base address per connection"
-else
-    fail "backenddaemon base address per connection (A got: $aout; B got: $bout)"
-    sed 's/^/    /' backenderror 2>/dev/null | tail -20
-fi
-stop_daemon
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures smoke test(s) failed"

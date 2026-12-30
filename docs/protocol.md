@@ -259,14 +259,23 @@ silent that long (it looks without blocking first, so that a request
 already in its input buffer is not kept waiting), at QUIT and at the end
 of its input.
 
-Its failure modes (each a note in `docs/KNOWN_BUGS.md`): a client that sends
-part of a request, or connects and sends no handshake, blocks every user; requests
-a client sends together sit in the stdio buffer while `select()` sees the
-descriptor idle; a client that stops reading blocks every user once its
-socket buffer is full; the signal handlers call stdio and `exit()`; moving a
+Its failure modes (each a note in `docs/KNOWN_BUGS.md`, the hangs also
+`xfail` cases of the protocol tests, `tests/protocol/data/daemon-hangs.txt`):
+a client that sends part of a request, or connects and sends no handshake,
+blocks every user; requests a client sends together sit in the stdio buffer
+while `select()` sees the descriptor idle; a client that stops reading
+blocks every user once its socket buffer is full; a new connection is
+accepted only between rounds, so while the others are idle it waits up to
+the 2 s timeout for its handshake's answer; a restarted daemon cannot bind
+its port while the connections it closed are in TIME_WAIT (no
+`SO_REUSEADDR`); the signal handlers call stdio and `exit()`; moving a
 player to another slot leaves its open documents behind; anyone who can
 reach the port can be any account; at most 25 clients (`MAX_PLAYERS`) and
 descriptors below `FD_SETSIZE`.
+
+The protocol tests (`tests/protocol/README.md`) run sessions of requests
+and replies against `backend` and `backenddaemon`, with a small FEBE client
+of their own (`tests/protocol/febeclient.c`, no engine code).
 
 ## 3. Errors
 

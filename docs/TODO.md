@@ -110,8 +110,8 @@ the engine's global state serializes requests anyway, and one process owns
    copying into the one shared task; bert is keyed by the connection id
    (the `socketbe.c` note on moved players); the signal handlers only set
    a flag (or write to a self-pipe) and the loop shuts down cleanly between
-   requests (the `bed.c` and `socketbe.c` signal notes).  Tests: item 19's
-   client -- two clients open documents, the first leaves, the second's
+   requests (the `bed.c` and `socketbe.c` signal notes).  Tests: protocol
+   sessions (`tests/protocol/`) -- two clients open documents, the first leaves, the second's
    opens still hold; SIGINT and SIGHUP while idle and while a client is
    connected end the daemon cleanly and `enf.enf` reopens.
 15. **The daemon as an event loop** (`bed.c`, `socketbe.c`): one thread,
@@ -126,8 +126,8 @@ the engine's global state serializes requests anyway, and one process owns
    half-sent request.  `daemon.max_clients` replaces `MAX_PLAYERS` (item
    14); `poll()` lifts the `FD_SETSIZE` limit.  Fixes the `bed.c` notes
    (readiness on the raw fd, blocking reads, blocking writes) and the
-   `socketbe.c` login note.  Tests: item 19's xfail cases for each of those
-   hangs pass; many clients (more than 25); a client that sends a request a
+   `socketbe.c` login note.  Tests: the xfail cases of
+   `tests/protocol/data/daemon-hangs.txt` pass; many clients (more than 25); a client that sends a request a
    byte at a time.  Large uploads (item 61): a request runs only
    when its whole frame is there, so a large upload would be held in
    memory whole; the body of a large frame should instead be streamed into
@@ -138,11 +138,20 @@ the engine's global state serializes requests anyway, and one process owns
    default (`daemon.bind`), and optionally on a Unix-domain socket
    (`daemon.socket`) whose permissions say who may connect.  Narrows the
    `socketbe.c` note on `INADDR_ANY` and the trusted account (that note
-   stays until item 54).  Tests: item 19's client over the Unix socket;
+   stays until item 54).  Tests: the protocol tests' client
+   (`tests/protocol/febeclient.c`) over the Unix socket;
    the settings.
 54. **Authentication** (not scheduled; when there are remote users): a
    login that proves the account, e.g. challenge-response with a
    per-account secret, in the protocol 2 handshake.
+63. **Restart on the same port** (scheduled 2026-12-30, with item 15): `open_sock()` sets no
+   `SO_REUSEADDR`, so a daemon restarted while the connections it closed
+   are in TIME_WAIT -- after a crash, or soon after a clean stop -- cannot
+   bind its port and exits ("Address already in use"; the `socketbe.c`
+   note).  Set `SO_REUSEADDR` on the listening socket before `bind()`
+   (with item 53's `daemon.bind` and Unix-domain socket: a stale socket
+   file is removed instead).  Tests: the xfail case `restart-same-port` in
+   `tests/protocol/data/daemon.txt` passes.
 
 ## Large data (`docs/design/large-data.md`)
 
@@ -183,38 +192,22 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     unit tests, memory and checkpoint cost with many documents
     and versions.
 
-## Tests
-
-19. **Protocol-level tests** (`docs/design/protocol-2.md`): a small C client
-    in `tests/protocol/` (no engine code linked, so it builds wherever
-    `make check` runs, Docker included) and data files of sessions, one or
-    more clients each: send a request (framed by the client) and expect
-    its reply, send raw bytes, pause, read with a timeout, close, kill and
-    restart the server, compare.  Against `backend` over pipes and
-    `backenddaemon` over TCP, several clients at once.  Takes over the
-    daemon tests of `tests/smoke.sh` (the perl client); the daemon's hangs
-    (a partial request, a silent connection, requests sent together, a
-    client that does not read) become `xfail` cases naming the `bed.c` and
-    `socketbe.c` notes; scripted sessions of insert, retrieve, rearrange,
-    links and versions.  Run by `make check`.  With it, the request log's
-    kill-and-recover test (`docs/storage.md` 2.13): kill the server at
-    random points of a scripted session, restart it, and check that every
-    request that was answered is there and nothing half-done is.
-
 ## Protocol
 
 The protocol's design is in `docs/design/protocol-2.md`: FEBE evolves
 in place to protocol 2 (a new protocol was considered and not chosen).
 Protocol 2's handshake, framing, failure replies and requests are built
 (`docs/protocol.md` section 1); its items still open are in the Daemon
-section and items 19, 51 and 62.
+section and items 51 and 62.
 
 62. **A simple TUI to drive the protocol** (scheduled 2026-12-29, after group commit): an
     interactive terminal front end that speaks protocol 2 to `backend` or
     `backenddaemon` -- pick a request, enter its arguments, see the framed
     reply and failures decoded -- for trying requests by hand and
     exploring a store.  Decide with the user: its language and
-    libraries, how it relates to xumain and to TODO 19's C client, and
+    libraries, how it relates to xumain and to the protocol tests' C
+    client (`tests/protocol/febeclient.c`, written to be linked by other
+    front ends), and
     what it shows (documents, text, links, the base address).
 
 ## Storage management
