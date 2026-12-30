@@ -150,7 +150,7 @@ static const opinfo ops[] = {
     {"send", 1, 1, true},   {"expect", 1, 1, true},    {"req", 2, 2, true},
     {"raw", 1, 1, true},    {"read", 1, 1, true},      {"silent", 1, 1, true},
     {"eof", 0, 0, true},    {"close", 0, 0, true},     {"exit", 0, 1, true},
-    {"pause", 1, 1, false}, {"kill", 0, 0, false},     {"restart", 0, 0, false},
+    {"pause", 1, 1, false}, {"kill", 0, 0, false},     {"restart", 0, 1, false},
     {"alive", 0, 0, false}, {"filesize", 2, 2, false}, {"errlog", 1, MAXTOK, false},
     {"step", 1, 1, false},  {"probe", 1, 1, false},
 };
@@ -596,12 +596,14 @@ static char **argvfor(const run *r, const char *prog, int port) {
     return argv;
 }
 
-/* Start the daemon in the run's directory and wait until it listens. */
-static bool startdaemon(run *r) {
+/* Start the daemon in the run's directory and wait until it listens: on
+   PORT, or (PORT 0) on a free one, trying the next if another program takes
+   it first. */
+static bool startdaemon(run *r, int sameport) {
     int tries;
 
-    for (tries = 0; tries < 20; ++tries) {
-        int port = freeport(), waited;
+    for (tries = 0; tries < (sameport ? 1 : 20); ++tries) {
+        int port = sameport ? sameport : freeport(), waited;
         char **argv = argvfor(r, "backenddaemon", port);
         pid_t pid;
 
@@ -649,8 +651,9 @@ static bool startdaemon(run *r) {
             failmsg(r, "backenddaemon did not start listening in %d s", START_MS / 1000);
             return false;
         }
-        if (!fileholds("backenderror", "bind()")) {
-            failmsg(r, "backenddaemon exited at start");
+        if (!fileholds("backenderror", "bind()") || sameport) {
+            failmsg(r, "backenddaemon exited at start%s",
+                    fileholds("backenderror", "bind()") ? ": bind() failed" : "");
             return false;
         }
     }
@@ -819,11 +822,16 @@ static bool runstep(run *r, const step *s) {
         return true;
     }
     if (!strcmp(op, "restart")) {
-        /* the daemon, unless it is running; a backend starts with its client */
+        /* the daemon, unless it is running (on its port again with
+           "sameport"); a backend starts with its client */
         if (!r->daemon || (r->dpid > 0 && waitpid(r->dpid, NULL, WNOHANG) == 0))
             return true;
+        if (s->nargs && strcmp(s->arg[0], "sameport")) {
+            failmsg(r, "restart: unknown argument %s", s->arg[0]);
+            return false;
+        }
         r->dpid = -1;
-        return startdaemon(r);
+        return startdaemon(r, s->nargs ? r->port : 0);
     }
     if (!strcmp(op, "alive")) {
         pid_t pid = r->daemon ? r->dpid : r->conn[0].pid;
@@ -1096,7 +1104,7 @@ static void runsession(const session *se, bool daemon) {
 
     if (!begin(&r, se, daemon))
         return;
-    if (daemon && !startdaemon(&r)) {
+    if (daemon && !startdaemon(&r, 0)) {
         printf("%s:%d: FAIL (daemon): %s\n    -> %s\n", datafile, se->line, se->text, r.msg);
         ++ncases;
         ++nfail;
@@ -1225,7 +1233,7 @@ static bool probe(run *r, const step *pr, int np, state *out) {
 
 /* Start the server (daemon) and client A. */
 static bool startup(run *r) {
-    if (r->daemon && !startdaemon(r))
+    if (r->daemon && !startdaemon(r, 0))
         return false;
     return connectclient(r, 0) && login(r, 0, "0.1.1.0.1");
 }
@@ -1332,7 +1340,7 @@ static void recoverblock(const session *se, bool daemon) {
             if (ok) {
                 killall(&r);
                 closeall(&r);
-                ok = (!daemon || startdaemon(&r)) && probe(&r, probev, np, &got);
+                ok = (!daemon || startdaemon(&r, 0)) && probe(&r, probev, np, &got);
             }
             if (ok) {
                 bool before = got.n == ref[k].n && !memcmp(got.p, ref[k].p, got.n);
