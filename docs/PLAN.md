@@ -10,13 +10,12 @@ ones go to `docs/history/storage.md`) and revisit the default sizes.
 
 Protocol and server (agreed 2026-12-27, reordered 2026-12-29; design in `docs/design/protocol-2.md`):
 
-1. Streamed uploads into a fresh segment (TODO 61)
-2. Group commit: one log sync per round of requests (TODO 51)
-3. A simple TUI to drive the protocol (TODO 62)
-4. Daemon access: loopback by default, optional Unix-domain socket (TODO 53)
+1. Group commit: one log sync per round of requests (TODO 51)
+2. A simple TUI to drive the protocol (TODO 62)
+3. Daemon access: loopback by default, optional Unix-domain socket (TODO 53)
 
 Large data (scheduled 2026-12-27; design in `docs/design/large-data.md`):
 
-5. Large-scale tests (TODO 49)
-6. Backup and copying a live store (TODO 48)
-7. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
+4. Large-scale tests (TODO 49)
+5. Backup and copying a live store (TODO 48)
+6. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)

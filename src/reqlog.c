@@ -52,7 +52,7 @@ static int logfd = -1;
 static uint64_t lastseq;      /* the last record written or replayed (or the slot's) */
 static uint64_t checkpointed; /* the last one the last checkpoint includes */
 static off_t logend;          /* where the next record goes */
-static time_t lastlogged;     /* when the last record was appended */
+static int64_t lastlogged;    /* when the last record was appended (nowms()) */
 static bool forcecheckpoint;  /* the running request is checkpointed, not logged */
 static int flags;             /* the running request's record flags */
 static int replayflags;       /* the flags of the record being replayed */
@@ -123,9 +123,19 @@ uint64_t reqlogpendingcount(void) {
     return (lastseq - checkpointed);
 }
 
+/* Milliseconds on a clock that only goes forward (not the time of day,
+   which can be set back or forward). */
+static int64_t nowms(void) {
+    struct timespec ts;
+
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
+        gerror("clock_gettime(CLOCK_MONOTONIC) failed\n");
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
 /* For the tests: as if the last record had been appended seconds earlier. */
 void reqlogpretendidle(long seconds) {
-    lastlogged -= (time_t)seconds;
+    lastlogged -= (int64_t)seconds * 1000;
 }
 
 /* ------------------------------------------------------------ requests */
@@ -228,7 +238,7 @@ void reqlogcommit(typetask *taskptr) {
     logend += (off_t)n;
     ++lastseq;
     ++xustats.logged;
-    lastlogged = time(NULL);
+    lastlogged = nowms();
 }
 
 void reqlogmemory(void) {
@@ -239,14 +249,22 @@ void reqlogmemory(void) {
 }
 
 long reqlogidlems(void) {
-    time_t now;
+    int64_t idle;
 
     if (!reqlogpending() || logcheckpointidle == 0)
         return (-1);
-    now = time(NULL);
-    if (now - lastlogged >= logcheckpointidle)
+    /* Fixed: the idle time was measured in whole seconds of the time of
+       day (time()): a request logged at x.99 s counted as a whole second
+       idle at x+1.0, so log.checkpoint_idle checkpointed up to a second
+       early (with 1, at once) and the wait returned could be a second too
+       short; and setting the clock back put the checkpoint off.
+       engine-log.txt's log-trigger-idle (4 s idle against 5) failed now
+       and then on a loaded machine.  It is measured in milliseconds on
+       the monotonic clock. */
+    idle = nowms() - lastlogged;
+    if (idle >= (int64_t)logcheckpointidle * 1000)
         return (0);
-    return ((long)(logcheckpointidle - (now - lastlogged)) * 1000);
+    return ((long)((int64_t)logcheckpointidle * 1000 - idle)); /* < 86400000: fits */
 }
 
 void reqlogidle(void) {

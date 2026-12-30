@@ -32,6 +32,7 @@ int testinlinebytes = 0;
 int testsegmentshift = 32;
 char importdirectory[IMPORTDIRECTORYMAX];
 long long importappendmax = 500LL << 20;
+long long uploadmax = 64LL << 30;
 bool testimportcopy = FALSE;
 int testimportfault = 0;
 long long logcheckpointrequests = 10000; /* docs/storage.md 2.13 */
@@ -75,6 +76,8 @@ static const setting settings[] = {
      "the directory the IMPORT and IMPORTDOCUMENT requests take files from, by name; empty: those requests are refused"},
     {"import.append_max", S_INT, &importappendmax, sizeof(importappendmax), 0, LLONG_MAX,
      "an imported file smaller than this many bytes is appended to the active segment, if it fits there; a larger one is cloned or copied into segments of its own"},
+    {"upload.max", S_INT, &uploadmax, sizeof(uploadmax), 0, LLONG_MAX,
+     "the largest body an UPLOAD or UPLOADDOCUMENT request may send, in bytes (0: uploads are refused); a larger one is read and discarded, and the request fails"},
     {"log.checkpoint_requests", S_INT, &logcheckpointrequests, sizeof(logcheckpointrequests), 1,
      LLONG_MAX,
      "checkpoint at the latest with this many changing requests since the last checkpoint (the rest are made durable by the request log); 1: a checkpoint for every changing request"},

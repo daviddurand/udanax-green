@@ -30,6 +30,9 @@ void inittask(typetask *taskptr) {
     taskptr->reqbuf = NULL;
     taskptr->reqcap = taskptr->reqlen = taskptr->reqpos = 0;
     framereset(taskptr);
+    taskptr->bodysize = taskptr->bodyfill = 0;
+    taskptr->bodyfd = -1;
+    taskptr->uploaderr = 0;
     tumblerclear(&taskptr->account);
     tumblerclear(&taskptr->base);
     taskptr->hasbase = FALSE;
@@ -48,6 +51,7 @@ void framereset(typetask *taskptr) {
 /* Free what a task keeps between requests (its request buffer), when its
    session ends: a daemon connection closing (socketbe.c). */
 void freetask(typetask *taskptr) {
+    uploaddone(taskptr); /* an upload arriving when its connection ended */
     tfree(taskptr);
     free(taskptr->reqbuf);
     taskptr->reqbuf = NULL;

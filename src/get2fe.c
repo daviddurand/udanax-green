@@ -86,13 +86,16 @@ static void protocolviolation(typetask *taskptr, const char *what) {
 /*
  * framefeed(taskptr, buf, n, why) -- read the bytes buf[0 .. n) of the FEBE
  * stream into the next request's frame: "LENGTH:" followed by LENGTH bytes,
- * newlines before LENGTH skipped.  The body goes into the task's request
- * buffer, which grows to the frame's length.  Returns how many bytes it
- * took: all of them, or fewer when the frame became whole (frameready: the
- * next getrequest() takes it, and the rest of the stream waits for the
- * frame after it).  A stream that is not a frame -- a malformed prefix, a
- * request longer than MAXREQUESTSIZE -- returns -1 with *why saying what
- * is wrong: the stream can no longer be followed.
+ * or, for an upload, "LENGTH/SIZE:" followed by LENGTH bytes and a body of
+ * SIZE bytes; newlines before LENGTH are skipped.  The request goes into the
+ * task's request buffer, which grows to its length; an upload's body is
+ * streamed into a staging file as it comes (uploadbegin(), uploadwrite(),
+ * import.c), never held in memory.  Returns how many bytes it took: all of
+ * them, or fewer when the frame became whole (frameready: the next
+ * getrequest() takes it, and the rest of the stream waits for the frame
+ * after it).  A stream that is not a frame -- a malformed prefix, a request
+ * longer than MAXREQUESTSIZE -- returns -1 with *why saying what is wrong:
+ * the stream can no longer be followed.
  */
 long framefeed(typetask *taskptr, const char *buf, size_t n, const char **why) {
     size_t i = 0, take;
@@ -123,20 +126,31 @@ long framefeed(typetask *taskptr, const char *buf, size_t n, const char **why) {
                     }
                     continue;
                 }
+                if (c == '/') {
+                    assert(taskptr->bodysize == 0 && taskptr->bodyfd < 0);
+                    taskptr->framestate = FRAMESIZE;
+                    continue;
+                }
                 if (c != ':') {
                     *why = "expected a request length (\"LENGTH:\")";
                     return -1;
                 }
-                if (taskptr->framelen > taskptr->reqcap) {
-                    char *p = realloc(taskptr->reqbuf, (size_t)taskptr->framelen);
-
-                    if (p == NULL)
-                        gerror("no memory for a FEBE request\n");
-                    taskptr->reqbuf = p;
-                    taskptr->reqcap = taskptr->framelen;
+                break;
+            case FRAMESIZE:
+                ++i;
+                if (isdigit((unsigned char)c)) {
+                    if (taskptr->bodysize > (INT64_MAX - 9) / 10) {
+                        *why = "upload size too large";
+                        return -1;
+                    }
+                    taskptr->bodysize = taskptr->bodysize * 10 + (c - '0');
+                    continue;
                 }
-                taskptr->framestate = FRAMEBODY;
-                break; /* (a frame of length 0 is whole here) */
+                if (c != ':' || taskptr->bodysize == 0) {
+                    *why = "expected an upload size (\"LENGTH/SIZE:\")";
+                    return -1;
+                }
+                break;
             case FRAMEBODY:
                 take = (size_t)(taskptr->framelen - taskptr->framefill);
                 if (take > n - i)
@@ -145,8 +159,34 @@ long framefeed(typetask *taskptr, const char *buf, size_t n, const char **why) {
                 taskptr->framefill += (INT)take; /* <= framelen, an INT */
                 i += take;
                 break;
+            case FRAMEUPLOAD:
+                take = (size_t)min((int64_t)(n - i), taskptr->bodysize - taskptr->bodyfill);
+                uploadwrite(taskptr, buf + i, take);
+                i += take;
+                break;
+        }
+        if (taskptr->framestate == FRAMELENGTH || taskptr->framestate == FRAMESIZE) {
+            /* the ':' after the length (and size): the request comes next */
+            if (taskptr->framelen > taskptr->reqcap) {
+                char *p = realloc(taskptr->reqbuf, (size_t)taskptr->framelen);
+
+                if (p == NULL)
+                    gerror("no memory for a FEBE request\n");
+                taskptr->reqbuf = p;
+                taskptr->reqcap = taskptr->framelen;
+            }
+            taskptr->framestate = FRAMEBODY;
         }
         if (taskptr->framestate == FRAMEBODY && taskptr->framefill == taskptr->framelen) {
+            if (taskptr->bodysize > 0) { /* an upload: its body comes next */
+                uploadbegin(taskptr);
+                taskptr->framestate = FRAMEUPLOAD;
+                continue;
+            }
+            taskptr->frameready = TRUE;
+            break;
+        }
+        if (taskptr->framestate == FRAMEUPLOAD && taskptr->bodyfill == taskptr->bodysize) {
             taskptr->frameready = TRUE;
             break;
         }
@@ -177,6 +217,21 @@ static void readrequest(typetask *taskptr) {
     taskptr->framed = FALSE;
     taskptr->charinbuff = FALSE;
     while (!taskptr->frameready) {
+        if (taskptr->framestate == FRAMEUPLOAD) { /* a body: in chunks */
+            char chunk[65536];
+            size_t got =
+                fread(chunk, 1,
+                      (size_t)min((int64_t)sizeof(chunk), taskptr->bodysize - taskptr->bodyfill),
+                      taskptr->inp);
+
+            if (got == 0) {
+                fprintf(stderr, "EOF on connection %" PRIu32 " in an upload\n",
+                        taskptr->connection);
+                frontenddied();
+            }
+            (void)framefeed(taskptr, chunk, got, &why); /* a body cannot be malformed */
+            continue;
+        }
         c = readbyte(taskptr);
         if (framefeed(taskptr, &c, 1, &why) < 0)
             protocolviolation(taskptr, why);
@@ -566,6 +621,11 @@ bool validrequest(typetask *taskptr, typerequest request) {
     if (!(request >= 0 && request < NREQUESTS && requestfns[request] != nullfun)) {
         /* failure: any request */
         xu_refuse(XU_EUNKNOWN, "unknown request: %" XU_PRId, request);
+        return (FALSE);
+    }
+    if (taskptr->bodysize > 0 && request != UPLOAD && request != UPLOADDOCUMENT) {
+        /* failure: any request ("LENGTH/SIZE:"; its body is dropped, uploaddone()) */
+        xu_refuse(XU_EINPUT, "malformed request: request %" XU_PRId " takes no body", request);
         return (FALSE);
     }
     if (taskptr->loginrequired && request != XACCOUNT) {

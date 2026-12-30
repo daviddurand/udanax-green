@@ -282,6 +282,8 @@ def pattern(fmt, byarg=False):
 
 
 def frame(body):
+    if re.match(r'\d+/\d+:', body):  # an upload, framed already (no request starts so)
+        return body
     return '%d:%s' % (len(body.encode('utf-8')), body)
 
 
@@ -333,14 +335,28 @@ def scenarios():
                 tokens = tokens[1:]  # the doc shows the default build
             if tokens[0] in SETUP_OPS:
                 continue  # setup for the next failure, not shown
-            m = (re.fullmatch(r'(\d+):(.*)', unescape(tokens[1]), re.S) if len(tokens) == 3
-                 and tokens[0] == 'feberaw' else None)
+            # (an upload's frame, "LEN/SIZE:", has a body after the request)
+            m = (re.fullmatch(r'(\d+)(?:/(\d+))?:(.*)', unescape(tokens[1]), re.S)
+                 if len(tokens) == 3 and tokens[0] == 'feberaw' else None)
             r = re.fullmatch(r'(\d+):\?(\d+)~(.*)', unescape(tokens[2]), re.S) if m else None
-            if not (m and r and int(m.group(1)) == len(m.group(2).encode('utf-8'))
+            if not (m and r and int(m.group(1)) + int(m.group(2) or 0)
+                    == len(m.group(3).encode('utf-8'))
                     and int(r.group(1)) == len(unescape(tokens[2]).split(':', 1)[1].encode('utf-8'))):
                 raise Error('%s: a failure step must be "feberaw LEN:REQUEST LEN:?CODE~MESSAGE", '
                             'one framed request and its failure reply' % where)
-            cur['failures'].append((m.group(2), int(r.group(2)), r.group(3), where))
+            request = unescape(tokens[1]) if m.group(2) else m.group(3)
+            cur['failures'].append((request, int(r.group(2)), r.group(3), where))
+            continue
+        if tokens[0] == 'feberaw' and len(tokens) == 3:
+            # an upload's example: "LEN/SIZE:" and the request and its body,
+            # shown as it is sent; the reply framed
+            m = re.fullmatch(r'(\d+)/(\d+):(.*)', unescape(tokens[1]), re.S)
+            r = re.fullmatch(r'(\d+):(.*)', unescape(tokens[2]), re.S)
+            if not (m and r and int(m.group(1)) + int(m.group(2)) == len(m.group(3).encode('utf-8'))
+                    and int(r.group(1)) == len(r.group(2).encode('utf-8'))):
+                raise Error('%s: an upload example must be "feberaw LEN/SIZE:REQUEST LEN:REPLY"'
+                            % where)
+            cur['steps'].append((unescape(tokens[1]), r.group(2)))
             continue
         if tokens[0] != 'febe' or len(tokens) != 3:
             raise Error('%s: an example step must be "febe REQUEST REPLY"' % where)

@@ -49,5 +49,7 @@
 #define CREATENODE_OR_ACCOUNT 38
 #define IMPORT 39
 #define IMPORTDOCUMENT 40
+#define UPLOAD 41
+#define UPLOADDOCUMENT 42
 
 #endif /* XU_REQUESTS_H */

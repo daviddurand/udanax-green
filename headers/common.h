@@ -110,8 +110,9 @@ struct structtthingheader {
 };
 
 /* Where framefeed() (get2fe.c) is in a request's frame: before it (newlines
-   skipped), in its "LENGTH:", in its body. */
-enum { FRAMESTART, FRAMELENGTH, FRAMEBODY };
+   skipped), in its "LENGTH", in an upload's "/SIZE", in the request, in an
+   upload's body. */
+enum { FRAMESTART, FRAMELENGTH, FRAMESIZE, FRAMEBODY, FRAMEUPLOAD };
 
 typedef struct structtask {
     FILE *inp, *outp, *errp;
@@ -146,6 +147,15 @@ typedef struct structtask {
     INT framelen;
     INT framefill;
     bool frameready;
+    /* An upload's body ("LENGTH/SIZE:", the SIZE bytes after the request):
+       streamed into a staging file as it arrives (uploadbegin(),
+       uploadwrite(), import.c), or discarded, with the errno of why
+       (uploaderr: EFBIG over upload.max, else a failed write).  bodysize
+       is 0 for a request without one. */
+    int64_t bodysize;
+    int64_t bodyfill;
+    int bodyfd; /* the staging file, or -1 */
+    int uploaderr;
     /* Orgls (POOM apexes) a request uses, reserved so that the grim reaper
        leaves them alone until the request ends (findorgl(), tfree()). */
     struct structcorecrumhedr *pinned[32];

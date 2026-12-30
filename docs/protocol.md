@@ -44,14 +44,16 @@ bytes of text, which may be any bytes:
 1 among them) and gives up.  The handshake is not framed.
 
 **Framing.**  After the handshake every request is sent as its length, a
-colon and the request: `3:11~` creates a document.  The backend reads the
-whole request (`readrequest()`, `src/get2fe.c`) into the task's buffer
-before parsing it and discards what the handler does not read, so a
-malformed request fails without affecting the next.  Newlines between
-requests are skipped.  A missing length or a request over
-`MAXREQUESTSIZE` (10 MiB, 10,485,760 bytes) ends the connection.  The
-buffer keeps the size of the largest request read; the daemon has one
-task for all its clients, so it holds one such buffer.  Every reply is
+colon and the request: `3:11~` creates a document.  An upload's frame is
+`LENGTH/SIZE:`, the request followed by a body of SIZE bytes (Uploads,
+below).  The backend reads the whole request (`framefeed()`,
+`readrequest()`, `src/get2fe.c`) into the task's buffer before parsing it
+and discards what the handler does not read, so a malformed request fails
+without affecting the next.  Newlines between requests are skipped.  A
+missing length or a request over `MAXREQUESTSIZE` (10 MiB, 10,485,760
+bytes) ends the connection.  The buffer keeps the size of the largest
+request read (in the daemon, each connection's, freed after a request
+over 1 MiB).  Every reply is
 framed the same way (`dorequest()`, `src/xuerror.c`):
 `17:11~0.1.1.0.1.0.1~` answers `3:11~`.  A client reads a reply by its length, without parsing it.
 
@@ -182,6 +184,29 @@ can): the other clients wait meanwhile.
 the new document and the bytes and exits (status 1, with the message, if
 it fails); it is refused while another process has the store open
 (`enf.enf` is locked: `docs/storage.md` section 2.3).
+
+**Uploads.**  UPLOAD (41) and UPLOADDOCUMENT (42) are IMPORT and
+IMPORTDOCUMENT with the text sent by the client instead of named: the
+request's frame is `LENGTH/SIZE:`, the request's LENGTH bytes followed by
+a **body** of SIZE bytes, the text -- any bytes, and any size up to the
+setting `upload.max` (64 GiB; 0 refuses uploads), not bounded by
+`MAXREQUESTSIZE`.  The frame reader (`framefeed()`) streams the body into
+a staging file of the connection's, `enf.seg/upload.<connection>`, as it
+arrives, never holding it in memory; the daemon serves its other clients
+meanwhile, and the request runs once the body is whole.  It then takes
+the staging file as an import takes its file (`docs/storage.md` 2.12):
+appended to the active segment if smaller than `import.append_max`, else
+renamed to be the file of segments of its own (no copy); one granfilade,
+one POOM and one spanfilade entry.  UPLOAD replies with the bytes stored,
+UPLOADDOCUMENT with the new document and the bytes.  A body over
+`upload.max` is read and discarded as it arrives, and the request fails
+(code 3; code 5 with uploads off); one that cannot be stored (a full disk)
+fails it with code 3; UPLOAD without a body, or a body sent with any other
+request, is refused (code 1).  A body a request does not take, or that
+was arriving when its connection ended, is dropped with its staging file;
+one left by a crash is removed when the store is opened.  An upload, like
+an import, is checkpointed at the end of its request rather than logged
+(its body is not in the request).
 
 ## 2. The front ends and the request cycle
 

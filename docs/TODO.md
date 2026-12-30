@@ -130,15 +130,14 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     switch the table entry at the next checkpoint, delete the old file
     after that checkpoint commits.  Deduplication by content hash is
     possible later.
-61. **Streamed uploads** (split from item 45 on
-    2026-12-29): a remote upload is streamed into a fresh segment rather
-    than buffered as one request, so it is not bounded by
-    `MAXREQUESTSIZE`; then one granfilade leaf, one POOM leaf and one
-    spanfilade entry, as for a local import.  Builds on the event loop's
-    frame reader (`framefeed()`, which fills a request's buffer as its
-    bytes arrive: a large frame's body would go to the segment instead)
-    and needs a protocol form for a streamed text
-    (`docs/design/protocol-2.md`).
+64. **Log uploads by stream address** (not scheduled; split from item 61
+    on 2026-12-30): an upload (UPLOAD, UPLOADDOCUMENT) forces a checkpoint,
+    as an import does, because its body is not in the request the log
+    would record.  Instead: sync the staging file (or the segment it
+    became), then log a small record naming the stream address and length,
+    which replay re-attaches (the segment table's record included).
+    Matters if uploads are frequent.  Tests: kill points in an upload's
+    request (`tests/protocol/data/recover.txt` cannot send a body yet).
 47. **Deleting content from a permanent store** (legal takedowns, privacy
     requests): decide the policy -- set aside for now (2026-12-27).  With segments, bytes can be blanked by a
     segment rewrite (item 44), leaving I-space, POOMs and links intact;

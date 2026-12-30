@@ -37,6 +37,16 @@ static bool getimportname(typetask *taskptr, typetext *nameptr) {
     return (TRUE);
 }
 
+/* UPLOAD: the document and the address; a terminal sends no body, so the
+   request then fails (uploadopen()). */
+bool getupload(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr) {
+    prompt(taskptr, "document=> ");
+    if (!(getisa(taskptr, docisaptr) && documentarg(docisaptr)))
+        return (FALSE);
+    prompt(taskptr, "address=> ");
+    return (getvsa(taskptr, vsaptr) && vpositionarg(vsaptr));
+}
+
 bool getimport(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetext *nameptr) {
     prompt(taskptr, "document=> ");
     if (!(getisa(taskptr, docisaptr) && documentarg(docisaptr)))

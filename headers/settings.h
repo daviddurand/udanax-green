@@ -61,6 +61,7 @@ extern char statsfilename[STATSFILENAMEMAX]; /* stats.file: "" = no stats (stats
 #define IMPORTDIRECTORYMAX 1024
 extern char importdirectory[IMPORTDIRECTORYMAX]; /* import.directory: "" = no imports by FEBE */
 extern long long importappendmax; /* import.append_max: smaller imports are appended */
+extern long long uploadmax;       /* upload.max: bytes; 0 = uploads refused */
 extern bool testimportcopy;       /* test.import_copy: copy, never clone, an import */
 extern int testimportfault;       /* test.import_fault: fail an import (1 open, 2 read, 3 store) */
 extern long long logcheckpointrequests; /* log.checkpoint_requests (reqlog.c) */

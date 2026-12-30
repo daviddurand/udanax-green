@@ -99,6 +99,11 @@ static const struct requestinfo {
     [IMPORTDOCUMENT] = {"IMPORTDOCUMENT",
                         "create a document in the account holding a file of the import directory",
                         TRUE},
+    [UPLOAD] = {"UPLOAD", "insert the text sent after the request into a document at a V-address",
+                TRUE},
+    [UPLOADDOCUMENT] = {"UPLOADDOCUMENT",
+                        "create a document in the account holding the text sent after the request",
+                        TRUE},
 };
 
 /* The name of a request, for messages. */
@@ -138,6 +143,8 @@ void init(bool safe) {
     requestfns[INSERT] = insert;
     requestfns[IMPORT] = import;
     requestfns[IMPORTDOCUMENT] = importdocument;
+    requestfns[UPLOAD] = upload;
+    requestfns[UPLOADDOCUMENT] = uploaddocument;
     /* Fixed: COPY was missing (in the original too), so copy() was never
        called and a COPY request got nullfun()'s "?". */
     requestfns[COPY] = copy;

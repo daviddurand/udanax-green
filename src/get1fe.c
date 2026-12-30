@@ -32,6 +32,12 @@ bool getimport(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetext 
             argument("file") && gettext(taskptr, nameptr));
 }
 
+/* UPLOAD: the document and the V-address (the text is the body) */
+bool getupload(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr) {
+    return (argument("document") && getisa(taskptr, docisaptr) && documentarg(docisaptr) &&
+            argument("V-address") && gettumbler(taskptr, vsaptr) && vpositionarg(vsaptr));
+}
+
 /* IMPORTDOCUMENT: the file's name, a text item */
 bool getimportdocument(typetask *taskptr, typetext *nameptr) {
     return (argument("file") && gettext(taskptr, nameptr));

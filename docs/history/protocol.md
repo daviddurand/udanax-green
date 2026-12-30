@@ -318,3 +318,19 @@ changes in `docs/design/protocol-2.md`.
   (a second SIGINT, or SIGTERM, stops at once, dropping requests partly
   sent) -- under TODO 52 SIGINT and SIGTERM had both stopped at once
   between requests, a half-sent request being read to its end first.
+* **Uploads held in memory** (2026-12-30, TODO 61).  A client could send
+  text only inside a request, so at most `MAXREQUESTSIZE` (10 MiB) at a
+  time, the whole request held in memory; larger content had to be put
+  in the import directory by other means and imported.  The design (then
+  `docs/design/protocol-2.md` section 8 and `docs/design/large-data.md`
+  section 4): stream a large frame's body into a segment file as it
+  arrives, then one granfilade, POOM and spanfilade entry as for an
+  import, logged by stream address.  Decided with the user while building
+  it: the frame `LENGTH/SIZE:` with a body after the request, and the
+  requests UPLOAD and UPLOADDOCUMENT mirroring IMPORT and IMPORTDOCUMENT
+  (rather than the size as an argument, or an oversized frame, which
+  would have tied the frame reader to the requests' grammar); the body
+  staged in a file of its own and renamed into place, rather than
+  written into a segment reserved for it; `upload.max` (64 GiB), a body
+  over it read and discarded and the request failed; checkpointed as an
+  import is, logging by stream address left for TODO 64; no checksum.

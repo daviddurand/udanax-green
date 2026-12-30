@@ -272,6 +272,7 @@ typerequest dorequest(typetask *taskptr) {
         fprintf(stderr, "request rejected (%s): %s\n", xu_statusname(code), xu_failmessage());
         reply.bytes = NULL;
         replyfailed(taskptr, &reply, code);
+        uploaddone(taskptr); /* a body it sent is dropped */
         return -1;
     }
     statsrequeststart();
@@ -301,6 +302,7 @@ typerequest dorequest(typetask *taskptr) {
     else
         replyfailed(taskptr, &reply, code);
     unpinorgls(taskptr);
+    uploaddone(taskptr); /* a body the request did not take is dropped */
     reaptobudget();
     reqlogmemory();
     /* Nothing a request uses outlives it (readphasecleanup()); a walk over

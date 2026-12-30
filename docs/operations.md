@@ -100,6 +100,7 @@ The details any request can get, by basic message (*argument* names the argument
   * a request number larger than `XU_INT_MAX`
   * empty
   * no request number
+  * request *N* takes no body
 * 2 `tumbler overflow:`
   * *argument*: a relative address of more than `NPLACES` digits
   * *argument*: a relative address of more than `NPLACES` digits with the base
@@ -160,6 +161,8 @@ The details any request can get, by basic message (*argument* names the argument
 | 38 | [CREATENODE_OR_ACCOUNT](#38-createnode_or_account) | create a node or an account |
 | 39 | [IMPORT](#39-import) | insert a file of the import directory into a document at a V-address |
 | 40 | [IMPORTDOCUMENT](#40-importdocument) | create a document in the account holding a file of the import directory |
+| 41 | [UPLOAD](#41-upload) | insert the text sent after the request into a document at a V-address |
+| 42 | [UPLOADDOCUMENT](#42-uploaddocument) | create a document in the account holding the text sent after the request |
 
 xumain's own requests (debugging; over FEBE they are unknown requests, code 6):
 
@@ -663,5 +666,43 @@ Create a document in the account holding a file of the import directory.
 Its own failures (the general ones are under [Errors](#errors)):
 
 * 4: not found: file nosuch -- `> 12:40~t6~nosuch`
+
+### 41 UPLOAD
+
+Insert the text sent after the request into a document at a V-address.
+
+* Arguments: document, V-address; the text is the request's body: the frame is "LENGTH/SIZE:", the request's LENGTH bytes followed by SIZE bytes of text, which may be more than MAXREQUESTSIZE (docs/protocol.md section 1, Uploads).
+* Reply: the number of bytes uploaded.
+* Given: D1 created and open for writing.
+
+```text
+> 23/11:41~0.1.1.0.1.0.1~0.1.1~hello world
+< 6:41~11~
+```
+
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 1: bad argument: an upload without a body ("LENGTH/SIZE:") -- `> 23:41~0.1.1.0.1.0.1~0.1.1~`
+* 1: malformed request: request 11 takes no body -- `> 3/3:11~abc`
+* 3: limit exceeded: an upload of 11 bytes, more than upload.max (4) -- `> 23/11:41~0.1.1.0.1.0.1~0.1.1~hello world`
+* 3: limit exceeded: cannot store the upload: No space left on device -- `> 23/11:41~0.1.1.0.1.0.1~0.1.1~hello world`
+* 5: not permitted: uploads are not enabled (upload.max) -- `> 23/11:41~0.1.1.0.1.0.1~0.1.1~hello world`
+
+### 42 UPLOADDOCUMENT
+
+Create a document in the account holding the text sent after the request.
+
+* Arguments: none; the text is the request's body, as for UPLOAD.
+* Reply: the new document, holding the text from V-position 1.1; the number of bytes uploaded.
+* Given: an empty backend.
+
+```text
+> 3/11:42~hello world
+< 20:42~0.1.1.0.1.0.1~11~
+```
+
+Its own failures (the general ones are under [Errors](#errors)):
+
+* 1: bad argument: an upload without a body ("LENGTH/SIZE:") -- `> 3:42~`
 
 <!-- end generated -->

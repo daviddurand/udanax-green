@@ -1,0 +1,191 @@
+# Streamed uploads (UPLOAD 41, UPLOADDOCUMENT 42): a request's body arrives
+# after the request, framed "LENGTH/SIZE:" (docs/protocol.md section 1,
+# docs/operations.md).  The body streams into enf.seg/upload.N (N the
+# connection's id: 1 for the daemon's first connection) and the request runs
+# once the body is whole.  Format: tests/protocol/README.md.  "A open" logs in
+# as account 1.1.0.1, so D1 is 1.1.0.1.0.1 ("+.0.1~").
+#
+# The request "41~+.0.1~0.1.1~" is 15 bytes long.
+
+# A small upload into an open document and UPLOADDOCUMENT, retrieved whole and
+# in part; both survive a kill.
+session small-uploads both
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A raw 15/11:41~+.0.1~0.1.1~hello\sworld
+    A expect 41~11~
+    A req 14~+.0.1~ 14~0.1.1~1.11~
+    A req 5~1~v~+.0.1~1~0.1.1~1.11~ 5~1~t11~hello\sworld
+    A req 5~1~v~+.0.1~1~0.1.7~1.5~ 5~1~t5~world
+    A raw 3/11:42~second\stext
+    A expect 42~0.1.1.0.1.0.2~11~
+    A req 35~+.0.2~1~1~ 35~0.1.1.0.1.0.2~
+    A req 5~1~v~+.0.2~1~0.1.1~1.11~ 5~1~t11~second\stext
+    A req 5~1~v~+.0.2~1~0.1.8~1.4~ 5~1~t4~text
+    kill
+    restart
+    A open
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 35~+.0.2~1~1~ 35~0.1.1.0.1.0.2~
+    A req 5~1~v~+.0.1~1~0.1.1~1.11~ 5~1~t11~hello\sworld
+    A req 5~1~v~+.0.2~1~0.1.1~1.11~ 5~1~t11~second\stext
+end
+
+# A body larger than import.append_max goes into a segment file of its own
+# (the staging file, renamed): the segment after the first.
+session segment-upload both import.append_max=1000
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A raw 15/4096:41~+.0.1~0.1.1~\{4090*u}abcdef
+    A expect 41~4096~
+    filesize enf.seg/0000000000000002 4096
+    A req 14~+.0.1~ 14~0.1.1~1.4096~
+    A req 5~1~v~+.0.1~1~0.1.4090~1.7~ 5~1~t7~uabcdef
+    A req 5~1~v~+.0.1~1~0.1.1~1.4096~ 5~1~t4096~\{4090*u}abcdef
+    kill
+    restart
+    A open
+    filesize enf.seg/0000000000000002 4096
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.4090~1.7~ 5~1~t7~uabcdef
+    A req 5~1~v~+.0.1~1~0.1.1~1.4096~ 5~1~t4096~\{4090*u}abcdef
+end
+
+# A body of 12 MiB, more than MAXREQUESTSIZE (10 MiB).
+session huge-upload daemon timeout=60
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A raw 15/12582912:41~+.0.1~0.1.1~\{12582909*u}xyz
+    A expect 41~12582912~
+    A req 14~+.0.1~ 14~0.1.1~1.12582912~
+    A req 5~1~v~+.0.1~1~0.1.12582908~1.5~ 5~1~t5~uuxyz
+    A req 5~1~v~+.0.1~1~0.1.1~1.4~ 5~1~t4~uuuu
+end
+
+# An upload, then ordinary changes, then a kill: the upload is in the store
+# (it forced a checkpoint) and the inserts are replayed from the log.
+session log-replay both
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A raw 15/11:41~+.0.1~0.1.1~hello\sworld
+    A expect 41~11~
+    A req 0~+.0.1~0.1.12~1~t4~\s!!! 0~
+    A req 0~+.0.1~0.1.1~1~t3~>>\s 0~
+    kill
+    restart
+    A open
+    errlog requests replayed
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.18~ 5~1~t18~>>\shello\sworld\s!!!
+end
+
+# Other clients are served while a body arrives; the upload completes when
+# the rest comes.
+session served-meanwhile daemon
+    A open
+    B open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A raw 15/11:41~+.0.1~0.1.1~hello
+    B req 11~ 11~0.1.1.0.1.0.2~
+    B req 35~+.0.2~2~1~ 35~0.1.1.0.1.0.2~
+    B raw 3/6:42~second
+    B expect 42~0.1.1.0.1.0.3~6~
+    timeout=1 A silent 0
+    A raw \sworld
+    A expect 41~11~
+    A req 5~1~v~+.0.1~1~0.1.1~1.11~ 5~1~t11~hello\sworld
+end
+
+# A connection that ends in the middle of a body: its staging file goes, the
+# document is as it was, the daemon serves on.
+session disconnect-mid-upload daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t3~old 0~
+    A raw 15/100:41~+.0.1~0.1.1~partial
+    filesize enf.seg/upload.1 >0
+    A close
+    filesize enf.seg/upload.1 -
+    B open
+    B req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    B req 5~1~v~+.0.1~1~0.1.1~1.3~ 5~1~t3~old
+    B req 14~+.0.1~ 14~0.1.1~1.3~
+    alive
+end
+
+# A crash in the middle of a body: the staging file is removed when the store
+# is next opened.
+session crash-mid-upload daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t3~old 0~
+    A raw 15/100:41~+.0.1~0.1.1~partial
+    filesize enf.seg/upload.1 >0
+    kill
+    restart
+    A open
+    filesize enf.seg/upload.1 -
+    errlog removing enf.seg/upload.1: an upload that was never committed
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.3~ 5~1~t3~old
+    A req 14~+.0.1~ 14~0.1.1~1.3~
+end
+
+# A body larger than upload.max is read and discarded; the connection goes on.
+session upload-too-large daemon upload.max=4
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A raw 15/11:41~+.0.1~0.1.1~hello\sworld
+    A expect ?3~limit\sexceeded:\san\supload\sof\s11\sbytes,\smore\sthan\supload.max\s(4)
+    filesize enf.seg/upload.1 -
+    A req 11~ 11~0.1.1.0.1.0.2~
+end
+
+# upload.max=0 refuses uploads.
+session uploads-disabled daemon upload.max=0
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A raw 15/11:41~+.0.1~0.1.1~hello\sworld
+    A expect ?5~not\spermitted:\suploads\sare\snot\senabled\s(upload.max)
+    A raw 3/11:42~hello\sworld
+    A expect ?5~not\spermitted:*
+    A req 11~ 11~0.1.1.0.1.0.2~
+end
+
+# Other failures: a body with a request that takes none, an upload without a
+# body, an upload into a document not open for writing.  The connection
+# stays usable and no staging file is left.
+session upload-failures daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A raw 3/3:11~abc
+    A expect ?1~malformed\srequest:\srequest\s11\stakes\sno\sbody
+    A req 11~ 11~0.1.1.0.1.0.2~
+    A req 41~+.0.1~0.1.1~ ?1~bad\sargument:\san\supload\swithout\sa\sbody*
+    A req 42~ ?1~bad\sargument:\san\supload\swithout\sa\sbody*
+    A raw 15/5:41~+.0.1~0.1.1~hello
+    A expect ?5~not\spermitted:*
+    filesize enf.seg/upload.1 -
+    A req 11~ 11~0.1.1.0.1.0.3~
+end
+
+# An upload frame and an ordinary request in one write: both are answered, in
+# order.
+session upload-pipelined daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A raw 15/5:41~+.0.1~0.1.1~hello3:11~
+    A expect 41~5~
+    A expect 11~0.1.1.0.1.0.2~
+    A req 14~+.0.1~ 14~0.1.1~1.5~
+end
