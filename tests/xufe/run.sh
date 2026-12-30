@@ -2,11 +2,12 @@
 # tests/xufe/run.sh BUILD_DIR FILE.in -- run a xufe session script against
 # backend and backenddaemon and compare what xufe prints with FILE.out.
 #
-# The script's "# servers: backend|daemon|both" line (default both) says
-# which; a "# options: ..." line gives xufe options (e.g. -r).  Each run
-# is in a fresh temporary directory holding a copy of tests/xufe/files/
-# (for uploads); the daemon listens on a free port and xufe logs in as
-# 1.1.0.1, so the sessions are the same.  xufe's opening
+# The script's "# servers: backend|daemon|socket|both" line (default both:
+# all three) says which; a "# options: ..." line gives xufe options (e.g.
+# -r).  Each run is in a fresh temporary directory holding a copy of
+# tests/xufe/files/ (for uploads); the daemon listens on a free TCP port
+# ("daemon") or only on a Unix-domain socket xu.sock ("socket", xufe -s),
+# and xufe logs in as 1.1.0.1, so the sessions are the same.  xufe's opening
 # lines (up to "xufe: help lists the requests", which differ by server)
 # are not compared.  Exit status 0 if every run matched, 2 if not.
 build=$1
@@ -18,7 +19,7 @@ name=$(basename "$in")
 servers=$(sed -n 's/^# servers: *//p' "$in")
 options=$(sed -n 's/^# options: *//p' "$in")
 [ -n "$servers" ] || servers=both
-[ "$servers" = both ] && servers="backend daemon"
+[ "$servers" = both ] && servers="backend daemon socket"
 status=0
 
 freeport() {
@@ -26,9 +27,16 @@ freeport() {
         'print IO::Socket::INET->new(Listen => 1, LocalAddr => "127.0.0.1", LocalPort => 0)->sockport'
 }
 
-listening() {
-    perl -MIO::Socket::INET -e \
-        'exit !IO::Socket::INET->new(PeerAddr => "127.0.0.1", PeerPort => $ARGV[0])' "$1"
+# Wait until the daemon PID says it accepts connections (in backenderror,
+# in the current directory), or has ended.
+waitaccepting() {
+    i=0
+    while [ $i -lt 150 ] && kill -0 "$1" 2>/dev/null; do
+        grep -q "accepting connections" backenderror 2>/dev/null && return 0
+        sleep 0.1
+        i=$((i + 1))
+    done
+    return 1
 }
 
 for server in $servers; do
@@ -38,18 +46,26 @@ for server in $servers; do
     if [ "$server" = backend ]; then
         "$build/xufe" $options <"$here/$name" >got 2>&1
         st=$?
+    elif [ "$server" = socket ]; then
+        "$build/backenddaemon" -o daemon.bind= -o daemon.socket=xu.sock &
+        pid=$!
+        waitaccepting $pid || {
+            echo "$name (socket): FAIL: the daemon does not start"
+            kill $pid 2>/dev/null
+            exit 2
+        }
+        "$build/xufe" $options -s xu.sock -a 1.1.0.1 <"$here/$name" >got 2>&1
+        st=$?
+        kill $pid
+        wait $pid
     else
         tries=0
         while :; do
             port=$(freeport)
             "$build/backenddaemon" -o daemon.port="$port" &
             pid=$!
-            i=0
-            while [ $i -lt 100 ] && kill -0 $pid 2>/dev/null && ! listening "$port"; do
-                sleep 0.1
-                i=$((i + 1))
-            done
-            kill -0 $pid 2>/dev/null && break
+            waitaccepting $pid && break
+            kill -0 $pid 2>/dev/null && kill $pid # did not start in time
             tries=$((tries + 1)) # the port was taken: another
             if [ $tries -ge 5 ]; then
                 echo "$name (daemon): FAIL: the daemon does not start"

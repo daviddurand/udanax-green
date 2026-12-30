@@ -1,0 +1,158 @@
+# Who can reach the daemon (TODO 53): the TCP address it binds (daemon.bind),
+# the optional Unix-domain socket (daemon.socket, daemon.socket_mode), and the
+# refusals at start (format: tests/protocol/README.md; the settings:
+# docs/protocol.md).  "via tcp [ADDR|external]" and "via socket" say how
+# the following open, connect and refused steps reach the daemon.
+#
+# What is not tested: that another user is kept out by the socket's
+# permissions, or the TCP port by the address.  That needs a second user
+# (root to switch to one) or a second machine; here the permission bits of the
+# socket file are checked (socketfile) and the addresses refused are those of
+# this machine.
+#
+# Where a session cannot run, it is reported SKIP, not FAIL: "via tcp
+# external" skips the rest of the session on a machine with no non-loopback
+# IPv4 address, and needs=ipv6 skips a session on a machine that cannot bind
+# ::1 (Docker often has no IPv6).
+
+# The default: TCP on 127.0.0.1 only.
+session default-loopback daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t5~hello 0~
+    A req 5~1~v~+.0.1~1~0.1.1~1.5~ 5~1~t5~hello
+end
+
+# A non-loopback address of this machine (one that another host could use)
+# is refused: the daemon listens on the loopback address only.
+session default-refuses-external daemon
+    via tcp external
+    refused
+end
+
+# Refusal over ::1 is a pass also on a machine with no IPv6 (the connection
+# fails for lack of an address, which is a refusal too), so on such a machine
+# this shows nothing; the session that does is bind-ipv6 below, where ::1
+# is accepted and 127.0.0.1 refused.
+session default-refuses-ipv6-loopback daemon
+    via tcp ::1
+    refused
+end
+
+# daemon.bind=0.0.0.0: every interface, so the machine's own address works.
+session bind-any daemon daemon.bind=0.0.0.0
+    via tcp external
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 16~ 16~
+    A eof
+    via tcp 127.0.0.1
+    B open
+    B req 11~ 11~0.1.1.0.1.0.2~
+end
+
+# daemon.bind=::1: IPv6 loopback only (an IPv6 bind is IPv6 only).
+session bind-ipv6 daemon needs=ipv6 daemon.bind=::1
+    via tcp ::1
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t5~hello 0~
+    A req 5~1~v~+.0.1~1~0.1.1~1.5~ 5~1~t5~hello
+    via tcp 127.0.0.1
+    refused
+end
+
+# A socket and no TCP: requests over the socket, which has mode 0600; TCP
+# is refused; SIGINT stops the daemon and removes the socket file.
+session socket-only daemon daemon.bind= daemon.socket=xu.sock
+    socketfile xu.sock 0600
+    via socket
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t11~hello\sworld 0~
+    A req 5~1~v~+.0.1~1~0.1.3~1.4~ 5~1~t4~llo\s
+    A req 3~+.0.1~3~0.1.1~0.1.7~0.1.12~ 3~
+    A req 5~1~v~+.0.1~1~0.1.1~1.11~ 5~1~t11~worldhello\s
+    via tcp
+    refused
+    via socket
+    signal INT
+    exited
+    socketfile xu.sock -
+    refused
+end
+
+# TCP and the socket at once: each client sees what the other did.
+session tcp-and-socket daemon daemon.socket=xu.sock
+    socketfile xu.sock 0600
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t5~hello 0~
+    A req 36~+.0.1~ 36~
+    via socket
+    B open
+    B req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    B req 5~1~v~+.0.1~1~0.1.1~1.5~ 5~1~t5~hello
+    B req 0~+.0.1~0.1.6~1~t7~,\sworld 0~
+    B req 36~+.0.1~ 36~
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.12~ 5~1~t12~hello,\sworld
+end
+
+# daemon.socket_mode sets the socket's permissions.
+session socket-mode daemon daemon.socket=xu.sock daemon.socket_mode=0660
+    socketfile xu.sock 0660
+    via socket
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+end
+
+# A daemon that was killed leaves its socket file; the next one removes it
+# and listens there, and what was answered before the kill is still there.
+session stale-socket daemon daemon.bind= daemon.socket=xu.sock
+    via socket
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t5~hello 0~
+    kill
+    socketfile xu.sock 0600
+    restart
+    errlog removing the stale socket
+    A open
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.5~ 5~1~t5~hello
+end
+
+# A daemon.socket that is a file but not a socket is not touched: the
+# daemon exits.  (It has made enf.enf by the time it opens its listeners.)
+session socket-is-a-file daemon nostart daemon.socket=enf.enf
+    startfails is not a socket
+end
+
+# A socket that another program listens on is not taken over.
+session socket-in-use daemon nostart daemon.socket=xu.sock
+    listen xu.sock
+    startfails another program listens on it
+end
+
+# The daemon's login of an account that does not exist is refused (code 4)
+# and the connection closed -- over TCP and over the socket.
+session login-no-such-account daemon daemon.socket=xu.sock
+    A connect
+    A handshake
+    A req 34~0.1.1.0.9~ ?4~not\sfound:*
+    A eof
+    via socket
+    B connect
+    B handshake
+    B req 34~0.1.1.0.9~ ?4~not\sfound:*
+    B eof
+    via tcp
+    C open
+    C req 11~ 11~0.1.1.0.1.0.1~
+end

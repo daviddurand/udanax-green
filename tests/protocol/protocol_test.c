@@ -14,13 +14,18 @@
  */
 /* mkdtemp() is POSIX 2008, but macOS hides it under _XOPEN_SOURCE=700. */
 #define _DARWIN_C_SOURCE
+/* getifaddrs()'s flags (IFF_UP, ...) are hidden by glibc under _XOPEN_SOURCE=700. */
+#define _DEFAULT_SOURCE
 #include "febeclient.h"
 
 #include <assert.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <arpa/inet.h>
+#include <ifaddrs.h>
 #include <limits.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -30,6 +35,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -70,6 +76,8 @@ typedef struct {
     bool servers[2]; /* backend, daemon */
     int timeout_ms;  /* for each read and write */
     int fds;         /* extra descriptors the daemon inherits */
+    bool nostart;    /* the daemon is not started with the session */
+    bool needsipv6;  /* needs=ipv6: skipped where ::1 cannot be bound */
     char *settings[MAXSETTINGS];
     int nsettings;
     int first, count; /* its steps */
@@ -146,15 +154,16 @@ typedef struct {
 } opinfo;
 
 static const opinfo ops[] = {
-    {"open", 0, 1, true},    {"connect", 0, 0, true},   {"handshake", 0, 0, true},
-    {"send", 1, 1, true},    {"expect", 1, 1, true},    {"req", 2, 2, true},
-    {"raw", 1, 1, true},     {"read", 1, 1, true},      {"silent", 1, 1, true},
-    {"eof", 0, 0, true},     {"close", 0, 0, true},     {"exit", 0, 1, true},
-    {"pause", 1, 1, false},  {"kill", 0, 0, false},     {"restart", 0, 1, false},
-    {"alive", 0, 0, false},  {"filesize", 2, 2, false}, {"errlog", 1, MAXTOK, false},
-    {"signal", 1, 1, false}, {"exited", 0, 1, false},   {"suspended", 0, 0, false},
-    {"step", 1, 1, false},   {"probe", 1, 1, false},    {"refused", 0, 0, true},
-    {"stats", 2, 2, false},
+    {"open", 0, 1, true},    {"connect", 0, 0, true},     {"handshake", 0, 0, true},
+    {"send", 1, 1, true},    {"expect", 1, 1, true},      {"req", 2, 2, true},
+    {"raw", 1, 1, true},     {"read", 1, 1, true},        {"silent", 1, 1, true},
+    {"eof", 0, 0, true},     {"close", 0, 0, true},       {"exit", 0, 1, true},
+    {"pause", 1, 1, false},  {"kill", 0, 0, false},       {"restart", 0, 1, false},
+    {"alive", 0, 0, false},  {"filesize", 2, 2, false},   {"errlog", 1, MAXTOK, false},
+    {"signal", 1, 1, false}, {"exited", 0, 1, false},     {"suspended", 0, 0, false},
+    {"step", 1, 1, false},   {"probe", 1, 1, false},      {"refused", 0, 0, true},
+    {"stats", 2, 2, false},  {"via", 1, 2, false},        {"startfails", 1, MAXTOK, false},
+    {"listen", 1, 1, false}, {"socketfile", 2, 2, false},
 };
 
 static const opinfo *findop(const char *name) {
@@ -182,6 +191,7 @@ static void parseheader(session *se, char **tok, int ntok, int line) {
     se->servers[0] = se->servers[1] = false;
     se->timeout_ms = 10000;
     se->fds = 0;
+    se->nostart = se->needsipv6 = false;
     se->nsettings = 0;
     if (ntok < 3) {
         dataerror(line, "expected \"%s NAME backend|daemon|both [OPTION]...\"", tok[0]);
@@ -204,6 +214,10 @@ static void parseheader(session *se, char **tok, int ntok, int line) {
             if (se->fds < 1 || se->fds > 200)
                 dataerror(line, "bad %s", tok[t]);
         }
+        else if (!strcmp(tok[t], "nostart"))
+            se->nostart = true;
+        else if (!strcmp(tok[t], "needs=ipv6"))
+            se->needsipv6 = true;
         else if (strchr(tok[t], '=') && strchr(tok[t], '.') && se->nsettings < MAXSETTINGS)
             se->settings[se->nsettings++] = xstrdup(tok[t]);
         else
@@ -478,6 +492,10 @@ typedef struct {
     char dir[PATH_MAX];
     pid_t dpid; /* the daemon, or -1 */
     int port;
+    bool viaunix;     /* "via socket": clients connect to daemon.socket */
+    char viaaddr[64]; /* "via tcp ADDR": the address they connect to */
+    int listenfd;     /* a socket the driver listens on ("listen"), or -1 */
+    bool skiprest;    /* the step asks for the rest of the session to be skipped */
     febeconn conn[MAXCLIENTS];
     bool used[MAXCLIENTS];
     int tmo;        /* the current step's time limit, ms */
@@ -598,6 +616,48 @@ static char **argvfor(const run *r, const char *prog, int port) {
     return argv;
 }
 
+/* Fork and exec the daemon in the run's directory, on PORT; its pid or -1.
+   Its stderr goes to a fresh backenderror. */
+static pid_t spawndaemon(run *r, int port) {
+    char **argv = argvfor(r, "backenddaemon", port);
+    pid_t pid;
+
+    unlink("backenderror");
+    pid = fork();
+    if (pid < 0) {
+        failmsg(r, "fork: %s", strerror(errno));
+        return -1;
+    }
+    if (pid == 0) {
+        int i, null = open("/dev/null", O_RDWR);
+
+        /* A session that sends signals gives the daemon a process group
+           of its own: where the test's group is orphaned (in a container,
+           under a service manager) the kernel drops SIGTSTP and the
+           other stop signals sent to a process in an orphaned group. */
+        for (i = 0; i < r->se->count; ++i) {
+            if (!strcmp(steps[r->se->first + i].op, "signal")) {
+                setpgid(0, 0);
+                break;
+            }
+        }
+        if (null >= 0) {
+            dup2(null, 0);
+            dup2(null, 1);
+            dup2(null, 2); /* usage errors; backenderror has the rest */
+            if (null > 2)
+                close(null);
+        }
+        /* fds=N: descriptors the daemon inherits, so that its own get
+           numbers above N */
+        for (i = 0; i < r->se->fds; ++i)
+            (void)open("/dev/null", O_RDONLY);
+        execv(argv[0], argv);
+        _exit(127);
+    }
+    return pid;
+}
+
 /* Start the daemon in the run's directory and wait until it listens: on
    PORT, or (PORT 0) on a free one, trying the next if another program takes
    it first. */
@@ -606,46 +666,14 @@ static bool startdaemon(run *r, int sameport) {
 
     for (tries = 0; tries < (sameport ? 1 : 20); ++tries) {
         int port = sameport ? sameport : freeport(), waited;
-        char **argv = argvfor(r, "backenddaemon", port);
         pid_t pid;
 
         if (port < 0) {
             failmsg(r, "no free port: %s", strerror(errno));
             return false;
         }
-        unlink("backenderror");
-        pid = fork();
-        if (pid < 0) {
-            failmsg(r, "fork: %s", strerror(errno));
+        if ((pid = spawndaemon(r, port)) < 0)
             return false;
-        }
-        if (pid == 0) {
-            int i, null = open("/dev/null", O_RDWR);
-
-            /* A session that sends signals gives the daemon a process group
-               of its own: where the test's group is orphaned (in a container,
-               under a service manager) the kernel drops SIGTSTP and the
-               other stop signals sent to a process in an orphaned group. */
-            for (i = 0; i < r->se->count; ++i) {
-                if (!strcmp(steps[r->se->first + i].op, "signal")) {
-                    setpgid(0, 0);
-                    break;
-                }
-            }
-            if (null >= 0) {
-                dup2(null, 0);
-                dup2(null, 1);
-                dup2(null, 2); /* usage errors; backenderror has the rest */
-                if (null > 2)
-                    close(null);
-            }
-            /* fds=N: descriptors the daemon inherits, so that its own get
-               numbers above N */
-            for (i = 0; i < r->se->fds; ++i)
-                (void)open("/dev/null", O_RDONLY);
-            execv(argv[0], argv);
-            _exit(127);
-        }
         for (waited = 0; waited < START_MS; waited += 10) {
             if (fileholds("backenderror", "accepting connections")) {
                 r->dpid = pid;
@@ -697,6 +725,63 @@ static void closeall(run *r) {
     }
 }
 
+/* Connect C to the daemon the way the session says: "via tcp ADDR" (the
+   default, 127.0.0.1) or "via socket" (the session's daemon.socket). */
+static int connectvia(run *r, febeconn *c) {
+    if (r->viaunix) {
+        const char *path = NULL;
+        int i;
+
+        for (i = 0; i < r->se->nsettings; ++i)
+            if (!strncmp(r->se->settings[i], "daemon.socket=", 14))
+                path = r->se->settings[i] + 14;
+        if (path == NULL || !*path) {
+            failmsg(r, "via socket: the session has no daemon.socket= option");
+            return FEBE_ERROR;
+        }
+        return febe_connect_unix(c, path, r->tmo);
+    }
+    return febe_connect(c, r->viaaddr, r->port, r->tmo);
+}
+
+/* A non-loopback IPv4 address of this machine, as text in OUT; false if
+   there is none. */
+static bool externaladdr(char *out, size_t size) {
+    struct ifaddrs *list, *a;
+    bool found = false;
+
+    if (getifaddrs(&list) < 0)
+        return false;
+    for (a = list; a && !found; a = a->ifa_next) {
+        const struct sockaddr_in *sa = (const struct sockaddr_in *)(const void *)a->ifa_addr;
+
+        if (a->ifa_addr == NULL || a->ifa_addr->sa_family != AF_INET || !(a->ifa_flags & IFF_UP) ||
+            (a->ifa_flags & IFF_LOOPBACK))
+            continue;
+        if ((ntohl(sa->sin_addr.s_addr) >> 24) == 127 || sa->sin_addr.s_addr == 0)
+            continue;
+        found = inet_ntop(AF_INET, &sa->sin_addr, out, (socklen_t)size) != NULL;
+    }
+    freeifaddrs(list);
+    return found;
+}
+
+/* Can this machine bind the IPv6 loopback address? (Docker often has none.) */
+static bool ipv6loopback(void) {
+    struct sockaddr_in6 sa;
+    int s = socket(AF_INET6, SOCK_STREAM, 0);
+    bool ok;
+
+    if (s < 0)
+        return false;
+    memset(&sa, 0, sizeof(sa));
+    sa.sin6_family = AF_INET6;
+    sa.sin6_addr = in6addr_loopback;
+    ok = bind(s, (struct sockaddr *)&sa, sizeof(sa)) == 0;
+    close(s);
+    return ok;
+}
+
 /* Connect client CL (or start its backend). */
 static bool connectclient(run *r, int cl) {
     int rc;
@@ -712,7 +797,7 @@ static bool connectclient(run *r, int cl) {
         r->conn[cl].pid = -1;
     }
     if (r->daemon)
-        rc = febe_connect(&r->conn[cl], "127.0.0.1", r->port, r->tmo);
+        rc = connectvia(r, &r->conn[cl]);
     else
         rc = febe_spawn(&r->conn[cl], argvfor(r, "backend", 0), "stderr.out");
     if (rc < 0) {
@@ -832,7 +917,10 @@ static bool runstep(run *r, const step *s) {
             failmsg(r, "refused: the daemon only");
             return false;
         }
-        rc = febe_connect(&probe, "127.0.0.1", r->port, r->tmo);
+        r->msg[0] = '\0';
+        rc = connectvia(r, &probe);
+        if (r->msg[0]) /* the session is wrong, not the daemon */
+            return false;
         if (rc == FEBE_OK) {
             febe_close(&probe);
             failmsg(r, "the connection was accepted");
@@ -840,6 +928,132 @@ static bool runstep(run *r, const step *s) {
         }
         if (rc != FEBE_ERROR) {
             failmsg(r, "%s", febe_strerror(rc));
+            return false;
+        }
+        return true;
+    }
+    if (!strcmp(op, "via")) {
+        /* how the following open, connect and refused steps reach the
+           daemon: "tcp [ADDR]" (numeric IPv4 or IPv6, default 127.0.0.1;
+           "external": a non-loopback IPv4 address of this machine, and the
+           rest of the session is skipped if there is none) or "socket" */
+        if (!r->daemon) {
+            failmsg(r, "via: the daemon only");
+            return false;
+        }
+        if (!strcmp(s->arg[0], "socket") && s->nargs == 1) {
+            r->viaunix = true;
+            return true;
+        }
+        if (strcmp(s->arg[0], "tcp")) {
+            failmsg(r, "via: tcp [ADDR] or socket");
+            return false;
+        }
+        r->viaunix = false;
+        if (s->nargs == 1)
+            snprintf(r->viaaddr, sizeof(r->viaaddr), "127.0.0.1");
+        else if (!strcmp(s->arg[1], "external")) {
+            if (!externaladdr(r->viaaddr, sizeof(r->viaaddr))) {
+                failmsg(r, "this machine has no non-loopback IPv4 address");
+                r->skiprest = true;
+                return false;
+            }
+        }
+        else if (strlen(s->arg[1]) >= sizeof(r->viaaddr)) {
+            failmsg(r, "via: the address is too long");
+            return false;
+        }
+        else
+            strcpy(r->viaaddr, s->arg[1]);
+        return true;
+    }
+    if (!strcmp(op, "listen")) {
+        /* the driver itself listens on a Unix-domain socket (until the
+           session ends): another program that listens on it */
+        struct sockaddr_un sa;
+
+        if (r->listenfd >= 0 || strlen(s->arg[0]) >= sizeof(sa.sun_path)) {
+            failmsg(r, "listen: already listening, or the path is too long");
+            return false;
+        }
+        memset(&sa, 0, sizeof(sa));
+        sa.sun_family = AF_UNIX;
+        strcpy(sa.sun_path, s->arg[0]);
+        r->listenfd = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (r->listenfd < 0 || bind(r->listenfd, (struct sockaddr *)&sa, sizeof(sa)) < 0 ||
+            listen(r->listenfd, 5) < 0) {
+            failmsg(r, "listen %s: %s", s->arg[0], strerror(errno));
+            return false;
+        }
+        return true;
+    }
+    if (!strcmp(op, "socketfile")) {
+        /* PATH is a socket with permission bits MODE (octal), or (-) does
+           not exist; polled up to the time limit */
+        int waited = 0;
+        bool want = strcmp(s->arg[1], "-") != 0;
+        unsigned long mode = want ? strtoul(s->arg[1], NULL, 8) : 0;
+
+        for (;;) {
+            struct stat st;
+
+            if (lstat(s->arg[0], &st) < 0) {
+                if (!want && errno == ENOENT)
+                    return true;
+                failmsg(r, "%s: %s", s->arg[0], strerror(errno));
+            }
+            else if (!want)
+                failmsg(r, "%s exists", s->arg[0]);
+            else if (!S_ISSOCK(st.st_mode))
+                failmsg(r, "%s is not a socket", s->arg[0]);
+            else if ((unsigned long)(st.st_mode & 0777) == mode)
+                return true;
+            else
+                failmsg(r, "%s has mode %04o", s->arg[0], (unsigned)(st.st_mode & 0777));
+            if (waited >= r->tmo)
+                return false;
+            sleepms(10);
+            waited += 10;
+        }
+    }
+    if (!strcmp(op, "startfails")) {
+        /* start the daemon (not running) with the session's settings: it
+           must exit by itself with status 1 within the time limit, without
+           "accepting connections", and say TEXT */
+        char text[512] = "";
+        int i, st;
+        pid_t pid;
+
+        if (!r->daemon || (r->dpid > 0 && waitpid(r->dpid, NULL, WNOHANG) == 0)) {
+            failmsg(r, "startfails: the daemon is running (or not the daemon)");
+            return false;
+        }
+        for (i = 0; i < s->nargs; ++i) {
+            if (i)
+                strncat(text, " ", sizeof(text) - strlen(text) - 1);
+            strncat(text, s->arg[i], sizeof(text) - strlen(text) - 1);
+        }
+        r->dpid = -1;
+        if ((pid = spawndaemon(r, freeport())) < 0)
+            return false;
+        st = waitfor(pid, r->tmo);
+        if (st < 0) {
+            killwait(pid);
+            failmsg(r, "the daemon did not exit");
+            return false;
+        }
+        if (!WIFEXITED(st) || WEXITSTATUS(st) != 1) {
+            failmsg(r, "the daemon %s %d",
+                    WIFEXITED(st) ? "exited with status" : "was killed by signal",
+                    WIFEXITED(st) ? WEXITSTATUS(st) : WTERMSIG(st));
+            return false;
+        }
+        if (fileholds("backenderror", "accepting connections")) {
+            failmsg(r, "the daemon said \"accepting connections\"");
+            return false;
+        }
+        if (!fileholds("backenderror", text)) {
+            failmsg(r, "backenderror does not say \"%s\"", text);
             return false;
         }
         return true;
@@ -1173,6 +1387,8 @@ static bool begin(run *r, const session *se, bool daemon) {
     r->tmo = se->timeout_ms;
     r->daemon = daemon;
     r->dpid = -1;
+    r->listenfd = -1;
+    snprintf(r->viaaddr, sizeof(r->viaaddr), "127.0.0.1");
     for (int i = 0; i < MAXCLIENTS; ++i)
         r->conn[i].pid = -1;
     snprintf(r->dir, sizeof(r->dir), "%s/xuproto.XXXXXX", tmp && *tmp ? tmp : "/tmp");
@@ -1189,6 +1405,8 @@ static void end(run *r) {
 
     killall(r);
     closeall(r);
+    if (r->listenfd >= 0)
+        close(r->listenfd);
     if (chdir(origdir) < 0)
         perror(origdir);
     if (keep && *keep)
@@ -1264,10 +1482,15 @@ static void outcome(const run *r, int line, const char *xfail, const char *text,
 static void runsession(const session *se, bool daemon) {
     run r;
     int i, stopped = 0;
+    char stopwhy[sizeof(r.msg)] = "";
 
     if (!begin(&r, se, daemon))
         return;
-    if (daemon && !startdaemon(&r, 0)) {
+    if (daemon && se->needsipv6 && !ipv6loopback()) {
+        stopped = se->line;
+        snprintf(stopwhy, sizeof(stopwhy), "this machine cannot bind ::1");
+    }
+    else if (daemon && !se->nostart && !startdaemon(&r, 0)) {
         printf("%s:%d: FAIL (daemon): %s\n    -> %s\n", datafile, se->line, se->text, r.msg);
         ++ncases;
         ++nfail;
@@ -1276,19 +1499,29 @@ static void runsession(const session *se, bool daemon) {
     }
     for (i = se->first; i < se->first + se->count; ++i) {
         const step *s = &steps[i];
-        char why[64];
+        char why[sizeof(r.msg)];
         bool ok;
 
         if (s->skip)
             continue;
         if (stopped) {
-            snprintf(why, sizeof(why), "the session stopped at line %d", stopped);
+            if (stopwhy[0])
+                snprintf(why, sizeof(why), "%s", stopwhy);
+            else
+                snprintf(why, sizeof(why), "the session stopped at line %d", stopped);
             outcome(&r, s->line, s->xfail, s->text, false, true, why);
             continue;
         }
         r.msg[0] = '\0';
         r.tmo = s->timeout_ms ? s->timeout_ms : se->timeout_ms;
         ok = runstep(&r, s);
+        if (!ok && r.skiprest) {
+            /* the machine cannot do what the session needs: SKIP, not FAIL */
+            snprintf(stopwhy, sizeof(stopwhy), "%s", r.msg);
+            outcome(&r, s->line, s->xfail, s->text, false, true, stopwhy);
+            stopped = s->line;
+            continue;
+        }
         outcome(&r, s->line, s->xfail, s->text, ok, false, NULL);
         if (!ok)
             stopped = s->line; /* the connections' state is unknown */
@@ -1548,7 +1781,9 @@ static void checktokens(void) {
                 !strcmp(steps[i].op, "stats") || !strcmp(steps[i].op, "pause") ||
                 !strcmp(steps[i].op, "silent") || !strcmp(steps[i].op, "signal") ||
                 !strcmp(steps[i].op, "exited") || !strcmp(steps[i].op, "open") ||
-                !strcmp(steps[i].op, "exit"))
+                !strcmp(steps[i].op, "exit") || !strcmp(steps[i].op, "via") ||
+                !strcmp(steps[i].op, "startfails") || !strcmp(steps[i].op, "listen") ||
+                !strcmp(steps[i].op, "socketfile"))
                 continue;
             if (!decode(steps[i].arg[a], &b, err, sizeof(err)))
                 dataerror(steps[i].line, "%s", err);
