@@ -4,6 +4,7 @@
 Usage:
   tools/bench.py run [options]        build, run the suite, write JSON results
   tools/bench.py report RESULTS.json  print the results as Markdown tables
+  tools/bench.py concurrent [options] concurrent clients of backenddaemon
 
 Each configuration (block size x crum budget) is a timing build
 (`make DEBUG=none CHECK=none BLOCKSIZE=N`, built on demand) run with
@@ -51,6 +52,34 @@ Options for run:
   --set KEY=VALUE             another backend setting (-o), e.g.
                               memory.crum_low_water=90; repeatable, kept
                               with the results
+
+Concurrent clients (TODO 51, group commit): `concurrent` starts the timing
+build of backenddaemon (with its syncs: no disk.unsafe_nosync) in a fresh
+directory on a free port, with -o stats.file=stats.tsv, once per client
+count.  Each client is a thread with its own TCP connection: handshake,
+login (XACCOUNT 0.1.1.0.1), then it creates --docs documents of its own,
+opens them for writing and gives each 1,600 characters (not timed); then,
+all clients starting together, --requests requests of the edit mix on its
+own documents (inserts, deletes, rearranges, copies between them and
+retrievals of 40 characters, in the proportions of `edit`), each sent when
+the previous reply has come (a closed loop) and timed; every reply is
+checked.  The daemon is then stopped with SIGINT, and the log's records
+and syncs are read from its stats summary (`logged`, `logsyncs`, `syncs`;
+whole run, setup included).  Before group commit the summary has no
+`logsyncs`: the log was synced once per record (reported as n/a).
+  --clients 1,4,16            client counts, one daemon run each
+  --requests N                timed requests per client (default 200)
+  --docs N                    documents per client (default 2, at least 2)
+  --build-dir DIR             build the timing daemon in this source tree
+                              (e.g. a git worktree of master) instead of
+                              this one
+  --daemon PATH               use this backenddaemon binary, unbuilt
+  --label TEXT                name of the build in the results (default:
+                              the source tree's commit)
+  --json OUT                  results (JSON, appended to; default
+                              bench-concurrent.json), printed as a table by
+                              `report OUT`
+  --set KEY=VALUE, --seed N, --word-bits, --keep DIR (as for run)
 """
 import argparse
 import bisect
@@ -58,9 +87,12 @@ import json
 import os
 import random
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -502,6 +534,12 @@ def run_suite(a):
 def report(path):
     with open(path) as f:
         results = json.load(f)
+    conc = [x for x in results if x.get("mode") == "concurrent"]
+    results = [x for x in results if x.get("mode") != "concurrent"]
+    if conc:
+        report_concurrent(conc)
+    if not results:
+        return
     order = {"load": 0, "edit": 1, "read-hot": 2, "read-cold": 3, "links": 4, "long": 5}
     for x in results:
         x.setdefault("settings", "")
@@ -553,6 +591,303 @@ def report(path):
                   for e in ("gran", "span", "poom"))))
 
 
+# ---------------------------------------------------------------------------
+# Concurrent clients of backenddaemon (TODO 51: group commit)
+# ---------------------------------------------------------------------------
+
+def daemon_for(tree, word_bits):
+    """The timing build of backenddaemon in source tree TREE."""
+    subprocess.run(["make", "-s", "-C", tree, "-j8", "DEBUG=none", "CHECK=none",
+                    "WORD_BITS=%d" % word_bits, "BLOCKSIZE=2048"],
+                   check=True, stdout=subprocess.DEVNULL)
+    return os.path.join(tree, "build", "w%d-anative-dnone-cnone" % word_bits, "backenddaemon")
+
+
+def tree_label(tree):
+    try:
+        rev = subprocess.run(["git", "-C", tree, "rev-parse", "--short", "HEAD"], check=True,
+                             capture_output=True, text=True).stdout.strip()
+        branch = subprocess.run(["git", "-C", tree, "rev-parse", "--abbrev-ref", "HEAD"],
+                                check=True, capture_output=True, text=True).stdout.strip()
+        dirty = subprocess.run(["git", "-C", tree, "status", "--porcelain", "--untracked-files=no"],
+                               check=True, capture_output=True, text=True).stdout.strip()
+        return "%s %s%s" % (branch, rev, "+changes" if dirty else "")
+    except (OSError, subprocess.CalledProcessError):
+        return tree
+
+
+class Conn:
+    """A FEBE connection to the daemon: framed requests, replies read by
+    their length, each checked."""
+
+    def __init__(self, port):
+        self.sock = socket.create_connection(("127.0.0.1", port), timeout=60)
+        self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.buf = bytearray()
+        self.sock.sendall(b"\nP2~")
+        if self.read(4) != b"\nP2~":
+            raise RuntimeError("bad handshake answer")
+
+    def read(self, n):
+        while len(self.buf) < n:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise RuntimeError("connection closed by the daemon")
+            self.buf += chunk
+        out = bytes(self.buf[:n])
+        del self.buf[:n]
+        return out
+
+    def frame(self):
+        while True:
+            colon = self.buf.find(b":")
+            if colon >= 0:
+                break
+            if len(self.buf) > 32:
+                raise RuntimeError("bad frame: %r" % bytes(self.buf[:32]))
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise RuntimeError("connection closed by the daemon")
+            self.buf += chunk
+        head = bytes(self.buf[:colon])
+        if not head.isdigit():
+            raise RuntimeError("bad frame: %r" % head)
+        del self.buf[:colon + 1]
+        return self.read(int(head))
+
+    def req(self, r):
+        """Send request R, return its reply (checked: no failure, and the
+        request's number)."""
+        self.sock.sendall(fr(r).encode())
+        reply = self.frame()
+        num = r[:r.index("~") + 1].encode()
+        if not reply.startswith(num):
+            raise RuntimeError("request %s: reply %s" % (r[:60], reply[:200].decode(errors="replace")))
+        return reply
+
+    def close(self):
+        try:
+            self.req("16~")
+        finally:
+            self.sock.close()
+
+
+def edit_request(rnd, text, docs, lengths):
+    """One request of the edit mix (as edit_session()) on the client's own
+    documents; returns it and whether it changes anything."""
+    i = rnd.randrange(len(docs))
+    doc, L = docs[i], lengths[i]
+    op = rnd.random()
+    if op < 0.50 or L < 200:
+        lengths[i] += 40
+        return "0~%s~0.1.%d~1~t40~%s" % (doc, rnd.randint(1, L + 1), text.get(40)), True
+    if op < 0.70:
+        lengths[i] -= 40
+        return "12~%s~0.1.%d~1.40~" % (doc, rnd.randint(1, L - 40)), True
+    if op < 0.80:
+        a, b, c = sorted(rnd.sample(range(1, L + 1), 3))
+        return "3~%s~3~0.1.%d~0.1.%d~0.1.%d~" % (doc, a, b, c), True
+    if op < 0.85:
+        j = (i + 1 + rnd.randrange(len(docs) - 1)) % len(docs)
+        lengths[i] += 40
+        return "2~%s~0.1.%d~1~%s" % (doc, rnd.randint(1, L + 1),
+                                    vspec(docs[j], rnd.randint(1, lengths[j] - 40), 40)), True
+    return "5~1~%s" % vspec(doc, rnd.randint(1, L - 40), 40), False
+
+
+def concurrent_client(port, k, a, barrier, out):
+    rnd = random.Random(a.seed * 1000003 + k)
+    text = Text(rnd)
+    lat, changing, conn = [], 0, None
+    try:
+        try:
+            conn = Conn(port)
+            if conn.req("34~%s~" % ACCOUNT) != b"34~":
+                raise RuntimeError("login refused")
+            docs, lengths = [], []
+            for _ in range(a.docs):
+                reply = conn.req("11~").decode()
+                doc = reply[3:].rstrip("~")
+                conn.req("35~%s~2~1~" % doc)
+                for pos in (1, CHUNK + 1):
+                    conn.req("0~%s~0.1.%d~1~t%d~%s" % (doc, pos, CHUNK, text.get(CHUNK)))
+                docs.append(doc)
+                lengths.append(2 * CHUNK)
+        finally:
+            barrier.wait()  # (a failed setup still releases the others)
+        for _ in range(a.requests):
+            r, ch = edit_request(rnd, text, docs, lengths)
+            t = time.perf_counter()
+            conn.req(r)
+            lat.append(time.perf_counter() - t)
+            changing += ch
+        conn.close()
+        conn = None
+        out[k] = dict(lat=lat, changing=changing, error=None, end=time.perf_counter())
+    except (OSError, RuntimeError, threading.BrokenBarrierError) as e:
+        out[k] = dict(lat=lat, changing=changing, error="client %d: %s" % (k, e),
+                      end=time.perf_counter())
+        if conn is not None:
+            conn.sock.close()
+
+
+def free_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def readfile(path):
+    try:
+        with open(path, errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def start_daemon(daemon, d, extra):
+    """Start DAEMON in directory D on a free port; return it and the port."""
+    for _ in range(20):
+        port = free_port()
+        args = [daemon, "-o", "daemon.port=%d" % port, "-o", "stats.file=stats.tsv"]
+        for kv in extra:
+            args += ["-o", kv]
+        with open(os.path.join(d, "daemon.stderr"), "w") as errf:  # (before backenderror)
+            proc = subprocess.Popen(args, cwd=d, stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.DEVNULL, stderr=errf)
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if "listening on port" in readfile(os.path.join(d, "backenderror")):
+                return proc, port
+            if proc.poll() is not None:
+                break
+            time.sleep(0.02)
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+            raise RuntimeError("backenddaemon did not start listening in 15 s")
+        err = readfile(os.path.join(d, "daemon.stderr")) + readfile(os.path.join(d, "backenderror"))
+        if "bind()" not in err:
+            raise RuntimeError("backenddaemon exited with %d: %s" % (proc.returncode, err[-500:]))
+    raise RuntimeError("backenddaemon could not bind a port in 20 tries")
+
+
+def run_concurrent_one(daemon, clients, a, work):
+    d = os.path.join(work, "c%d" % clients)
+    shutil.rmtree(d, ignore_errors=True)
+    os.mkdir(d)
+    proc, port = start_daemon(daemon, d, a.set)
+    out = [None] * clients
+    barrier = threading.Barrier(clients + 1, timeout=120)
+    threads = [threading.Thread(target=concurrent_client, args=(port, k, a, barrier, out))
+               for k in range(clients)]
+    errors = []
+    try:
+        for t in threads:
+            t.start()
+        try:
+            barrier.wait()
+        except threading.BrokenBarrierError:
+            errors.append("setup did not finish")
+        t0 = time.perf_counter()
+        for t in threads:
+            t.join()
+        wall = max([o["end"] for o in out if o] or [t0]) - t0
+    finally:
+        if proc.poll() is None:
+            proc.send_signal(signal.SIGINT)
+            try:
+                proc.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+                errors.append("daemon did not stop after SIGINT")
+    errors += [o["error"] for o in out if o and o["error"]]
+    if proc.returncode != 0:
+        errors.append("daemon exit %d: %s" % (proc.returncode,
+                                              readfile(os.path.join(d, "backenderror"))[-300:]))
+    if a.keep:
+        k = os.path.join(a.keep, "concurrent-c%d" % clients)
+        shutil.rmtree(k, ignore_errors=True)
+        shutil.copytree(d, k)
+    try:
+        _, rows, sm = parse_stats(os.path.join(d, "stats.tsv"))
+    except OSError as e:
+        rows, sm = [], {}
+        errors.append("no stats: %s" % e)
+    lat = sorted(x for o in out if o for x in o["lat"])
+    n = len(lat)
+    logged = int(sm.get("logged", 0))
+    logsyncs = int(sm["logsyncs"]) if "logsyncs" in sm else None
+    return dict(
+        mode="concurrent", label=a.label, clients=clients, requests_per_client=a.requests,
+        docs=a.docs, seed=a.seed, settings=" ".join(a.set), error="; ".join(errors) or None,
+        requests=n, timed_changing=sum(o["changing"] for o in out if o),
+        wall_s=wall, req_per_s=(n / wall) if wall > 0 else 0,
+        daemon_requests=int(sm.get("requests", len(rows))), logged=logged, logsyncs=logsyncs,
+        syncs=int(sm.get("syncs", 0)), checkpoints=int(sm.get("checkpoints", 0)),
+        logsyncs_per_logged=(logsyncs / logged) if logsyncs is not None and logged else None,
+        p50_ms=lat[n // 2] * 1e3 if n else 0, p99_ms=lat[n * 99 // 100] * 1e3 if n else 0,
+        max_ms=lat[-1] * 1e3 if n else 0, mean_ms=sum(lat) / n * 1e3 if n else 0,
+        cpu_s=float(sm.get("user_s", 0)) + float(sm.get("sys_s", 0)))
+
+
+def run_concurrent(a):
+    if a.daemon:
+        daemon = os.path.abspath(a.daemon)
+        if not os.access(daemon, os.X_OK):
+            sys.exit("%s: not an executable" % daemon)
+        label = a.label or daemon
+    else:
+        tree = os.path.abspath(a.build_dir or ROOT)
+        daemon = daemon_for(tree, a.word_bits)
+        label = a.label or tree_label(tree)
+    a.label = label
+    results = []
+    if os.path.exists(a.json):
+        with open(a.json) as f:
+            results = json.load(f)
+    work = tempfile.mkdtemp(prefix="xubench.")
+    try:
+        for clients in a.clients:
+            try:
+                s = run_concurrent_one(daemon, clients, a, work)
+            except RuntimeError as e:
+                sys.exit("%s: %s" % (daemon, e))
+            results = [x for x in results if not (
+                x.get("mode") == "concurrent" and x["label"] == label and x["clients"] == clients
+                and x["requests_per_client"] == a.requests and x["docs"] == a.docs
+                and x["settings"] == s["settings"])]
+            results.append(s)
+            with open(a.json, "w") as f:
+                json.dump(results, f, indent=1)
+            print("%s  %3d clients  %6d req  %6.2f s  %8.1f req/s  logged %6d  log syncs %6s  "
+                  "syncs/change %5s  p50 %6.2f ms  p99 %7.2f ms%s"
+                  % (label, clients, s["requests"], s["wall_s"], s["req_per_s"], s["logged"],
+                     "n/a" if s["logsyncs"] is None else s["logsyncs"],
+                     "n/a" if s["logsyncs_per_logged"] is None else "%.3f" % s["logsyncs_per_logged"],
+                     s["p50_ms"], s["p99_ms"], "  ERROR " + s["error"] if s["error"] else ""),
+                  flush=True)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def report_concurrent(results):
+    print("\nConcurrent clients of backenddaemon (with the syncs; log records and syncs "
+          "over the whole run, setup included):\n")
+    print("| build | settings | clients | requests | wall s | requests/s | changing (logged) "
+          "| log syncs | log syncs/change | all syncs | p50 ms | p99 ms | max ms |")
+    print("|" + "---|" * 13)
+    results.sort(key=lambda x: (x["settings"], x["label"], x["requests_per_client"], x["clients"]))
+    for x in results:
+        print("| %s | %s | %d | %d | %.2f | %.1f | %d | %s | %s | %d | %.2f | %.2f | %.2f |%s" % (
+            x["label"], x["settings"], x["clients"], x["requests"], x["wall_s"], x["req_per_s"],
+            x["logged"], "n/a" if x["logsyncs"] is None else "%d" % x["logsyncs"],
+            "n/a" if x["logsyncs_per_logged"] is None else "%.3f" % x["logsyncs_per_logged"],
+            x["syncs"], x["p50_ms"], x["p99_ms"], x["max_ms"],
+            " ERROR: %s" % x["error"][:80] if x["error"] else ""))
+
+
 def histtext(h):
     return " ".join("%s:%d" % (k, h[k]) for k in sorted(h, key=int)) if h else "--"
 
@@ -590,7 +925,7 @@ def report_layout(results):
 
 def main():
     ap = argparse.ArgumentParser(usage=__doc__)
-    ap.add_argument("cmd", choices=["run", "report"])
+    ap.add_argument("cmd", choices=["run", "report", "concurrent"])
     ap.add_argument("results", nargs="?")
     ap.add_argument("--sizes", default="small,medium,long")
     ap.add_argument("--budgets", default="3,16,64,256")
@@ -603,9 +938,25 @@ def main():
     ap.add_argument("--out", default="bench-results.json")
     ap.add_argument("--keep")
     ap.add_argument("--set", action="append", default=[])
+    ap.add_argument("--clients", default="1,4,16")
+    ap.add_argument("--requests", type=int, default=200)
+    ap.add_argument("--docs", type=int, default=2)
+    ap.add_argument("--build-dir")
+    ap.add_argument("--daemon")
+    ap.add_argument("--label")
+    ap.add_argument("--json", default="bench-concurrent.json")
     a = ap.parse_args()
     if a.cmd == "report":
         report(a.results or a.out)
+        return
+    if a.cmd == "concurrent":
+        a.clients = [int(x) for x in a.clients.split(",")]
+        if a.docs < 2 or a.requests < 1 or min(a.clients) < 1:
+            sys.exit("--docs must be at least 2, --requests and --clients at least 1")
+        if any("unsafe_nosync" in kv for kv in a.set):
+            sys.exit("concurrent measures the syncs: no disk.unsafe_nosync")
+        a.json = os.path.abspath(a.json)
+        run_concurrent(a)
         return
     a.sizes = a.sizes.split(",")
     for s in a.sizes:
