@@ -97,7 +97,7 @@ void import(typetask *taskptr) {
         if (!doimport(taskptr, &docisa, &vsa, size, &length))
             failed(IMPORT);
         importdone();
-        putimport(taskptr, length);
+        putimport(taskptr, IMPORT, length);
     }
 }
 
@@ -116,8 +116,43 @@ void importdocument(typetask *taskptr) {
         if (!doimportdocument(taskptr, size, &newdocisa, &length))
             failed(IMPORTDOCUMENT);
         importdone();
-        putimportdocument(taskptr, &newdocisa, length);
+        putimportdocument(taskptr, IMPORTDOCUMENT, &newdocisa, length);
     }
+}
+
+/* UPLOAD and UPLOADDOCUMENT (TODO 61): as IMPORT and IMPORTDOCUMENT, the
+   file being the request's body, which has arrived in a staging file
+   (uploadopen(), import.c). */
+void upload(typetask *taskptr) {
+    typeisa docisa, vsa;
+    int64_t size;
+    INT length;
+
+    xu_readphase();          /* until the bytes are committed (importtextgr()) */
+    reqlogforcecheckpoint(); /* its body is not in the request (reqlog.c) */
+    if (!getupload(taskptr, &docisa, &vsa))
+        malformed();
+    else {
+        size = uploadopen(taskptr);
+        if (!doimport(taskptr, &docisa, &vsa, size, &length))
+            failed(UPLOAD);
+        importdone();
+        putimport(taskptr, UPLOAD, length);
+    }
+}
+
+void uploaddocument(typetask *taskptr) {
+    typeisa newdocisa;
+    int64_t size;
+    INT length;
+
+    xu_readphase();          /* until the new address is known (createorglgr()) */
+    reqlogforcecheckpoint(); /* its body is not in the request (reqlog.c) */
+    size = uploadopen(taskptr);
+    if (!doimportdocument(taskptr, size, &newdocisa, &length))
+        failed(UPLOADDOCUMENT);
+    importdone();
+    putimportdocument(taskptr, UPLOADDOCUMENT, &newdocisa, length);
 }
 
 void createlink(typetask *taskptr) {

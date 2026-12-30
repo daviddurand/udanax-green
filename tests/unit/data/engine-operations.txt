@@ -428,3 +428,39 @@ scenario IMPORTDOCUMENT
     # failures
     feberaw 12:40~t6~nosuch 25:?4~not\sfound:\sfile\snosuch
 end
+
+scenario UPLOAD
+    # args: document, V-address; the text is the request's body: the frame
+    #   is "LENGTH/SIZE:", the request's LENGTH bytes followed by SIZE bytes
+    #   of text, which may be more than MAXREQUESTSIZE (docs/protocol.md
+    #   section 1, Uploads)
+    # reply: the number of bytes uploaded
+    # given: D1 created and open for writing
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    # example
+    feberaw 23/11:41~0.1.1.0.1.0.1~0.1.1~hello\sworld 6:41~11~
+    # failures
+    feberaw 23:41~0.1.1.0.1.0.1~0.1.1~ 58:?1~bad\sargument:\san\supload\swithout\sa\sbody\s("LENGTH/SIZE:")
+    feberaw 3/3:11~abc 46:?1~malformed\srequest:\srequest\s11\stakes\sno\sbody
+    set upload.max=4
+    feberaw 23/11:41~0.1.1.0.1.0.1~0.1.1~hello\sworld 66:?3~limit\sexceeded:\san\supload\sof\s11\sbytes,\smore\sthan\supload.max\s(4)
+    set upload.max=0
+    feberaw 23/11:41~0.1.1.0.1.0.1~0.1.1~hello\sworld 54:?5~not\spermitted:\suploads\sare\snot\senabled\s(upload.max)
+    set upload.max=68719476736
+    set test.import_fault=3
+    feberaw 23/11:41~0.1.1.0.1.0.1~0.1.1~hello\sworld 67:?3~limit\sexceeded:\scannot\sstore\sthe\supload:\sNo\sspace\sleft\son\sdevice
+    set test.import_fault=0
+end
+
+scenario UPLOADDOCUMENT
+    # args: none; the text is the request's body, as for UPLOAD
+    # reply: the new document, holding the text from V-position 1.1; the
+    #   number of bytes uploaded
+    # given: an empty backend
+    init
+    # example
+    feberaw 3/11:42~hello\sworld 20:42~0.1.1.0.1.0.1~11~
+    # failures
+    feberaw 3:42~ 58:?1~bad\sargument:\san\supload\swithout\sa\sbody\s("LENGTH/SIZE:")
+end

@@ -221,11 +221,13 @@ void putretrieveendsets(typetask *taskptr, typespecset fromset, typespecset tose
     putitemset(taskptr, (typeitemset)threeset); /* Fixed: printed toset again */
 }
 
-void putimport(typetask *taskptr, INT length) {
+void putimport(typetask *taskptr, INT request, INT length) {
+    (void)request; /* (the FEBE reply's: putfe.c) */
     fprintf(taskptr->outp, "imported %" XU_PRId " bytes\n", length);
 }
 
-void putimportdocument(typetask *taskptr, typeisa *newdocisaptr, INT length) {
+void putimportdocument(typetask *taskptr, INT request, typeisa *newdocisaptr, INT length) {
+    (void)request; /* (the FEBE reply's: putfe.c) */
     fprintf(taskptr->outp, "new document: ");
     putisa(taskptr, newdocisaptr);
     fprintf(taskptr->outp, ", %" XU_PRId " bytes imported\n\n", length);

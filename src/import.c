@@ -30,6 +30,7 @@
 static int importfd = -1;      /* the request's file, open until importdone() */
 static const char *importname; /* its name, for messages */
 static char importnamebuf[IMPORTNAMEMAX + 1];
+static char importstaged[64]; /* an upload's: its staging file (segstagingpath()), else "" */
 
 /* The file cannot be opened or read (errno e). */
 _Noreturn static void importreadfailed(int e) {
@@ -124,7 +125,7 @@ void importcheck(int64_t size, INT room) {
 void importstore(int64_t *length) {
     int e;
 
-    switch (segimport(importfile(), length, &e)) {
+    switch (segimport(importfile(), importstaged[0] ? importstaged : NULL, length, &e)) {
         case SEGIMPORTED:
             return;
         case SEGIMPORTEMPTY:
@@ -155,4 +156,85 @@ void importdone(void) {
     importfd = -1;
     importname = NULL;
     segimportabandon();
+    if (importstaged[0] && unlink(importstaged) != 0 && errno != ENOENT) /* (renamed: gone) */
+        perror(importstaged);
+    importstaged[0] = '\0';
+}
+
+/*
+ * Uploads (TODO 61): UPLOAD and UPLOADDOCUMENT send the text as a body
+ * after the request ("LENGTH/SIZE:", framefeed(), get2fe.c), streamed into
+ * a staging file in the segments' directory as it arrives (in the daemon,
+ * while the other clients are served).  Once the body is whole the request
+ * runs, and imports the staging file as IMPORT imports a file: appended to
+ * the active segment if small, else renamed to be the file of segments of
+ * its own (segimport()).
+ */
+
+/* The frame's body begins: open its staging file -- or, over upload.max
+   (or with uploads off) or if it cannot be made, discard the body as it
+   comes, and fail the request (uploadopen()). */
+void uploadbegin(typetask *taskptr) {
+    assert(taskptr->bodyfd < 0 && taskptr->bodysize > 0);
+    taskptr->bodyfill = 0;
+    taskptr->uploaderr = 0;
+    if (taskptr->bodysize > uploadmax)
+        taskptr->uploaderr = EFBIG;
+    else if ((taskptr->bodyfd = segstagingopen(taskptr->connection)) < 0) {
+        taskptr->uploaderr = errno ? errno : EIO;
+        perror("an upload's staging file");
+    }
+}
+
+/* n more bytes of the body: to the staging file, unless it is discarded. */
+void uploadwrite(typetask *taskptr, const char *buf, size_t n) {
+    if (taskptr->bodyfd >= 0 && !taskptr->uploaderr) {
+        if (testimportfault == 3) /* for the tests: as if the disk were full */
+            taskptr->uploaderr = ENOSPC;
+        else if (!writefully(taskptr->bodyfd, (off_t)taskptr->bodyfill, buf, n))
+            taskptr->uploaderr = errno ? errno : EIO; /* (a full disk) */
+    }
+    taskptr->bodyfill += (int64_t)n; /* n <= what the body has left */
+}
+
+/* The request's body, if it has one (the read phase of UPLOAD and
+   UPLOADDOCUMENT): its staging file becomes the import's file (importfile(),
+   until importdone()).  Returns its length.  Refused without a body (code
+   1), with uploads off (5), over upload.max (3), or if it could not be
+   stored (3). */
+int64_t uploadopen(typetask *taskptr) {
+    int e = taskptr->uploaderr;
+
+    assert(importfd < 0);
+    if (taskptr->bodysize == 0)
+        xu_fail(XU_EINPUT, "bad argument: an upload without a body (\"LENGTH/SIZE:\")");
+    if (e == EFBIG && uploadmax == 0)
+        xu_fail(XU_EDENIED, "not permitted: uploads are not enabled (upload.max)");
+    if (e == EFBIG)
+        xu_fail(XU_ELIMIT, "limit exceeded: an upload of %lld bytes, more than upload.max (%lld)",
+                (long long)taskptr->bodysize, uploadmax);
+    if (e)
+        xu_fail(XU_ELIMIT, "limit exceeded: cannot store the upload: %s", strerror(e));
+    segstagingpath(taskptr->connection, importstaged, sizeof(importstaged));
+    importname = "the upload";
+    importfd = taskptr->bodyfd;
+    taskptr->bodyfd = -1; /* the import's now (importdone() closes it) */
+    return taskptr->bodysize;
+}
+
+/* After a request (or when its connection ends): an upload's body not taken
+   by uploadopen() -- another request sent one, or the upload was refused
+   first -- is dropped with its staging file. */
+void uploaddone(typetask *taskptr) {
+    char path[64];
+
+    if (taskptr->bodyfd >= 0) {
+        close(taskptr->bodyfd);
+        segstagingpath(taskptr->connection, path, sizeof(path));
+        if (unlink(path) != 0)
+            perror(path);
+    }
+    taskptr->bodyfd = -1;
+    taskptr->bodysize = taskptr->bodyfill = 0;
+    taskptr->uploaderr = 0;
 }

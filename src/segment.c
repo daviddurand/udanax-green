@@ -516,6 +516,31 @@ void segnewstore(void) {
 
 /* Remove the segment files the table does not name: made by a request that
    did not commit (a new segment, or an import's own). */
+/* The staging file of the upload arriving on a connection: enf.seg/upload.<id>
+   (no segment file's name, which is 16 hex digits). */
+void segstagingpath(uint32_t connection, char *buf, size_t size) {
+    snprintf(buf, size, "%s/upload.%" PRIu32, SEGDIR, connection);
+}
+
+/* Make the segments' directory, if there is none. */
+static void makesegdir(void) {
+    errno = 0;
+    if (mkdir(SEGDIR, 0777) == 0)
+        dirnew = TRUE;
+    else if (errno != EEXIST)
+        segfail("cannot make the directory", activeseg);
+}
+
+/* Open a new staging file for an upload (segstagingpath()): its descriptor,
+   or -1 (errno). */
+int segstagingopen(uint32_t connection) {
+    char path[64];
+
+    makesegdir();
+    segstagingpath(connection, path, sizeof(path));
+    return open(path, O_RDWR | O_CREAT | O_TRUNC, 0666);
+}
+
 static void removeorphans(void) {
     DIR *d = opendir(SEGDIR);
     struct dirent *e;
@@ -527,6 +552,14 @@ static void removeorphans(void) {
     if (!d)
         return;
     while ((e = readdir(d))) {
+        if (!strncmp(e->d_name, "upload.", 7)) {
+            /* an upload's staging file, left by a crash */
+            snprintf(path, sizeof(path), "%s/%s", SEGDIR, e->d_name);
+            fprintf(stderr, "removing %s: an upload that was never committed\n", path);
+            if (unlink(path) != 0)
+                perror(path);
+            continue;
+        }
         if (strlen(e->d_name) != 16)
             continue; /* not a segment file's name */
         errno = 0;
@@ -827,19 +860,21 @@ static void dropimportfile(void) {
 }
 
 /*
- * segimport(srcfd, &length, &err) -- the read phase of an import: put the
- * first *length (> 0) bytes of the file srcfd into the segment files, past
- * anything a checkpoint names, so that nothing persistent changes: appended
- * to the active segment past its length if there are fewer than
- * import.append_max and they fit there; else cloned, or copied, into a new
- * file for the segments after the active one.  *length becomes the bytes
+ * segimport(srcfd, staged, &length, &err) -- the read phase of an import:
+ * put the first *length (> 0) bytes of the file srcfd into the segment
+ * files, past anything a checkpoint names, so that nothing persistent
+ * changes: appended to the active segment past its length if there are
+ * fewer than import.append_max and they fit there; else cloned, or copied,
+ * into a new file for the segments after the active one -- or, for an
+ * upload (staged, the path of its staging file, segstagingpath(), which
+ * srcfd has open), the staging file renamed to be that file.  *length becomes the bytes
  * there were, if the file has become shorter (a longer one is cut to
  * *length).  Returns SEGIMPORTED, or why not (the bytes undone; *err the
  * errno of a failed read or write).  segimportcommit() or
  * segimportabandon() follows in the same request; a crash in between
  * leaves bytes that opening the store cuts off or removes (segopen()).
  */
-segimportstatus segimport(int srcfd, int64_t *length, int *err) {
+segimportstatus segimport(int srcfd, const char *staged, int64_t *length, int *err) {
     int64_t n = *length, got, k, size;
     bool readfail = FALSE, copy;
     char path[64];
@@ -866,15 +901,19 @@ segimportstatus segimport(int srcfd, int64_t *length, int *err) {
             return SEGIMPORTNONUMBERS;
         imp.first = activeseg + 1;
         segpath(imp.first, path, sizeof(path));
-        errno = 0;
-        if (mkdir(SEGDIR, 0777) == 0)
-            dirnew = TRUE;
-        else if (errno != EEXIST)
-            segfail("cannot make the directory", imp.first);
+        makesegdir();
         if (unlink(path) != 0 && errno != ENOENT) /* (an orphan: no checkpoint names it) */
             segfail("cannot remove", imp.first);
-        segwritehook(); /* the clone or copy */
-        copy = testimportcopy || testimportfault || !clonebytes(srcfd, path);
+        segwritehook(); /* the clone, copy or rename */
+        if (staged) {   /* an upload's staging file becomes the segment file */
+            if (rename(staged, path) != 0) {
+                *err = errno;
+                return SEGIMPORTWRITE;
+            }
+            copy = FALSE;
+        }
+        else
+            copy = testimportcopy || testimportfault || !clonebytes(srcfd, path);
         if (copy) {
             errno = 0;
             if ((fd = open(path, O_RDWR | O_CREAT | O_EXCL, 0666)) < 0) {

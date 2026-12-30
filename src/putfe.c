@@ -203,13 +203,15 @@ void putinsert(typetask *taskptr) {
     putnumber(taskptr->outp, INSERT);
 }
 
-void putimport(typetask *taskptr, INT length) {
-    putnumber(taskptr->outp, IMPORT);
+/* IMPORT's and UPLOAD's reply (request says which) */
+void putimport(typetask *taskptr, INT request, INT length) {
+    putnumber(taskptr->outp, request);
     putnumber(taskptr->outp, length);
 }
 
-void putimportdocument(typetask *taskptr, typeisa *newdocisaptr, INT length) {
-    putnumber(taskptr->outp, IMPORTDOCUMENT);
+/* IMPORTDOCUMENT's and UPLOADDOCUMENT's reply */
+void putimportdocument(typetask *taskptr, INT request, typeisa *newdocisaptr, INT length) {
+    putnumber(taskptr->outp, request);
     putisa(taskptr, newdocisaptr);
     putnumber(taskptr->outp, length);
 }

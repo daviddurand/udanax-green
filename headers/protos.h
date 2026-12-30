@@ -214,6 +214,10 @@ void importcheck(int64_t size, INT room);
 void importstore(int64_t *length);
 int importfile(void);
 void importdone(void);
+void uploadbegin(typetask *taskptr);
+void uploadwrite(typetask *taskptr, const char *buf, size_t n);
+int64_t uploadopen(typetask *taskptr);
+void uploaddone(typetask *taskptr);
 
 void initmagicktricks(void);
 
@@ -223,6 +227,8 @@ void copy(typetask *taskptr);
 void insert(typetask *taskptr);
 void import(typetask *taskptr);
 void importdocument(typetask *taskptr);
+void upload(typetask *taskptr);
+void uploaddocument(typetask *taskptr);
 void createlink(typetask *taskptr);
 void followlink(typetask *taskptr);
 void retrievedocvspanset(typetask *taskptr);
@@ -291,6 +297,7 @@ bool getcopy(typetask *taskptr, typeisa *docisaptr, typeisa *vsaptr, typespecset
 bool getinsert(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetextset *textsetptr);
 bool getimport(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetext *nameptr);
 bool getimportdocument(typetask *taskptr, typetext *nameptr);
+bool getupload(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr);
 bool getcreatelink(typetask *taskptr, typeisa *docisaptr, typespecset *fromspecsetptr,
                    typespecset *tospecsetptr, typespecset *threespecsetptr);
 bool getfollowlink(typetask *taskptr, typeisa *linkisaptr, INT *whichendptr);
@@ -490,8 +497,8 @@ void putfinddocscontaining(typetask *taskptr, typeitemset addressset);
 void putretrieveendsets(typetask *taskptr, typespecset fromset, typespecset toset,
                         typespecset threeset);
 void putinsert(typetask *taskptr);
-void putimport(typetask *taskptr, INT length);
-void putimportdocument(typetask *taskptr, typeisa *newdocisaptr, INT length);
+void putimport(typetask *taskptr, INT request, INT length);
+void putimportdocument(typetask *taskptr, INT request, typeisa *newdocisaptr, INT length);
 void putcopy(typetask *taskptr);
 void putdeletevspan(typetask *taskptr);
 void putrearrange(typetask *taskptr);

@@ -46,7 +46,9 @@ typedef enum {
     SEGIMPORTWRITE,    /* the bytes could not be stored (errno) */
     SEGIMPORTNONUMBERS /* no segment numbers left */
 } segimportstatus;
-segimportstatus segimport(int srcfd, int64_t *length, int *err);
+segimportstatus segimport(int srcfd, const char *staged, int64_t *length, int *err);
+void segstagingpath(uint32_t connection, char *buf, size_t size);
+int segstagingopen(uint32_t connection);
 typestreamaddr segimportcommit(void);
 void segimportabandon(void);
 INT segextentroom(typestreamaddr a);
