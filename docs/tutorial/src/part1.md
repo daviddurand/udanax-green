@@ -69,34 +69,62 @@ comparing I-addresses.  And a link records the I-addresses of the text
 at its ends, not V-positions: editing moves text around in V, but its
 I-addresses never change, so the link follows it.
 
-### The map, and what it must do
+### Managing the invariant space
+
+Begin with I alone.  The store is a growing space of content: new bytes
+are appended, each at the next free I-address, and nothing in it is ever
+changed or removed.  What gets edited is a *sequence* built from that
+content: a text buffer whose positions 1, 2, 3, ... each show one byte of
+the store.  For now there is a single buffer; documents come later.
 
 Content that is typed in one go gets consecutive I-addresses, and it
-usually stays together, so the map is stored as a list of *runs*: "the
-V-positions *v* to *v + n - 1* show the I-addresses *i* to *i + n - 1*".
-(Editors call such a list a piece table.)  The question is how to store
-the list so that these operations stay cheap even for a document of
-millions of runs:
+usually stays together, so the buffer is stored as a list of *runs*: "the
+next *n* positions show the I-addresses *i* to *i + n - 1*".  (Editors
+call such a list a piece table.)  These are the operations, and what each
+does to the runs:
 
-| Operation | What it does to the runs |
+| Operation | What it does |
 |---|---|
-| retrieve V-positions *a* to *b* | find the runs covering them |
-| insert *n* bytes at position *k* | split the run at *k*; every run after *k* moves *n* to the right |
-| delete positions *a* to *b* | split at *a* and *b*; drop the runs between; every run after moves left |
+| insert *n* new bytes at position *k* | store the bytes at the next *n* I-addresses; split the run at *k* and put a run for them there; every run after *k* moves *n* to the right |
+| delete positions *a* to *b* | split at *a* and *b* and drop the runs between (their content stays in the store); every run after moves left |
 | rearrange: swap two adjacent blocks | split at three points; one block moves right, the other left |
-| find content by I-address | which V-positions show I-address *i*? |
+| copy positions *a* to *b* to position *k* | split at *a*, *b* and *k*; put runs showing the *same* I-addresses at *k*; every run after *k* moves right |
+| retrieve positions *a* to *b* | find the runs covering them, then their bytes in the store |
+| find content by I-address | which positions show I-address *i*? |
 
-The obvious structures each fail one of these.  An array of runs sorted by
-V-position makes the lookups a binary search, but an insertion near the
-start has to renumber every run after it.  A linked list makes insertion
-cheap once you are there, but finding position *k* means walking the
-list.  A balanced search tree keyed by V-position finds things in
+Copying is what makes sharing possible.  It copies no content, only runs:
+the copy shows the same I-addresses as the original, so it costs the size
+of the run list rather than the size of the text, and the system can
+always tell that the two show the same content.
+
+The store, for its part, is never rearranged: it is ordered by I-address,
+and only grows at the end.  The buffer is the hard part.  The question is
+how to store its list of runs so that all these operations stay cheap even
+when it holds millions of runs.
+
+The obvious structures each fail one of the operations.  An array of runs
+sorted by position makes the lookups a binary search, but an insertion
+near the start has to renumber every run after it.  A linked list makes
+insertion cheap once you are there, but finding position *k* means walking
+the list.  A balanced search tree keyed by position finds things in
 logarithmic time, but its keys *are* the positions: an insertion changes
 the key of every later run.
 
 An enfilade avoids the renumbering by storing no positions at all.  The
 next two sections build it in two steps: first widths, then
 displacements.
+
+### What this does not give yet
+
+A buffer over an invariant, shared address space, with cheap copying, is
+the foundation, but it is not yet a hypertext system.  It has no
+separate documents, each with positions of its own -- their *virtual*
+addresses -- and no links between them.  Copies and shared I-addresses
+make those possible, but one more step is needed: a map from each
+document's V-positions to the I-addresses it shows, built with the same
+kind of tree.  That step, and documents and links with it, comes after
+the rest of this part, which is about the buffer and the enfilade that
+holds it.
 
 ## 2. Widths: trees that know their size
 
