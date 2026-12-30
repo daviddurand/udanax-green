@@ -23,13 +23,14 @@ in the middle of a request, and each changing request is made durable by
 the request log before its reply (`docs/storage.md` sections 2.7, 2.10
 and 2.13).  What remains, in order:
 
-51. **Group commit** (after item 15): one log sync for several
+51. **Group commit**: one log sync for several
    requests.  Each sync forces the drive to flush its cache, so grouping is
    the main lever for both speed and SSD wear (`docs/storage.md` section
    3, "SSDs").  In the event loop: run the whole requests that are ready
-   (one per connection per round), append each changing one to the log,
-   sync once, then release all the round's replies (no reply may show state
-   a crash could still lose).  Tests: protocol tests with several clients
+   (one per connection per round: `runround()`, `bed.c`), append each
+   changing one to the log, sync once, then release all the round's replies
+   (no reply may show state a crash could still lose; they are written
+   after the round already, `connwrite()`).  Tests: protocol tests with several clients
    (replies arrive, in order per connection); a kill between the appends
    and the sync loses only unanswered requests; a benchmark with
    concurrent clients.
@@ -74,10 +75,6 @@ and 2.13).  What remains, in order:
 
 ## Resources
 
-14. **Raise the default sizes** chosen for 1980s machines.  The crum
-    budget and the block size have been raised (`docs/storage.md` section
-    3); left: the daemon's client limit (`MAX_CONNECTIONS`, 25 in
-    `socketbe.c`) becomes a setting with item 15.
 58. **SHOWRELATIONOF2VERSIONS in time proportional to its input and
     answer.**  `showrelationof2specsets()` (`src/correspond.c`) compares
     every piece of the first specset with every piece of the second (n x
@@ -99,32 +96,12 @@ and 2.13).  What remains, in order:
 
 ## Daemon
 
-The daemon's design is in `docs/design/protocol-2.md`: one thread, a
-`poll()` event loop (threads and a process per client were considered:
-the engine's global state serializes requests anyway, and one process owns
-`enf.enf`).
+The daemon is one thread, a `poll()` event loop (`docs/protocol.md`
+section 2; threads and a process per client were considered: the engine's
+global state serializes requests anyway, and one process owns `enf.enf`);
+what is planned for it is in `docs/design/protocol-2.md`.
 
-15. **The daemon as an event loop** (`bed.c`, `socketbe.c`): one thread,
-   `poll()` over the listening socket and the connections, all
-   non-blocking.  Per connection an input buffer (a request runs only when
-   its whole frame is there, so a partial request or a silent new
-   connection blocks nobody, and requests sent together are not stranded
-   in a stdio buffer) and an output buffer (written when the socket is
-   writable; past a limit of unread replies the client's requests wait).
-   Requests run one at a time, round-robin over connections with a whole
-   request ready.  Login is a connection state, with a timeout, as is a
-   half-sent request.  `daemon.max_clients` replaces `MAX_CONNECTIONS` (item
-   14); `poll()` lifts the `FD_SETSIZE` limit.  Fixes the `bed.c` notes
-   (readiness on the raw fd, blocking reads, blocking writes) and the
-   `socketbe.c` login note.  Tests: the xfail cases of
-   `tests/protocol/data/daemon-hangs.txt` pass; many clients (more than 25); a client that sends a request a
-   byte at a time.  Large uploads (item 61): a request runs only
-   when its whole frame is there, so a large upload would be held in
-   memory whole; the body of a large frame should instead be streamed into
-   a fresh segment file as it arrives (`docs/design/large-data.md` section 4).
-   A local import (IMPORT, IMPORTDOCUMENT) copies its file, if it cannot
-   clone it, within its request: the other clients wait meanwhile.
-53. **Daemon access** (after item 15): listen on the loopback interface by
+53. **Daemon access**: listen on the loopback interface by
    default (`daemon.bind`), and optionally on a Unix-domain socket
    (`daemon.socket`) whose permissions say who may connect.  Narrows the
    `socketbe.c` note on `INADDR_ANY` and the trusted account (that note
@@ -134,15 +111,6 @@ the engine's global state serializes requests anyway, and one process owns
 54. **Authentication** (not scheduled; when there are remote users): a
    login that proves the account, e.g. challenge-response with a
    per-account secret, in the protocol 2 handshake.
-63. **Restart on the same port** (scheduled 2026-12-30, with item 15): `open_sock()` sets no
-   `SO_REUSEADDR`, so a daemon restarted while the connections it closed
-   are in TIME_WAIT -- after a crash, or soon after a clean stop -- cannot
-   bind its port and exits ("Address already in use"; the `socketbe.c`
-   note).  Set `SO_REUSEADDR` on the listening socket before `bind()`
-   (with item 53's `daemon.bind` and Unix-domain socket: a stale socket
-   file is removed instead).  Tests: the xfail case `restart-same-port` in
-   `tests/protocol/data/daemon.txt` passes.
-
 ## Large data (`docs/design/large-data.md`)
 
 Decided 2026-12-27 (`docs/design/large-data.md` section 2): 64-bit humbers; all
@@ -162,13 +130,15 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     switch the table entry at the next checkpoint, delete the old file
     after that checkpoint commits.  Deduplication by content hash is
     possible later.
-61. **Streamed uploads** (after item 15; split from item 45 on
+61. **Streamed uploads** (split from item 45 on
     2026-12-29): a remote upload is streamed into a fresh segment rather
     than buffered as one request, so it is not bounded by
     `MAXREQUESTSIZE`; then one granfilade leaf, one POOM leaf and one
-    spanfilade entry, as for a local import.  Needs the event loop's
-    per-connection buffers (item 15) and a protocol form for a streamed
-    text (`docs/design/protocol-2.md`).
+    spanfilade entry, as for a local import.  Builds on the event loop's
+    frame reader (`framefeed()`, which fills a request's buffer as its
+    bytes arrive: a large frame's body would go to the segment instead)
+    and needs a protocol form for a streamed text
+    (`docs/design/protocol-2.md`).
 47. **Deleting content from a permanent store** (legal takedowns, privacy
     requests): decide the policy -- set aside for now (2026-12-27).  With segments, bytes can be blanked by a
     segment rewrite (item 44), leaving I-space, POOMs and links intact;
@@ -209,7 +179,7 @@ section and items 51 and 62.
     locality, and raise the largest node.  With content out of the trees
     (`docs/storage.md` 2.12) the block size bounds no text and matters only
     for the fan-out and the longest tumblers; `enf.enf` is a twelfth of its
-    size with the text, so re-measure.  Overlaps item 14.
+    size with the text, so re-measure.
     Testing: small blocks stress the disk code as a small crum budget
     stresses the reaper (more block boundaries, frees and crash points;
     deeper trees and more splits), so `make check` should also run a

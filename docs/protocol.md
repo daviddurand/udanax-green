@@ -176,7 +176,7 @@ files.  The file's bytes are stored in the request's read phase, so a
 file that cannot be read, or a full disk, refuses the request and changes
 nothing (`docs/storage.md` 2.12).  The daemon runs nothing else while it
 copies a large file (or clones it: much faster where the file system
-can), as it runs nothing else while it reads a request (TODO 15).
+can): the other clients wait meanwhile.
 `backend -i FILE` does an IMPORTDOCUMENT of any file the operator names
 (through links too) outside a session, in the default account, prints
 the new document and the bytes and exits (status 1, with the message, if
@@ -188,7 +188,7 @@ it fails); it is refused while another process has the store open
 | Program | Main | Talks over | Account |
 |---|---|---|---|
 | `backend` | `be.c` | stdin / stdout | the default account |
-| `backenddaemon` | `bed.c`, `socketbe.c` | TCP, all interfaces, `daemon.port` | named by the client's login (its first request, XACCOUNT) |
+| `backenddaemon` | `bed.c`, `socketbe.c` | TCP, all interfaces, `daemon.port`; a `poll()` loop, many clients | named by the client's login (its first request, XACCOUNT) |
 | `xumain` | `xumain.c` | a terminal, prompts (`get1.c`, `get2.c`, `put.c`) | the default account |
 | `engine_test` | `tests/unit/engine_test.c` | a temporary file (the `febe` cases) | the default account |
 
@@ -235,40 +235,76 @@ relative addresses too (`+.0.1`), relative to the account 1.1.0.1 at
 first, as in `backend`; its prompts check the argument kinds as FEBE does
 (section 1).
 
-**The daemon** (`bed.c`, `socketbe.c`).  Each client connection is a
+**The daemon** (`bed.c`, `socketbe.c`) is one thread running a `poll()`
+loop over the signal pipe, the listening socket and the client
+connections, none of it blocking.  Each client connection is a
 `typeconnection` (`headers/connection.h`), allocated when it is accepted
 and freed when it closes, never moved meanwhile.  It owns a task of its
-own, which is its session: the streams, the account, the base address,
-whether it has logged in (`loginrequired`), and its id,
-`task.connection`, numbered from 1 and never shared by two open
-connections (`backend` and xumain have the one session, 0).  The engine
-sees the connection only through the task it is handed: the open
-documents (bert, `bert.c`) are keyed by the id, and the request log
-records it.  A new connection does the handshake (section 1), read by
-`acceptconnections()`; then its first request is its login, an XACCOUNT
-whose account is taken as is, read and answered in the main loop like any
-request (`34~`).  Until it succeeds `loginrequired` is set and
-`validrequest()` refuses any other request with code 5; a refused login
-(code 1 for an account that does not parse or is not an account, 5 for
-another request) gets its failure reply and the connection is closed
-(`serve()`).  The main loop `select()`s on the client descriptors and the
-signal pipe (2 s timeout) and, for each ready connection, runs one
-request with **blocking stdio**; between rounds it polls for new
-connections.  EOF or a framing error while a request is read
-`longjmp()`s back to `serve()`, which drops that client (nothing can have
-changed yet); an output error drops it after the request.  A connection
-that leaves (QUIT, EOF, an output error) has its opens closed; the other
-connections' are untouched.
+own, which is its session: the account, the base address, whether it has
+logged in (`loginrequired`), its id, `task.connection`, numbered from 1
+and never shared by two open connections (`backend` and xumain have the
+one session, 0), and the request being read.  The engine sees the
+connection only through the task it is handed: the open documents (bert,
+`bert.c`) are keyed by the id, and the request log records it.
+
+Each pass of the loop:
+
+1. **accepts** the connections waiting (the listening socket is in the
+   `poll()` set, so a new connection is answered at once);
+2. **reads** what has arrived on each connection into its input buffer
+   (64 KiB) and parses it as it comes (`connread()`, `connparse()`):
+   first the handshake (section 1), then request frames, whose bodies go
+   straight into the task's request buffer (`framefeed()`).  A request runs
+   only once its whole frame is there; the bytes after it (requests sent
+   together) wait in the input buffer, which is not read further while it
+   is full.  A request buffer larger than 1 MiB is freed after its
+   request;
+3. **runs a round**: at most one request per connection that has a whole
+   one, taking the connections in turn from a starting point that moves
+   on each round (`runround()`, `serve()`).  A request runs as in the
+   other front ends (`dorequest()`), its reply collected in memory and
+   appended to the connection's output buffer.  A client with more than
+   1 MiB of replies unwritten runs no more requests until it has read
+   them, so a client that does not read holds up only itself;
+4. **writes** each connection's output as far as its socket takes it
+   (`connwrite()`), the rest when it is writable again.
+
+So nothing one client does -- sending part of a request, a byte at a
+time, connecting and saying nothing, not reading -- holds up the others.
+A local import that has to copy its file (IMPORT, IMPORTDOCUMENT,
+section 1, Imports) does it within its request, and the other clients
+wait meanwhile.
+
+A new connection's first request is its login, an XACCOUNT whose account
+is taken as is, answered like any request (`34~`).  Until it succeeds
+`loginrequired` is set and `validrequest()` refuses any other request
+with code 5; a refused login (code 1 for an account that does not parse
+or is not an account, 5 for another request) gets its failure reply and
+the connection is closed once it has been written.  A connection that has
+not completed its handshake and login within `daemon.login_timeout`
+seconds (30; 0 for no limit) is closed; a logged-in connection may stay
+idle indefinitely.  At most `daemon.max_clients` connections (256) are
+served at once: one more is accepted and closed at once.  The daemon
+raises its soft limit on open descriptors to fit.
+
+A connection ends with QUIT (after its reply is written), at the end of
+its input (after the whole requests it sent are answered; a request left
+incomplete is dropped, nothing having changed for it), with a framing
+error (no reply: the stream can no longer be followed) or with an output
+error (a client gone, EPIPE: its unwritten replies are dropped; what they
+answer is durable).  Its opens are closed then; the other connections'
+are untouched.  The `-l` transcript records each request as it runs,
+labelled with its connection's id, and the replies.
 
 **Signals.**  The handlers only record the signal and write a byte to a
-pipe (a self-pipe) that is in every `select()` the loop waits in; the loop
-acts on it between requests, so nothing is half done and every answered
-request is in the log.  They are installed with `SA_RESTART`: a signal
-does not interrupt a request being read, which completes first.
+pipe (a self-pipe) that is in the loop's `poll()`; the loop acts on it
+between requests, so nothing is half done and every answered request is
+in the log.
 
 | Signal | The daemon |
 |---|---|
-| SIGINT, SIGTERM | checkpoints, closes every connection (its client sees the end of the stream), closes `enf.enf` and exits with status 0 |
+| SIGINT | a clean stop: it closes its listening socket (new connections are refused) and the connections that are between requests or not logged in; a connection with a request in progress -- partly sent, or whole and waiting -- has it run and answered, and is closed once the reply is written.  When none is left it checkpoints, closes `enf.enf` and exits with status 0 |
+| a second SIGINT, SIGTERM | stops at once: requests partly sent are dropped (nothing has changed for them), replies already made get one attempt to be written without waiting; it checkpoints, closes every connection (its client sees the end of the stream), closes `enf.enf` and exits with status 0 |
 | SIGHUP | checkpoints and carries on |
 | SIGTSTP | checkpoints, then suspends itself (the default action) until SIGCONT |
 | SIGPIPE, SIGXCPU | ignored: a client gone while its reply is written is an output error, and drops only that client |
@@ -277,27 +313,17 @@ Each is logged to `backenderror`.  Other signals have their default
 action (SIGKILL, or a crash: the next start replays the log,
 `docs/storage.md` 2.13).
 
-Between rounds the daemon checkpoints the logged requests once none has come for
-`log.checkpoint_idle` seconds, and when its last client has gone, before
-it waits for the next; `backend` checkpoints them when its input has been
-silent that long (it looks without blocking first, so that a request
-already in its input buffer is not kept waiting), at QUIT and at the end
-of its input.
+The daemon checkpoints the logged requests once none has come for
+`log.checkpoint_idle` seconds, and when its last client has gone;
+`backend` checkpoints them when its input has been silent that long (it
+looks without blocking first, so that a request already in its input
+buffer is not kept waiting), at QUIT and at the end of its input.
 
-Its failure modes (each a note in `docs/KNOWN_BUGS.md`, the hangs also
-`xfail` cases of the protocol tests, `tests/protocol/data/daemon-hangs.txt`):
-a client that sends part of a request, or connects and sends no handshake,
-blocks every user; requests a client sends together sit in the stdio buffer
-while `select()` sees the descriptor idle; a client that stops reading
-blocks every user once its socket buffer is full; a new connection is
-accepted only between rounds, so while the others are idle it waits up to
-the 2 s timeout for its handshake's answer; a signal that comes while a
-request is half sent, or a client is not reading, waits as long as that
-request; a restarted daemon cannot bind
-its port while the connections it closed are in TIME_WAIT (no
-`SO_REUSEADDR`); anyone who can
-reach the port can be any account; at most 25 clients (`MAX_CONNECTIONS`) and
-descriptors below `FD_SETSIZE`.
+The listening socket has `SO_REUSEADDR`, so a daemon restarted -- after a
+crash, or soon after a clean stop -- binds its port although the
+connections it closed are still in TIME_WAIT.  Its remaining weakness (a
+note in `docs/KNOWN_BUGS.md`): it listens on every interface, and anyone
+who can reach the port can be any account.
 
 The protocol tests (`tests/protocol/README.md`) run sessions of requests
 and replies against `backend` and `backenddaemon`, with a small FEBE client

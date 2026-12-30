@@ -1,7 +1,7 @@
 # Design: FEBE protocol 2, the request log and the daemon
 
 The changes to the protocol and the server agreed on 2026-12-27, not yet
-built (TODO 51, 15, 53, 54; their order is in
+built (TODO 51, 53, 54; their order is in
 `docs/PLAN.md`).  How things work today is in `docs/protocol.md`.  As
 each part is built, its description moves into `docs/protocol.md` and the
 part is removed here (`docs/design/README.md`).
@@ -19,8 +19,8 @@ login, section 2; and section 3, error statuses, TODO 3: `docs/protocol.md`
 section 3; and of section 4 the request log, its checkpoints and recovery,
 TODO 4: `docs/storage.md` 2.10 and 2.13, `docs/protocol.md` section 2;
 and section 7, the protocol tests, TODO 19: `tests/protocol/README.md`;
-and of section 5 the per-connection state and the signals, TODO 52:
-`docs/protocol.md` section 2.
+and section 5, the daemon -- its per-connection state and signals,
+TODO 52, and its event loop, TODO 15: `docs/protocol.md` section 2.
 The section numbers below are kept.)
 
 ## 4. Group commit (TODO 51)
@@ -28,28 +28,16 @@ The section numbers below are kept.)
 The request log is built (`docs/storage.md` 2.13): each changing request
 is appended to `enf.log` and synced before its reply.
 
-**Group commit** (TODO 51), once the daemon has an event loop: the daemon
-runs the whole requests that are ready, appends each changing one to the
+**Group commit** (TODO 51): the daemon runs a round of the whole requests
+that are ready (`runround()`, `bed.c`), appends each changing one to the
 log, syncs once, and only then releases the replies of that round (all of
-them, so that no reply shows state that a crash could still lose).
+them, so that no reply shows state that a crash could still lose; the
+replies are written after the round, `connwrite()`).
 
 **Later** (not scheduled): let the reaper write modified crums to fresh
 blocks between checkpoints, so checkpoints need not be forced by memory;
 restart in-process after an internal error
 (TODO 5).
-
-## 5. The daemon (TODO 15)
-
-**Event loop** (TODO 15): one thread, `poll()` over the listening socket(s),
-the signal pipe and the connections, all non-blocking.  Each connection
-(`typeconnection`, `headers/connection.h`) gets an input buffer
-(a request runs only when its whole frame has arrived) and an output buffer
-(written when the socket is writable; when a client's unread replies pass a
-limit, its requests are no longer run until it reads them).  Requests run one
-at a time, round-robin over the connections with a whole request ready.
-Login is a state of the connection, with a timeout, as is a request left
-half sent.  `daemon.max_clients` replaces `MAX_CONNECTIONS` (TODO 14), and
-`poll()` removes the `FD_SETSIZE` limit.
 
 ## 6. Access (TODO 53, 54)
 
