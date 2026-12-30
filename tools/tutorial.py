@@ -446,7 +446,8 @@ PAGE = '''<!doctype html>
 
 PAGES = [('index.md', 'index.html', 'Contents'),
          ('part1.md', 'part1.html', 'Part I: Enfilades'),
-         ('part2.md', 'part2.html', 'Part II: The algebra')]
+         ('part2.md', 'part2.html', 'Part II: Documents and links'),
+         ('part3.md', 'part3.html', 'Part III: The algebra')]
 
 CURRENT = ''
 

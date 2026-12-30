@@ -24,11 +24,12 @@ structures.
 Both goals need content to have an identity that does not depend on where
 it currently appears.
 
-This part explains the data structure built for them, from the problem
-it solves to the operations on it.  It uses plain integers for every
-position, width and displacement.  Part II looks at why the arithmetic
-works, and at what changes when the integers are replaced by the
-multi-level numbers the real system uses.
+This part explains the data structure built for them, the enfilade, on
+a single editable buffer of shared content.  Part II builds documents and
+links on it, and Part III looks at why the arithmetic works, and at what
+changes when the integers used here for every position, width and
+displacement are replaced by the multi-level numbers the real system
+uses.
 
 ## 1. Content and arrangement
 
@@ -122,9 +123,9 @@ separate documents, each with positions of its own -- their *virtual*
 addresses -- and no links between them.  Copies and shared I-addresses
 make those possible, but one more step is needed: a map from each
 document's V-positions to the I-addresses it shows, built with the same
-kind of tree.  That step, and documents and links with it, comes after
-the rest of this part, which is about the buffer and the enfilade that
-holds it.
+kind of tree.  That step, and documents and links with it, is Part II.
+The rest of this part is about the buffer and the enfilade that holds
+it.
 
 ## 2. Widths: trees that know their size
 
