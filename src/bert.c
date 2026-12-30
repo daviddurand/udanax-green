@@ -9,11 +9,10 @@
 #include <assert.h>
 #include "xanadu.h"
 #include "enf.h"
-#include "players.h"
 #include "reqlog.h"
 
 typedef struct {
-    int connection;
+    uint32_t connection;
     tumbler documentid;
     char created, modified;
     int type;
@@ -55,7 +54,7 @@ static char *bertTypeNames[] = {"NOBERT", "READBERT", "WRITEBERT"};
     WRITE         -1    |   0   #  -1   |  -1   # WRITE | -1
 
 */
-int checkforopen(tumbler *tp, int type, int connection) {
+int checkforopen(tumbler *tp, int type, uint32_t connection) {
     conscell *p;
     bertentry *bert;
     int foundnonread = FALSE;
@@ -96,7 +95,7 @@ int checkforopen(tumbler *tp, int type, int connection) {
 void logbertmodifiedforcrum(void) {
 }
 
-void logbertmodified(tumbler *tp, int connection) {
+void logbertmodified(tumbler *tp, uint32_t connection) {
     conscell *p;
     bertentry *bert;
     /*fprintf(stderr,"logbertmodified user= %d  bert= ", connection);dumptumbler(tp);fprintf(stderr,"\n");*/
@@ -109,11 +108,11 @@ void logbertmodified(tumbler *tp, int connection) {
     }
 }
 
-void incrementopen(tumbler *tp, int connection) {
+void incrementopen(tumbler *tp, uint32_t connection) {
     conscell *p;
     bertentry *bert;
 #if DEBUG_BERT
-    fprintf(stderr, "incrementopen:  user = %d  tp = ", connection);
+    fprintf(stderr, "incrementopen:  connection = %" PRIu32 "  tp = ", connection);
     dumptumbler(tp);
     fprintf(stderr, "\n");
 #endif
@@ -125,14 +124,15 @@ void incrementopen(tumbler *tp, int connection) {
     }
 }
 
-void addtoopen(tumbler *tp, int connection, int created, int type) {
+void addtoopen(tumbler *tp, uint32_t connection, int created, int type) {
     int hash;
     conscell *consp;
     bertentry *ptr;
 #if DEBUG_BERT
     /* Fixed: 'type' (client-supplied) indexed bertTypeNames[] unchecked;
        doopen() now validates it, and this is a backstop. */
-    fprintf(stderr, "addtoopen:  user = %d  type = %s  created = %d  tp = ", connection,
+    fprintf(stderr,
+            "addtoopen:  connection = %" PRIu32 "  type = %s  created = %d  tp = ", connection,
             (type >= NOBERTREQUIRED && type <= WRITEBERT) ? bertTypeNames[type] : "?", created);
     dumptumbler(tp);
     fprintf(stderr, "\n");
@@ -154,14 +154,14 @@ void addtoopen(tumbler *tp, int connection, int created, int type) {
     berttable[hash] = consp;
 }
 
-bool removefromopen(tumbler *tp, int connection) {
+bool removefromopen(tumbler *tp, uint32_t connection) {
     int hash;
     conscell *p, *oldptr;
     conscell *temp;
     bertentry *bert;
     int status;
 #if DEBUG_BERT
-    fprintf(stderr, "removefromopen:  user = %d  tp = ", connection);
+    fprintf(stderr, "removefromopen:  connection = %" PRIu32 "  tp = ", connection);
     dumptumbler(tp);
     fprintf(stderr, "\n");
 #endif
@@ -196,12 +196,12 @@ bool removefromopen(tumbler *tp, int connection) {
     return FALSE;
 }
 
-void exitbert(int connection) {
+void exitbert(uint32_t connection) {
     conscell *p, *oldptr, *next;
     bertentry *bert;
     int i;
 #if DEBUG_BERT
-    fprintf(stderr, "exitbert:  user = %d\n", connection);
+    fprintf(stderr, "exitbert:  connection = %" PRIu32 "\n", connection);
 #endif
     /* Fixed: oldptr was reset only once (not per bucket), so a match at the
        head of a bucket was unlinked through a cell from an earlier bucket,
@@ -265,7 +265,8 @@ int hashoftumbler(tumbler *tp) {
         write     -1    |  -1   #  -1   |  -1   #  -1   |   -1
 
 */
-bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, int connection) {
+bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode,
+            uint32_t connection) {
     INT openState;
 
     /* Fixed: type and mode are client-supplied and were not validated; a bad
@@ -353,7 +354,7 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
 }
 
 /* Whether the connection has tp open (a bert entry of its own). */
-static bool isopenby(tumbler *tp, int connection) {
+static bool isopenby(tumbler *tp, uint32_t connection) {
     conscell *p;
 
     for (p = berttable[hashoftumbler(tp)]; p && p->stuff; p = p->next) {
@@ -363,9 +364,9 @@ static bool isopenby(tumbler *tp, int connection) {
     return (FALSE);
 }
 
-bool doclose(tumbler *tp, int connection) {
+bool doclose(tumbler *tp, uint32_t connection) {
 #if DEBUG_BERT
-    fprintf(stderr, "doclose: user = %d  tp = ", connection);
+    fprintf(stderr, "doclose: connection = %" PRIu32 "  tp = ", connection);
     dumptumbler(tp);
     fprintf(stderr, "\n");
 #endif
@@ -383,9 +384,9 @@ bool doclose(tumbler *tp, int connection) {
     return TRUE;
 }
 
-void dobertexit(int connection) {
+void dobertexit(uint32_t connection) {
 #if DEBUG_BERT
-    fprintf(stderr, "dobertexit: user = %d\n", connection);
+    fprintf(stderr, "dobertexit: connection = %" PRIu32 "\n", connection);
 #endif
     exitbert(connection);
 }

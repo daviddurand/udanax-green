@@ -59,7 +59,4 @@ extern long noishouldbother;
 extern long notakenephewnd;
 extern long noeatbrosnd;
 
-/* socketbe.c */
-extern int main_socket;
-
 #endif /* XU_GLOBALS_H */

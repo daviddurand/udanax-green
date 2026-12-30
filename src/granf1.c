@@ -8,7 +8,6 @@
 */
 /* granf1.d - Xanadu granfilade calls */
 #include "xanadu.h"
-#include "players.h"
 
 int backenddaemon = 0;
 
@@ -16,7 +15,7 @@ bool findorgl(/*BERT*/
               typetask *taskptr, typegranf granfptr, typeisa *isaptr, typeorgl *orglptr, int type) {
     int temp;
 
-    temp = checkforopen(isaptr, type, user);
+    temp = checkforopen(isaptr, type, taskptr->connection);
     if (/*backenddaemon &&*/ temp <= 0) {
         if (!isxumain) {
 #if DEBUG_GRANF
@@ -61,7 +60,7 @@ typeorgl requireorgl(typetask *taskptr, typeisa *isaptr, int type, const char *w
     if (iszerotumbler(isaptr))
         /* failure: xumain only (the FEBE readers refuse 0, lookuparg()) */
         xu_fail(XU_EINPUT, "bad argument: %s 0", what);
-    if (checkforopen(isaptr, type, user) <= 0 && !isxumain)
+    if (checkforopen(isaptr, type, taskptr->connection) <= 0 && !isxumain)
         xu_fail(XU_EDENIED, "not permitted: %s %s not open%s", what, tumblerstring(isaptr),
                 type == WRITEBERT ? " for writing" : "");
     if ((orgl = fetchorglgr(granf, isaptr)) == NULL)

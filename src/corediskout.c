@@ -34,9 +34,6 @@ void diskexit(void) {
    requests no checkpoint includes (reqlog.c), then close enf.enf. */
 static void indiskexit(void) {
 
-    if (decrementusers()) {
-        return;
-    }
     reqlogcheckpointnow();
     closediskfile();
     exit(0);

@@ -12,7 +12,6 @@
 
 #include "xanadu.h"
 #include "enf.h"
-#include "players.h"
 
 bool appendpm(typetask *taskptr, typeisa *docisaptr, typetextset textset) {
     typeorgl orglptr;
@@ -94,7 +93,7 @@ bool insertpm(typetask *taskptr, tumbler *orglisa, typeorgl orgl, tumbler *vsapt
     tumblerclear(&zero);
     if (tumblercmp(vsaptr, &zero) == LESS)
         gerror("insertpm called with negative vsa.\n");
-    logbertmodified(orglisa, user);
+    logbertmodified(orglisa, taskptr->connection);
     for (; sporglset; sporglset = (typesporglset)sporglset->xxxxsporgl.next) {
         unpacksporgl(sporglset, &lstream, &lwidth, &linfo);
 #if DEBUG_LINKS
@@ -151,17 +150,17 @@ bool insertpm(typetask *taskptr, tumbler *orglisa, typeorgl orgl, tumbler *vsapt
     return (TRUE);
 }
 
-bool rearrangepm(tumbler *docisaptr, typeorgl docorgl, typecutseq *cutseqptr) {
+bool rearrangepm(typetask *taskptr, tumbler *docisaptr, typeorgl docorgl, typecutseq *cutseqptr) {
     rearrangend((typecuc *)docorgl, cutseqptr, V);
-    logbertmodified(docisaptr, user);
+    logbertmodified(docisaptr, taskptr->connection);
     return (TRUE);
 }
 
-bool deletevspanpm(tumbler *docisaptr, typeorgl docorgl, typevspan *vspanptr) {
+bool deletevspanpm(typetask *taskptr, tumbler *docisaptr, typeorgl docorgl, typevspan *vspanptr) {
     if (iszerotumbler(&vspanptr->width))
         return (FALSE);
     deletend((typecuc *)docorgl, &vspanptr->stream, &vspanptr->width, V);
-    logbertmodified(docisaptr, user);
+    logbertmodified(docisaptr, taskptr->connection);
     return (TRUE);
 }
 

@@ -33,14 +33,24 @@ void inittask(typetask *taskptr) {
     tumblerclear(&taskptr->base);
     taskptr->hasbase = FALSE;
     taskptr->loginrequired = FALSE;
+    taskptr->connection = 0;
+}
+
+/* Free what a task keeps between requests (its request buffer), when its
+   session ends: a daemon connection closing (socketbe.c). */
+void freetask(typetask *taskptr) {
+    tfree(taskptr);
+    free(taskptr->reqbuf);
+    taskptr->reqbuf = NULL;
+    taskptr->reqcap = taskptr->reqlen = taskptr->reqpos = 0;
 }
 
 /*
  * setbase(taskptr, base) -- set the session's base address (an I-address),
  * or clear it if base is zero.  The base starts as the session's account
  * and XACCOUNT resets it to the new account (getxaccount()); BASE sets it.
- * In the daemon the connection keeps it in PLAYER.base, copied into the
- * task for each request like the account.
+ * In the daemon each connection has a task of its own (socketbe.c), which
+ * keeps its account and base between requests.
  */
 void setbase(typetask *taskptr, tumbler *baseptr) {
     movetumbler(baseptr, &taskptr->base);

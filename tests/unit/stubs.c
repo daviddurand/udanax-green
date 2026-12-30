@@ -4,11 +4,7 @@
  * drivers against ENGINE_OBJS + FEBE_OBJS without a real main program.
  */
 #include "xanadu.h"
-#include "players.h"
 
-#define MAX_PLAYERS 5
-int user = 0;
-PLAYER player[MAX_PLAYERS];
 bool isxumain = FALSE;
 
 void frontenddied(void) {
@@ -17,8 +13,4 @@ void frontenddied(void) {
 
 void sourceunixcommand(typetask *taskptr) {
     (void)taskptr;
-}
-
-bool decrementusers(void) {
-    return (FALSE);
 }

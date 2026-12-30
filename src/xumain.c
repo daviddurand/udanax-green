@@ -17,11 +17,7 @@
 #include "settings.h"
 #include "requests.h"
 
-#include "players.h"
-#define MAX_PLAYERS 5
 #define XUMAINTEXTCHUNK 65536 /* bytes per text item read from a file (getmuchtext()) */
-int user = 0;
-PLAYER player[MAX_PLAYERS];
 
 bool isxumain = TRUE;
 
@@ -175,8 +171,4 @@ bool getmuchtext(
     textptr->length = numinstring;
     textptr->itemid = TEXTID;
     return (TRUE);
-}
-
-bool decrementusers(void) {
-    return (FALSE);
 }

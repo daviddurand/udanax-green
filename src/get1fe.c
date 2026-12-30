@@ -152,19 +152,16 @@ void playwithalloc(typetask *taskptr) {
     fprintf(stderr, "crum memory in use: %zu bytes\n", crummemoryinuse());
 }
 
-#include "players.h"
-
-bool getxaccount(typetask *taskptr, typeisa *accountptr) {
+bool getxaccount(typetask *taskptr) {
     tumbler account;
 
     /* Fixed: the parse result was discarded and TRUE returned, so a malformed
-       account was installed and reported as success.  This also stored into
-       player[user].account, which is the previously served player when called
-       from new_players(); callers already pass the right player's account. */
+       account was installed and reported as success.  It also stored into
+       the account of whichever daemon connection had been served last; the
+       account is the task's, and each connection has its own task. */
     (void)argument("account");
     if (!(getisa(taskptr, &account) && validaccount(taskptr, &account)))
         return (FALSE);
-    *accountptr = account;
     taskptr->account = account;
     setbase(taskptr, &account); /* the base follows the account */
     return (TRUE);

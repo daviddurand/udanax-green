@@ -87,7 +87,7 @@
   "weaksub() subtracts only b's first digit and drops the rest, so functi": "Logic errors",
   "the length-of-length thresholds disagree between the encoder and decod": "Logic errors",
   "readiness is tested on the raw fd, but requests are read through stdio": "Server robustness / security",
-  "xanadu() reads the whole request with blocking stdio; a client that se": "Server robustness / security",
+  "serve() reads the whole request with blocking stdio; a client that sen": "Server robustness / security",
   "this handler calls stdio, writeenfilades() and exit(), none of which a": "Server robustness / security",
   "blocking read from an unauthenticated new connection inside the single": "Server robustness / security",
   "bert open-state is keyed by the player index (connection = user) and i": "Server robustness / security",

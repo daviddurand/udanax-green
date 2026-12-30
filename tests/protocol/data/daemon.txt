@@ -108,13 +108,34 @@ session two-clients daemon
     A req 5~1~v~+.0.1~1~0.1.1~1.12~ 5~1~t12~hello,\sworld
 end
 
+# A connection keeps its opens when another leaves.  The daemon kept its
+# clients in slots and bert keyed their opens by slot index: when A left,
+# C was moved into A's slot and lost its opens (its edit was refused), and
+# D, given C's old slot, found C's document open as its own.
+session moved-connection-keeps-opens daemon
+    A open
+    B open
+    C open
+    C req 11~ 11~0.1.1.0.1.0.1~
+    C req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 16~ 16~
+    A eof
+    C req 0~+.0.1~0.1.1~1~t5~hello 0~
+    D open
+    D req 0~+.0.1~0.1.6~1~t1~x ?5~not\spermitted:*
+    B req 35~+.0.1~1~1~ ?5~not\spermitted:*
+    C req 36~+.0.1~ 36~
+    B req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    B req 5~1~v~+.0.1~1~0.1.1~1.5~ 5~1~t5~hello
+end
+
 # A daemon restarted on its port soon after it served a client -- after a
 # crash, or after its clients quit -- must be able to listen again.
 session restart-same-port daemon
     A open
     A req 11~ 11~0.1.1.0.1.0.1~
     kill
-    xfail src/socketbe.c:208 restart sameport
+    xfail src/socketbe.c:242 restart sameport
     A open
     A req 11~ 11~0.1.1.0.1.0.2~
 end

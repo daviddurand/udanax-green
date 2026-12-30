@@ -35,7 +35,6 @@
 #include "reqlog.h"
 #include "settings.h"
 #include "alloc.h"
-#include "players.h"
 #include "stats.h"
 
 #define LOGFILE "enf.log"
@@ -163,7 +162,7 @@ static size_t putrecord(unsigned char *buf, typetask *taskptr) {
     size_t n;
 
     diskput64(buf + 4, lastseq + 1);
-    diskput32(buf + 12, (uint32_t)user); /* a connection number, >= 0 */
+    diskput32(buf + 12, taskptr->connection);
     buf[16] = (unsigned char)flags;
     buf[17] = beginhasbase ? 1 : 0;
     p += tumblerfixedtoptr(&beginaccount, (humber)p);

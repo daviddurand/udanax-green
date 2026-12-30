@@ -17,11 +17,7 @@
 #include "xanadu.h"
 #include "settings.h"
 #include "requests.h"
-#include "players.h"
 #include "reqlog.h"
-#define MAX_PLAYERS 5
-int user = 0;
-PLAYER player[MAX_PLAYERS];
 
 bool isxumain = FALSE;
 static char outputbuffer[BUFSIZ];
@@ -255,8 +251,4 @@ void frontenddied(void) {
 /* for  linker until we get this cleaned up */
 void sourceunixcommand(typetask *taskptr) {
     (void)taskptr;
-}
-
-bool decrementusers(void) {
-    return (FALSE);
 }

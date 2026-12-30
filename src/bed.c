@@ -19,15 +19,13 @@
 #include "xanadu.h"
 #include "settings.h"
 #include "requests.h"
-#include "players.h"
+#include "connection.h"
 #include "reqlog.h"
 #include <errno.h>
 #include <setjmp.h> /* an easy way to deal with unexpected EOF on frontend input */
 
 static jmp_buf frontendeof;
 jmp_buf *frontendeofjmp = NULL;
-
-int user = 0; /* Global current user ID */
 
 bool isxumain = FALSE;
 static char outputbuffer[BUFSIZ];
@@ -48,12 +46,12 @@ static void usage(const char *progname) {
     exit(2);
 }
 
-int main(int argc, char *argv[]) {
-    typetask task;
-    /* if broken pipe, release port (I hope) */
+static void serve(typeconnection *c);
 
+int main(int argc, char *argv[]) {
     fd_set inputfds2;
-    INT i;
+    int i;
+    typeconnection *c;
     int opt, noverrides = 0;
     FILE *transcript = NULL;
     const char *settingsfile = NULL;
@@ -111,24 +109,19 @@ int main(int argc, char *argv[]) {
     setbuf(stdout, outputbuffer);
     debug = 0;
     init(1);
-    inittask(&task);
     errno = 0;
     initmagicktricks();
-    main_socket = open_sock();
+    openlistener();
 
-    if (n_players < 1) {
-        mightbeblocked = TRUE;
-        new_players(player, &n_players, TRUE); /* wait for fe to talk to */
-        mightbeblocked = FALSE;
-    }
     for (;;) {
-        if (n_players < 1) {
+        if (nconnections < 1) {
             /* No client: checkpoint the logged requests (reqlog.c) before
                waiting for one. */
             reqlogcheckpointnow();
             mightbeblocked = TRUE;
-            new_players(player, &n_players, TRUE); /* wait for fe to talk to */
+            acceptconnections(TRUE, -1); /* wait for fe to talk to */
             mightbeblocked = FALSE;
+            continue;
         }
         /* Fixed: an INT was used as an fd_set bitmask; see socketbe.c. */
         inputfds2 = inputfds;
@@ -138,14 +131,15 @@ int main(int argc, char *argv[]) {
         timeout.tv_usec = 0;
         reqlogidle(); /* checkpoint once idle for log.checkpoint_idle seconds */
         /* REVIEW(c17): the listening socket is not in this select(): a new
-           connection is accepted only between rounds (new_players()), so
-           while the connected clients are idle it waits up to the 2 s
+           connection is accepted only between rounds (acceptconnections()),
+           so while the connected clients are idle it waits up to the 2 s
            timeout before its handshake is answered -- every connection
            after the first starts up to 2 s late. */
         /* REVIEW(c17): readiness is tested on the raw fd, but requests are
-           read through stdio (player[].inp).  If a client pipelines several
-           requests, they all land in the FILE buffer, select() reports the fd
-           idle, and the remaining requests stall until more bytes arrive. */
+           read through stdio (the connection's task.inp).  If a client
+           pipelines several requests, they all land in the FILE buffer,
+           select() reports the fd idle, and the remaining requests stall
+           until more bytes arrive. */
         if (select(nfds + 1, &inputfds2, 0, 0, &timeout) < 0) {
             if (errno == EINTR) {
                 continue;
@@ -159,18 +153,16 @@ int main(int argc, char *argv[]) {
                    i >= 31, and fdtoplayer had only 32 entries, so fds >= 32
                    (easily reached with 25 players plus log/disk files)
                    indexed out of bounds.  nfds < FD_SETSIZE (socketbe.c). */
-                if (FD_ISSET(i, &inputfds2)) {
-                    user = fdtoplayer[i];
-                    task.inp = player[user].inp;
-                    task.outp = player[user].outp;
-                    task.account = player[user].account;
-                    task.base = player[user].base;
-                    task.hasbase = player[user].hasbase;
-                    task.loginrequired = !player[user].loggedin;
-                    /* REVIEW(c17): xanadu() reads the whole request with
+                if (FD_ISSET(i, &inputfds2) && (c = fdconnection(i)) != NULL) {
+                    /* Fixed (TODO 52): the connection's streams, account,
+                       base and login were copied into the one task shared
+                       by all connections before each request, and XACCOUNT
+                       and BASE wrote them back into the player's slot.
+                       Each connection has a task of its own. */
+                    /* REVIEW(c17): serve() reads the whole request with
                        blocking stdio; a client that sends a partial request
                        (or stalls mid-insert) hangs the server for all users. */
-                    xanadu(&task);
+                    serve(c);
                     if (quitafteruser) {
                         reqlogcheckpointnow();
                         closediskfile();
@@ -181,18 +173,20 @@ int main(int argc, char *argv[]) {
             }
         }
 
-        leave(player, &n_players);
+        dropleaving();
         mightbeblocked = TRUE;
-        new_players(player, &n_players, FALSE);
+        acceptconnections(FALSE, -1);
         mightbeblocked = FALSE;
     }
 }
 
-void xanadu(typetask *taskptr) {
+/* Run the connection's next request. */
+static void serve(typeconnection *c) {
+    typetask *taskptr = &c->task;
     typerequest request;
 
     if (febelog && febelog != nulllog)
-        fprintf(febelog, "\nfe (user %d):\n", user);
+        fprintf(febelog, "\nfe (connection %" PRIu32 "):\n", taskptr->connection);
     if (setjmp(frontendeof)) {
         frontendeofjmp = NULL;
         xu_resetrequest(); /* the longjmp may have left a request */
@@ -202,8 +196,8 @@ void xanadu(typetask *taskptr) {
            half-done with its change in memory and not checkpointed. */
         if (xu_requestchanged())
             gerror("front end gone in the middle of a change\n");
-        dobertexit(user);
-        player[user].wantsout = TRUE;
+        dobertexit(taskptr->connection);
+        c->wantsout = TRUE;
     }
     else {
         frontendeofjmp = &frontendeof;
@@ -214,19 +208,21 @@ void xanadu(typetask *taskptr) {
            every user, once its socket's send buffer is full. */
         sendresultoutput(taskptr);
         if (request == QUIT) {
-            player[user].wantsout = TRUE;
+            c->wantsout = TRUE;
         }
-        else if (!player[user].loggedin) {
+        else if (taskptr->loginrequired) {
             /* The login (the connection's first request, XACCOUNT) was
                refused, and its failure reply sent: close the connection. */
-            fprintf(stderr, "login refused for user %d: dropping it\n", user);
-            player[user].wantsout = TRUE;
+            fprintf(stderr, "login refused for connection %" PRIu32 ": dropping it\n",
+                    taskptr->connection);
+            c->wantsout = TRUE;
         }
         else if (ferror(taskptr->outp)) {
             /* The client is gone (e.g. EPIPE): drop just this one. */
-            fprintf(stderr, "output error for user %d: dropping it\n", user);
-            dobertexit(user);
-            player[user].wantsout = TRUE;
+            fprintf(stderr, "output error for connection %" PRIu32 ": dropping it\n",
+                    taskptr->connection);
+            dobertexit(taskptr->connection);
+            c->wantsout = TRUE;
         }
         frontendeofjmp = NULL;
     }
@@ -298,11 +294,4 @@ void frontenddied(void) {
 /* for  linker until we get this cleaned up */
 void sourceunixcommand(typetask *taskptr) {
     (void)taskptr;
-}
-
-bool decrementusers(void) {
-    if (n_players > 1) {
-        player[user].wantsout = 1;
-    }
-    return (n_players > 1);
 }
