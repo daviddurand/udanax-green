@@ -24,10 +24,10 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Server robustness / security | 10 |
-| **Total** | **10** |
+| Server robustness / security | 11 |
+| **Total** | **11** |
 
-## Server robustness / security (10)
+## Server robustness / security (11)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
@@ -39,5 +39,6 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/socketbe.c:131` -- blocking read from an unauthenticated new connection inside the single-threaded server: a client that connects and sends no handshake hangs every other user.
 - `src/socketbe.c:175` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
 - `src/socketbe.c:196` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the port can act as any accou...
-- `src/socketbe.c:226` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
+- `src/socketbe.c:208` -- no SO_REUSEADDR: the daemon closes its connections first (QUIT, a refused login, its exit or a crash), which leaves them in TIME_WAIT on its port for a minute or more, and until then a restarted daemon -- after a cras...
+- `src/socketbe.c:231` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
 - `src/xumain.c:100` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.

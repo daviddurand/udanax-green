@@ -107,3 +107,14 @@ session two-clients daemon
     A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
     A req 5~1~v~+.0.1~1~0.1.1~1.12~ 5~1~t12~hello,\sworld
 end
+
+# A daemon restarted on its port soon after it served a client -- after a
+# crash, or after its clients quit -- must be able to listen again.
+session restart-same-port daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    kill
+    xfail src/socketbe.c:208 restart sameport
+    A open
+    A req 11~ 11~0.1.1.0.1.0.2~
+end
