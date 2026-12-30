@@ -144,6 +144,14 @@ the engine's global state serializes requests anyway, and one process owns
 54. **Authentication** (not scheduled; when there are remote users): a
    login that proves the account, e.g. challenge-response with a
    per-account secret, in the protocol 2 handshake.
+63. **Restart on the same port** (not scheduled): `open_sock()` sets no
+   `SO_REUSEADDR`, so a daemon restarted while the connections it closed
+   are in TIME_WAIT -- after a crash, or soon after a clean stop -- cannot
+   bind its port and exits ("Address already in use"; the `socketbe.c`
+   note).  Set `SO_REUSEADDR` on the listening socket before `bind()`
+   (with item 53's `daemon.bind` and Unix-domain socket: a stale socket
+   file is removed instead).  Tests: the xfail case `restart-same-port` in
+   `tests/protocol/data/daemon.txt` passes.
 
 ## Large data (`docs/design/large-data.md`)
 
