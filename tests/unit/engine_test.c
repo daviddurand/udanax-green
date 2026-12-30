@@ -475,6 +475,13 @@ static bool op_feberaw(char **in, char **out) {
     return runfebe(in, out, TRUE);
 }
 
+/* XU_TEST_RESTART=kill (below). */
+static bool restartkills(void) {
+    const char *how = getenv("XU_TEST_RESTART");
+
+    return (how != NULL && strcmp(how, "kill") == 0);
+}
+
 /* Shut the engine down as backend does on QUIT (what diskexit() does
    before its exit(): checkpoint the logged requests, close enf.enf).  The
    process then ends; the scenario goes on in a new process, whose init
@@ -493,7 +500,7 @@ static bool op_restart(char **in, char **out) {
     /* XU_TEST_RESTART=kill: every restart ends as kill does, so that the
        next init replays the log -- with a large log.checkpoint_requests,
        the scenarios' sessions are replayed (make check, REPLAY_FILES). */
-    if (getenv("XU_TEST_RESTART") && strcmp(getenv("XU_TEST_RESTART"), "kill") == 0) {
+    if (restartkills()) {
         engineup = FALSE;
         return TRUE;
     }
