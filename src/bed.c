@@ -228,7 +228,9 @@ static void serve(typeconnection *c) {
 /*
  * One round: run one request of each connection that has a whole one
  * ready (and is reading its replies), the connections taken in turn from
- * a starting point that moves on each round.  Returns whether any ran.
+ * a starting point that moves on each round.  The changing ones are
+ * appended to the request log unsynced; the caller syncs once for them all
+ * (reqlogsync()) before it writes the replies.  Returns whether any ran.
  */
 static bool runround(void) {
     static int start = 0;
@@ -317,6 +319,7 @@ int main(int argc, char *argv[]) {
     errno = 0;
     initmagicktricks();
     openlistener();
+    reqlogdefersync(); /* group commit: one log sync per round (runround()) */
     if ((fds = malloc(((size_t)daemonmaxclients + 2) * sizeof(*fds))) == NULL)
         gerror("no memory for the poll set\n");
 
@@ -388,6 +391,10 @@ int main(int argc, char *argv[]) {
                 connread(connections[i - 2]); /* (accepted ones come after nfds) */
         }
         (void)runround();
+        /* Group commit: the round's changing requests are appended to the
+           log; one sync makes them durable, and only then are their
+           replies written (no reply shows what a crash could lose). */
+        reqlogsync();
         for (i = 0; i < nconnections; i++)
             connwrite(connections[i]);
     }

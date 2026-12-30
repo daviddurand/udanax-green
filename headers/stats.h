@@ -29,6 +29,7 @@ typedef struct {
     uint64_t reaps;       /* nodes (or orgls) it freed */
     uint64_t checkpoints; /* checkpoints (writecheckpoint(), diskalloc.c) */
     uint64_t logged;      /* records appended to the request log (reqlog.c) */
+    uint64_t logsyncs; /* syncs of the request log: one per record, or per round (reqlogsync()) */
 } xustatcounters;
 
 extern xustatcounters xustats;

@@ -2,7 +2,9 @@
  * reqlog.c -- the request log (headers/reqlog.h; docs/storage.md 2.13).
  *
  * enf.log, beside enf.enf: a header, then one record per changing request
- * since the last checkpoint, each synced before its reply is sent.  All
+ * since the last checkpoint, each synced before its reply is sent -- in the
+ * daemon, one sync for a round of requests (group commit: reqlogdefersync(),
+ * reqlogsync(); the replies are written after it).  All
  * fixed-width fields are little-endian (as the slot's, coredisk.h):
  *
  *   header (LOGHEADERBYTES): u32 magic "XULG", u32 LOGFORMAT, u32 ENFFORMAT,
@@ -20,9 +22,11 @@
  * back are skipped by their numbers).  Opening the store (reqlogopen())
  * replays the records after the slot's, in replay mode -- no reply, no
  * checkpoint per request, no bert -- then checkpoints and cuts the log.  A
- * short record or a bad checksum at the end was never acknowledged (its
- * sync had not returned) and is dropped; one in the middle, a gap in the
- * numbers or a record that does not replay is an internal error.
+ * short record or a bad checksum ends the log: it and anything after it
+ * were never acknowledged (their sync had not returned) and are dropped --
+ * under group commit a crash can tear any record of the last round, as
+ * their writes reach the disk in any order.  A gap in the numbers or a
+ * record that does not replay is an internal error.
  */
 #include <assert.h>
 #include <errno.h>
@@ -54,6 +58,8 @@ static uint64_t checkpointed; /* the last one the last checkpoint includes */
 static off_t logend;          /* where the next record goes */
 static int64_t lastlogged;    /* when the last record was appended (nowms()) */
 static bool forcecheckpoint;  /* the running request is checkpointed, not logged */
+static bool defersync;        /* group commit: reqlogsync() syncs the appends */
+static bool unsynced;         /* records appended since the last sync or checkpoint */
 static int flags;             /* the running request's record flags */
 static int replayflags;       /* the flags of the record being replayed */
 /* What the running request runs with (reqlogbegin()). */
@@ -105,6 +111,26 @@ void reqlogcheckpointed(void) {
     if (ftruncate(logfd, LOGHEADERBYTES) != 0)
         logfail("cannot cut it after a checkpoint");
     logend = LOGHEADERBYTES;
+    unsynced = FALSE; /* the checkpoint includes them */
+}
+
+/* Group commit (the daemon): reqlogcommit() appends without syncing, and
+   the caller syncs once for a round of requests (reqlogsync()) before it
+   sends their replies. */
+void reqlogdefersync(void) {
+    defersync = TRUE;
+}
+
+/* Make the records appended since the last sync durable (group commit):
+   then the replies of the requests they record may be sent. */
+void reqlogsync(void) {
+    if (!unsynced)
+        return;
+    loghook();
+    syncfile(logfd);
+    loghook();
+    unsynced = FALSE;
+    ++xustats.logsyncs;
 }
 
 /* Closing the store (closediskfile()): what is logged stays for the next
@@ -233,9 +259,10 @@ void reqlogcommit(typetask *taskptr) {
     if (!writefully(logfd, logend, buf, n))
         logfail("cannot append a record");
     loghook();
-    syncfile(logfd);
-    loghook();
     logend += (off_t)n;
+    unsynced = TRUE;
+    if (!defersync)
+        reqlogsync(); /* (a front end with one client: one request a round) */
     ++lastseq;
     ++xustats.logged;
     lastlogged = nowms();
@@ -427,8 +454,8 @@ void reqlogopen(void) {
         replay(&task, buf, n, seq);
         ++replayed;
     }
-    /* A torn record ends the log: anything after it was never written
-       whole (each record is synced before the next is begun). */
+    /* A torn record ends the log: it and anything after it were never
+       acknowledged (no reply before their sync). */
     if (reqlogreplaying)
         fprintf(stderr, "enf.log: %llu requests replayed\n", (unsigned long long)replayed);
     reqlogreplaying = FALSE;

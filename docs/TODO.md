@@ -23,17 +23,6 @@ in the middle of a request, and each changing request is made durable by
 the request log before its reply (`docs/storage.md` sections 2.7, 2.10
 and 2.13).  What remains, in order:
 
-51. **Group commit**: one log sync for several
-   requests.  Each sync forces the drive to flush its cache, so grouping is
-   the main lever for both speed and SSD wear (`docs/storage.md` section
-   3, "SSDs").  In the event loop: run the whole requests that are ready
-   (one per connection per round: `runround()`, `bed.c`), append each
-   changing one to the log, sync once, then release all the round's replies
-   (no reply may show state a crash could still lose; they are written
-   after the round already, `connwrite()`).  Tests: protocol tests with several clients
-   (replies arrive, in order per connection); a kill between the appends
-   and the sync loses only unanswered requests; a benchmark with
-   concurrent clients.
 5. **Optional: restart in-process** -- on an internal error, longjmp to the
    request loop, discard the in-core state and reload from the last
    checkpoint (plus log), keeping the client connections.  Needs every
@@ -159,7 +148,7 @@ Protocol 2's handshake, framing, failure replies and requests are built
 (`docs/protocol.md` section 1); its items still open are in the Daemon
 section and items 51 and 62.
 
-62. **A simple TUI to drive the protocol** (scheduled 2026-12-29, after group commit): an
+62. **A simple TUI to drive the protocol** (scheduled 2026-12-29): an
     interactive terminal front end that speaks protocol 2 to `backend` or
     `backenddaemon` -- pick a request, enter its arguments, see the framed
     reply and failures decoded -- for trying requests by hand and
