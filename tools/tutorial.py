@@ -740,7 +740,8 @@ PAGE = '''<!doctype html>
 PAGES = [('index.md', 'index.html', 'Contents'),
          ('part1.md', 'part1.html', 'Part I: Enfilades'),
          ('part2.md', 'part2.html', 'Part II: Documents and links'),
-         ('part3.md', 'part3.html', 'Part III: The algebra')]
+         ('part3.md', 'part3.html', 'Part III: Tumblers'),
+         ('appendix.md', 'appendix.html', 'Appendix: The theory of enfilades')]
 
 CURRENT = ''
 
@@ -749,7 +750,8 @@ def build(check):
     global CURRENT
     stale = []
     nav = ' &middot; '.join('<a href="%s">%s</a>' % (h, t)
-                            for _, h, t in PAGES)
+                            for src, h, t in PAGES
+                            if os.path.exists(os.path.join(SRC, src)))
     for src, dst, title in PAGES:
         path = os.path.join(SRC, src)
         if not os.path.exists(path):

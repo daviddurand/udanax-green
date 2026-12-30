@@ -26,10 +26,9 @@ it currently appears.
 
 This part explains the data structure built for them, the enfilade, on
 a single editable buffer of shared content.  Part II builds documents and
-links on it, and Part III looks at why the arithmetic works, and at what
-changes when the integers used here for every position, width and
-displacement are replaced by the multi-level numbers the real system
-uses.
+links on it.  Part III replaces the integers used here for every
+position, width and displacement with the multi-level numbers the real
+system uses, tumblers; an appendix looks at why the arithmetic works.
 
 ## 1. Content and arrangement
 

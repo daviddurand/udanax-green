@@ -1,8 +1,8 @@
 # Enfilades: a tutorial
 
 The data structures at the heart of the Udanax Green (Xanadu) backend,
-explained for computer scientists, independently of the code.  Positions
-are plain integers throughout; the last section says what changes with
+explained for computer scientists, independently of the code.  Parts I
+and II use plain integers for every position; Part III introduces
 *tumblers*, the multi-level numbers the real system uses.
 
 - [Part I: Enfilades](part1.html) -- the goals; content and arrangement;
@@ -11,9 +11,9 @@ are plain integers throughout; the last section says what changes with
 - [Part II: Documents and links](part2.html) -- V-space maps: documents,
   versions and transclusion; the two-dimensional enfilade (the POOM);
   links; the spanfilade.
-- [Part III: The algebra](part3.html) -- why associativity lets widths be
-  summed upward and displacements accumulated downward; the role of
-  subtraction; from integers to tumblers.
+- [Part III: Tumblers](part3.html) -- the addresses of the real
+  system: fields and ownership, versions, order, arithmetic across levels,
+  subspaces, the spanfilade's keys.
 
 For the backend itself -- how these ideas are implemented, with the names
 of the functions -- see `docs/algorithms.md`; for tumblers,

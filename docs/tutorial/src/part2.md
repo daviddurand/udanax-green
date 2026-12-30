@@ -197,7 +197,7 @@ link's ends are kept in a POOM like any document's, with the same
 operations.  A document, in turn, lists the links it holds in a second
 region of its V-space, after its text: positions there show the links'
 addresses.  (In the real system the regions are separate *subspaces*,
-which tumblers make natural: Part III.)
+which tumblers make natural: section 14.)
 
 **Following a link** into a document is a search in I, in that
 document's POOM: take the I-spans of the end, and ask the document where
@@ -264,5 +264,4 @@ current content checks the candidates' maps.
 That completes the structures: one enfilade for the store, one POOM per
 document and per link, and the spanfilade.  All of them are trees of
 displacements and widths, edited by the operations of Part I.  Part III
-looks at why the arithmetic in all of them works, and at the numbers the
-real system uses in place of integers.
+looks at the numbers the real system uses in place of integers.
