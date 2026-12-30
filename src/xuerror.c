@@ -90,6 +90,8 @@ bool xu_changephase(void) {
 }
 
 void xu_markrequeststart(void) {
+    if (++requeststamp == 0) /* (0 is for crums read from disk) */
+        requeststamp = 1;
     modificationsatstart = enfmodifications;
     modifiedatstart = enfiladesmodified();
 }

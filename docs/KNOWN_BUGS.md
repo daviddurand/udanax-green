@@ -25,8 +25,7 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Server robustness / security | 9 |
-| Performance | 2 |
-| **Total** | **11** |
+| **Total** | **9** |
 
 ## Server robustness / security (9)
 
@@ -41,10 +40,3 @@ Problems in the network-facing daemon: denial of service, unsafe signal handling
 - `src/socketbe.c:196` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the port can act as any accou...
 - `src/socketbe.c:226` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
 - `src/xumain.c:100` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
-
-## Performance (2)
-
-Correct results at a cost that grows where it should not.
-
-- `src/recombine.c:134` -- "unmodified" stood for "not changed by this request" while every changing request ended with a checkpoint.
-- `src/recombine.c:187` -- as in recombinend(), "unmodified" no longer means "not changed by this request": crums stay modified from one checkpoint to the next (the request log, TODO 4), so each insert re-examines every POOM node changed since ...

@@ -522,6 +522,7 @@ INT transfersons(typecuc *from, typecuc *to, bool (*moveit)(typecorecrum *, void
    anything (xu_requestchanged()) when crums are already modified by the
    requests before it, since the last checkpoint. */
 uint64_t enfmodifications;
+uint32_t requeststamp = 1; /* 0: crums read from disk (corediskin.c) */
 
 void ivemodified(typecorecrum *ptr) {
     bool fatherflag;
@@ -537,6 +538,7 @@ void ivemodified(typecorecrum *ptr) {
             /*if (ptr->modified)
              return;*//* this optimization commented out because createcrum sets flag TRUE to fix this makesure that all created crums get ivemodified then change createcrum then fix here*/
             ptr->modified = TRUE;
+            ptr->changedin = requeststamp;
         }
         fatherflag = ptr->isleftmost;
         ptr = ptr->leftbroorfather;

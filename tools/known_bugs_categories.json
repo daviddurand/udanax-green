@@ -29,10 +29,6 @@
    "description": "Signed overflow or invalid shifts."
   },
   {
-   "name": "Performance",
-   "description": "Correct results at a cost that grows where it should not."
-  },
-  {
    "name": "Informational (not bugs)",
    "description": "Notes recording a porting decision."
   }
@@ -149,8 +145,6 @@
   "the original is looked up (findorgl() below) only after the new orgl h": "Error handling / crash consistency",
   "this gerror() is reachable from a client request and aborts the backen": "Server robustness / security",
   "with WORD_BITS=64 a client can make the backend store a digit of 2^31 ": "Error handling / crash consistency",
-  "only a digit that wraps around the tdigit is refused, not one above XU": "Overflow / silent truncation",
-  "\"unmodified\" stood for \"not changed by this request\" while every chang": "Performance",
-  "as in recombinend(), \"unmodified\" no longer means \"not changed by this": "Performance"
+  "only a digit that wraps around the tdigit is refused, not one above XU": "Overflow / silent truncation"
  }
 }
