@@ -441,15 +441,15 @@ def poom_plane_dot(root, opts):
     for i in range(imax + 1):
         x, _ = xy(i, 0)
         if i < imax:
-            put('label="%d", fontcolor="#777777"' % i, x, -(30 - U * 0.6))
+            put('label="%d", fontcolor="#777777"' % i, x, -(30 - U * 1.2))
     for v in range(vmax + 1):
         _, y = xy(0, v)
         if v < vmax:
-            put('label="%d", fontcolor="#777777"' % v, 60 - U * 0.8, y)
+            put('label="%d", fontcolor="#777777"' % v, 60 - U * 1.5, y)
     put('label="I", fontsize=11, fontname="Helvetica-Bold"',
-        60 + imax * U + U, -(30 - U * 0.6))
+        60 + imax * U + U, -(30 - U * 1.2))
     put('label="V", fontsize=11, fontname="Helvetica-Bold"',
-        60 - U * 0.8, -(30 + vmax * U + U))
+        60 - U * 1.5, -(30 + vmax * U + U))
     # boxes of the upper nodes, a higher node with a wider margin
     def height(n):
         return 0 if n.isleaf else 1 + max(height(c) for c in n.children)
