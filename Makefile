@@ -234,8 +234,10 @@ DEPFLAGS  = -MMD -MP
 MAIN_SRCS  := be.c bed.c xumain.c socketbe.c
 FEBE_SRCS  := get1fe.c get2fe.c putfe.c
 XU_SRCS    := get1.c get2.c put.c
-# The FEBE client (no engine code): the protocol tests link it.
-CLIENT_SRCS := febeclient.c
+# The FEBE client and xufe, the interactive front end (no engine code; xufe
+# links requestinfo.c, the request table, too, and libedit).
+CLIENT_SRCS := febeclient.c xufe.c
+XUFE_LIBS   := -ledit
 
 # Everything else is the engine proper, shared by all programs.
 ALL_SRCS    := $(notdir $(wildcard $(SRC_DIR)/*.c))
@@ -247,7 +249,7 @@ ENGINE_OBJS := $(call obj,$(ENGINE_SRCS))
 FEBE_OBJS   := $(call obj,$(FEBE_SRCS))
 XU_OBJS     := $(call obj,$(XU_SRCS))
 
-PROGRAMS := $(BUILD_DIR)/backend $(BUILD_DIR)/backenddaemon $(BUILD_DIR)/xumain
+PROGRAMS := $(BUILD_DIR)/backend $(BUILD_DIR)/backenddaemon $(BUILD_DIR)/xumain $(BUILD_DIR)/xufe
 
 # Unit tests (tests/unit/): one driver per group, <group>_test.c, run on
 # tests/unit/data/<group>.txt.  Drivers link the engine and the FEBE front
@@ -285,6 +287,9 @@ $(BUILD_DIR)/backenddaemon: $(call obj,bed.c socketbe.c) $(FEBE_OBJS) $(ENGINE_O
 
 $(BUILD_DIR)/xumain: $(call obj,xumain.c) $(XU_OBJS) $(ENGINE_OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+$(BUILD_DIR)/xufe: $(call obj,xufe.c febeclient.c requestinfo.c)
+	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS) $(XUFE_LIBS)
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
@@ -390,10 +395,14 @@ ifeq ($(DBG_TAG),)
 unit: $(UNIT_PROGS)
 	@$(RUN_UNIT); $(VERDICT)
 
-# check: the smoke tests, and the protocol tests (one job per data file).
+# check: the smoke tests, the protocol tests (one job per data file) and
+# xufe's sessions (tests/xufe/, one job per script).
 check: EXTRA_JOBS = echo "./tests/smoke.sh $(BUILD_DIR) || exit 2"; \
 	for f in $(PROTO_DIR)/data/*.txt; do \
 	    echo "./$(PROTO_PROG) $(BUILD_DIR) '$$f'"; \
+	done; \
+	for f in tests/xufe/*.in; do \
+	    echo "./tests/xufe/run.sh $(BUILD_DIR) '$$f' || exit 2"; \
 	done;
 check: all $(UNIT_PROGS) $(PROTO_PROG)
 	@$(MAKE) --no-print-directory -s DEBUG=none CHECK=none all

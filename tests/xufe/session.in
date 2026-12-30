@@ -1,0 +1,67 @@
+# xufe: a session of every kind of request, in xufe's notation
+# (docs/xufe.md); run by tests/xufe/run.sh.  D1 = 1.1.0.1.0.1, D2 = ...0.2.
+# servers: both
+new
+open $ write
+ins +.0.1 1.1 "hello world"
+rv +.0.1:1.1+0.11
+vspanset +.0.1
+vspan +.0.1
+# by name and by number
+CREATENEWDOCUMENT
+35 1.1.0.1.0.2 write copyif
+ins +.0.2 1.1 {"x" "y"}
+# START..END and a V-spec with two spans
+copy +.0.2 1.2 +.0.1:1.7..1.12
+rv {+.0.2:1.1+0.1,1.7+0.1 +.0.2:1.2+0.5}
+rv i:1.1.0.1.0.1.0.1.1+0.0.0.0.0.0.0.0.5
+link +.0.1 +.0.1:1.1+0.5 +.0.2:1.1+0.2 {}
+follow from $
+follow 2 1.1.0.1.0.1.0.2.1
+findlinks +.0.1:1.1+0.11 {} {}
+nextlinks {} +.0.2:1.1+0.7 {} {} 0 5
+numlinks +.0.1:1.1+0.11 {} {} {1.1.0.1.0.1+0.0.1}
+endsets +.0.1:1.1+0.11
+finddocs +.0.1:1.7+0.5
+relation +.0.1:1.1+0.11 +.0.2:1.1+0.7
+rearrange +.0.1 1.1 1.7 1.12
+rv +.0.1:1.1+0.11
+delete +.0.1 1.1+0.6
+rv +.0.1:1.1+0.5
+version +.0.1
+# arguments asked for: a text (the whole line), a set of several items
+ins
++.0.2
+1.1
+some "quoted" text, typed at the prompt
+rv
++.0.2:1.1+0.31 +.0.1:1.1+0.5
+# 8-bit text with escapes, and an upload from a file and inline
+ins +.0.1 1.6 "\n\x00\xff\t"
+rv +.0.1:1.1+0.9
+upload +.0.1 1.1 @poem.txt
+uploaddoc "inline body"
+rv +.0.1:1.1+0.40
+# the base address: relative addresses follow it
+base +.0.1
+open + read
+rv +:1.1+0.5
+base ..
+base
+base 0
+base 1.1.0.1
+close +.0.1
+close 1.1.0.1.0.1.1
+# accounts
+mkaccount 1.1.0.7
+account 1.1.0.7
+new
+account 1.1.0.1
+# raw requests, and without the frames
+raw 37~+~
+raw 5~0~
+frames off
+vspan +.0.2
+frames on
+help close
+quit

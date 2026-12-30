@@ -1,0 +1,32 @@
+# xufe: arguments xufe refuses before sending anything, and failure replies
+# from the server; run by tests/xufe/run.sh.
+# servers: both
+bogus
+SETDEBUG
+15
+99
+ins 1.1.0.1.0.1 1.1 "unterminated
+rv {+.0.1:1.1+0.5
+open 1..1 read
+open 1.1.0.1.0.1 readwrite
+open +x read
+follow sideways 1.1.0.1.0.1.0.2.1
+delete +.0.1 1.1
+delete +.0.1 1.5..1.2
+rearrange +.0.1 1.1 1.2
+copy +.0.1 1.1 1.1.0.1.0.1
+ins +.0.1 1.1 @no-such-file
+upload +.0.1 1.1 @no-such-file
+nextlinks {} {} {} {} 0 many
+close 1 2
+frames sideways
+help nosuch
+# failure replies
+open 1.1.0.1.0.9 read
+rv +.0.9:1.1+0.5
+ins 1.1.0.1.0.1.0.1.1 1.1 x
+ins +.0.1 0.1.5 x
+raw 99~
+raw xyz
+raw 37~2.5~
+# the end of the input ends the session (the backend checkpoints)

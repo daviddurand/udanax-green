@@ -1,0 +1,74 @@
+1.1.0.1> # xufe: arguments xufe refuses before sending anything, and failure replies
+1.1.0.1> # from the server; run by tests/xufe/run.sh.
+1.1.0.1> # servers: both
+1.1.0.1> bogus
+xufe: bogus: no such request or command (help lists them)
+1.1.0.1> SETDEBUG
+xufe: SETDEBUG is xumain's only (debugging; not in the protocol)
+1.1.0.1> 15
+xufe: SETDEBUG is xumain's only (debugging; not in the protocol)
+1.1.0.1> 99
+xufe: 99: no such request or command (help lists them)
+1.1.0.1> ins 1.1.0.1.0.1 1.1 "unterminated
+xufe: a " without its end
+1.1.0.1> rv {+.0.1:1.1+0.5
+xufe: a { without its }
+1.1.0.1> open 1..1 read
+xufe: document: a tumbler is digits separated by dots: 1.1.0.1
+1.1.0.1> open 1.1.0.1.0.1 readwrite
+xufe: type: one of none|read|write (or 0 to 2)
+1.1.0.1> open +x read
+xufe: document: a relative address is + and .digit for each digit: +.0.1
+1.1.0.1> follow sideways 1.1.0.1.0.1.0.2.1
+xufe: end: one of from|to|three (or 1 to 3)
+1.1.0.1> delete +.0.1 1.1
+xufe: V-span: a span is START+WIDTH or START..END: 1.1+0.5, 1.1..1.6
+1.1.0.1> delete +.0.1 1.5..1.2
+xufe: V-span: the end of a span must come after its start
+1.1.0.1> rearrange +.0.1 1.1 1.2
+xufe: cuts: 3 or 4 cuts, not 2
+1.1.0.1> copy +.0.1 1.1 1.1.0.1.0.1
+xufe: spec set: 1.1.0.1.0.1: a V-spec is DOC:SPAN,... and an I-span i:SPAN
+1.1.0.1> ins +.0.1 1.1 @no-such-file
+xufe: text set: no-such-file: No such file or directory
+1.1.0.1> upload +.0.1 1.1 @no-such-file
+xufe: text: no-such-file: No such file or directory
+1.1.0.1> nextlinks {} {} {} {} 0 many
+xufe: count: a number: digits
+1.1.0.1> close 1 2
+xufe: CLOSE: too many arguments from "2" (help close)
+1.1.0.1> frames sideways
+xufe: frames on|off
+1.1.0.1> help nosuch
+xufe: nosuch: no such request
+1.1.0.1> # failure replies
+1.1.0.1> open 1.1.0.1.0.9 read
+  > 21:35~0.1.1.0.1.0.9~1~1~
+  < 42:?4~not found: no such document 1.1.0.1.0.9
+  failed (4): not found: no such document 1.1.0.1.0.9
+1.1.0.1> rv +.0.9:1.1+0.5
+  > 24:5~1~v~+.0.9~1~0.1.1~1.5~
+  < 47:?5~not permitted: document 1.1.0.1.0.9 not open
+  failed (5): not permitted: document 1.1.0.1.0.9 not open
+1.1.0.1> ins 1.1.0.1.0.1.0.1.1 1.1 x
+  > 34:0~0.1.1.0.1.0.1.0.1.1~0.1.1~1~t1~x
+  < 74:?1~bad argument: document: not a document (at most three fields, not zero)
+  failed (1): bad argument: document: not a document (at most three fields, not zero)
+1.1.0.1> ins +.0.1 0.1.5 x
+  > 20:0~+.0.1~1.1.5~1~t1~x
+  < 76:?1~bad argument: V-address: not subspace.position (two digits, neither zero)
+  failed (1): bad argument: V-address: not subspace.position (two digits, neither zero)
+1.1.0.1> raw 99~
+  > 3:99~
+  < 22:?6~unknown request: 99
+  failed (6): unknown request: 99
+1.1.0.1> raw xyz
+  > 3:xyz
+  < 39:?1~malformed request: no request number
+  failed (1): malformed request: no request number
+1.1.0.1> raw 37~2.5~
+  > 7:37~2.5~
+  < 39:?1~bad argument: base: not an I-address
+  failed (1): bad argument: base: not an I-address
+1.1.0.1> # the end of the input ends the session (the backend checkpoints)
+1.1.0.1> 
