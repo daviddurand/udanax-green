@@ -224,3 +224,41 @@ changes in `docs/design/protocol-2.md`.
   is not reached by the log alone: one sync per changing request is the
   floor for a single client, against two or three before; group commit
   (TODO 51) lowers it for many.
+* **Protocol tests** (designed 2026-12-27 in `docs/design/protocol-2.md`
+  section 7, built 2026-12-30, TODO 19).  The design: "A small C client
+  (`tests/protocol/`, no engine code linked) runs data files of sessions
+  against `backend` (over pipes) and `backenddaemon` (over TCP), with
+  several clients at once: send a request (framed for it), expect a
+  reply, send raw bytes, pause, close, kill and restart the server, and
+  compare.  It takes over the daemon tests of `tests/smoke.sh`,
+  demonstrates the daemon's hangs as `xfail` cases until TODO 15 fixes
+  them, and holds the crash-and-recover tests of the request log."
+  Before it, `tests/smoke.sh` tested the daemon with `nc` and a FEBE
+  client written in perl, its requests paced by fixed sleeps (requests
+  sent together stall in the daemon's stdio buffer) and the daemon's
+  ports counted up from one derived from the shell's PID; the FEBE
+  sessions against `backend` (insert and retrieve, overflow, the request
+  log's replay after a kill and its idle checkpoint) were shell
+  pipelines.  Those daemon tests took most of the smoke tests' 59 s, and
+  `make check` 59.5 s on the development machine (Apple M-series,
+  2026-12-30, commit ff2f58e); with the protocol tests in their place,
+  run concurrently, 19.4 s.
+
+  Decided with the user (2026-12-29): the data files are line-based like
+  the unit tests' (one step per line, every step a case, `xfail` and
+  configuration prefixes), requests written unframed, replies matched
+  exactly, by prefix or not at all; the client is a library of its own
+  (`febeclient.c`) that other front ends -- the TUI of TODO 62 -- may
+  link, with the driver beside it, and its own small runner reporting as
+  the unit tests' does (their `testlib.c` includes the engine's headers);
+  the daemon tests and the FEBE-only sessions leave `tests/smoke.sh`,
+  which keeps the tests of the programs and their options; the
+  kill-and-recover test kills at every point of a short session, after
+  each reply and at a random moment during each request, the seed
+  printed, with the states to compare taken from runs that end cleanly.
+  Decided while building it: a daemon's port is one the kernel picks as
+  free, the next tried if another program takes it first; reads wait 10
+  s by default and the steps that a hang stops 1 s (`timeout=1`); a
+  failed step stops its session; the random moment of a kill is within
+  the time the request took in the reference runs (first drawn from 0
+  to 5 ms, which, without syncs, always found the request done).

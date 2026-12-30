@@ -17,11 +17,11 @@ compatibility with the original behaviour needs to be preserved.
 Requires GNU Make and a C17 compiler (clang or gcc).
 
     make                 # build all programs (64-bit INT and digits, native pointers)
-    make check           # build, then run the smoke tests and unit tests
+    make check           # build, then run the smoke, unit and protocol tests
     make unit            # build and run only the unit tests (tests/unit/)
     make sanitize        # 'make check' built with -fsanitize=address,undefined
     make check-all       # check, WORD_BITS=32 check, sanitize and analyze, at the same time
-    make analyze         # clang's static analyzer over src/ and tests/unit/
+    make analyze         # clang's static analyzer over src/ and the tests' C sources
     make coverage        # the unit tests with clang's source coverage: report for src/
     make WORD_BITS=32    # the small build: 32-bit INT and digits
     make PLACES=11       # tumblers of 11 digits (default 16)
@@ -273,9 +273,13 @@ a full disk (`docs/storage.md` 2.1).
     headers/protos.h   prototypes for every external function
     headers/*.h        type definitions (common.h, enf.h, xanadu.h, coredisk.h, ...)
     src/               sources
-    tests/smoke.sh     smoke tests of the three programs (run by `make check`)
+    tests/smoke.sh     smoke tests of the three programs and their options
+                       (run by `make check`)
     tests/unit/        data-driven unit tests (`make unit`, also run by
                        `make check`; see tests/unit/README.md)
+    tests/protocol/    protocol tests: a FEBE client and sessions run against
+                       backend and backenddaemon (run by `make check`; see
+                       tests/protocol/README.md)
     .clang-format      formatting rules (`make format`)
     tools/             known_bugs.py (`make known-bugs`), operations.py
                        (`make operations`), comments-only.sh
@@ -308,7 +312,7 @@ a full disk (`docs/storage.md` 2.1).
 builds a Debian image (`tests/Dockerfile.linux`, of the host's own
 architecture, `tests/Dockerfile.i386` or `tests/Dockerfile.s390x`; cached
 after the first run), copies the working tree into a container and runs
-`make check` (smoke and unit tests) for both word sizes.  `check-linux`
+`make check` (smoke, unit and protocol tests) for both word sizes.  `check-linux`
 runs natively and takes about as long as a local check; `check32` is the
 only way to test 32-bit addresses on current macOS, and runs emulated on any
 host that is not x86, so it is much slower.  `check-be` runs emulated too;

@@ -25,11 +25,13 @@ with the group's driver.
 
 `make unit` builds the drivers into the build directory of the current
 configuration (`build/w<WORD_BITS>-a<ADDR>/`) and runs them; `make check`
-runs the smoke tests and the unit tests.  The data files run concurrently
+runs the smoke tests, the unit tests and the protocol tests
+(`tests/protocol/README.md`).  The data files run concurrently
 (`tests/parallel.sh`, as many at a time as there are processors; `XU_JOBS=1`
 runs them one at a time), their output printed in a fixed order, and
 without disk syncs (`disk.unsafe_nosync`: the crash injection cuts writes
-off and needs no real sync; the smoke tests run the programs with syncs).
+off and needs no real sync; the smoke and protocol tests run the programs
+with syncs).
 `make check-all` runs `check`, `WORD_BITS=32 check` (the small build) and `sanitize` at the
 same time.  `make sanitize` does the same
 with AddressSanitizer and UndefinedBehaviorSanitizer (in
@@ -143,6 +145,6 @@ Some cases only show their bug as memory corruption rather than a wrong
 value (e.g. `context2d` in `engine.txt`, or exponent differences of
 NPLACES and more in `tumbler.txt` before they were fixed).  They pass in
 a normal build either way; run `make sanitize` (AddressSanitizer and
-UndefinedBehaviorSanitizer) to check them.  The daemon's behaviour with
-clients that disconnect, and with descriptors above 32, is tested by
-`tests/smoke.sh`.
+UndefinedBehaviorSanitizer) to check them.  The programs themselves, over the
+protocol -- the daemon's clients, its hangs, real crashes -- are the
+protocol tests' (`tests/protocol/README.md`).

@@ -1,7 +1,7 @@
 # Design: FEBE protocol 2, the request log and the daemon
 
 The changes to the protocol and the server agreed on 2026-12-27, not yet
-built (TODO 51, 52, 15, 53, 54, 19; their order is in
+built (TODO 51, 52, 15, 53, 54; their order is in
 `docs/PLAN.md`).  How things work today is in `docs/protocol.md`.  As
 each part is built, its description moves into `docs/protocol.md` and the
 part is removed here (`docs/design/README.md`).
@@ -17,7 +17,8 @@ the handshake, framed replies and failure replies, TODO 26, and the
 requests, TODO 50: `docs/protocol.md` section 1 and, for the daemon's
 login, section 2; and section 3, error statuses, TODO 3: `docs/protocol.md`
 section 3; and of section 4 the request log, its checkpoints and recovery,
-TODO 4: `docs/storage.md` 2.10 and 2.13, `docs/protocol.md` section 2.
+TODO 4: `docs/storage.md` 2.10 and 2.13, `docs/protocol.md` section 2;
+and section 7, the protocol tests, TODO 19: `tests/protocol/README.md`.
 The section numbers below are kept.)
 
 ## 4. Group commit (TODO 51)
@@ -59,16 +60,6 @@ TODO 53: the daemon listens on the loopback interface by default
 (`daemon.bind`), and optionally on a Unix-domain socket (`daemon.socket`)
 whose file permissions say who may connect.  Real authentication (TODO 54,
 not scheduled) waits for remote users.
-
-## 7. Protocol tests (TODO 19)
-
-A small C client (`tests/protocol/`, no engine code linked) runs data files
-of sessions against `backend` (over pipes) and `backenddaemon` (over TCP),
-with several clients at once: send a request (framed for it), expect a reply,
-send raw bytes, pause, close, kill and restart the server, and compare.  It
-takes over the daemon tests of `tests/smoke.sh`, demonstrates the daemon's
-hangs as `xfail` cases until TODO 15 fixes them, and holds the
-crash-and-recover tests of the request log.  `make check` runs it.
 
 ## 8. Open questions
 
