@@ -733,7 +733,7 @@ each version with its original).  `long` is one document and 8,000 inserts
 of 40 characters at random places, each retrieved.  Every reply is
 checked.
 
-**The current figures** (2026-12-29, commit 2cbeca5; macOS on Apple
+**The current figures** (2026-12-29, commit 5218df7; macOS on Apple
 silicon, APFS; the ordinary build, `DEBUG=none CHECK=none`, 2 KB blocks,
 low-water mark 98, the request log's default triggers; `tools/bench.py run
 --sizes small,medium,long --budgets 3,64,128 --blocks 2048`, and with
@@ -744,21 +744,21 @@ included; "writes/ckpt" the blocks they wrote, divided among them.
 
 | workload | budget | requests | ckpts | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB | segments MB |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| medium load | 64 MB | 35,201 | 5 | 1.8 | 0 | 0.12 | 0 | 153 | 22.3 | 32.7 | 1.6 | 16.4 |
-| medium edit | 64 MB | 11,294 | 1 | 0.9 | 0 | 0.27 | 450 | 854 | 31.4 | 42.4 | 2.9 | 16.6 |
-| medium read-hot | 64 MB | 21,626 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 12.0 | 17.1 | 1.6 | 16.4 |
-| medium read-cold | 64 MB | 22,001 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 12.7 | 18.1 | 1.6 | 16.4 |
-| medium links | 64 MB | 6,121 | 0 | 0.1 | 0 | 0.04 | 566 | -- | 24.0 | 30.9 | 1.6 | 16.4 |
-| long | 64 MB | 16,003 | 3 | 4.9 | 0 | 1.17 | 0 | 96 | 12.7 | 19.1 | 0.6 | 0.3 |
-| medium load | 3 MB | 35,201 | 60 | 1.8 | 1,830 (1.9 ms) | 0.11 | 1,608 | 86 | 4.1 | 17.2 | 1.3 | 16.4 |
-| medium edit | 3 MB | 11,294 | 269 | 0.9 | 4,831 (0.9 ms) | 0.80 | 8,719 | 73 | 4.5 | 16.1 | 2.3 | 16.6 |
-| medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 4,566 (0.0 ms) | 0.03 | 4,567 | -- | 3.1 | 9.7 | 1.3 | 16.4 |
-| long | 3 MB | 16,003 | 104 | 3.1 | 5,411 (1.6 ms) | 0.67 | 4,022 | 70 | 7.3 | 26.3 | 0.8 | 0.3 |
+| medium load | 64 MB | 35,201 | 5 | 1.7 | 0 | 0.11 | 0 | 153 | 22.3 | 32.7 | 1.6 | 16.4 |
+| medium edit | 64 MB | 11,294 | 1 | 0.8 | 0 | 0.20 | 450 | 854 | 31.4 | 42.3 | 2.9 | 16.6 |
+| medium read-hot | 64 MB | 21,626 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 12.0 | 17.0 | 1.6 | 16.4 |
+| medium read-cold | 64 MB | 22,001 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 12.7 | 18.0 | 1.6 | 16.4 |
+| medium links | 64 MB | 6,121 | 0 | 0.1 | 0 | 0.04 | 566 | -- | 24.0 | 31.0 | 1.6 | 16.4 |
+| long | 64 MB | 16,003 | 3 | 1.3 | 0 | 0.23 | 0 | 111 | 12.7 | 19.3 | 0.7 | 0.3 |
+| medium load | 3 MB | 35,201 | 61 | 1.8 | 1,825 (1.9 ms) | 0.11 | 1,656 | 85 | 4.1 | 17.4 | 1.4 | 16.4 |
+| medium edit | 3 MB | 11,294 | 266 | 0.9 | 4,714 (1.2 ms) | 0.81 | 8,217 | 73 | 3.4 | 13.4 | 2.3 | 16.6 |
+| medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 4,583 (0.0 ms) | 0.03 | 4,614 | -- | 3.1 | 9.7 | 1.4 | 16.4 |
+| long | 3 MB | 16,003 | 74 | 1.4 | 5,062 (1.1 ms) | 0.29 | 86,239 | 131 | 5.2 | 18.6 | 3.5 | 0.3 |
 
 The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
 13.6 MB (medium load), 19.1 (edit), 7.3 (read-hot), 7.7 (read-cold), 14.5
-(links), 7.6 (long); with 3 MB checkpoints 32 (medium load), 127 (edit),
-45 (long), and block reads 7,706 (medium edit), 3,373 (read-cold), 5,780
+(links), 7.6 (long); with 3 MB checkpoints 32 (medium load), 126 (edit),
+37 (long), and block reads 7,637 (medium edit), 3,473 (read-cold), 36,107
 (long).
 
 * **Syncs and wall time** (with the syncs, `--sync --sizes small,long
@@ -775,14 +775,12 @@ The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
   (the count trigger every 10,000 changing requests and the one at
   exit), each writing every node the workload changed -- 100 to 850
   blocks -- instead of 4 to 6 per request.  With 3 MB the memory trigger
-  checkpoints whenever modified crums fill the budget: every 40 to 160
+  checkpoints whenever modified crums fill the budget: every 40 to 220
   requests.
-* **CPU**: the medium load and edit take 1.8 and 0.9 s instead of 3.3 and
-  1.5 (no checkpoint per request).  The long session takes more, 4.9 s
-  instead of 2.0, its p99 1.2 ms instead of 0.4: crums stay modified until
-  a checkpoint, and the POOM's recombine re-examines every node changed
-  since the last one at each insert (a note in `src/recombine.c`;
-  `docs/KNOWN_BUGS.md`, Performance).
+* **CPU**: the medium load and edit take 1.7 and 0.8 s instead of 3.3 and
+  1.5, the long session 1.3 s instead of 2.0 (no checkpoint per request;
+  recombine looks only at what the request changed, `crumchanged()`,
+  although crums stay modified until a checkpoint).
 * **The content is in the segments**: 16.4 MB of text after the medium
   load, and `enf.enf` holds only the trees, 1.6 MB (1.2 MB with a
   checkpoint per request: the last checkpoint writes every node changed
@@ -797,7 +795,10 @@ The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
   so nothing is reaped at 64 MB; with 3 MB every workload reaps, at most
   1.9 ms at a time (a reap now often follows a checkpoint for memory, which
   makes many nodes reapable at once).  The long session is one document
-  whose POOM of 16,000 pieces is all its memory.
+  whose POOM of 16,000 pieces is all its memory: with 3 MB it reads its
+  POOM back again and again (86,239 blocks; 36,107 in the small build), and
+  its `enf.enf` is 3.5 MB, the old copies of the checkpoints' many nodes
+  freed only after each.
 * **`enf.enf`** after the edits is about twice as large as after the load
   (2.9 MB): the edits' versions and links add POOMs and spanfilade
   entries; the segments grow only by the text inserted.

@@ -1664,9 +1664,14 @@ The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
   for one client.
 * **The recombine regression** (2026-12-29, the long benchmark without
   syncs, 8,000 inserts): 139 us per insert with a checkpoint per request,
-  556 us with one every 1,000 requests -- `recombinepm()` re-examines
-  every node changed since the last checkpoint; noted, to be fixed later
-  (the user's decision; `src/recombine.c`).
+  556 us with one every 1,000 requests -- the recombines skipped only
+  unmodified brothers, and crums now stay modified until a checkpoint, so
+  each insert re-examined every node changed since the last one.  Noted
+  first, then fixed the same day at the user's request: a crum records the
+  request that last changed it (`crumchanged()`), and an insert takes
+  140, 142 and 137 us with a checkpoint every 1, 1,000 and 10,000
+  requests.  Before the fix the production figures had the long session
+  at 4.9 s of CPU, p99 1.2 ms (64 MB).
 * **The triggers' defaults** (10,000 requests, 64 MiB, 5 seconds, 1 MiB
   per record) were proposed from these figures and chosen by the user:
   a checkpoint costs about 9 ms of syncs, so at 10,000 requests it adds
