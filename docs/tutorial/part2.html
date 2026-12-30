@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part II: Documents and links</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="top"><a href="index.html">Contents</a> &middot; <a href="part1.html">Part I: Enfilades</a> &middot; <a href="part2.html">Part II: Documents and links</a> &middot; <a href="part3.html">Part III: The algebra</a></nav>
+
+<h1 id="part-ii-documents-and-links">Part II: Documents and links</h1>
+<nav class="toc"><ol><li><a href="#6-documents-maps-over-a-shared-store">6. Documents: maps over a shared store</a></li><li><a href="#7-two-dimensions-the-poom">7. Two dimensions: the POOM</a></li><li><a href="#8-versions-transclusion-and-comparison">8. Versions, transclusion and comparison</a></li><li><a href="#9-links">9. Links</a></li><li><a href="#10-the-spanfilade-who-refers-to-what">10. The spanfilade: who refers to what</a></li></ol></nav>
+<p>Part I built one editable buffer over a store of permanent content: the buffer is a sequence of runs, each showing a stretch of I-addresses, kept in an enfilade so that every edit touches only a few paths.  Copying costs only runs, and copies share I-addresses with what they were copied from.</p>
+<p>This part takes the remaining step.  A <em>document</em> is one such map, with positions of its own &ndash; its V-space &ndash; and there are many documents over the one store.  Versions and quotations are copies of maps; links refer to content by I-address; and one more enfilade, an index over the whole store, answers the questions that cross documents.</p>
+<h2 id="6-documents-maps-over-a-shared-store">6. Documents: maps over a shared store</h2>
+<p>The <strong>store</strong> is the space of I-addresses and the content at each.  It only grows, at the end, and nothing in it ever moves, so it needs none of the machinery of Part I: it is kept in an enfilade ordered by I, whose positions are implied by the widths, as in section 2.  Finding the bytes at an I-address is a walk down that tree.  The store holds more than bytes: each document and each link is stored at an I-address of its own, and what is kept there is the document's map.</p>
+<p>A <strong>document</strong> is a map from its V-positions to I-addresses: exactly the buffer of Part I, one per document.  Typing into a document stores the new bytes at fresh I-addresses and inserts a run into the document's map; deleting, rearranging and copying change only the map.</p>
+<p>Part I's tree answers questions asked in V: "what is at positions <em>a</em> to <em>b</em>?" is a walk down the tree by V-position.  Documents also have to answer questions asked in I:</p>
+<ul><li>"where in this document does this content appear?" &ndash; to follow a link into it, whose ends are I-addresses (section 9);</li><li>"what do these two versions have in common, and where?" &ndash; to compare them (section 8).</li></ul>
+<p>A tree ordered by V answers these only by visiting every leaf.  A second tree per document, ordered by I, would answer them, but every edit would then have to change both.  The enfilade answers both kinds of question with a single tree, by giving each node a displacement and a width in <em>both</em> dimensions.</p>
+<h2 id="7-two-dimensions-the-poom">7. Two dimensions: the POOM</h2>
+<p>Draw a document's map in a plane, with I across and V down, and put a mark at (<em>i</em>, <em>v</em>) whenever V-position <em>v</em> shows I-address <em>i</em>.  Each V-position shows exactly one I-address, so each row has one mark: the drawing is a permutation matrix, which is where the Xanadu name for a document's enfilade, <strong>POOM</strong>, comes from.  A run &ndash; <em>n</em> consecutive V-positions showing <em>n</em> consecutive I-addresses &ndash; is a diagonal stretch of <em>n</em> marks.</p>
+<p>Take a document into which "hello world" was typed (I-addresses 0 to 10), and then "big " was inserted at V-position 6 (stored at I-addresses 11 to 14).  It reads "hello big world", and has three runs:</p>
+<table><thead><tr><th>Run</th><th>V-positions</th><th>I-addresses</th></tr></thead><tbody><tr><td>"hello "</td><td>0 to 5</td><td>0 to 5</td></tr><tr><td>"big "</td><td>6 to 9</td><td>11 to 14</td></tr><tr><td>"world"</td><td>10 to 14</td><td>6 to 10</td></tr></tbody></table>
+<p>A node of the two-dimensional enfilade has a dsp and a wid in each dimension, written here as pairs (I, V).  Together they describe a box in the plane, and the rules of Part I hold in each dimension separately:</p>
+<ul><li>a node's box is the <strong>bounding box</strong> of its children: its corner is, in each dimension, the smallest corner among its children, so that its children's dsps are at least 0 and the smallest is 0, in each dimension;</li><li>its wid is, in each dimension, the largest <em>dsp + wid</em> among its children;</li><li>a node's absolute corner is the sum of the dsps on the path to it.</li></ul>
+<p>A run's box is a square, <em>n</em> by <em>n</em>, with the run on its diagonal.</p>
+<figure>
+<div class="pane"><svg width="331pt" height="310pt"
+ viewBox="0.00 0.00 331.00 310.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 305.6)">
+<g id="node1" class="node">
+<text xml:space="preserve" text-anchor="middle" x="47.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">0</text>
+</g>
+<g id="node2" class="node">
+<text xml:space="preserve" text-anchor="middle" x="63.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">1</text>
+</g>
+<g id="node3" class="node">
+<text xml:space="preserve" text-anchor="middle" x="79.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">2</text>
+</g>
+<g id="node4" class="node">
+<text xml:space="preserve" text-anchor="middle" x="95.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">3</text>
+</g>
+<g id="node5" class="node">
+<text xml:space="preserve" text-anchor="middle" x="111.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">4</text>
+</g>
+<g id="node6" class="node">
+<text xml:space="preserve" text-anchor="middle" x="127.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">5</text>
+</g>
+<g id="node7" class="node">
+<text xml:space="preserve" text-anchor="middle" x="143.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">6</text>
+</g>
+<g id="node8" class="node">
+<text xml:space="preserve" text-anchor="middle" x="159.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">7</text>
+</g>
+<g id="node9" class="node">
+<text xml:space="preserve" text-anchor="middle" x="175.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">8</text>
+</g>
+<g id="node10" class="node">
+<text xml:space="preserve" text-anchor="middle" x="191.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">9</text>
+</g>
+<g id="node11" class="node">
+<text xml:space="preserve" text-anchor="middle" x="207.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">10</text>
+</g>
+<g id="node12" class="node">
+<text xml:space="preserve" text-anchor="middle" x="223.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">11</text>
+</g>
+<g id="node13" class="node">
+<text xml:space="preserve" text-anchor="middle" x="239.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">12</text>
+</g>
+<g id="node14" class="node">
+<text xml:space="preserve" text-anchor="middle" x="255.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">13</text>
+</g>
+<g id="node15" class="node">
+<text xml:space="preserve" text-anchor="middle" x="271.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">14</text>
+</g>
+<g id="node16" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-262.32" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">0</text>
+</g>
+<g id="node17" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-246.32" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">1</text>
+</g>
+<g id="node18" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-230.32" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">2</text>
+</g>
+<g id="node19" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-214.32" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">3</text>
+</g>
+<g id="node20" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-198.32" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">4</text>
+</g>
+<g id="node21" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-182.32" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">5</text>
+</g>
+<g id="node22" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-166.32" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">6</text>
+</g>
+<g id="node23" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-150.32" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">7</text>
+</g>
+<g id="node24" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-134.33" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">8</text>
+</g>
+<g id="node25" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-118.33" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">9</text>
+</g>
+<g id="node26" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-102.33" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">10</text>
+</g>
+<g id="node27" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-86.33" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">11</text>
+</g>
+<g id="node28" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-70.33" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">12</text>
+</g>
+<g id="node29" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-54.33" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">13</text>
+</g>
+<g id="node30" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-38.33" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">14</text>
+</g>
+<g id="node31" class="node">
+<text xml:space="preserve" text-anchor="middle" x="295.8" y="-279.15" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="11.00">I</text>
+</g>
+<g id="node32" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-13.55" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="11.00">V</text>
+</g>
+<g id="node33" class="node">
+<path fill="none" stroke="#4a6a9a" stroke-width="1.2" stroke-dasharray="5,2" d="M275.82,-282.02C275.82,-282.02 43.78,-282.02 43.78,-282.02 37.78,-282.02 31.78,-276.02 31.78,-270.02 31.78,-270.02 31.78,-37.98 31.78,-37.98 31.78,-31.98 37.78,-25.98 43.78,-25.98 43.78,-25.98 275.82,-25.98 275.82,-25.98 281.82,-25.98 287.82,-31.98 287.82,-37.98 287.82,-37.98 287.82,-270.02 287.82,-270.02 287.82,-276.02 281.82,-282.02 275.82,-282.02"/>
+</g>
+<g id="node34" class="node">
+<text xml:space="preserve" text-anchor="middle" x="39.8" y="-30.13" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="10.00" fill="#4a6a9a">R</text>
+</g>
+<g id="node35" class="node">
+<path fill="none" stroke="#4a6a9a" stroke-width="1.2" stroke-dasharray="5,2" d="M271.78,-277.99C271.78,-277.99 47.82,-277.99 47.82,-277.99 41.82,-277.99 35.82,-271.99 35.82,-265.99 35.82,-265.99 35.82,-122.01 35.82,-122.01 35.82,-116.01 41.82,-110.01 47.82,-110.01 47.82,-110.01 271.78,-110.01 271.78,-110.01 277.78,-110.01 283.78,-116.01 283.78,-122.01 283.78,-122.01 283.78,-265.99 283.78,-265.99 283.78,-271.99 277.78,-277.99 271.78,-277.99"/>
+</g>
+<g id="node36" class="node">
+<text xml:space="preserve" text-anchor="middle" x="43.8" y="-114.12" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="10.00" fill="#4a6a9a">P</text>
+</g>
+<g id="node37" class="node">
+<path fill="none" stroke="#4a6a9a" stroke-width="1.2" stroke-dasharray="5,2" d="M207.79,-117.99C207.79,-117.99 143.81,-117.99 143.81,-117.99 137.81,-117.99 131.81,-111.99 131.81,-105.99 131.81,-105.99 131.81,-42.01 131.81,-42.01 131.81,-36.01 137.81,-30.01 143.81,-30.01 143.81,-30.01 207.79,-30.01 207.79,-30.01 213.79,-30.01 219.79,-36.01 219.79,-42.01 219.79,-42.01 219.79,-105.99 219.79,-105.99 219.79,-111.99 213.79,-117.99 207.79,-117.99"/>
+</g>
+<g id="node38" class="node">
+<text xml:space="preserve" text-anchor="middle" x="139.8" y="-34.12" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="10.00" fill="#4a6a9a">Q</text>
+</g>
+<g id="node39" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="55.79,-273.99 39.81,-273.99 39.81,-258.01 55.79,-258.01 55.79,-273.99"/>
+<text xml:space="preserve" text-anchor="start" x="44.8" y="-262.62" font-family="Menlo" font-size="10.00">h</text>
+</g>
+<g id="node40" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="71.79,-257.99 55.81,-257.99 55.81,-242.01 71.79,-242.01 71.79,-257.99"/>
+<text xml:space="preserve" text-anchor="start" x="60.8" y="-246.62" font-family="Menlo" font-size="10.00">e</text>
+</g>
+<g id="node41" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="87.79,-241.99 71.81,-241.99 71.81,-226.01 87.79,-226.01 87.79,-241.99"/>
+<text xml:space="preserve" text-anchor="start" x="76.8" y="-230.62" font-family="Menlo" font-size="10.00">l</text>
+</g>
+<g id="node42" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="103.79,-225.99 87.81,-225.99 87.81,-210.01 103.79,-210.01 103.79,-225.99"/>
+<text xml:space="preserve" text-anchor="start" x="92.8" y="-214.62" font-family="Menlo" font-size="10.00">l</text>
+</g>
+<g id="node43" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="119.79,-209.99 103.81,-209.99 103.81,-194.01 119.79,-194.01 119.79,-209.99"/>
+<text xml:space="preserve" text-anchor="start" x="108.8" y="-198.62" font-family="Menlo" font-size="10.00">o</text>
+</g>
+<g id="node44" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="135.79,-193.99 119.81,-193.99 119.81,-178.01 135.79,-178.01 135.79,-193.99"/>
+<text xml:space="preserve" text-anchor="start" x="124.8" y="-182.62" font-family="Menlo" font-size="10.00">·</text>
+</g>
+<g id="node45" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="231.79,-177.99 215.81,-177.99 215.81,-162.01 231.79,-162.01 231.79,-177.99"/>
+<text xml:space="preserve" text-anchor="start" x="220.8" y="-166.62" font-family="Menlo" font-size="10.00">b</text>
+</g>
+<g id="node46" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="247.79,-161.99 231.81,-161.99 231.81,-146.01 247.79,-146.01 247.79,-161.99"/>
+<text xml:space="preserve" text-anchor="start" x="236.8" y="-150.62" font-family="Menlo" font-size="10.00">i</text>
+</g>
+<g id="node47" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="263.79,-145.99 247.81,-145.99 247.81,-130.01 263.79,-130.01 263.79,-145.99"/>
+<text xml:space="preserve" text-anchor="start" x="252.8" y="-134.63" font-family="Menlo" font-size="10.00">g</text>
+</g>
+<g id="node48" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="279.79,-129.99 263.81,-129.99 263.81,-114.01 279.79,-114.01 279.79,-129.99"/>
+<text xml:space="preserve" text-anchor="start" x="268.8" y="-118.62" font-family="Menlo" font-size="10.00">·</text>
+</g>
+<g id="node49" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="151.79,-113.99 135.81,-113.99 135.81,-98.01 151.79,-98.01 151.79,-113.99"/>
+<text xml:space="preserve" text-anchor="start" x="140.8" y="-102.62" font-family="Menlo" font-size="10.00">w</text>
+</g>
+<g id="node50" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="167.79,-97.99 151.81,-97.99 151.81,-82.01 167.79,-82.01 167.79,-97.99"/>
+<text xml:space="preserve" text-anchor="start" x="156.8" y="-86.62" font-family="Menlo" font-size="10.00">o</text>
+</g>
+<g id="node51" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="183.79,-81.99 167.81,-81.99 167.81,-66.01 183.79,-66.01 183.79,-81.99"/>
+<text xml:space="preserve" text-anchor="start" x="172.8" y="-70.62" font-family="Menlo" font-size="10.00">r</text>
+</g>
+<g id="node52" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="199.79,-65.99 183.81,-65.99 183.81,-50.01 199.79,-50.01 199.79,-65.99"/>
+<text xml:space="preserve" text-anchor="start" x="188.8" y="-54.63" font-family="Menlo" font-size="10.00">l</text>
+</g>
+<g id="node53" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="215.79,-49.99 199.81,-49.99 199.81,-34.01 215.79,-34.01 215.79,-49.99"/>
+<text xml:space="preserve" text-anchor="start" x="204.8" y="-38.63" font-family="Menlo" font-size="10.00">d</text>
+</g>
+</g>
+</svg>
+</div>
+<div class="pane"><svg width="301pt" height="276pt"
+ viewBox="0.00 0.00 301.00 276.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 272.47)">
+<g id="node2" class="node">
+<path fill="#e8eef7" stroke="none" d="M171.5,-182.5C171.5,-182.5 220.5,-182.5 220.5,-182.5 226.5,-182.5 232.5,-188.5 232.5,-194.5 232.5,-194.5 232.5,-208.5 232.5,-208.5 232.5,-214.5 226.5,-220.5 220.5,-220.5 220.5,-220.5 171.5,-220.5 171.5,-220.5 165.5,-220.5 159.5,-214.5 159.5,-208.5 159.5,-208.5 159.5,-194.5 159.5,-194.5 159.5,-188.5 165.5,-182.5 171.5,-182.5"/>
+<text xml:space="preserve" text-anchor="start" x="191.88" y="-203.05" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="11.00">R</text>
+<text xml:space="preserve" text-anchor="start" x="167.5" y="-192.05" font-family="Helvetica,sans-Serif" font-size="11.00">wid (15, 15)</text>
+<path fill="none" stroke="#4a6a9a" d="M171.5,-182.5C171.5,-182.5 220.5,-182.5 220.5,-182.5 226.5,-182.5 232.5,-188.5 232.5,-194.5 232.5,-194.5 232.5,-208.5 232.5,-208.5 232.5,-214.5 226.5,-220.5 220.5,-220.5 220.5,-220.5 171.5,-220.5 171.5,-220.5 165.5,-220.5 159.5,-214.5 159.5,-208.5 159.5,-208.5 159.5,-194.5 159.5,-194.5 159.5,-188.5 165.5,-182.5 171.5,-182.5"/>
+</g>
+<g id="edge1" class="edge">
+<path fill="none" stroke="#777777" d="M196,-267.33C196,-264.03 196,-241.8 196,-224.27"/>
+<text xml:space="preserve" text-anchor="middle" x="218.12" y="-242.25" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp (0, 0)</text>
+</g>
+<g id="node3" class="node">
+<path fill="#e8eef7" stroke="none" d="M119.5,-93.25C119.5,-93.25 168.5,-93.25 168.5,-93.25 174.5,-93.25 180.5,-99.25 180.5,-105.25 180.5,-105.25 180.5,-119.25 180.5,-119.25 180.5,-125.25 174.5,-131.25 168.5,-131.25 168.5,-131.25 119.5,-131.25 119.5,-131.25 113.5,-131.25 107.5,-125.25 107.5,-119.25 107.5,-119.25 107.5,-105.25 107.5,-105.25 107.5,-99.25 113.5,-93.25 119.5,-93.25"/>
+<text xml:space="preserve" text-anchor="start" x="140.25" y="-113.8" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="11.00">P</text>
+<text xml:space="preserve" text-anchor="start" x="115.5" y="-102.8" font-family="Helvetica,sans-Serif" font-size="11.00">wid (15, 10)</text>
+<path fill="none" stroke="#4a6a9a" d="M119.5,-93.25C119.5,-93.25 168.5,-93.25 168.5,-93.25 174.5,-93.25 180.5,-99.25 180.5,-105.25 180.5,-105.25 180.5,-119.25 180.5,-119.25 180.5,-125.25 174.5,-131.25 168.5,-131.25 168.5,-131.25 119.5,-131.25 119.5,-131.25 113.5,-131.25 107.5,-125.25 107.5,-119.25 107.5,-119.25 107.5,-105.25 107.5,-105.25 107.5,-99.25 113.5,-93.25 119.5,-93.25"/>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="#777777" d="M179.55,-178.79C175.84,-173.56 172.03,-167.92 168.75,-162.5 163.5,-153.82 158.36,-143.88 154.13,-135.22"/>
+<text xml:space="preserve" text-anchor="middle" x="190.88" y="-153" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp (0, 0)</text>
+</g>
+<g id="node6" class="node">
+<path fill="#e8eef7" stroke="none" d="M230.5,-93.25C230.5,-93.25 267.5,-93.25 267.5,-93.25 273.5,-93.25 279.5,-99.25 279.5,-105.25 279.5,-105.25 279.5,-119.25 279.5,-119.25 279.5,-125.25 273.5,-131.25 267.5,-131.25 267.5,-131.25 230.5,-131.25 230.5,-131.25 224.5,-131.25 218.5,-125.25 218.5,-119.25 218.5,-119.25 218.5,-105.25 218.5,-105.25 218.5,-99.25 224.5,-93.25 230.5,-93.25"/>
+<text xml:space="preserve" text-anchor="start" x="244.88" y="-113.8" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="11.00">Q</text>
+<text xml:space="preserve" text-anchor="start" x="226.5" y="-102.8" font-family="Helvetica,sans-Serif" font-size="11.00">wid (5, 5)</text>
+<path fill="none" stroke="#4a6a9a" d="M230.5,-93.25C230.5,-93.25 267.5,-93.25 267.5,-93.25 273.5,-93.25 279.5,-99.25 279.5,-105.25 279.5,-105.25 279.5,-119.25 279.5,-119.25 279.5,-125.25 273.5,-131.25 267.5,-131.25 267.5,-131.25 230.5,-131.25 230.5,-131.25 224.5,-131.25 218.5,-125.25 218.5,-119.25 218.5,-119.25 218.5,-105.25 218.5,-105.25 218.5,-99.25 224.5,-93.25 230.5,-93.25"/>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="#777777" d="M209.1,-178.93C217.19,-165.61 227.55,-148.56 235.68,-135.18"/>
+<text xml:space="preserve" text-anchor="middle" x="250.42" y="-153" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp (6, 10)</text>
+</g>
+<g id="node4" class="node">
+<path fill="#fbf0dc" stroke="none" d="M20,-4C20,-4 66,-4 66,-4 72,-4 78,-10 78,-16 78,-16 78,-30 78,-30 78,-36 72,-42 66,-42 66,-42 20,-42 20,-42 14,-42 8,-36 8,-30 8,-30 8,-16 8,-16 8,-10 14,-4 20,-4"/>
+<text xml:space="preserve" text-anchor="start" x="16" y="-24.55" font-family="Menlo" font-size="11.00">&quot;hello·&quot;</text>
+<text xml:space="preserve" text-anchor="start" x="20.5" y="-13.55" font-family="Helvetica,sans-Serif" font-size="11.00">wid (6, 6)</text>
+<path fill="none" stroke="#a07830" d="M20,-4C20,-4 66,-4 66,-4 72,-4 78,-10 78,-16 78,-16 78,-30 78,-30 78,-36 72,-42 66,-42 66,-42 20,-42 20,-42 14,-42 8,-36 8,-30 8,-30 8,-16 8,-16 8,-10 14,-4 20,-4"/>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="#777777" d="M115.36,-89.34C108.83,-84.16 101.98,-78.6 95.75,-73.25 85.58,-64.52 74.69,-54.48 65.47,-45.76"/>
+<text xml:space="preserve" text-anchor="middle" x="117.88" y="-63.75" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp (0, 0)</text>
+</g>
+<g id="node5" class="node">
+<path fill="#fbf0dc" stroke="none" d="M128.5,-4C128.5,-4 165.5,-4 165.5,-4 171.5,-4 177.5,-10 177.5,-16 177.5,-16 177.5,-30 177.5,-30 177.5,-36 171.5,-42 165.5,-42 165.5,-42 128.5,-42 128.5,-42 122.5,-42 116.5,-36 116.5,-30 116.5,-30 116.5,-16 116.5,-16 116.5,-10 122.5,-4 128.5,-4"/>
+<text xml:space="preserve" text-anchor="start" x="126.75" y="-24.55" font-family="Menlo" font-size="11.00">&quot;big·&quot;</text>
+<text xml:space="preserve" text-anchor="start" x="124.5" y="-13.55" font-family="Helvetica,sans-Serif" font-size="11.00">wid (4, 4)</text>
+<path fill="none" stroke="#a07830" d="M128.5,-4C128.5,-4 165.5,-4 165.5,-4 171.5,-4 177.5,-10 177.5,-16 177.5,-16 177.5,-30 177.5,-30 177.5,-36 171.5,-42 165.5,-42 165.5,-42 128.5,-42 128.5,-42 122.5,-42 116.5,-36 116.5,-30 116.5,-30 116.5,-16 116.5,-16 116.5,-10 122.5,-4 128.5,-4"/>
+</g>
+<g id="edge5" class="edge">
+<path fill="none" stroke="#777777" d="M144.74,-89.68C145.2,-76.36 145.79,-59.31 146.25,-45.93"/>
+<text xml:space="preserve" text-anchor="middle" x="170.43" y="-63.75" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp (11, 6)</text>
+</g>
+<g id="node7" class="node">
+<path fill="#fbf0dc" stroke="none" d="M229.38,-4C229.38,-4 268.62,-4 268.62,-4 274.62,-4 280.62,-10 280.62,-16 280.62,-16 280.62,-30 280.62,-30 280.62,-36 274.62,-42 268.62,-42 268.62,-42 229.38,-42 229.38,-42 223.38,-42 217.38,-36 217.38,-30 217.38,-30 217.38,-16 217.38,-16 217.38,-10 223.38,-4 229.38,-4"/>
+<text xml:space="preserve" text-anchor="start" x="225.38" y="-24.55" font-family="Menlo" font-size="11.00">&quot;world&quot;</text>
+<text xml:space="preserve" text-anchor="start" x="226.5" y="-13.55" font-family="Helvetica,sans-Serif" font-size="11.00">wid (5, 5)</text>
+<path fill="none" stroke="#a07830" d="M229.38,-4C229.38,-4 268.62,-4 268.62,-4 274.62,-4 280.62,-10 280.62,-16 280.62,-16 280.62,-30 280.62,-30 280.62,-36 274.62,-42 268.62,-42 268.62,-42 229.38,-42 229.38,-42 223.38,-42 217.38,-36 217.38,-30 217.38,-30 217.38,-16 217.38,-16 217.38,-10 223.38,-4 229.38,-4"/>
+</g>
+<g id="edge6" class="edge">
+<path fill="none" stroke="#777777" d="M249,-89.68C249,-76.36 249,-59.31 249,-45.93"/>
+<text xml:space="preserve" text-anchor="middle" x="271.12" y="-63.75" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp (0, 0)</text>
+</g>
+</g>
+</svg>
+</div>
+<figcaption>Figure 1. The document "hello big world" in the plane (left: I across, V down; each run a diagonal of cells, each upper node a dashed box) and as a tree (right: dsp and wid as (I, V) pairs).  P's box covers I 0 to 14 although it holds only 10 of those I-addresses; Q's box lies inside it in I, below it in V.</figcaption></figure>
+<p>Note what the corner of a box is.  P's corner is (0, 0), from "hello ", but its wid in I, 15, comes from "big ", which reaches I-address 14: a box takes its extent in each dimension from whichever children reach furthest, and these need not be the same child.  The box is not a set of points the node covers, only a bound on them.</p>
+<p><strong>Searching in V.</strong>  To find what is at V-position 12, go down into the children whose box contains 12 in V.  The boxes of P (V 0 to 9) and Q (V 10 to 14) do not overlap in V, so there is one: Q, and in Q the run "world", which starts at V-position 10 and I-address 6.  Inside a run the two dimensions advance together, so V-position 12, two after the run's start, shows I-address 6 + 2 = 8.</p>
+<p><strong>Searching in I.</strong>  To find where I-address 8 appears, go down into the children whose box contains 8 in I.  Now P (I 0 to 14) and Q (I 6 to 10) <em>both</em> qualify, so both are searched.  In P, neither run contains I 8 &ndash; the box was only a bound &ndash; and in Q the run "world" does: I 8 is two after its start, so it is at V-position 10 + 2 = 12.  A search in I can visit more nodes than a search in V, because the boxes overlap in I.</p>
+<p>Why do they overlap in I, and not in V?  Because of how the nodes are grouped.  A node's children can be grouped by V or by I, not both: content typed at different times sits side by side in V but far apart in I.  POOM nodes are grouped by V &ndash; splitting divides a node's children by V, cutting cuts by V, recombining merges neighbours in V &ndash; so the boxes of siblings stay apart in V, and searches and cuts in V go down one path.  Searches in I pay for it.  The children of a node are kept in no particular order: each states its position in both dimensions, which is why the displacements of section 3 were needed.</p>
+<p><strong>Editing.</strong>  Every edit of a document is an edit of its arrangement: insertions, deletions, rearrangements and copies move runs in V, and never change a run's I-addresses.  The operations of section 5 work unchanged, with cuts made in V and offsets added to the V half of the dsps.  Here is the rearrangement of section 4 &ndash; swap "hello " and "big " &ndash; on this document.  The cut at V 6 splits P into two; the block "hello " moves 4 down in V, the block "big " 6 up (a negative offset); and recombining merges the two nodes that are now neighbours in V.</p>
+<figure>
+<div class="pane"><svg width="331pt" height="310pt"
+ viewBox="0.00 0.00 331.00 310.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 305.6)">
+<g id="node1" class="node">
+<text xml:space="preserve" text-anchor="middle" x="47.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">0</text>
+</g>
+<g id="node2" class="node">
+<text xml:space="preserve" text-anchor="middle" x="63.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">1</text>
+</g>
+<g id="node3" class="node">
+<text xml:space="preserve" text-anchor="middle" x="79.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">2</text>
+</g>
+<g id="node4" class="node">
+<text xml:space="preserve" text-anchor="middle" x="95.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">3</text>
+</g>
+<g id="node5" class="node">
+<text xml:space="preserve" text-anchor="middle" x="111.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">4</text>
+</g>
+<g id="node6" class="node">
+<text xml:space="preserve" text-anchor="middle" x="127.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">5</text>
+</g>
+<g id="node7" class="node">
+<text xml:space="preserve" text-anchor="middle" x="143.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">6</text>
+</g>
+<g id="node8" class="node">
+<text xml:space="preserve" text-anchor="middle" x="159.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">7</text>
+</g>
+<g id="node9" class="node">
+<text xml:space="preserve" text-anchor="middle" x="175.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">8</text>
+</g>
+<g id="node10" class="node">
+<text xml:space="preserve" text-anchor="middle" x="191.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">9</text>
+</g>
+<g id="node11" class="node">
+<text xml:space="preserve" text-anchor="middle" x="207.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">10</text>
+</g>
+<g id="node12" class="node">
+<text xml:space="preserve" text-anchor="middle" x="223.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">11</text>
+</g>
+<g id="node13" class="node">
+<text xml:space="preserve" text-anchor="middle" x="239.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">12</text>
+</g>
+<g id="node14" class="node">
+<text xml:space="preserve" text-anchor="middle" x="255.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">13</text>
+</g>
+<g id="node15" class="node">
+<text xml:space="preserve" text-anchor="middle" x="271.8" y="-279.93" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">14</text>
+</g>
+<g id="node16" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-262.32" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">0</text>
+</g>
+<g id="node17" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-246.32" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">1</text>
+</g>
+<g id="node18" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-230.32" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">2</text>
+</g>
+<g id="node19" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-214.32" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">3</text>
+</g>
+<g id="node20" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-198.32" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">4</text>
+</g>
+<g id="node21" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-182.32" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">5</text>
+</g>
+<g id="node22" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-166.32" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">6</text>
+</g>
+<g id="node23" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-150.32" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">7</text>
+</g>
+<g id="node24" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-134.33" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">8</text>
+</g>
+<g id="node25" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-118.33" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">9</text>
+</g>
+<g id="node26" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-102.33" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">10</text>
+</g>
+<g id="node27" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-86.33" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">11</text>
+</g>
+<g id="node28" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-70.33" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">12</text>
+</g>
+<g id="node29" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-54.33" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">13</text>
+</g>
+<g id="node30" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-38.33" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">14</text>
+</g>
+<g id="node31" class="node">
+<text xml:space="preserve" text-anchor="middle" x="295.8" y="-279.15" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="11.00">I</text>
+</g>
+<g id="node32" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-13.55" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="11.00">V</text>
+</g>
+<g id="node33" class="node">
+<path fill="none" stroke="#4a6a9a" stroke-width="1.2" stroke-dasharray="5,2" d="M275.82,-282.02C275.82,-282.02 43.78,-282.02 43.78,-282.02 37.78,-282.02 31.78,-276.02 31.78,-270.02 31.78,-270.02 31.78,-37.98 31.78,-37.98 31.78,-31.98 37.78,-25.98 43.78,-25.98 43.78,-25.98 275.82,-25.98 275.82,-25.98 281.82,-25.98 287.82,-31.98 287.82,-37.98 287.82,-37.98 287.82,-270.02 287.82,-270.02 287.82,-276.02 281.82,-282.02 275.82,-282.02"/>
+</g>
+<g id="node34" class="node">
+<text xml:space="preserve" text-anchor="middle" x="39.8" y="-30.13" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="10.00" fill="#4a6a9a">R</text>
+</g>
+<g id="node35" class="node">
+<path fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-dasharray="5,2" d="M271.78,-277.99C271.78,-277.99 47.82,-277.99 47.82,-277.99 41.82,-277.99 35.82,-271.99 35.82,-265.99 35.82,-265.99 35.82,-122.01 35.82,-122.01 35.82,-116.01 41.82,-110.01 47.82,-110.01 47.82,-110.01 271.78,-110.01 271.78,-110.01 277.78,-110.01 283.78,-116.01 283.78,-122.01 283.78,-122.01 283.78,-265.99 283.78,-265.99 283.78,-271.99 277.78,-277.99 271.78,-277.99"/>
+</g>
+<g id="node36" class="node">
+<text xml:space="preserve" text-anchor="middle" x="43.8" y="-114.12" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="10.00" fill="#2e7d32">P</text>
+</g>
+<g id="node37" class="node">
+<path fill="none" stroke="#4a6a9a" stroke-width="1.2" stroke-dasharray="5,2" d="M207.79,-117.99C207.79,-117.99 143.81,-117.99 143.81,-117.99 137.81,-117.99 131.81,-111.99 131.81,-105.99 131.81,-105.99 131.81,-42.01 131.81,-42.01 131.81,-36.01 137.81,-30.01 143.81,-30.01 143.81,-30.01 207.79,-30.01 207.79,-30.01 213.79,-30.01 219.79,-36.01 219.79,-42.01 219.79,-42.01 219.79,-105.99 219.79,-105.99 219.79,-111.99 213.79,-117.99 207.79,-117.99"/>
+</g>
+<g id="node38" class="node">
+<text xml:space="preserve" text-anchor="middle" x="139.8" y="-34.12" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="10.00" fill="#4a6a9a">Q</text>
+</g>
+<g id="node39" class="node">
+<polygon fill="#dff3e0" stroke="#2e7d32" points="55.79,-209.99 39.81,-209.99 39.81,-194.01 55.79,-194.01 55.79,-209.99"/>
+<text xml:space="preserve" text-anchor="start" x="44.8" y="-198.62" font-family="Menlo" font-size="10.00">h</text>
+</g>
+<g id="node40" class="node">
+<polygon fill="#dff3e0" stroke="#2e7d32" points="71.79,-193.99 55.81,-193.99 55.81,-178.01 71.79,-178.01 71.79,-193.99"/>
+<text xml:space="preserve" text-anchor="start" x="60.8" y="-182.62" font-family="Menlo" font-size="10.00">e</text>
+</g>
+<g id="node41" class="node">
+<polygon fill="#dff3e0" stroke="#2e7d32" points="87.79,-177.99 71.81,-177.99 71.81,-162.01 87.79,-162.01 87.79,-177.99"/>
+<text xml:space="preserve" text-anchor="start" x="76.8" y="-166.62" font-family="Menlo" font-size="10.00">l</text>
+</g>
+<g id="node42" class="node">
+<polygon fill="#dff3e0" stroke="#2e7d32" points="103.79,-161.99 87.81,-161.99 87.81,-146.01 103.79,-146.01 103.79,-161.99"/>
+<text xml:space="preserve" text-anchor="start" x="92.8" y="-150.62" font-family="Menlo" font-size="10.00">l</text>
+</g>
+<g id="node43" class="node">
+<polygon fill="#dff3e0" stroke="#2e7d32" points="119.79,-145.99 103.81,-145.99 103.81,-130.01 119.79,-130.01 119.79,-145.99"/>
+<text xml:space="preserve" text-anchor="start" x="108.8" y="-134.63" font-family="Menlo" font-size="10.00">o</text>
+</g>
+<g id="node44" class="node">
+<polygon fill="#dff3e0" stroke="#2e7d32" points="135.79,-129.99 119.81,-129.99 119.81,-114.01 135.79,-114.01 135.79,-129.99"/>
+<text xml:space="preserve" text-anchor="start" x="124.8" y="-118.62" font-family="Menlo" font-size="10.00">·</text>
+</g>
+<g id="node45" class="node">
+<polygon fill="#dff3e0" stroke="#2e7d32" points="231.79,-273.99 215.81,-273.99 215.81,-258.01 231.79,-258.01 231.79,-273.99"/>
+<text xml:space="preserve" text-anchor="start" x="220.8" y="-262.62" font-family="Menlo" font-size="10.00">b</text>
+</g>
+<g id="node46" class="node">
+<polygon fill="#dff3e0" stroke="#2e7d32" points="247.79,-257.99 231.81,-257.99 231.81,-242.01 247.79,-242.01 247.79,-257.99"/>
+<text xml:space="preserve" text-anchor="start" x="236.8" y="-246.62" font-family="Menlo" font-size="10.00">i</text>
+</g>
+<g id="node47" class="node">
+<polygon fill="#dff3e0" stroke="#2e7d32" points="263.79,-241.99 247.81,-241.99 247.81,-226.01 263.79,-226.01 263.79,-241.99"/>
+<text xml:space="preserve" text-anchor="start" x="252.8" y="-230.62" font-family="Menlo" font-size="10.00">g</text>
+</g>
+<g id="node48" class="node">
+<polygon fill="#dff3e0" stroke="#2e7d32" points="279.79,-225.99 263.81,-225.99 263.81,-210.01 279.79,-210.01 279.79,-225.99"/>
+<text xml:space="preserve" text-anchor="start" x="268.8" y="-214.62" font-family="Menlo" font-size="10.00">·</text>
+</g>
+<g id="node49" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="151.79,-113.99 135.81,-113.99 135.81,-98.01 151.79,-98.01 151.79,-113.99"/>
+<text xml:space="preserve" text-anchor="start" x="140.8" y="-102.62" font-family="Menlo" font-size="10.00">w</text>
+</g>
+<g id="node50" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="167.79,-97.99 151.81,-97.99 151.81,-82.01 167.79,-82.01 167.79,-97.99"/>
+<text xml:space="preserve" text-anchor="start" x="156.8" y="-86.62" font-family="Menlo" font-size="10.00">o</text>
+</g>
+<g id="node51" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="183.79,-81.99 167.81,-81.99 167.81,-66.01 183.79,-66.01 183.79,-81.99"/>
+<text xml:space="preserve" text-anchor="start" x="172.8" y="-70.62" font-family="Menlo" font-size="10.00">r</text>
+</g>
+<g id="node52" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="199.79,-65.99 183.81,-65.99 183.81,-50.01 199.79,-50.01 199.79,-65.99"/>
+<text xml:space="preserve" text-anchor="start" x="188.8" y="-54.63" font-family="Menlo" font-size="10.00">l</text>
+</g>
+<g id="node53" class="node">
+<polygon fill="#fbf0dc" stroke="#a07830" points="215.79,-49.99 199.81,-49.99 199.81,-34.01 215.79,-34.01 215.79,-49.99"/>
+<text xml:space="preserve" text-anchor="start" x="204.8" y="-38.63" font-family="Menlo" font-size="10.00">d</text>
+</g>
+</g>
+</svg>
+</div>
+<div class="pane"><svg width="301pt" height="276pt"
+ viewBox="0.00 0.00 301.00 276.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 272.47)">
+<g id="node2" class="node">
+<path fill="#e8eef7" stroke="none" d="M171.5,-182.5C171.5,-182.5 220.5,-182.5 220.5,-182.5 226.5,-182.5 232.5,-188.5 232.5,-194.5 232.5,-194.5 232.5,-208.5 232.5,-208.5 232.5,-214.5 226.5,-220.5 220.5,-220.5 220.5,-220.5 171.5,-220.5 171.5,-220.5 165.5,-220.5 159.5,-214.5 159.5,-208.5 159.5,-208.5 159.5,-194.5 159.5,-194.5 159.5,-188.5 165.5,-182.5 171.5,-182.5"/>
+<text xml:space="preserve" text-anchor="start" x="191.88" y="-203.05" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="11.00">R</text>
+<text xml:space="preserve" text-anchor="start" x="167.5" y="-192.05" font-family="Helvetica,sans-Serif" font-size="11.00">wid (15, 15)</text>
+<path fill="none" stroke="#4a6a9a" d="M171.5,-182.5C171.5,-182.5 220.5,-182.5 220.5,-182.5 226.5,-182.5 232.5,-188.5 232.5,-194.5 232.5,-194.5 232.5,-208.5 232.5,-208.5 232.5,-214.5 226.5,-220.5 220.5,-220.5 220.5,-220.5 171.5,-220.5 171.5,-220.5 165.5,-220.5 159.5,-214.5 159.5,-208.5 159.5,-208.5 159.5,-194.5 159.5,-194.5 159.5,-188.5 165.5,-182.5 171.5,-182.5"/>
+</g>
+<g id="edge1" class="edge">
+<path fill="none" stroke="#777777" d="M196,-267.33C196,-264.03 196,-241.8 196,-224.27"/>
+<text xml:space="preserve" text-anchor="middle" x="218.12" y="-242.25" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp (0, 0)</text>
+</g>
+<g id="node3" class="node">
+<path fill="#dff3e0" stroke="none" d="M119.5,-93.25C119.5,-93.25 168.5,-93.25 168.5,-93.25 174.5,-93.25 180.5,-99.25 180.5,-105.25 180.5,-105.25 180.5,-119.25 180.5,-119.25 180.5,-125.25 174.5,-131.25 168.5,-131.25 168.5,-131.25 119.5,-131.25 119.5,-131.25 113.5,-131.25 107.5,-125.25 107.5,-119.25 107.5,-119.25 107.5,-105.25 107.5,-105.25 107.5,-99.25 113.5,-93.25 119.5,-93.25"/>
+<text xml:space="preserve" text-anchor="start" x="140.25" y="-113.8" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="11.00">P</text>
+<text xml:space="preserve" text-anchor="start" x="115.5" y="-102.8" font-family="Helvetica,sans-Serif" font-size="11.00">wid (15, 10)</text>
+<path fill="none" stroke="#2e7d32" d="M119.5,-93.25C119.5,-93.25 168.5,-93.25 168.5,-93.25 174.5,-93.25 180.5,-99.25 180.5,-105.25 180.5,-105.25 180.5,-119.25 180.5,-119.25 180.5,-125.25 174.5,-131.25 168.5,-131.25 168.5,-131.25 119.5,-131.25 119.5,-131.25 113.5,-131.25 107.5,-125.25 107.5,-119.25 107.5,-119.25 107.5,-105.25 107.5,-105.25 107.5,-99.25 113.5,-93.25 119.5,-93.25"/>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="#777777" d="M179.55,-178.79C175.84,-173.56 172.03,-167.92 168.75,-162.5 163.5,-153.82 158.36,-143.88 154.13,-135.22"/>
+<text xml:space="preserve" text-anchor="middle" x="190.88" y="-153" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp (0, 0)</text>
+</g>
+<g id="node6" class="node">
+<path fill="#e8eef7" stroke="none" d="M230.5,-93.25C230.5,-93.25 267.5,-93.25 267.5,-93.25 273.5,-93.25 279.5,-99.25 279.5,-105.25 279.5,-105.25 279.5,-119.25 279.5,-119.25 279.5,-125.25 273.5,-131.25 267.5,-131.25 267.5,-131.25 230.5,-131.25 230.5,-131.25 224.5,-131.25 218.5,-125.25 218.5,-119.25 218.5,-119.25 218.5,-105.25 218.5,-105.25 218.5,-99.25 224.5,-93.25 230.5,-93.25"/>
+<text xml:space="preserve" text-anchor="start" x="244.88" y="-113.8" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="11.00">Q</text>
+<text xml:space="preserve" text-anchor="start" x="226.5" y="-102.8" font-family="Helvetica,sans-Serif" font-size="11.00">wid (5, 5)</text>
+<path fill="none" stroke="#4a6a9a" d="M230.5,-93.25C230.5,-93.25 267.5,-93.25 267.5,-93.25 273.5,-93.25 279.5,-99.25 279.5,-105.25 279.5,-105.25 279.5,-119.25 279.5,-119.25 279.5,-125.25 273.5,-131.25 267.5,-131.25 267.5,-131.25 230.5,-131.25 230.5,-131.25 224.5,-131.25 218.5,-125.25 218.5,-119.25 218.5,-119.25 218.5,-105.25 218.5,-105.25 218.5,-99.25 224.5,-93.25 230.5,-93.25"/>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="#777777" d="M209.1,-178.93C217.19,-165.61 227.55,-148.56 235.68,-135.18"/>
+<text xml:space="preserve" text-anchor="middle" x="250.42" y="-153" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp (6, 10)</text>
+</g>
+<g id="node4" class="node">
+<path fill="#dff3e0" stroke="none" d="M20,-4C20,-4 66,-4 66,-4 72,-4 78,-10 78,-16 78,-16 78,-30 78,-30 78,-36 72,-42 66,-42 66,-42 20,-42 20,-42 14,-42 8,-36 8,-30 8,-30 8,-16 8,-16 8,-10 14,-4 20,-4"/>
+<text xml:space="preserve" text-anchor="start" x="16" y="-24.55" font-family="Menlo" font-size="11.00">&quot;hello·&quot;</text>
+<text xml:space="preserve" text-anchor="start" x="20.5" y="-13.55" font-family="Helvetica,sans-Serif" font-size="11.00">wid (6, 6)</text>
+<path fill="none" stroke="#2e7d32" d="M20,-4C20,-4 66,-4 66,-4 72,-4 78,-10 78,-16 78,-16 78,-30 78,-30 78,-36 72,-42 66,-42 66,-42 20,-42 20,-42 14,-42 8,-36 8,-30 8,-30 8,-16 8,-16 8,-10 14,-4 20,-4"/>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="#777777" d="M115.36,-89.34C108.83,-84.16 101.98,-78.6 95.75,-73.25 85.58,-64.52 74.69,-54.48 65.47,-45.76"/>
+<text xml:space="preserve" text-anchor="middle" x="117.88" y="-63.75" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp (0, 4)</text>
+</g>
+<g id="node5" class="node">
+<path fill="#dff3e0" stroke="none" d="M128.5,-4C128.5,-4 165.5,-4 165.5,-4 171.5,-4 177.5,-10 177.5,-16 177.5,-16 177.5,-30 177.5,-30 177.5,-36 171.5,-42 165.5,-42 165.5,-42 128.5,-42 128.5,-42 122.5,-42 116.5,-36 116.5,-30 116.5,-30 116.5,-16 116.5,-16 116.5,-10 122.5,-4 128.5,-4"/>
+<text xml:space="preserve" text-anchor="start" x="126.75" y="-24.55" font-family="Menlo" font-size="11.00">&quot;big·&quot;</text>
+<text xml:space="preserve" text-anchor="start" x="124.5" y="-13.55" font-family="Helvetica,sans-Serif" font-size="11.00">wid (4, 4)</text>
+<path fill="none" stroke="#2e7d32" d="M128.5,-4C128.5,-4 165.5,-4 165.5,-4 171.5,-4 177.5,-10 177.5,-16 177.5,-16 177.5,-30 177.5,-30 177.5,-36 171.5,-42 165.5,-42 165.5,-42 128.5,-42 128.5,-42 122.5,-42 116.5,-36 116.5,-30 116.5,-30 116.5,-16 116.5,-16 116.5,-10 122.5,-4 128.5,-4"/>
+</g>
+<g id="edge5" class="edge">
+<path fill="none" stroke="#777777" d="M144.74,-89.68C145.2,-76.36 145.79,-59.31 146.25,-45.93"/>
+<text xml:space="preserve" text-anchor="middle" x="170.43" y="-63.75" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp (11, 0)</text>
+</g>
+<g id="node7" class="node">
+<path fill="#fbf0dc" stroke="none" d="M229.38,-4C229.38,-4 268.62,-4 268.62,-4 274.62,-4 280.62,-10 280.62,-16 280.62,-16 280.62,-30 280.62,-30 280.62,-36 274.62,-42 268.62,-42 268.62,-42 229.38,-42 229.38,-42 223.38,-42 217.38,-36 217.38,-30 217.38,-30 217.38,-16 217.38,-16 217.38,-10 223.38,-4 229.38,-4"/>
+<text xml:space="preserve" text-anchor="start" x="225.38" y="-24.55" font-family="Menlo" font-size="11.00">&quot;world&quot;</text>
+<text xml:space="preserve" text-anchor="start" x="226.5" y="-13.55" font-family="Helvetica,sans-Serif" font-size="11.00">wid (5, 5)</text>
+<path fill="none" stroke="#a07830" d="M229.38,-4C229.38,-4 268.62,-4 268.62,-4 274.62,-4 280.62,-10 280.62,-16 280.62,-16 280.62,-30 280.62,-30 280.62,-36 274.62,-42 268.62,-42 268.62,-42 229.38,-42 229.38,-42 223.38,-42 217.38,-36 217.38,-30 217.38,-30 217.38,-16 217.38,-16 217.38,-10 223.38,-4 229.38,-4"/>
+</g>
+<g id="edge6" class="edge">
+<path fill="none" stroke="#777777" d="M249,-89.68C249,-76.36 249,-59.31 249,-45.93"/>
+<text xml:space="preserve" text-anchor="middle" x="271.12" y="-63.75" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp (0, 0)</text>
+</g>
+</g>
+</svg>
+</div>
+<figcaption>Figure 2. After swapping "hello " and "big ": the text reads "big hello world".  In the plane, the runs moved only vertically; in the tree, only the V halves of the runs' dsps changed (from 0 to 4 and from 6 to 0).</figcaption></figure>
+<p>The I half of a dsp changes only through normalization, when the set of children of a node changes.  An insertion or a copy can add a run whose I-addresses lie <em>before</em> the corner of the node it goes into &ndash; copying older content into a node whose box starts at a later I-address.  For a moment that run has a negative I-dsp, and normalization moves the node's corner left, exactly as in section 4.</p>
+<h2 id="8-versions-transclusion-and-comparison">8. Versions, transclusion and comparison</h2>
+<p><strong>A new version</strong> of a document is a new document whose map is a copy of the original's: the same runs, showing the same I-addresses.  It takes no new content, and costs a number of runs, not of bytes.  From then on the two are edited independently; content typed into either gets fresh I-addresses, and content they keep in common keeps its addresses in both.</p>
+<p><strong>Transclusion</strong> &ndash; quoting &ndash; is a copy from one document into another: the quoting document gets runs showing the quoted content's I-addresses. It is the same operation as making a version, applied to part of a document.  The quotation is not a copy of the text; it <em>is</em> the text, so the system can always tell where a quotation came from, and show it in its original context.</p>
+<p><strong>Comparing two documents</strong> &ndash; "what do these versions have in common?" &ndash; is answered from their maps alone.  For each run of the first and each run of the second, the I-addresses they have in common show the same content, at positions that follow from the offsets within the runs. Take D1, "hello world" as first typed (one run: V 0 to 10, I 0 to 10), and D2, a version of it into which "big " was then inserted (the document of section 7):</p>
+<table><thead><tr><th>D1 run</th><th>D2 run</th><th>Common I-addresses</th><th>D1 positions</th><th>D2 positions</th></tr></thead><tbody><tr><td>V 0-10 = I 0-10</td><td>V 0-5 = I 0-5 ("hello ")</td><td>0 to 5</td><td>0 to 5</td><td>0 to 5</td></tr><tr><td>V 0-10 = I 0-10</td><td>V 6-9 = I 11-14 ("big ")</td><td>none</td><td></td><td></td></tr><tr><td>V 0-10 = I 0-10</td><td>V 10-14 = I 6-10 ("world")</td><td>6 to 10</td><td>6 to 10</td><td>10 to 14</td></tr></tbody></table>
+<p>So "hello " is at the same place in both, "world" moved 4 positions later, and "big " is in D2 only: it was inserted.  None of this needed the text, a diff algorithm or any record of the edits: shared content has the same identity in both versions.  The cost is in the product of the numbers of runs, which is small for versions that differ by a few edits.</p>
+<p>What the maps cannot answer is a question about <em>all</em> documents: "which documents contain this passage?"  That needs an index over the store (section 10).</p>
+<h2 id="9-links">9. Links</h2>
+<p>A <strong>link</strong> connects content: it has a <em>from</em> end, a <em>to</em> end, and a third end that says what kind of link it is (a comment, a footnote, a citation...).  Each end is a set of I-address spans &ndash; the content it was made on &ndash; not V-positions in some document.</p>
+<p>A link is stored like a document: at an I-address of its own, with a map of its own.  Its V-space holds its three ends one after another, and its map shows, for each end, the I-addresses of that end's content.  So the link's ends are kept in a POOM like any document's, with the same operations.  A document, in turn, lists the links it holds in a second region of its V-space, after its text: positions there show the links' addresses.  (In the real system the regions are separate <em>subspaces</em>, which tumblers make natural: Part III.)</p>
+<p><strong>Following a link</strong> into a document is a search in I, in that document's POOM: take the I-spans of the end, and ask the document where they appear (section 7).  The answer is every place the content has in the document &ndash; if it is quoted twice, both places.</p>
+<p><strong>Links survive editing.</strong>  Suppose a link's from end is the word "big" in the document of section 7: I-addresses 11 to 13.  After the rearrangement that made "big hello world", the link has not changed &ndash; it still says I 11 to 13 &ndash; and following it into the document now finds V-positions 0 to 2, where "big" is now.  If "big" is deleted from the document, the link still exists and still names the same content; the document no longer shows it, but every version that does &ndash; the one before the deletion, a quotation elsewhere &ndash; can still be found and followed into.</p>
+<h2 id="10-the-spanfilade-who-refers-to-what">10. The spanfilade: who refers to what</h2>
+<p>Two questions cannot be answered from any one map:</p>
+<ul><li>which documents contain this content (all of them, not just the ones you already have)?</li><li>which links have an end on this content?</li></ul>
+<p>Both ask, given some I-addresses, <em>who refers to them</em>.  The answer comes from one more enfilade, over the whole store, called the <strong>spanfilade</strong>. It is two-dimensional, like a POOM:</p>
+<ul><li>one dimension is the <strong>referrer</strong>: a document, or one end of a link. Referrers are numbered so that each kind forms a range of its own &ndash; the documents, the from ends of links, their to ends, their third ends &ndash; so that a search can be restricted to one kind;</li><li>the other dimension is <strong>I</strong>.</li></ul>
+<p>Each entry says "this referrer refers to these I-addresses": a box of width 0 in the referrer dimension and the span's length in I.  Entries are added whenever content enters a document or a link end &ndash; typing, copying, making a version, making a link &ndash; and the boxes of upper nodes bound them as in a POOM.</p>
+<figure>
+<svg width="368pt" height="169pt"
+ viewBox="0.00 0.00 368.00 169.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 165.21)">
+<g id="node1" class="node">
+<polygon fill="#fff3c4" stroke="#e0b000" points="253,-128.02 173,-128.02 173,0 253,0 253,-128.02"/>
+</g>
+<g id="node2" class="node">
+<text xml:space="preserve" text-anchor="middle" x="85" y="-139.53" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">0</text>
+</g>
+<g id="node3" class="node">
+<text xml:space="preserve" text-anchor="middle" x="101" y="-139.53" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">1</text>
+</g>
+<g id="node4" class="node">
+<text xml:space="preserve" text-anchor="middle" x="117" y="-139.53" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">2</text>
+</g>
+<g id="node5" class="node">
+<text xml:space="preserve" text-anchor="middle" x="133" y="-139.53" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">3</text>
+</g>
+<g id="node6" class="node">
+<text xml:space="preserve" text-anchor="middle" x="149" y="-139.53" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">4</text>
+</g>
+<g id="node7" class="node">
+<text xml:space="preserve" text-anchor="middle" x="165" y="-139.53" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">5</text>
+</g>
+<g id="node8" class="node">
+<text xml:space="preserve" text-anchor="middle" x="181" y="-139.53" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">6</text>
+</g>
+<g id="node9" class="node">
+<text xml:space="preserve" text-anchor="middle" x="197" y="-139.53" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">7</text>
+</g>
+<g id="node10" class="node">
+<text xml:space="preserve" text-anchor="middle" x="213" y="-139.53" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">8</text>
+</g>
+<g id="node11" class="node">
+<text xml:space="preserve" text-anchor="middle" x="229" y="-139.53" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">9</text>
+</g>
+<g id="node12" class="node">
+<text xml:space="preserve" text-anchor="middle" x="245" y="-139.53" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">10</text>
+</g>
+<g id="node13" class="node">
+<text xml:space="preserve" text-anchor="middle" x="261" y="-139.53" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">11</text>
+</g>
+<g id="node14" class="node">
+<text xml:space="preserve" text-anchor="middle" x="277" y="-139.53" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">12</text>
+</g>
+<g id="node15" class="node">
+<text xml:space="preserve" text-anchor="middle" x="293" y="-139.53" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">13</text>
+</g>
+<g id="node16" class="node">
+<text xml:space="preserve" text-anchor="middle" x="309" y="-139.53" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">14</text>
+</g>
+<g id="node17" class="node">
+<text xml:space="preserve" text-anchor="middle" x="333" y="-138.76" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="11.00">I</text>
+</g>
+<g id="node18" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-115.56" font-family="Helvetica,sans-Serif" font-size="11.00">D1</text>
+</g>
+<g id="node19" class="node">
+<path fill="#fbf0dc" stroke="#a07830" d="M248.71,-126.42C248.71,-126.42 81.29,-126.42 81.29,-126.42 79.15,-126.42 77.02,-124.28 77.02,-122.14 77.02,-122.14 77.02,-117.87 77.02,-117.87 77.02,-115.74 79.15,-113.6 81.29,-113.6 81.29,-113.6 248.71,-113.6 248.71,-113.6 250.85,-113.6 252.98,-115.74 252.98,-117.87 252.98,-117.87 252.98,-122.14 252.98,-122.14 252.98,-124.28 250.85,-126.42 248.71,-126.42"/>
+</g>
+<g id="node20" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-91.56" font-family="Helvetica,sans-Serif" font-size="11.00">D2</text>
+</g>
+<g id="node21" class="node">
+<path fill="#fbf0dc" stroke="#a07830" d="M168.72,-102.42C168.72,-102.42 81.28,-102.42 81.28,-102.42 79.15,-102.42 77.01,-100.28 77.01,-98.14 77.01,-98.14 77.01,-93.87 77.01,-93.87 77.01,-91.74 79.15,-89.6 81.28,-89.6 81.28,-89.6 168.72,-89.6 168.72,-89.6 170.85,-89.6 172.99,-91.74 172.99,-93.87 172.99,-93.87 172.99,-98.14 172.99,-98.14 172.99,-100.28 170.85,-102.42 168.72,-102.42"/>
+</g>
+<g id="node22" class="node">
+<path fill="#fbf0dc" stroke="#a07830" d="M312.73,-102.42C312.73,-102.42 257.27,-102.42 257.27,-102.42 255.13,-102.42 253,-100.28 253,-98.14 253,-98.14 253,-93.87 253,-93.87 253,-91.74 255.13,-89.6 257.27,-89.6 257.27,-89.6 312.73,-89.6 312.73,-89.6 314.87,-89.6 317,-91.74 317,-93.87 317,-93.87 317,-98.14 317,-98.14 317,-100.28 314.87,-102.42 312.73,-102.42"/>
+</g>
+<g id="node23" class="node">
+<path fill="#fbf0dc" stroke="#a07830" d="M248.72,-102.42C248.72,-102.42 177.28,-102.42 177.28,-102.42 175.14,-102.42 173,-100.28 173,-98.14 173,-98.14 173,-93.87 173,-93.87 173,-91.74 175.14,-89.6 177.28,-89.6 177.28,-89.6 248.72,-89.6 248.72,-89.6 250.86,-89.6 253,-91.74 253,-93.87 253,-93.87 253,-98.14 253,-98.14 253,-100.28 250.86,-102.42 248.72,-102.42"/>
+</g>
+<g id="node24" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-67.56" font-family="Helvetica,sans-Serif" font-size="11.00">D3</text>
+</g>
+<g id="node25" class="node">
+<path fill="#fbf0dc" stroke="#a07830" d="M248.72,-78.42C248.72,-78.42 177.28,-78.42 177.28,-78.42 175.14,-78.42 173,-76.28 173,-74.14 173,-74.14 173,-69.87 173,-69.87 173,-67.74 175.14,-65.6 177.28,-65.6 177.28,-65.6 248.72,-65.6 248.72,-65.6 250.86,-65.6 253,-67.74 253,-69.87 253,-69.87 253,-74.14 253,-74.14 253,-76.28 250.86,-78.42 248.72,-78.42"/>
+</g>
+<g id="node26" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-43.56" font-family="Helvetica,sans-Serif" font-size="11.00">L from</text>
+</g>
+<g id="node27" class="node">
+<path fill="#fbf0dc" stroke="#a07830" d="M296.74,-54.42C296.74,-54.42 257.26,-54.42 257.26,-54.42 255.12,-54.42 252.99,-52.28 252.99,-50.14 252.99,-50.14 252.99,-45.87 252.99,-45.87 252.99,-43.74 255.12,-41.6 257.26,-41.6 257.26,-41.6 296.74,-41.6 296.74,-41.6 298.88,-41.6 301.01,-43.74 301.01,-45.87 301.01,-45.87 301.01,-50.14 301.01,-50.14 301.01,-52.28 298.88,-54.42 296.74,-54.42"/>
+</g>
+<g id="node28" class="node">
+<text xml:space="preserve" text-anchor="middle" x="27" y="-19.56" font-family="Helvetica,sans-Serif" font-size="11.00">L to</text>
+</g>
+<g id="node29" class="node">
+<path fill="#fbf0dc" stroke="#a07830" d="M248.72,-30.42C248.72,-30.42 177.28,-30.42 177.28,-30.42 175.14,-30.42 173,-28.28 173,-26.14 173,-26.14 173,-21.87 173,-21.87 173,-19.74 175.14,-17.6 177.28,-17.6 177.28,-17.6 248.72,-17.6 248.72,-17.6 250.86,-17.6 253,-19.74 253,-21.87 253,-21.87 253,-26.14 253,-26.14 253,-28.28 250.86,-30.42 248.72,-30.42"/>
+</g>
+</g>
+</svg>
+
+<figcaption>Figure 3. The spanfilade for three documents and a link, as rows of I-spans: D1 is "hello world", D2 its version "hello big world", D3 quotes "world" from D2, and link L goes from "big" in D2 to "world" in D3.  The shaded band is the question "who refers to I-addresses 6 to 10?" (the word "world").</figcaption></figure>
+<p>"Which documents contain <em>world</em>?" is a search of the spanfilade for the entries in the documents' range whose I-span overlaps I 6 to 10: D1, D2 and D3.  "Which links point to <em>world</em>?" is the same search in the range of the to ends: L.  The search goes down into every node whose box meets both the referrer range and the I-span, as any search in a two-dimensional enfilade does.</p>
+<p>The spanfilade only grows.  Deleting text from a document changes the document's map but leaves its entry here, so the index answers "which documents contain, or once contained, this content?"  In a system that keeps every version, that is a natural question; a caller who wants only current content checks the candidates' maps.</p>
+<p>That completes the structures: one enfilade for the store, one POOM per document and per link, and the spanfilade.  All of them are trees of displacements and widths, edited by the operations of Part I.  Part III looks at why the arithmetic in all of them works, and at the numbers the real system uses in place of integers.</p>
+<nav class="bottom"><a href="index.html">Contents</a> &middot; <a href="part1.html">Part I: Enfilades</a> &middot; <a href="part2.html">Part II: Documents and links</a> &middot; <a href="part3.html">Part III: The algebra</a></nav>
+<footer>Generated from <code>docs/tutorial/src/part2.md</code> by
+<code>tools/tutorial.py</code> (<code>make tutorial</code>); do not edit.</footer>
+</body>
+</html>

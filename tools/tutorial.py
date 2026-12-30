@@ -9,6 +9,8 @@ pipe tables, blockquotes (rendered as side notes) and raw HTML lines.
 Two kinds of fenced block become figures:
 
 ```tree               a one-dimensional enfilade (section "Tree blocks")
+```poom               a two-dimensional enfilade: the I x V plane and the tree
+```refs               rows of I-spans (the spanfilade): "LABEL: START+LEN ..."
 ```dot                Graphviz source, laid out by dot (or by neato with
                       "layout=neato" inside the graph)
 
@@ -40,7 +42,12 @@ is the largest dsp + wid of its children; and a parent whose children' smallest
 dsp is not 0 is normalized -- unless !raw, in which case the figure shows
 the tree as written (a state in the middle of an operation).
 
-Options (lines starting with "!"):
+POOM blocks are trees of the same form whose leaves are runs,
+'run v=V i=I "text"' (or n=N instead of a text): V-positions V.. show
+I-addresses I..; the script computes every box (corner, dsp and wid per
+dimension, written (I, V)).  !noplane and !notree leave out one drawing.
+
+Options of tree blocks (lines starting with "!"):
   !positions   draw the positions the leaves cover on a number line
   !start=N     the root's absolute position (default 0), its dsp, shown on
                an edge coming into the root
@@ -280,9 +287,285 @@ def tree_to_dot(root, opts):
     return '\n'.join(out)
 
 
-def render_dot(src):
+# ------------------------------------------------------------ POOM blocks
+
+class PNode:
+    """A node of a two-dimensional tree: a run (leaf) or an upper node."""
+
+    def __init__(self, depth, line, lineno):
+        self.depth = depth
+        self.lineno = lineno
+        self.children = []
+        self.attrs = {}
+        self.flags = set()
+        self.text = None
+        m = re.match(r'(run|node)\b\s*(.*)$', line)
+        if not m:
+            fail(lineno, 'expected run or node: ' + line)
+        self.isleaf = m.group(1) == 'run'
+        rest = m.group(2)
+        mt = re.search(r'"((?:[^"\\]|\\.)*)"', rest)
+        if mt:
+            self.text = mt.group(1).replace('\\"', '"')
+            rest = rest[:mt.start()] + rest[mt.end():]
+        for tok in rest.split():
+            if '=' in tok:
+                k, v = tok.split('=', 1)
+                self.attrs[k] = v
+            else:
+                self.flags.add(tok)
+        if self.isleaf:
+            if 'v' not in self.attrs or 'i' not in self.attrs:
+                fail(lineno, 'a run needs v= and i=')
+            n = len(self.text) if self.text is not None else \
+                int(self.attrs.get('n', 0))
+            if n <= 0:
+                fail(lineno, 'a run needs a text or n=')
+            self.corner = (int(self.attrs['i']), int(self.attrs['v']))
+            self.wid = (n, n)
+
+
+def parse_poom(lines, lineno0):
+    opts, caption, roots, stack = {}, '', [], []
+    for k, raw in enumerate(lines):
+        lineno = lineno0 + k
+        if not raw.strip():
+            continue
+        if raw.startswith('caption:'):
+            caption = raw[len('caption:'):].strip()
+            continue
+        if raw.startswith('!'):
+            key, _, v = raw[1:].strip().partition('=')
+            opts[key] = v or True
+            continue
+        indent = len(raw) - len(raw.lstrip(' '))
+        node = PNode(indent // 2, raw.strip(), lineno)
+        while stack and stack[-1].depth >= node.depth:
+            stack.pop()
+        if stack:
+            if stack[-1].isleaf:
+                fail(lineno, 'a run cannot have children')
+            stack[-1].children.append(node)
+        else:
+            roots.append(node)
+        stack.append(node)
+    if len(roots) != 1:
+        fail(lineno0, 'a tree needs exactly one root')
+    return roots[0], opts, caption
+
+
+def pcompute(node):
+    """Bounding boxes, bottom-up: a node's corner is the smallest corner
+    of its children in each dimension, its wid the largest reach."""
+    if node.isleaf:
+        return
+    for c in node.children:
+        pcompute(c)
+    node.corner = tuple(min(c.corner[d] for c in node.children)
+                        for d in (0, 1))
+    node.wid = tuple(max(c.corner[d] + c.wid[d] for c in node.children)
+                     - node.corner[d] for d in (0, 1))
+    for c in node.children:
+        c.dsp = (c.corner[0] - node.corner[0], c.corner[1] - node.corner[1])
+    for d, name in ((0, 'iwid'), (1, 'vwid')):
+        if name in node.attrs and int(node.attrs[name]) != node.wid[d]:
+            fail(node.lineno, '%s=%s, but the children give %d'
+                 % (name, node.attrs[name], node.wid[d]))
+
+
+def pwalk(node):
+    yield node
+    for c in node.children:
+        yield from pwalk(c)
+
+
+def pair(t):
+    return '(%d, %d)' % t
+
+
+def poom_tree_dot(root):
+    nodes = list(pwalk(root))
+    for k, n in enumerate(nodes):
+        n.id = 'n%d' % k
+    out = ['digraph T {',
+           'graph [fontname="Helvetica", nodesep=0.3, ranksep=0.45, '
+           'bgcolor="transparent"];',
+           'node [shape=plaintext, fontname="Helvetica", fontsize=11];',
+           'edge [fontname="Helvetica-Oblique", fontsize=10, color="#777777", '
+           'arrowhead=none, fontcolor="%s"];' % C_DSP,
+           'top [shape=point, style=invis, width=0.01];',
+           'top -> %s [label=" dsp %s"];' % (root.id, pair(root.corner))]
+    for n in nodes:
+        fill, line = C_LEAF if n.isleaf else C_UPPER
+        if 'hl' in n.flags:
+            fill, line = C_HL
+        rows = []
+        if n.attrs.get('name'):
+            rows.append('<b>%s</b>' % q(n.attrs['name']))
+        if n.text is not None:
+            rows.append('<font face="Menlo">&quot;%s&quot;</font>'
+                        % q(n.text).replace(' ', '&#183;'))
+        rows.append('wid %s' % pair(n.wid))
+        out.append('%s [label=<<table border="1" cellborder="0" '
+                   'cellpadding="5" style="rounded" bgcolor="%s" color="%s">'
+                   '<tr><td>%s</td></tr></table>>];'
+                   % (n.id, fill, line, '<br/>'.join(rows)))
+    for n in nodes:
+        for c in n.children:
+            out.append('%s -> %s [label=" dsp %s"];' % (n.id, c.id,
+                                                        pair(c.dsp)))
+    out.append('}')
+    return '\n'.join(out)
+
+
+def poom_plane_dot(root, opts):
+    """The I x V plane: I across, V down; each run a diagonal of cells,
+    each upper node a dashed box (pinned positions, neato -n2)."""
+    U = 16.0  # points per unit
+    nodes = list(pwalk(root))
+    imax = max(n.corner[0] + n.wid[0] for n in nodes)
+    vmax = max(n.corner[1] + n.wid[1] for n in nodes)
+    imax = max(imax, int(opts.get('imax', 0)))
+    vmax = max(vmax, int(opts.get('vmax', 0)))
+    def xy(i, v):  # centre of cell (i, v); Graphviz's y goes up
+        return (60 + i * U + U / 2, -(30 + v * U + U / 2))
+    out = ['digraph P {', 'layout=neato;',
+           'graph [bgcolor="transparent", fontname="Helvetica"];',
+           'node [fontname="Helvetica", fontsize=9, shape=plaintext, '
+           'label=""];']
+    k = [0]
+    def put(attrs, x, y):
+        k[0] += 1
+        out.append('p%d [%s, pos="%.1f,%.1f!"];' % (k[0], attrs, x, y))
+    # grid lines and axis numbers
+    for i in range(imax + 1):
+        x, _ = xy(i, 0)
+        if i < imax:
+            put('label="%d", fontcolor="#777777"' % i, x, -(30 - U * 0.6))
+    for v in range(vmax + 1):
+        _, y = xy(0, v)
+        if v < vmax:
+            put('label="%d", fontcolor="#777777"' % v, 60 - U * 0.8, y)
+    put('label="I", fontsize=11, fontname="Helvetica-Bold"',
+        60 + imax * U + U, -(30 - U * 0.6))
+    put('label="V", fontsize=11, fontname="Helvetica-Bold"',
+        60 - U * 0.8, -(30 + vmax * U + U))
+    # boxes of the upper nodes, a higher node with a wider margin
+    def height(n):
+        return 0 if n.isleaf else 1 + max(height(c) for c in n.children)
+    for n in nodes:
+        if n.isleaf:
+            continue
+        x0, y0 = 60 + n.corner[0] * U, -(30 + n.corner[1] * U)
+        w, h = n.wid[0] * U, n.wid[1] * U
+        pad = 4 * height(n)
+        colour = C_HL[1] if 'hl' in n.flags else C_UPPER[1]
+        put('shape=box, style="dashed,rounded", color="%s", penwidth=1.2, '
+            'fixedsize=true, width=%.3f, height=%.3f'
+            % (colour, (w + 2 * pad) / 72, (h + 2 * pad) / 72),
+            x0 + w / 2, y0 - h / 2)
+        if n.attrs.get('name'):
+            put('label="%s", fontcolor="%s", fontsize=10, '
+                'fontname="Helvetica-Bold"' % (q(n.attrs['name']), colour),
+                x0 - pad + 8, y0 - h - pad + 8)
+    # the runs: one cell per atom, on the diagonal
+    for n in nodes:
+        if not n.isleaf:
+            continue
+        fill, line = C_HL if 'hl' in n.flags else C_LEAF
+        for t in range(n.wid[0]):
+            ch = n.text[t] if n.text is not None else ''
+            label = '&#183;' if ch == ' ' else q(ch)
+            x, y = xy(n.corner[0] + t, n.corner[1] + t)
+            put('shape=box, style=filled, fillcolor="%s", color="%s", '
+                'fixedsize=true, width=%.3f, height=%.3f, fontname="Menlo", '
+                'fontsize=10, label=<%s>' % (fill, line, U / 72, U / 72,
+                                              label or ' '), x, y)
+    out.append('}')
+    return '\n'.join(out)
+
+
+def poom_figure(body, lineno0):
+    root, opts, cap = parse_poom(body, lineno0)
+    pcompute(root)
+    root.dsp = root.corner
+    parts = []
+    if 'noplane' not in opts:
+        parts.append(render_dot(poom_plane_dot(root, opts), args=['-n2']))
+    if 'notree' not in opts:
+        parts.append(render_dot(poom_tree_dot(root)))
+    return figure('\n'.join('<div class="pane">%s</div>' % p for p in parts),
+                  cap)
+
+
+# ----------------------------------------------------------- refs blocks
+
+def refs_figure(body, lineno0):
+    """Rows of I-spans: 'LABEL: START+LEN ...' per row, I across.
+    Options: !query=START+LEN (a shaded band), !imax=N."""
+    U = 16.0
+    rows, opts, cap = [], {}, ''
+    for k, raw in enumerate(body):
+        if not raw.strip():
+            continue
+        if raw.startswith('caption:'):
+            cap = raw[len('caption:'):].strip()
+            continue
+        if raw.startswith('!'):
+            key, _, v = raw[1:].strip().partition('=')
+            opts[key] = v or True
+            continue
+        label, _, spans = raw.partition(':')
+        hl = label.endswith('*')
+        segs = []
+        for tok in spans.split():
+            a, _, b = tok.partition('+')
+            if not b:
+                fail(lineno0 + k, 'expected START+LEN: ' + tok)
+            segs.append((int(a), int(b)))
+        rows.append((label.rstrip('*').strip(), segs, hl))
+    imax = max([a + b for _, segs, _ in rows for a, b in segs] +
+               [int(opts.get('imax', 0))])
+    left = 110
+    out = ['digraph R {', 'layout=neato;',
+           'graph [bgcolor="transparent", fontname="Helvetica"];',
+           'node [fontname="Helvetica", fontsize=9, shape=plaintext, '
+           'label=""];']
+    n = [0]
+    def put(attrs, x, y):
+        n[0] += 1
+        out.append('r%d [%s, pos="%.1f,%.1f!"];' % (n[0], attrs, x, y))
+    top = -30.0
+    rowh = U * 1.5
+    if 'query' in opts:
+        a, _, b = str(opts['query']).partition('+')
+        a, b = int(a), int(b)
+        h = rowh * len(rows) + U * 0.5
+        put('shape=box, style=filled, fillcolor="#fff3c4", color="#e0b000", '
+            'fixedsize=true, width=%.3f, height=%.3f' % (b * U / 72, h / 72),
+            left + (a + b / 2) * U, top - U * 0.25 - h / 2)
+    for i in range(imax):
+        put('label="%d", fontcolor="#777777"' % i, left + (i + .5) * U,
+            top + U * 0.7)
+    put('label="I", fontsize=11, fontname="Helvetica-Bold"',
+        left + (imax + 1) * U, top + U * 0.7)
+    for r, (label, segs, hl) in enumerate(rows):
+        y = top - rowh * (r + .5)
+        put('label="%s", fontsize=11, fontname="%s"'
+            % (q(label), 'Helvetica-Bold' if hl else 'Helvetica'), left - 50, y)
+        fill, line = C_HL if hl else C_LEAF
+        for a, b in segs:
+            put('shape=box, style="filled,rounded", fillcolor="%s", '
+                'color="%s", fixedsize=true, width=%.3f, height=%.3f'
+                % (fill, line, b * U / 72, U * 0.8 / 72),
+                left + (a + b / 2) * U, y)
+    out.append('}')
+    return figure(render_dot('\n'.join(out), args=['-n2']), cap)
+
+
+def render_dot(src, args=()):
     layout = 'neato' if re.search(r'\blayout\s*=\s*"?neato', src) else 'dot'
-    r = subprocess.run([layout, '-Tsvg'], input=src.encode(),
+    r = subprocess.run([layout, *args, '-Tsvg'], input=src.encode(),
                        capture_output=True)
     if r.returncode:
         sys.exit('%s: %s failed:\n%s\n%s' % (CURRENT, layout,
@@ -354,6 +637,10 @@ def convert(text):
             if kind == 'tree':
                 root, opts, cap = parse_tree(body, i + 2)
                 out.append(figure(render_dot(tree_to_dot(root, opts)), cap))
+            elif kind == 'refs':
+                out.append(refs_figure(body, i + 2))
+            elif kind == 'poom':
+                out.append(poom_figure(body, i + 2))
             elif kind == 'dot':
                 cap = ''
                 if body and body[0].startswith('caption:'):
