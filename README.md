@@ -148,7 +148,7 @@ exist.  One process at a time has a store open: `enf.enf` is locked
 `backend [-l LOGFILE]` and `backenddaemon [-l LOGFILE]`: `-l`
 appends a transcript of the protocol traffic to LOGFILE (`fe:` sections are
 what the front end sent, `be:` sections the replies; the daemon labels each
-request with its user number).  `backend -i FILE` imports FILE into a
+request with its connection's id).  `backend -i FILE` imports FILE into a
 new document of the default account, prints the document and the number
 of bytes, and exits (refused, like any second process, while another has
 the store open).
@@ -187,7 +187,9 @@ syntax is ASCII, and a number above `XU_INT_MAX` is bad input (code 1).
 In `backenddaemon` a connection's first request after the handshake is
 its login, an XACCOUNT (`34~0.1.1.0.1~`, answered `34~`); anything else,
 or an account that is refused, gets a failure reply and the connection is
-closed.  IMPORT (39) and IMPORTDOCUMENT (40) take a whole file, named in
+closed.  SIGINT or SIGTERM stops the daemon cleanly between requests
+(a checkpoint, then every connection closed); SIGHUP checkpoints and
+carries on, and SIGTSTP (^Z) checkpoints before it suspends.  IMPORT (39) and IMPORTDOCUMENT (40) take a whole file, named in
 the import directory (`import.directory`, see Configuration; without it
 they are refused), into a document open for writing or into a new one:
 the file's bytes never pass through a request, so it is not bounded by

@@ -15,7 +15,7 @@ crashes, and the daemon's hangs (as `xfail` cases).
 | `data/editing.txt` | insert, retrieve, rearrange, delete, copy, the base address, 8-bit text, a 1 MiB text; what survives a QUIT and a kill |
 | `data/links-versions.txt` | links (made, followed, found, their end sets), versions and the open modes that make them, accounts |
 | `data/failures.txt` | the handshake (protocol 1 refused), framing (the empty request, newlines between requests, bytes a handler does not read, a request without a length), a failure reply of each kind, tumbler overflow |
-| `data/daemon.txt` | the daemon's login (and refused logins), clients that go away during the handshake, the login or before their reply, descriptors above 32, the base address per connection, two clients on one store, a restart on the same port (`xfail`) |
+| `data/daemon.txt` | the daemon's login (and refused logins), clients that go away during the handshake, the login or before their reply, descriptors above 32, the base address per connection, two clients on one store, a connection keeping its opens when another leaves, a restart on the same port (`xfail`) |
 | `data/daemon-hangs.txt` | the daemon's hangs, `xfail` cases naming their notes: a partial request, a connection that sends no handshake, requests sent together, a client that does not read, a new connection accepted only between rounds |
 | `data/reqlog.txt` | the request log with syncs: a server killed after its replies replays the log; checkpoints when idle, at QUIT and when the daemon's last client has gone |
 | `data/signals.txt` | the daemon's signals: SIGINT and SIGTERM checkpoint and stop it, SIGHUP checkpoints, SIGTSTP checkpoints and suspends it; a signal during a half-sent request; a client that leaves without QUIT |

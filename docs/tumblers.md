@@ -167,7 +167,7 @@ and text lengths become I- and V-widths through them.
 | Spanfilade dimension `ORGLRANGE` / `SPANRANGE`: `cdsp`, `cwid` | SK displacements / ID |
 | Context `totaloffset`, retrieval results, crum grasp and reach | the dimension's point kind |
 | Bottom-crum `homedoc` (2D info) | IA |
-| `typetask.account`, `PLAYER.account` | IA (node.0.account) |
+| `typetask.account` | IA (node.0.account) |
 
 A dimension's point = origin (zero) + the sum of the `cdsp`s from the root,
 and a node's reach = its grasp + its `cwid`.
