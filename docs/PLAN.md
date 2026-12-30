@@ -10,10 +10,10 @@ ones go to `docs/history/storage.md`) and revisit the default sizes.
 
 Protocol and server (agreed 2026-12-27, reordered 2026-12-29; design in `docs/design/protocol-2.md`):
 
-1. Daemon access: loopback by default, optional Unix-domain socket (TODO 53)
+(nothing scheduled)
 
 Large data (scheduled 2026-12-27; design in `docs/design/large-data.md`):
 
-2. Large-scale tests (TODO 49)
-3. Backup and copying a live store (TODO 48)
-4. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
+1. Large-scale tests (TODO 49)
+2. Backup and copying a live store (TODO 48)
+3. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)

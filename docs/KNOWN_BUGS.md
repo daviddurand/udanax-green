@@ -31,5 +31,5 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
-- `src/socketbe.c:393` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the port can act as any accou...
+- `src/socketbe.c:444` -- the daemon has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the daemon can act as any account -- open, edit and create documents in it.
 - `src/xumain.c:96` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.

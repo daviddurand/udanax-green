@@ -128,6 +128,7 @@ A small settings file for a server:
     # ~/xanadu-store/xanadu.toml
     [daemon]
     port = 55146                # the TCP port (this is the default)
+    socket = "xanadu.sock"      # also listen on this Unix-domain socket
 
     [import]
     directory = "import"        # files IMPORT and IMPORTDOCUMENT may take
@@ -143,18 +144,33 @@ unknown setting or a bad value stops the program with a message.
 From the store directory (`B` here is the build directory, e.g.
 `~/udanax-green/build/w64-anative`):
 
-    $B/backenddaemon                    # listens on all interfaces, port 55146
+    $B/backenddaemon                    # listens on 127.0.0.1, port 55146
     $B/backenddaemon -o daemon.port=56000
+    $B/backenddaemon -o daemon.socket=xanadu.sock   # and on a Unix-domain socket
+    $B/backenddaemon -o daemon.bind= -o daemon.socket=xanadu.sock   # on the socket only
     $B/backenddaemon -l transcript.txt  # also log the protocol traffic
 
-It runs in the foreground; its messages go to `backenderror`.  **Anyone
-who can reach the port can use any account**: there is no
-authentication yet, so on a machine others can reach, keep the port
-behind a firewall (`docs/TODO.md` items 53 and 54).
+It runs in the foreground; its messages go to `backenderror`, which says
+where it listens and then `accepting connections`.
+
+**Who can connect can use any account**: there is no authentication
+yet (`docs/TODO.md` item 54).  So the daemon listens on the loopback
+interface only (`daemon.bind = "127.0.0.1"`): only programs on this
+machine -- of any user -- can reach it.  `daemon.bind` takes a numeric
+IPv4 or IPv6 address (`::1`; `0.0.0.0` or `::` for every interface,
+which lets anyone who can reach the port in: keep it behind a firewall).
+To admit only some users of the machine, turn TCP off and use the
+Unix-domain socket: `daemon.socket` is its path (relative to the store
+directory), and its file gets the permissions `daemon.socket_mode` --
+`"0600"`, the default, admits only the user the daemon runs as; `"0660"`
+its group too.  (Put the socket in a directory only those users can
+enter as well: not every system checks a socket's own permissions.)  A
+socket file left behind by a daemon that crashed is removed at the next
+start; a clean stop removes it.
 
 To try it, connect with `xufe`, from another terminal:
 
-    $ $B/xufe -p 55146
+    $ $B/xufe -p 55146                  # or: $B/xufe -s xanadu.sock
     xufe: connected to 127.0.0.1:55146, protocol 2; logging in as 1.1.0.1
     1.1.0.1> new
       1.1.0.1.0.1
@@ -170,7 +186,7 @@ To try it, connect with `xufe`, from another terminal:
 and `$` stands for the last address replied).  `xufe` also shows each
 request and reply as framed on the wire, unless started with `-q`;
 `help` lists the requests, and `docs/xufe.md` describes it.  Run in a
-store directory without `-p`, `xufe` starts a `backend` of its own there
+store directory without `-p` or `-s`, `xufe` starts a `backend` of its own there
 instead of connecting to the daemon.
 
 The protocol itself is plain text, so any program can talk to the
@@ -186,7 +202,7 @@ length, a colon and the request:
       fr '0~0.1.1.0.1.0.1~0.1.1~1~t11~hello world'   # insert text at 1.1
       fr '5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.11~'         # retrieve 11 bytes from 1.1
       fr '16~'                                       # quit
-    } | nc localhost 55146
+    } | nc 127.0.0.1 55146               # or: nc -U xanadu.sock
 
 The protocol is described in `docs/protocol.md`, and every request, with
 an example, in `docs/operations.md`.

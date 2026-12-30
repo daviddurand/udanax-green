@@ -1,8 +1,7 @@
 # Design: FEBE protocol 2, the request log and the daemon
 
 The changes to the protocol and the server agreed on 2026-12-27, not yet
-built (TODO 53, 54; their order is in
-`docs/PLAN.md`).  How things work today is in `docs/protocol.md`.  As
+built (TODO 54, not scheduled).  How things work today is in `docs/protocol.md`.  As
 each part is built, its description moves into `docs/protocol.md` and the
 part is removed here (`docs/design/README.md`).
 
@@ -21,12 +20,16 @@ TODO 4, and group commit, TODO 51: `docs/storage.md` 2.10 and 2.13,
 `docs/protocol.md` section 2;
 and section 7, the protocol tests, TODO 19: `tests/protocol/README.md`;
 and section 5, the daemon -- its per-connection state and signals,
-TODO 52, and its event loop, TODO 15: `docs/protocol.md` section 2.
+TODO 52, and its event loop, TODO 15: `docs/protocol.md` section 2;
+and the first part of section 6, the daemon's listeners, TODO 53:
+`docs/protocol.md` section 2, Access.
 The section numbers below are kept.)
 
-## 6. Access (TODO 53, 54)
+## 6. Access (TODO 54)
 
-TODO 53: the daemon listens on the loopback interface by default
-(`daemon.bind`), and optionally on a Unix-domain socket (`daemon.socket`)
-whose file permissions say who may connect.  Real authentication (TODO 54,
-not scheduled) waits for remote users.
+Real authentication (TODO 54, not scheduled) waits for remote users: a
+login that proves the account, e.g. challenge-response with a
+per-account secret, in the protocol 2 handshake.  Until then who may
+connect is limited by where the daemon listens (`daemon.bind`, the
+loopback interface by default) and by the Unix-domain socket's
+permissions (`daemon.socket`, `daemon.socket_mode`).

@@ -1,7 +1,7 @@
 # Designs
 
 Designs agreed for work not yet built: `protocol-2.md` (FEBE protocol 2:
-the daemon's access) and `large-data.md` (64-bit humbers,
+authentication) and `large-data.md` (64-bit humbers,
 content outside the trees).  The work itself is in `docs/TODO.md` and its
 order in `docs/PLAN.md`.
 
