@@ -7,6 +7,7 @@
 #include "xanadu.h"
 #include "stats.h"
 #include "alloc.h"
+#include "reqlog.h"
 
 /* The request being run by xu_runrequest(), if any.  The backend is single
    threaded and runs one request at a time. */
@@ -222,15 +223,19 @@ static void readphasecleanup(void) {
 
 /* Run fn as a request without a front end (backend -i): its read phase's
    failure is returned (the message in xu_failmessage()), not answered, and
-   what it changed is checkpointed, as dorequest() does. */
+   what it changed is checkpointed (it is not a FEBE request, so it cannot
+   be logged). */
 xu_status xu_runlocal(void (*fn)(typetask *), typetask *taskptr) {
     xu_status code;
 
     xu_clearfailure();
+    reqlogbegin(taskptr);
+    reqlogforcecheckpoint(); /* (it has no FEBE request to log) */
     code = xu_runrequest(fn, taskptr);
     if (code != XU_OK)
         readphasecleanup();
-    requestcheckpoint();
+    else if (xu_requestchanged())
+        reqlogcommit(taskptr);
     unpinorgls(taskptr);
     return code;
 }
@@ -243,11 +248,13 @@ xu_status xu_runlocal(void (*fn)(typetask *), typetask *taskptr) {
  * handler refused it (xu_refuse(): malformed arguments) or xu_fail() was
  * called in its read phase.  An
  * xu_fail() in the change phase, gerror() or a failed assert() aborts.  A
- * request that changed anything is checkpointed before its reply is sent
- * (docs/storage.md 2.10), so that a reply means the change is durable; then
- * the orgls it pinned are released and the reaper frees crum memory down to
- * memory.crum_budget (only freeing: everything is unmodified now).  Nothing
- * is written to enf.enf while the request runs.  Every failure is also
+ * request that changed anything is made durable before its reply is sent --
+ * appended to the request log and synced, or checkpointed (reqlogcommit();
+ * docs/storage.md 2.10, 2.13) -- so that a reply means the change is
+ * durable; then the orgls it pinned are released and the reaper frees crum
+ * memory down to memory.crum_budget (only freeing: it leaves modified crums
+ * alone), with a checkpoint if modified crums keep it over the budget
+ * (reqlogmemory()).  Nothing is written to enf.enf while the request runs.  Every failure is also
  * logged to stderr.  Returns the request number, or -1 if the request was
  * rejected.  The caller flushes the client stream (sendresultoutput()).
  */
@@ -266,6 +273,7 @@ typerequest dorequest(typetask *taskptr) {
         return -1;
     }
     statsrequeststart();
+    reqlogbegin(taskptr);
     replybegin(taskptr, &reply);
     code = xu_runrequest(requestfns[request], taskptr);
     replyend(taskptr, &reply);
@@ -277,8 +285,14 @@ typerequest dorequest(typetask *taskptr) {
         fprintf(stderr, "request %" XU_PRId " failed (%s): %s\n", (INT)request, xu_statusname(code),
                 xu_failmessage());
     statsranrequest();
-    (void)xu_requestchanged(); /* (its assertion) */
-    requestcheckpoint();
+    if (xu_requestchanged()) {
+        /* A refusal is decided before any change (xu_refuse() is for the
+           arguments), so a refused request that changed something would be
+           acknowledged as failed and not logged, yet stay in memory. */
+        if (code != XU_OK)
+            gerror("a refused request changed the enfilades\n");
+        reqlogcommit(taskptr); /* durable: logged, or checkpointed */
+    }
     statscheckpointed();
     if (code == XU_OK)
         replysend(taskptr, &reply);
@@ -286,6 +300,7 @@ typerequest dorequest(typetask *taskptr) {
         replyfailed(taskptr, &reply, code);
     unpinorgls(taskptr);
     reaptobudget();
+    reqlogmemory();
     /* Nothing a request uses outlives it (readphasecleanup()); a walk over
        every crum in memory, so under CHECK_ALLOC. */
 #if CHECK_ALLOC

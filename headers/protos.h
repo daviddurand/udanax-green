@@ -91,7 +91,6 @@ void diskflush(void);
 void writeenfilades(void);
 bool enfiladesmodified(void);
 void checkpointenfilades(void);
-void requestcheckpoint(void);
 void checknothingmodified(void);
 void checktreesondisk(void);
 void hputinfo(typecbc *ptr, char **loafptrptr);

@@ -20,6 +20,7 @@
 #include "coredisk.h"
 #include "segment.h"
 #include "stats.h"
+#include "reqlog.h"
 void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber);
 
 /* Was "extern INT errno;", which declared a separate variable instead of the
@@ -286,6 +287,7 @@ void closediskfile(void) {
     if (dirtyblockcount() != 0)
         gerror("closediskfile: blocks that no checkpoint has written\n");
     enffileopen = FALSE;
+    reqlogclose();
     segclose();
     if (close(enffiledes) != 0) {
         perror("close in closediskfile");

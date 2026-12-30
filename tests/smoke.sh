@@ -319,13 +319,15 @@ fi
 # The same session with per-request counters: a configuration line, a
 # header, one line per request, and at exit a summary, the layout of the blocks written and of
 # the free space, and the shape of the trees; the replies
-# are unchanged.
+# are unchanged.  (A checkpoint for every changing request, so that the
+# requests' lines show the checkpoints' writes.)
 mkdir "$TMP/backend-stats" && cd "$TMP/backend-stats" || exit 1
 out=$( (printf '\nP2~'
     fr 11~; fr "35~${d}2~1~"; fr "0~${d}0.1.1~1~t11~hello world"
     fr "5~1~v~${d}1~0.1.3~1.4~"; fr "5~1~v~${d}1~0.1.20~1.3~"; fr "5~1~v~${d}1~0.1.1~1.30~"
     fr 5~1~v~0~1~0.1.1~1.13~; fr 16~) |
-    with_timeout 10 "$BUILD_DIR/backend" -o stats.file=stats.tsv -o disk.unsafe_nosync=true 2>&1)
+    with_timeout 10 "$BUILD_DIR/backend" -o stats.file=stats.tsv -o disk.unsafe_nosync=true \
+        -o log.checkpoint_requests=1 2>&1)
 if [ "$out" = "$expect" ] && [ "$(wc -l <stats.tsv)" -eq 13 ] &&
     head -1 stats.tsv | grep -q '^# xanadu stats: .*unsafe_nosync=1' &&
     sed -n 2p stats.tsv | grep -q '^seq	req	run_us' &&

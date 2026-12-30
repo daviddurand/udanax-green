@@ -32,6 +32,10 @@ char importdirectory[IMPORTDIRECTORYMAX];
 long long importappendmax = 500LL << 20;
 bool testimportcopy = FALSE;
 int testimportfault = 0;
+long long logcheckpointrequests = 10000; /* docs/storage.md 2.13 */
+long long logcheckpointbytes = 64LL << 20;
+int logcheckpointidle = 5;
+long long logrecordmax = 1LL << 20;
 
 typedef enum { S_INT, S_BOOL, S_STRING } settingtype;
 
@@ -69,6 +73,15 @@ static const setting settings[] = {
      "the directory the IMPORT and IMPORTDOCUMENT requests take files from, by name; empty: those requests are refused"},
     {"import.append_max", S_INT, &importappendmax, sizeof(importappendmax), 0, LLONG_MAX,
      "an imported file smaller than this many bytes is appended to the active segment, if it fits there; a larger one is cloned or copied into segments of its own"},
+    {"log.checkpoint_requests", S_INT, &logcheckpointrequests, sizeof(logcheckpointrequests), 1,
+     LLONG_MAX,
+     "checkpoint at the latest with this many changing requests since the last checkpoint (the rest are made durable by the request log); 1: a checkpoint for every changing request"},
+    {"log.checkpoint_bytes", S_INT, &logcheckpointbytes, sizeof(logcheckpointbytes), 0, LLONG_MAX,
+     "checkpoint instead of appending a request to the log when the log would grow beyond this many bytes"},
+    {"log.checkpoint_idle", S_INT, &logcheckpointidle, sizeof(logcheckpointidle), 0, 86400,
+     "checkpoint once no request has come for this many seconds after a logged one (0: never for idleness)"},
+    {"log.record_max", S_INT, &logrecordmax, sizeof(logrecordmax), 0, LLONG_MAX,
+     "a changing request longer than this many bytes is checkpointed instead of logged, so that its text is not written twice"},
     {"daemon.port", S_INT, &portname, sizeof(portname), 1, 65535,
      "TCP port backenddaemon listens on"},
     {"test.max_sons", S_INT, &testmaxsons, sizeof(testmaxsons), 0, 65535,

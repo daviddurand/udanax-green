@@ -23,7 +23,7 @@
  * the map does not list is free.  The map blocks a checkpoint replaces,
  * like dead nodes' blocks, are freed only once its slot is durable.
  */
-/* F_FULLFSYNC (syncenffile()) is a Darwin extension, hidden by the
+/* F_FULLFSYNC (syncfile()) is a Darwin extension, hidden by the
    Makefile's _XOPEN_SOURCE unless _DARWIN_C_SOURCE is set. */
 #if defined(__APPLE__)
 #define _DARWIN_C_SOURCE 1
@@ -37,6 +37,7 @@
 #include "segment.h"
 #include "settings.h"
 #include "stats.h"
+#include "reqlog.h"
 
 typeapexrecord granfroot = {.enftype = GRAN, .sonorigin = {DISKPTRNULL}};
 typeapexrecord spanfroot = {.enftype = SPAN, .sonorigin = {DISKPTRNULL}};
@@ -283,6 +284,7 @@ static void slotpack(const typecheckpoint *cp, size_t rootbytes, typecheckpoints
     diskput16(slot->segshift, cp->segshift);
     diskput16(slot->tablelevel, cp->tablelevel);
     diskputi64(slot->tableroot, cp->tableroot);
+    diskput64(slot->lastrequest, cp->lastrequest);
     diskput32(slot->checksum, slotchecksum(slot));
 }
 
@@ -304,6 +306,7 @@ static bool readslot(int fd, int which, typecheckpointslot *slot, typecheckpoint
     cp->segshift = diskget16(slot->segshift);
     cp->tablelevel = diskget16(slot->tablelevel);
     cp->tableroot = diskgeti64(slot->tableroot);
+    cp->lastrequest = diskget64(slot->lastrequest);
     cp->highwater = diskgeti64(slot->highwater);
     cp->maproot = diskgeti64(slot->maproot);
     cp->maplevel = diskget32(slot->maplevel);
@@ -391,6 +394,7 @@ bool readcheckpoint(int fd) {
          (use->maproot < FIRSTDATABLOCK || use->maproot >= use->highwater)))
         gerror("enf.enf: bad checkpoint slot\n");
     checkpointsequence = use->sequence;
+    reqlogsetlast(use->lastrequest);
     {
         char *p = (char *)slot[which].roots, *end = p + diskget16(slot[which].rootbytes);
 
@@ -441,7 +445,7 @@ static void trimfile(int fd) {
  * F_FULLFSYNC asks the drive to flush too.  Some file systems refuse it,
  * and then fsync() is the best there is.
  */
-static void syncenffile(int fd) {
+void syncfile(int fd) {
     ++xustats.syncs;
     if (unsafenosync) /* benchmarks only (settings.c) */
         return;
@@ -498,11 +502,12 @@ void writecheckpoint(int fd) {
     flushdirtyblocks(); /* the nodes written since the last checkpoint */
     spacemapwrite(fd, &cp);
     segtablewrite(fd, &cp); /* the segment table's changed blocks (segment.c) */
-    syncenffile(fd);
+    syncfile(fd);
     cp.sequence = checkpointsequence + 1;
     cp.blocksize = NUMBYTESINLOAF;
     cp.places = NPLACES;
     cp.digitbits = XU_WORD_BITS;
+    cp.lastrequest = reqloglast();
     segcheckpoint(&cp);
     cp.highwater = highwater;
     slotpack(&cp, rootbytes, &slot);
@@ -511,12 +516,13 @@ void writecheckpoint(int fd) {
         fprintf(stderr, "cannot write the checkpoint slot (%s)\n", strerror(errno));
         gerror("enf.enf: write failed\n");
     }
-    syncenffile(fd);
+    syncfile(fd);
     checkpointsequence = cp.sequence;
     spacecheckpointed();
     segtablecheckpointed();
     trimfile(fd);
     setsonptrbytes();
+    reqlogcheckpointed();
 #if CHECK_DISK
     checkspacemap(fd);
     checksegtable(fd);

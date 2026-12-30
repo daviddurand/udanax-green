@@ -13,6 +13,7 @@
 #include "crum.h"
 #include "coredisk.h"
 #include "settings.h"
+#include "reqlog.h"
 static void uniqueoutloaf(typecuc *father);
 static INT packnode(typecuc *father, typeuberrawdiskloaf *block);
 static INT packsons(typecuc *father, char *scratch);
@@ -29,25 +30,22 @@ void diskexit(void) {
     indiskexit();
 }
 
-/* At a clean exit (QUIT, or the front end gone): every change was
-   checkpointed at the end of its request (requestcheckpoint()), so there is
-   nothing to write; just close enf.enf.  (It used to write everything out
-   here, the only checkpoint of a session besides the daemon's idle one.) */
+/* At a clean exit (QUIT, or the front end gone): checkpoint the logged
+   requests no checkpoint includes (reqlog.c), then close enf.enf. */
 static void indiskexit(void) {
 
     if (decrementusers()) {
         return;
     }
-    if (enfiladesmodified())
-        gerror("diskexit: changes that no checkpoint has written\n");
+    reqlogcheckpointnow();
     closediskfile();
     exit(0);
 }
 
 /* Write everything out as a checkpoint, then free all crums and read the
-   granf/spanf tops back from disk: everything is read back on demand.  No
-   longer used by the server (every changing request ends with a checkpoint,
-   requestcheckpoint()); the tests use it to read everything back. */
+   granf/spanf tops back from disk: everything is read back on demand.  Not
+   used by the server (it checkpoints with checkpointenfilades(), which keeps
+   the crums); the tests use it to read everything back. */
 void diskflush(void) {
 
     writeenfilades();
@@ -616,13 +614,6 @@ void checkpointenfilades(void) {
     checktreesondisk();
 #endif
     writecheckpoint(enffiledes);
-}
-
-/* The end of a request: if it changed anything, checkpoint (docs/storage.md,
-   TODO 2).  A request that changed nothing writes nothing. */
-void requestcheckpoint(void) {
-    if (enfiladesmodified())
-        checkpointenfilades();
 }
 
 /* Fixed: data loss under memory pressure (memory.crum_budget = 16 KB):

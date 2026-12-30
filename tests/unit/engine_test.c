@@ -18,6 +18,7 @@
 #include "segment.h"
 #include "alloc.h"
 #include "settings.h"
+#include "reqlog.h"
 
 static typetask task;
 static bool engineup;
@@ -299,6 +300,13 @@ static void envsettings(void) {
     const char *env = getenv("XU_TEST_SETTINGS");
     char buf[1024], msg[600], *p, *next;
 
+    /* A checkpoint for every changing request, as the scenarios about
+       checkpoints expect; the request log's scenarios set a larger number
+       (engine-log.txt). */
+    if (!settingsset("log.checkpoint_requests=1", msg, sizeof(msg))) {
+        fprintf(stderr, "%s\n", msg);
+        exit(2);
+    }
     if (!env || !*env)
         return;
     snprintf(buf, sizeof(buf), "%s", env);
@@ -468,9 +476,9 @@ static bool op_feberaw(char **in, char **out) {
 }
 
 /* Shut the engine down as backend does on QUIT (what diskexit() does
-   before its exit(): every change is already checkpointed, so just close
-   enf.enf).  The process then ends; the scenario goes on in a new process,
-   whose init reads enf.enf back. */
+   before its exit(): checkpoint the logged requests, close enf.enf).  The
+   process then ends; the scenario goes on in a new process, whose init
+   reads enf.enf back. */
 static bool op_restart(char **in, char **out) {
     (void)in;
     (void)out;
@@ -478,11 +486,26 @@ static bool op_restart(char **in, char **out) {
         tl_fail("restart before init");
         return FALSE;
     }
-    if (enfiladesmodified()) {
-        tl_fail("restart: changes that no checkpoint has written");
+    if (enfiladesmodified() && !reqlogpending()) {
+        tl_fail("restart: changes that neither a checkpoint nor the log holds");
         return FALSE;
     }
+    reqlogcheckpointnow();
     closediskfile();
+    engineup = FALSE;
+    return TRUE;
+}
+
+/* kill: end the process as a crash after the last reply would, with no
+   checkpoint: what the request log holds is replayed by the next init (in a
+   new process, as after restart). */
+static bool op_kill(char **in, char **out) {
+    (void)in;
+    (void)out;
+    if (!engineup) {
+        tl_fail("kill before init");
+        return FALSE;
+    }
     engineup = FALSE;
     return TRUE;
 }
@@ -530,6 +553,86 @@ static bool op_segcrash(char **in, char **out) {
     (void)runfebe(&in[1], noout, FALSE);
     segwritelimit = -1;
     return op_restart(in, out);
+}
+
+/* logcrash N REQUESTS: as crash, with the steps of the appends to the
+   request log cut off after N -- four per record: before it is written,
+   half of it written (a torn record), all of it, and after its sync: the
+   process ends at the (N+1)th, or after the requests if there are no
+   more (as kill: no checkpoint). */
+static bool op_logcrash(char **in, char **out) {
+    char *noout[1] = {NULL};
+    INT n;
+
+    if (!engineup) {
+        tl_fail("logcrash before init");
+        return FALSE;
+    }
+    if (!tl_parse_int(in[0], &n) || n < 0)
+        return FALSE;
+    diskcrashstatus = TL_CRASH_EXIT;
+    logwritelimit = n;
+    (void)runfebe(&in[1], noout, FALSE);
+    logwritelimit = -1;
+    return op_kill(in, out);
+}
+
+/* logged N: N requests are in the request log that no checkpoint
+   includes. */
+static bool op_logged(char **in, char **out) {
+    (void)out;
+    INT n;
+
+    if (!tl_parse_int(in[0], &n))
+        return FALSE;
+    if (reqlogpendingcount() != (uint64_t)n) {
+        tl_fail("%llu requests logged since the last checkpoint, expected %" XU_PRId,
+                (unsigned long long)reqlogpendingcount(), n);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* idle SECONDS: as if no request had come for SECONDS after the last
+   logged one, and the front end looked (the idle checkpoint, reqlogidle()). */
+static bool op_idle(char **in, char **out) {
+    (void)out;
+    INT seconds;
+
+    if (!tl_parse_int(in[0], &seconds) || seconds < 0)
+        return FALSE;
+    reqlogpretendidle((long)seconds);
+    reqlogidle();
+    return TRUE;
+}
+
+/* dropstore: remove enf.enf and the segment files, keeping enf.log, so that
+   the next init replays the log into a new, empty store. */
+static bool op_dropstore(char **in, char **out) {
+    (void)in;
+    (void)out;
+    DIR *d;
+    struct dirent *e;
+    char path[512];
+
+    if (engineup) {
+        tl_fail("dropstore while the engine is up");
+        return FALSE;
+    }
+    if (unlink("enf.enf") != 0) {
+        tl_fail("dropstore: cannot remove enf.enf");
+        return FALSE;
+    }
+    if ((d = opendir(SEGDIR)) != NULL) {
+        while ((e = readdir(d)) != NULL) {
+            if (e->d_name[0] == '.')
+                continue;
+            snprintf(path, sizeof(path), "%s/%s", SEGDIR, e->d_name);
+            (void)unlink(path);
+        }
+        closedir(d);
+    }
+    return TRUE;
 }
 
 /* blockwrites: the blocks written to enf.enf in the current checkpoint
@@ -1012,8 +1115,8 @@ static bool op_checkpoints(char **in, char **out) {
     if (!tl_parse_int(in[0], &n))
         return FALSE;
     lastcheckpoint = checkpointsequence;
-    if (enfiladesmodified()) {
-        tl_fail("changes that no checkpoint has written");
+    if (enfiladesmodified() && !reqlogpending()) {
+        tl_fail("changes that neither a checkpoint nor the log holds");
         return FALSE;
     }
     if (made != (uint64_t)n) {
@@ -1514,6 +1617,11 @@ static const tl_op ops[] = {
     {"reap", 1, 0, op_reap, FALSE},
     {"crash", 2, 0, op_crash, TRUE},
     {"segcrash", 2, 0, op_segcrash, TRUE},
+    {"kill", 0, 0, op_kill, TRUE},
+    {"logcrash", 2, 0, op_logcrash, TRUE},
+    {"logged", 1, 0, op_logged, FALSE},
+    {"idle", 1, 0, op_idle, FALSE},
+    {"dropstore", 0, 0, op_dropstore, FALSE},
     {"febeoneof", 1, 2, op_febeoneof, FALSE},
     {"blockwrites", 2, 0, op_blockwrites, FALSE},
     {"checktrees", 0, 0, op_checktrees, FALSE},

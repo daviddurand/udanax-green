@@ -12,6 +12,7 @@
 #include "xanadu.h"
 #include "players.h"
 #include "requests.h"
+#include "reqlog.h"
 
 /*
  * A handler answers with its put*() function when the request succeeds.
@@ -88,7 +89,8 @@ void import(typetask *taskptr) {
     int64_t size;
     INT length;
 
-    xu_readphase(); /* until the bytes are committed (importtextgr()) */
+    xu_readphase();          /* until the bytes are committed (importtextgr()) */
+    reqlogforcecheckpoint(); /* its file may be gone by a replay (reqlog.c) */
     if (!getimport(taskptr, &docisa, &vsa, &name))
         malformed();
     else {
@@ -106,7 +108,8 @@ void importdocument(typetask *taskptr) {
     int64_t size;
     INT length;
 
-    xu_readphase(); /* until the new address is known (createorglgr()) */
+    xu_readphase();          /* until the new address is known (createorglgr()) */
+    reqlogforcecheckpoint(); /* its file may be gone by a replay (reqlog.c) */
     if (!getimportdocument(taskptr, &name))
         malformed();
     else {

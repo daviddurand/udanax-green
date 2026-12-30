@@ -20,6 +20,7 @@
 #include "settings.h"
 #include "requests.h"
 #include "players.h"
+#include "reqlog.h"
 #include <errno.h>
 #include <setjmp.h> /* an easy way to deal with unexpected EOF on frontend input */
 
@@ -131,10 +132,9 @@ int main(int argc, char *argv[]) {
     }
     for (;;) {
         if (n_players < 1) {
-            /* Nothing to write: every changing request ends with a
-               checkpoint (dorequest()).  (This checkpointed, diskflush(),
-               whenever no client was connected -- the only checkpoint
-               besides a clean exit.) */
+            /* No client: checkpoint the logged requests (reqlog.c) before
+               waiting for one. */
+            reqlogcheckpointnow();
             mightbeblocked = TRUE;
             new_players(player, &n_players, TRUE); /* wait for fe to talk to */
             mightbeblocked = FALSE;
@@ -145,6 +145,7 @@ int main(int argc, char *argv[]) {
            the time remaining, so after the first timeout the loop busy-spun. */
         timeout.tv_sec = 2;
         timeout.tv_usec = 0;
+        reqlogidle(); /* checkpoint once idle for log.checkpoint_idle seconds */
         /* REVIEW(c17): readiness is tested on the raw fd, but requests are
            read through stdio (player[].inp).  If a client pipelines several
            requests, they all land in the FILE buffer, select() reports the fd
@@ -183,7 +184,8 @@ int main(int argc, char *argv[]) {
                             fprintf(interfaceinput, "%d~\n", QUIT);
                             fclose(interfaceinput);
                         }
-                        closediskfile(); /* checkpointed after each request */
+                        reqlogcheckpointnow();
+                        closediskfile();
                         exit(0);
                     }
                     ntaskorcommand++;
@@ -260,7 +262,9 @@ void flagquitting(int sig) { /* SIGINT handler */
             fprintf(interfaceinput, "%d~\n", QUIT);
             fclose(interfaceinput);
         }
-        closediskfile(); /* checkpointed after each request */
+        /* No checkpoint here, in a signal handler: the next start replays
+           the log. */
+        closediskfile();
         exit(0);
     }
     else
