@@ -1,0 +1,147 @@
+# The daemon's signals (format: tests/protocol/README.md; the daemon:
+# docs/protocol.md).  SIGINT and SIGTERM checkpoint, close the clients and
+# exit 0; SIGHUP checkpoints and goes on; SIGTSTP checkpoints and suspends
+# until SIGCONT.  enf.log is 16 bytes (its header) after a checkpoint.
+
+# SIGINT with no client: the store is checkpointed and the daemon exits 0;
+# the documents made before are there after a restart.
+session sigint-idle daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t5~hello 0~
+    A req 36~+.0.1~ 36~
+    A req 16~ 16~
+    A eof
+    timeout=5 filesize enf.log 16
+    signal INT
+    exited 0
+    errlog signal 2: checkpointing and stopping
+    errlog stopped
+    filesize enf.log 16
+    restart
+    A open
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.5~ 5~1~t5~hello
+end
+
+# SIGINT while a client is connected and idle: the client sees EOF, the
+# daemon exits 0, the state is there after a restart.
+session sigint-client daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t5~hello 0~
+    A req 36~+.0.1~ 36~
+    signal INT
+    A eof
+    exited 0
+    filesize enf.log 16
+    restart
+    A open
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.5~ 5~1~t5~hello
+end
+
+# SIGTERM acts as SIGINT, with a change not yet checkpointed.
+session sigterm-client daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    filesize enf.log >16
+    signal TERM
+    A eof
+    exited 0
+    errlog signal 15: checkpointing and stopping
+    filesize enf.log 16
+    restart
+    A open
+    A req 11~ 11~0.1.1.0.1.0.2~
+end
+
+# SIGHUP with no client: checkpoint, the daemon goes on.
+session sighup-idle daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 16~ 16~
+    A eof
+    signal HUP
+    errlog SIGHUP: checkpointing
+    filesize enf.log 16
+    alive
+    B open
+    B req 11~ 11~0.1.1.0.1.0.2~
+end
+
+# SIGHUP while a client is connected: it keeps working, the log is cut back,
+# and the state survives a kill.
+session sighup-client daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t5~hello 0~
+    filesize enf.log >16
+    signal HUP
+    errlog SIGHUP: checkpointing
+    filesize enf.log 16
+    alive
+    A req 0~+.0.1~0.1.6~1~t7~,\sworld 0~
+    A req 5~1~v~+.0.1~1~0.1.1~1.12~ 5~1~t12~hello,\sworld
+    A req 36~+.0.1~ 36~
+    kill
+    restart
+    A open
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.12~ 5~1~t12~hello,\sworld
+end
+
+# SIGTSTP: checkpoint, then the daemon is stopped; after SIGCONT the
+# client's next request is answered.
+session sigtstp daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    filesize enf.log >16
+    signal TSTP
+    suspended
+    filesize enf.log 16
+    signal CONT
+    errlog continued
+    A req 11~ 11~0.1.1.0.1.0.2~
+    alive
+end
+
+# A signal while a request is half sent: the request completes and is
+# answered, then the daemon acts on SIGINT.
+session sigint-half-request daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A raw 24:0~+.0.1~0.1.1~
+    pause 0.3
+    signal INT
+    pause 0.3
+    A raw 1~t5~hello
+    A expect 0~
+    A eof
+    exited 0
+    restart
+    A open
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.5~ 5~1~t5~hello
+end
+
+# A client that leaves without QUIT: another client's opens still hold, and
+# a third cannot open that document for writing.
+session leave-without-quit daemon
+    A open
+    B open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    B req 11~ 11~0.1.1.0.1.0.2~
+    B req 35~+.0.2~2~1~ 35~0.1.1.0.1.0.2~
+    A close
+    B req 0~+.0.2~0.1.1~1~t5~hello 0~
+    B req 5~1~v~+.0.2~1~0.1.1~1.5~ 5~1~t5~hello
+    C open
+    C req 35~+.0.2~2~1~ ?5~not\spermitted:*
+    alive
+end

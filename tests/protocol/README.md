@@ -15,9 +15,10 @@ crashes, and the daemon's hangs (as `xfail` cases).
 | `data/editing.txt` | insert, retrieve, rearrange, delete, copy, the base address, 8-bit text, a 1 MiB text; what survives a QUIT and a kill |
 | `data/links-versions.txt` | links (made, followed, found, their end sets), versions and the open modes that make them, accounts |
 | `data/failures.txt` | the handshake (protocol 1 refused), framing (the empty request, newlines between requests, bytes a handler does not read, a request without a length), a failure reply of each kind, tumbler overflow |
-| `data/daemon.txt` | the daemon's login (and refused logins), clients that go away during the handshake, the login or before their reply, descriptors above 32, the base address per connection, two clients on one store, a restart on the same port (`xfail`) |
+| `data/daemon.txt` | the daemon's login (and refused logins), clients that go away during the handshake, the login or before their reply, descriptors above 32, the base address per connection, two clients on one store, a connection keeping its opens when another leaves, a restart on the same port (`xfail`) |
 | `data/daemon-hangs.txt` | the daemon's hangs, `xfail` cases naming their notes: a partial request, a connection that sends no handshake, requests sent together, a client that does not read, a new connection accepted only between rounds |
 | `data/reqlog.txt` | the request log with syncs: a server killed after its replies replays the log; checkpoints when idle, at QUIT and when the daemon's last client has gone |
+| `data/signals.txt` | the daemon's signals: SIGINT and SIGTERM checkpoint and stop it, SIGHUP checkpoints, SIGTSTP checkpoints and suspends it; a signal during a half-sent request; a client that leaves without QUIT |
 | `data/recover.txt` | kill and recover: the server killed at every point of a scripted session, restarted, and the state checked |
 
 `make check` builds `protocol_test` into the build directory and runs
@@ -72,9 +73,12 @@ a session for both servers has one client at a time).  The steps:
 | `kill` | SIGKILL the servers: the daemon, or every backend of the session |
 | `restart [sameport]` | start the daemon again unless it is running, on a new port (or on its port again); nothing for `backend`, whose next client starts one |
 | `alive` | the daemon (or client A's backend) is still running |
+| `signal SIG` | send SIG (`INT`, `TERM`, `HUP`, `TSTP`, `CONT`, ...) to the daemon, or to client A's backend |
+| `exited [STATUS]` | the daemon ends by itself, within the step's time limit, with STATUS (default 0), not killed by a signal; its connections are dropped, and `restart` starts it again |
+| `suspended` | the daemon is stopped (after SIGTSTP), within the step's time limit |
 | `pause S` | wait S seconds |
 | `filesize FILE N` | FILE (in the session's directory) has N bytes; `>N`, `<N`; `-` absent.  Polled until it holds, up to the step's time limit |
-| `errlog TEXT...` | `backenderror` contains TEXT (the words joined by blanks) |
+| `errlog TEXT...` | `backenderror` contains TEXT (the words joined by blanks).  Polled until it holds, up to the step's time limit |
 
 Requests and replies are written unframed, the client adding and
 removing the `LENGTH:`, with escapes for the bytes a token cannot hold:

@@ -10,7 +10,6 @@
 
 #include <assert.h>
 #include "xanadu.h"
-#include "players.h"
 
 bool dofinddocscontaining(typetask *taskptr, typespecset specset, typelinkset *addresssetptr) {
     typeispanset ispanset;
@@ -137,7 +136,7 @@ bool dorearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr) {
     checkcuts(cutseqptr);
     docorgl = requireorgl(taskptr, docisaptr, WRITEBERT, "document");
     (void)xu_changephase(); /* the checks are done */
-    return (rearrangepm(docisaptr, docorgl, cutseqptr) /*&& TRUE*/ /* ht stuff */);
+    return (rearrangepm(taskptr, docisaptr, docorgl, cutseqptr) /*&& TRUE*/ /* ht stuff */);
 }
 
 /* Fixed: the widths of I-spans in the specset were not checked, so an
@@ -286,7 +285,7 @@ bool dodeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
         xu_fail(XU_EINPUT, "bad argument: V-span: width 0");
     docorgl = requireorgl(taskptr, docisaptr, WRITEBERT, "document");
     (void)xu_changephase(); /* the checks are done */
-    return (deletevspanpm(docisaptr, docorgl, vspanptr) /*&& TRUE*/ /* ht stuff */);
+    return (deletevspanpm(taskptr, docisaptr, docorgl, vspanptr) /*&& TRUE*/ /* ht stuff */);
 }
 
 bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset,

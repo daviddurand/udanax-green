@@ -76,7 +76,7 @@ and 2.13).  What remains, in order:
 
 14. **Raise the default sizes** chosen for 1980s machines.  The crum
     budget and the block size have been raised (`docs/storage.md` section
-    3); left: the daemon's client limit (`MAX_PLAYERS`, 25 in
+    3); left: the daemon's client limit (`MAX_CONNECTIONS`, 25 in
     `socketbe.c`) becomes a setting with item 15.
 58. **SHOWRELATIONOF2VERSIONS in time proportional to its input and
     answer.**  `showrelationof2specsets()` (`src/correspond.c`) compares
@@ -104,16 +104,6 @@ The daemon's design is in `docs/design/protocol-2.md`: one thread, a
 the engine's global state serializes requests anyway, and one process owns
 `enf.enf`).
 
-52. **Per-connection state and safe signals** (before item 15, behaviour
-   otherwise unchanged, still blocking): a connection structure (streams,
-   account, an id that never moves) replaces the player slots and the
-   copying into the one shared task; bert is keyed by the connection id
-   (the `socketbe.c` note on moved players); the signal handlers only set
-   a flag (or write to a self-pipe) and the loop shuts down cleanly between
-   requests (the `bed.c` and `socketbe.c` signal notes).  Tests: protocol
-   sessions (`tests/protocol/`) -- two clients open documents, the first leaves, the second's
-   opens still hold; SIGINT and SIGHUP while idle and while a client is
-   connected end the daemon cleanly and `enf.enf` reopens.
 15. **The daemon as an event loop** (`bed.c`, `socketbe.c`): one thread,
    `poll()` over the listening socket and the connections, all
    non-blocking.  Per connection an input buffer (a request runs only when
@@ -123,7 +113,7 @@ the engine's global state serializes requests anyway, and one process owns
    writable; past a limit of unread replies the client's requests wait).
    Requests run one at a time, round-robin over connections with a whole
    request ready.  Login is a connection state, with a timeout, as is a
-   half-sent request.  `daemon.max_clients` replaces `MAX_PLAYERS` (item
+   half-sent request.  `daemon.max_clients` replaces `MAX_CONNECTIONS` (item
    14); `poll()` lifts the `FD_SETSIZE` limit.  Fixes the `bed.c` notes
    (readiness on the raw fd, blocking reads, blocking writes) and the
    `socketbe.c` login note.  Tests: the xfail cases of

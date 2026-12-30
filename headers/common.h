@@ -121,6 +121,11 @@ typedef struct structtask {
     /* The daemon's connection has not logged in yet: its next request must
        be XACCOUNT (validrequest()); FALSE in the other front ends. */
     bool loginrequired;
+    /* The session's connection: the key of its opens in bert and recorded
+       with its logged requests (reqlog.c).  The daemon numbers its
+       connections from 1, never two open at once with the same number
+       (socketbe.c); backend and xumain have the one session, 0. */
+    uint32_t connection;
     bool charinbuff;
     char charbuff;
     /* The FEBE request being parsed (getrequest() reads a whole

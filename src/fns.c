@@ -10,7 +10,6 @@
 /* Created  7/25/80 */
 
 #include "xanadu.h"
-#include "players.h"
 #include "requests.h"
 #include "reqlog.h"
 
@@ -346,10 +345,8 @@ void retrieveendsets(typetask *taskptr) {
 void xaccount(typetask *taskptr) {
 
     xu_readphase(); /* changes only the session */
-    if (getxaccount(taskptr, &(player[user].account))) {
-        player[user].base = taskptr->base; /* the account (getxaccount()) */
-        player[user].hasbase = taskptr->hasbase;
-        player[user].loggedin = TRUE; /* the daemon's login (bed.c) */
+    if (getxaccount(taskptr)) {
+        taskptr->loginrequired = FALSE; /* the daemon's login (bed.c) */
         putxaccount(taskptr);
     }
     else
@@ -366,8 +363,6 @@ void sessionbase(typetask *taskptr) {
         malformed();
     else {
         setbase(taskptr, &t);
-        player[user].base = taskptr->base;
-        player[user].hasbase = taskptr->hasbase;
         putbase(taskptr, &t);
     }
 }
@@ -401,7 +396,7 @@ void myopen(typetask *taskptr) {
     if (fetchorglgr(granf, &t) == NULL)
         xu_fail(XU_ENOTFOUND, "not found: no such document %s", tumblerstring(&t));
     /* type and mode are in range (openarg()), so the casts keep them */
-    if (doopen(taskptr, &t, &newt, (int)type, (int)mode, user))
+    if (doopen(taskptr, &t, &newt, (int)type, (int)mode, taskptr->connection))
         putopen(taskptr, &newt);
     else
         failed(OPEN);
@@ -413,7 +408,7 @@ void myclose(typetask *taskptr) {
     xu_readphase(); /* until doclose() removes the bert entry */
     if (!getclose(taskptr, &t))
         malformed();
-    else if (doclose(&t, user))
+    else if (doclose(&t, taskptr->connection))
         putclose(taskptr);
     else
         failed(CLOSE);
@@ -427,5 +422,5 @@ void quitxanadu(typetask *taskptr) {
     xu_readphase(); /* changes only the session; cannot fail */
     putquitxanadu(taskptr);
     if (backenddaemon)
-        dobertexit(user); /* Close all of the user's outstanding opens */
+        dobertexit(taskptr->connection); /* close the connection's opens */
 }

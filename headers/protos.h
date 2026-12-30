@@ -33,24 +33,23 @@ bool establishprotocol(FILE *inp, FILE *outp);
 void frontenddied(void);
 void setmaximumsetupsize(typetask *taskptr);
 void sourceunixcommand(typetask *taskptr);
-bool decrementusers(void);
 bool isthisusersdocument(tumbler *tp);
 
 /* bed.c -- backend daemon (bed.c); alternates define the same functions */
-void flagquitting(int sig);
 
 /* bert.c */
-int checkforopen(tumbler *tp, int type, int connection);
+int checkforopen(tumbler *tp, int type, uint32_t connection);
 void logbertmodifiedforcrum(void);
-void logbertmodified(tumbler *tp, int connection);
-void incrementopen(tumbler *tp, int connection);
-void addtoopen(tumbler *tp, int connection, int created, int type);
-bool removefromopen(tumbler *tp, int connection);
-void exitbert(int connection);
+void logbertmodified(tumbler *tp, uint32_t connection);
+void incrementopen(tumbler *tp, uint32_t connection);
+void addtoopen(tumbler *tp, uint32_t connection, int created, int type);
+bool removefromopen(tumbler *tp, uint32_t connection);
+void exitbert(uint32_t connection);
 int hashoftumbler(tumbler *tp);
-bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, int connection);
-bool doclose(tumbler *tp, int connection);
-void dobertexit(int connection);
+bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode,
+            uint32_t connection);
+bool doclose(tumbler *tp, uint32_t connection);
+void dobertexit(uint32_t connection);
 void deleteversion(tumbler *tp);
 
 /* cashedisk.c */
@@ -315,7 +314,7 @@ bool getdeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr);
 void setdebug(typetask *taskptr);
 void playwithalloc(typetask *taskptr);
 bool getretrieveendsets(typetask *taskptr, typespecset *specsetptr);
-bool getxaccount(typetask *taskptr, typeisa *accountptr);
+bool getxaccount(typetask *taskptr);
 bool getcreatenode_or_account(typetask *taskptr, tumbler *tp);
 int getopen(typetask *taskptr, tumbler *tp, INT *typep, INT *modep);
 int getclose(typetask *taskptr, tumbler *tp);
@@ -442,8 +441,8 @@ void findnextaddressinvspace(typecorecrum *crumptr, typewid *offsetptr, tumbler 
                              tumbler *vsaptr);
 bool insertpm(typetask *taskptr, tumbler *orglisa, typeorgl orgl, tumbler *vsaptr,
               typesporglset sporglset);
-bool rearrangepm(tumbler *docisaptr, typeorgl docorgl, typecutseq *cutseqptr);
-bool deletevspanpm(tumbler *docisaptr, typeorgl docorgl, typevspan *vspanptr);
+bool rearrangepm(typetask *taskptr, tumbler *docisaptr, typeorgl docorgl, typecutseq *cutseqptr);
+bool deletevspanpm(typetask *taskptr, tumbler *docisaptr, typeorgl docorgl, typevspan *vspanptr);
 bool retrievedocumentpartofvspanpm(typeorgl orgl, typevspan *vspanptr);
 bool retrievevspanpm(typeorgl orgl, typevspan *vspanptr);
 bool retrievevspansetpm(typetask *taskptr, typeorgl orgl, typevspanset *vspansetptr);
@@ -556,10 +555,6 @@ INT whereoncrum(typecorecrum *ptr, typewid *offset, tumbler *address, INT index)
 bool crumintersectsspanseq(typecorecrum *crumptr, tumbler *offsetptr, tumbler *spanstart,
                            tumbler *spanend);
 
-/* socketbe.c */
-int open_sock(void);
-void crash(int sig);
-
 /* spanf1.c */
 bool insertspanf(typetask *taskptr, typespanf spanfptr, typeisa *isaptr, typesporglset sporglset,
                  INT spantype);
@@ -617,6 +612,7 @@ void sporglset2linksetinrange(typetask *taskptr, typecuc *spanfptr, typesporglse
 
 /* task.c */
 void inittask(typetask *taskptr);
+void freetask(typetask *taskptr);
 void setbase(typetask *taskptr, tumbler *baseptr);
 bool resolverelative(typetask *taskptr, tumbler *tailptr, tumbler *resultptr);
 bool iaddressarg(tumbler *t);

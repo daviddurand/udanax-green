@@ -198,7 +198,7 @@ bool getretrieveendsets(typetask *taskptr, typespecset *specsetptr) {
     return (getspecset(taskptr, specsetptr));
 }
 
-bool getxaccount(typetask *taskptr, typeisa *accountptr) {
+bool getxaccount(typetask *taskptr) {
 
     tumbler account;
 
@@ -207,7 +207,6 @@ bool getxaccount(typetask *taskptr, typeisa *accountptr) {
        only installed if it parsed. */
     if (!(getisa(taskptr, &account) && validaccount(taskptr, &account)))
         return (FALSE);
-    *accountptr = account;
     taskptr->account = account;
     setbase(taskptr, &account); /* the base follows the account */
     fprintf(stderr, "in get xaccount \n");

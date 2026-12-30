@@ -10,7 +10,6 @@
 /* as of Jul 12 19:55:45 */
 
 #include "xanadu.h"
-#include "players.h"
 #include "requests.h"
 
 #define WORDELIM '~'
@@ -36,7 +35,7 @@ static char readbyte(typetask *taskptr) {
 
     temp = getc(taskptr->inp);
     if (temp == EOF) {
-        fprintf(stderr, "EOF on user %d in pullc\n", user);
+        fprintf(stderr, "EOF on connection %" PRIu32 " in pullc\n", taskptr->connection);
         frontenddied(); /* does longjmp in backenddaemon, exit in backend */
     }
     /* Fixed: bit 7 was stripped here, so 8-bit text (UTF-8 among it) was
@@ -77,8 +76,8 @@ char pullc(typetask *taskptr) {
 
 /* A FEBE stream that cannot be read as requests: give up on the client. */
 static void protocolviolation(typetask *taskptr, const char *what) {
-    fprintf(stderr, "FEBE protocol violation from user %d: %s\n", user, what);
-    (void)taskptr;
+    fprintf(stderr, "FEBE protocol violation from connection %" PRIu32 ": %s\n",
+            taskptr->connection, what);
     frontenddied(); /* does longjmp in backenddaemon, exit in backend */
 }
 
@@ -98,8 +97,10 @@ static void readrequest(typetask *taskptr) {
     bool digits;
 
     if (taskptr->framed && taskptr->reqpos < taskptr->reqlen) {
-        fprintf(stderr, "user %d: %" XU_PRId " unread bytes at the end of a request ignored\n",
-                user, taskptr->reqlen - taskptr->reqpos);
+        fprintf(stderr,
+                "connection %" PRIu32 ": %" XU_PRId
+                " unread bytes at the end of a request ignored\n",
+                taskptr->connection, taskptr->reqlen - taskptr->reqpos);
     }
     taskptr->framed = FALSE;
     taskptr->charinbuff = FALSE;

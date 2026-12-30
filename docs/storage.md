@@ -460,9 +460,9 @@ free in its map.
 Checkpoints happen between requests, when the request log's triggers say
 (sections 2.10 and 2.13), after the replay at opening, and when a new
 `enf.enf` has been initialized.  A clean exit (`diskexit()`, after QUIT;
-the daemon's quit-after-request) checkpoints what the log holds; closing
-the file writes nothing, and the daemon's SIGINT handler only closes it
-(the next opening replays the log).
+the daemon stopped by SIGINT or SIGTERM) checkpoints what the log holds,
+as does the daemon on SIGHUP and SIGTSTP (`docs/protocol.md` section 2);
+closing the file writes nothing.
 
 **Orphans** -- nodes that no tree reaches any more other than by a
 rewrite -- come from two editing paths: a subtree freed by `deletend()`

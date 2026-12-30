@@ -7,7 +7,6 @@
  * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
  */
 #include "crum.h"
-#include "players.h"
 
 void makecutsnd(typecuc *fullcrumptr, typeknives *knives) {
     typewid offset;

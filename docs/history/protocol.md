@@ -262,3 +262,28 @@ changes in `docs/design/protocol-2.md`.
   failed step stops its session; the random moment of a kill is within
   the time the request took in the reference runs (first drawn from 0
   to 5 ms, which, without syncs, always found the request done).
+* **Player slots and signal handlers** (2026-12-30, TODO 52).  The daemon
+  kept its clients in an array of `PLAYER` slots (`headers/players.h`):
+  before each request it copied the slot's streams, account, base and
+  login into the one task shared by every connection, and XACCOUNT and
+  BASE wrote them back through the global `user`, the slot index, which
+  bert, the request log and the engine's open checks also took for the
+  connection.  When a client left, the last slot was moved into its
+  place, but its opens in bert stayed under its old index: it lost them,
+  and the next client given that slot found them as its own.  The
+  signal handlers did the work themselves: SIGINT's called stdio,
+  `closediskfile()` and `exit()` -- at once, without a checkpoint, if
+  the daemon was waiting, else after the request in progress, with
+  one; SIGHUP's (`crash()`) printed, closed descriptors 0 to 31 and
+  exited with status 9, without a checkpoint; SIGTERM was not caught.
+  The design (then `docs/design/protocol-2.md` section 5): a connection
+  structure with an id that never moves replaces the slots and the
+  copying, bert is keyed by the id, the handlers only set a flag or
+  write to a self-pipe and the loop shuts down between requests.
+  Decided with the user while building it: each connection owns its
+  task (the engine reads the id from the task it is handed, rather than
+  from a current-connection global); a self-pipe, with `SA_RESTART` so
+  that a signal does not cut a request short; SIGINT and SIGTERM
+  checkpoint and stop, SIGHUP checkpoints and carries on, SIGTSTP
+  checkpoints before suspending; `backend` and xumain keep a plain task,
+  connection 0, and their default signal actions.
