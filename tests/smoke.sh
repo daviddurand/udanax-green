@@ -556,6 +556,71 @@ else
 fi
 stop_daemon
 
+# --- backend: the request log (TODO 4) ---------------------------------------
+# Changing requests are logged and synced, not checkpointed: a backend killed
+# (SIGKILL) after its replies loses nothing -- the next one replays enf.log,
+# checkpoints and empties it (its header, 16 bytes, is left).  Then, with
+# log.checkpoint_idle=1, a backend whose client says nothing for a while
+# checkpoints by itself (the log is back to its header while it waits).
+mkdir "$TMP/backend-log" && cd "$TMP/backend-log" || exit 1
+d=0.1.1.0.1.0.1~
+(printf '\nP2~'; fr 11~; fr "35~${d}2~1~"; fr "0~${d}0.1.1~1~t11~hello world"; sleep 3) |
+    "$BUILD_DIR/backend" >killed.out 2>&1 &
+bpid=$!
+sleep 1.5
+logged=$(wc -c <enf.log | tr -d ' ')
+kill -9 "$bpid" 2>/dev/null
+wait "$bpid" 2>/dev/null
+out=$( (printf '\nP2~'; fr "35~${d}1~1~"; fr "5~1~v~${d}1~0.1.1~1.11~"; fr 16~) |
+    with_timeout 10 "$BUILD_DIR/backend" 2>&1)
+if [ "$(cat killed.out)" = "$(printf '\nP2~'; fr "11~$d"; fr "35~$d"; fr 0~)" ] &&
+    [ "$logged" -gt 16 ] && [ "$(wc -c <enf.log | tr -d ' ')" -eq 16 ] &&
+    [ "$out" = "$(printf '\nP2~'; fr "35~$d"; fr "5~1~t11~hello world"; fr 16~)" ]; then
+    pass "backend killed after its replies: the next one replays the request log"
+else
+    fail "backend request log replay (log $logged bytes when killed; got: $(printf '%s' "$out" | od -c | head -3))"
+    sed 's/^/    /' backenderror 2>/dev/null | tail -20
+fi
+(printf '\nP2~'; fr "35~${d}2~1~"; fr "0~${d}0.1.12~1~t1~!"; sleep 4) |
+    "$BUILD_DIR/backend" -o log.checkpoint_idle=1 >idle.out 2>&1 &
+bpid=$!
+sleep 0.7
+logged=$(wc -c <enf.log | tr -d ' ')
+sleep 2.5
+idle=$(wc -c <enf.log | tr -d ' ')
+kill -9 "$bpid" 2>/dev/null
+wait "$bpid" 2>/dev/null
+if [ "$logged" -gt 16 ] && [ "$idle" -eq 16 ]; then
+    pass "backend checkpoints the request log once idle (log.checkpoint_idle)"
+else
+    fail "backend idle checkpoint (log $logged bytes after the request, $idle when idle)"
+    sed 's/^/    /' backenderror 2>/dev/null | tail -20
+fi
+
+# The daemon logs changing requests too, and checkpoints when its last
+# client has gone (before it waits for the next): a session that creates a
+# document and quits leaves enf.log at its header (16 bytes) once the
+# daemon has seen it go (its select() times out every 2 s).
+start_daemon daemon-log
+# shellcheck disable=SC2046 # one febe step per line
+(IFS='
+'; febe "$port" $(login 0.1.1.0.1) "s:$(fr 11~)" 'r:1' 'p:2' "s:$(fr 16~)" 'r:1') >log.out &
+fpid=$!
+sleep 2.8 # (each r:1 reads for a second)
+logged=$(wc -c <enf.log | tr -d ' ') # while the client is connected
+wait "$fpid"
+out=$(cat log.out)
+sleep 3
+idle=$(wc -c <enf.log | tr -d ' ')
+if [ "$out" = "$(printf '\nP2~3:34~17:11~0.1.1.0.1.0.1~3:16~')" ] && [ "$logged" -gt 16 ] &&
+    [ "$idle" -eq 16 ]; then
+    pass "backenddaemon logs a changing request and checkpoints when its client has gone"
+else
+    fail "backenddaemon request log (got: $out; log $logged bytes, then $idle)"
+    sed 's/^/    /' backenderror 2>/dev/null | tail -20
+fi
+stop_daemon
+
 # The base address (BASE, 37) is per connection: it starts as the login
 # account, and one client's BASE does not change another's.  A sets its
 # base, B logs in (another account) and reports its own, then A reports.
