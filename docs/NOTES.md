@@ -199,7 +199,6 @@ is to fix each (line numbers as in `docs/KNOWN_BUGS.md` on that date):
 
 | Note | Fixed by |
 |---|---|
-| `bed.c:115` (edit log's unchecked `fopen()`) | TODO 4 (the edit log goes) |
 | `socketbe.c:255` (bert keyed by player slot) | TODO 52 |
 | `bed.c:252`, `socketbe.c:303` (signal handlers) | TODO 52 |
 | `bed.c:153`, `bed.c:179`, `bed.c:226`, `socketbe.c:141` (blocking I/O) | TODO 15 |

@@ -173,8 +173,6 @@ bool getshowrelationof2versions(typetask *taskptr, typespecset *version1ptr,
         return (FALSE);
     return (TRUE);
 }
-void getcreatenewdocument(void) {
-}
 
 bool getdeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
     prompt(taskptr, "document=> ");

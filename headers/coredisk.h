@@ -90,8 +90,8 @@ _Static_assert(SPACEMAXLEAFSPAN <= 0xFFFF && SPACEMAXFANOUT <= 0xFFFF,
  * checksum covers the fixed fields before it and the records.
  */
 #define ENFMAGIC 0x31475558u /* "XUG1" */
-#define ENFFORMAT 10         /* format version of enf.enf (10: content in segment files, TODO 43) */
-#define SLOTHEADERBYTES 84
+#define ENFFORMAT 11         /* format version of enf.enf (11: the last request logged, TODO 4) */
+#define SLOTHEADERBYTES 92
 typedef struct {
     unsigned char magic[4];         /* u32: ENFMAGIC */
     unsigned char format[4];        /* u32: ENFFORMAT */
@@ -110,6 +110,7 @@ typedef struct {
     unsigned char segshift[2];      /* u16: log2 of a segment's range of stream addresses */
     unsigned char tablelevel[2];    /* u16: the segment table root's level (0: a leaf) */
     unsigned char tableroot[8];     /* i64: the segment table's root block */
+    unsigned char lastrequest[8];   /* u64: the last logged request it includes (reqlog.c) */
     unsigned char checksum[4];      /* u32: of the bytes before it and roots[0 .. rootbytes) */
     unsigned char roots[NUMBYTESINLOAF - SLOTHEADERBYTES];
 } typecheckpointslot;
@@ -138,6 +139,7 @@ typedef struct {
     uint32_t maplevel;
     uint16_t mapleafspan;
     uint16_t mapfanout;
+    uint64_t lastrequest;
 } typecheckpoint;
 
 /*
@@ -276,6 +278,9 @@ uint32_t enfchecksum(const void *p, size_t n);
 uint32_t slotchecksum(const typecheckpointslot *slot);
 bool readfully(int fd, off_t off, void *buf, size_t n);
 bool writefully(int fd, off_t off, const void *buf, size_t n);
+/* Make what has been written to fd durable (F_FULLFSYNC where there is one;
+   none with disk.unsafe_nosync): enf.enf, the request log. */
+void syncfile(int fd);
 
 void spacereset(void);
 void spacenewblock(typediskloafptrdigit block);

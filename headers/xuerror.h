@@ -85,6 +85,13 @@ bool xu_changephase(void);
 xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr);
 xu_status xu_runlocal(void (*fn)(typetask *), typetask *taskptr);
 
+/* Whether the request now being run (or the last one) has changed the
+   enfilades -- since dorequest() began to read it, or xu_runrequest()
+   began to run it.  (enfiladesmodified() says whether anything has
+   changed since the last checkpoint, which may be several requests ago.) */
+void xu_markrequeststart(void);
+bool xu_requestchanged(void);
+
 /* After a non-local exit (e.g. the daemon's longjmp when a front end dies)
    from inside a request: forget the request. */
 void xu_resetrequest(void);

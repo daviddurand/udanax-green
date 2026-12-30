@@ -128,6 +128,7 @@ static void varunpackloaf(char *node, const char *end, typecuc *father) {
             hgetinfo((typecbc *)ptr, &r);
         }
         ptr->modified = FALSE;
+        ptr->changedin = 0; /* read, not changed (crumchanged()) */
     }
     slabclose();
 }
@@ -190,6 +191,7 @@ void inorglinternal(typecbc *granorglptr, typeuberrawdiskloaf *crumptr) {
     movewisp(&apex->cdsp, &ptr->cdsp);
     ptr->sonorigin = apex->sonorigin;
     ptr->modified = FALSE;
+    ptr->changedin = 0; /* read, not changed (crumchanged()) */
     ptr->leftbroorfather = (typecorecrum *)granorglptr;
     granorglptr->cinfo.granstuff.orglstuff.orglptr = (typecuc *)ptr;
     granorglptr->cinfo.granstuff.orglstuff.orglincore = TRUE;

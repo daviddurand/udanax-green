@@ -70,9 +70,14 @@ bytes), `memory.crum_low_water` (default 98) and `memory.crum_max`
 (default 0, no limit); see section 2.8.  `import.directory` (default
 empty: none) is the directory IMPORT and IMPORTDOCUMENT take files from,
 and `import.append_max` (default 524,288,000 bytes, 500 MiB) the size
-from which an import gets segments of its own (section 2.12).  Two
+from which an import gets segments of its own (section 2.12).
+`log.checkpoint_requests` (default 10,000), `log.checkpoint_bytes`
+(64 MiB), `log.checkpoint_idle` (5 seconds) and `log.record_max` (1 MiB)
+say when a checkpoint comes instead of a record in the request log
+(section 2.13).  Two
 settings are for benchmarks
-(section 2.11): `disk.unsafe_nosync` skips the syncs of each checkpoint,
+(section 2.11): `disk.unsafe_nosync` skips the syncs of each checkpoint
+and of the request log,
 and `stats.file` writes per-request counters.  Five are for tests:
 `test.max_sons` also splits a crum with more sons than that,
 `test.inline_bytes` lowers the size up to which a POOM's apex node is
@@ -128,7 +133,7 @@ when the disk format changes).
 | 2 .. (`FIRSTDATABLOCK`) | one node per block, and the blocks of the space map and of the segment table |
 
 Beside `enf.enf`, the directory `enf.seg/` holds the segment files
-(section 2.12).
+(section 2.12), and `enf.log` the request log (section 2.13).
 
 Format 10 has no fixed area besides the slots.  The slot names the root of
 the space map (section 2.7), a tree of map blocks (`typespacemapblock`)
@@ -144,15 +149,16 @@ POOM's apex node there too (section 2.4).
 ### 2.3 Checkpoint slots
 
 A slot is a whole block of little-endian fields (section 2.1): a magic
-number (`ENFMAGIC`, "XUG1"), the format (`ENFFORMAT` = 10), a 64-bit
+number (`ENFMAGIC`, "XUG1"), the format (`ENFFORMAT` = 11), a 64-bit
 sequence number, the block size, the number of tumbler places, the
 high-water mark and the space map's root block (signed 64-bit), the
 map's level and geometry (section 2.7), the number of bytes of root
 records, the digit width (`XU_WORD_BITS`: 64, or 32 for the small build),
 the active segment and its committed length (signed 64-bit), the
 segments' shift (32) and the segment table's level and root block
-(section 2.12), and an FNV-1a checksum of the fixed fields and the
-records -- 84 bytes (`slotchecksum()` in
+(section 2.12), the sequence number of the last logged request it
+includes (section 2.13), and an FNV-1a checksum of the fixed fields and the
+records -- 92 bytes (`slotchecksum()` in
 `src/diskalloc.c`); then the apex records of the granfilade and the
 spanfilade (`packroot()`: a byte, 0 if there is none yet, else 1 and the
 record as `hputapex()` packs it).  With very long tumblers and small
@@ -333,7 +339,7 @@ unwritten (`diskfree()` -> `forgetdirtyblock()`).
 
 `writeenfilades()` frees every crum it writes (`loaffree()`,
 `orglfree()`); it is used where everything is to be read back from disk
-(`diskflush()`, a test operation).  The checkpoint at the end of a request
+(`diskflush()`, a test operation).  The checkpoint between requests
 (section 2.10) writes the same way -- `checkpointenfilades()`,
 `keepwritesubtree()` -- but keeps the crums in memory, unmodified, so that
 the next request finds them cached; both share `writeapex()` and
@@ -451,10 +457,12 @@ before the next slot is durable, so a crash at any point opens the last
 checkpoint intact -- with no leak either: blocks allocated since then are
 free in its map.
 
-Checkpoints happen at the end of every request that changed something
-(section 2.10) and when a new `enf.enf` has been initialized.  Closing the
-file -- a clean exit (`diskexit()`, after QUIT), the daemon's SIGINT
-handler and its quit-after-request -- writes nothing.
+Checkpoints happen between requests, when the request log's triggers say
+(sections 2.10 and 2.13), after the replay at opening, and when a new
+`enf.enf` has been initialized.  A clean exit (`diskexit()`, after QUIT;
+the daemon's quit-after-request) checkpoints what the log holds; closing
+the file writes nothing, and the daemon's SIGINT handler only closes it
+(the next opening replays the log).
 
 **Orphans** -- nodes that no tree reaches any more other than by a
 rewrite -- come from two editing paths: a subtree freed by `deletend()`
@@ -513,17 +521,21 @@ in `src/task.c`) is plain `malloc()` and is not counted.
 and the apex records and inline nodes outside them.  During a request it only
 grows: `ealloc()` never reaps, and beyond `memory.crum_max` (if set) the
 request fails with `xu_fail(XU_ELIMIT)` -- an abort once the request has
-changed something, which the per-request checkpoint makes safe.  After
-each request, and after its checkpoint, if crum memory exceeds
+changed something, which the request log makes safe (the request is not
+logged; the restart replays the ones before it).  After
+each request, once it is durable, if crum memory exceeds
 `memory.crum_budget`, `reaptobudget()` calls `grimlyreap()` until it is
 within `memory.crum_low_water` percent of the budget (default 98) or
 nothing more can be reaped.  The total time spent reaping hardly depends
 on the low-water mark, but the length of one reap does (it frees the
 budget times (100 - low water) percent): 98 keeps each pause short.
-Every crum is unmodified then, so reaping only frees memory; a write to
-`enf.enf` while the reaper runs (or while a request runs) aborts
-(`diskwritesforbidden`, checked in `diskwritehook()`).  The budget is
-thus the size of the cache kept between requests, not a limit.
+The reaper frees only unmodified crums (`isreapable()`), so reaping only
+frees memory; crums the logged requests changed stay until a checkpoint,
+and when they keep crum memory over the budget `dorequest()` checkpoints
+and reaps again (section 2.13).  A write to `enf.enf` while the reaper
+runs (or while a request runs) aborts (`diskwritesforbidden`, checked in
+`diskwritehook()`).  The budget is thus the size of the cache kept
+between requests, not a limit.
 
 The **grim reaper** works by node (`src/credel.c`).  A *node* is the sons
 of an upper crum -- `loaffree()` frees them, `findleftson()` reads them
@@ -568,7 +580,8 @@ the apex, and the reaper leaves every node of a reserved orgl alone;
 `tfree()` at the end of the request calls `unpinorgls()`.  Insertion code
 reserves the crums it is working next to.  Since the reaper does not run
 during a request, pins and reservations protect nothing at the moment;
-they stay for TODO 4, which lets the reaper run mid-request again.
+they stay for a reaper that runs mid-request again (one that writes
+modified crums between checkpoints, not scheduled: section 2.13).
 
 Small budgets are for tests: `make check` runs `engine.txt`,
 `engine-edit.txt`, `engine-disk.txt` and `engine-links.txt` again with
@@ -610,52 +623,61 @@ Blocks are read through a small write-through cache (`src/cashedisk.c`):
 301 slots, direct-mapped by block number.  `diskfree()` drops a freed
 block from it.
 
-### 2.10 A checkpoint at the end of every changing request
+### 2.10 Durability: the request log and the checkpoints
 
 `dorequest()` (`src/xuerror.c`), which every front end calls (`be.c`,
 `bed.c`, `xumain.c`, and `engine_test`), reads and runs a request, with
 its reply collected in memory (`docs/protocol.md` section 2), and then:
 
-1. if the request changed something -- the granfilade or spanfilade apex
-   is modified (`enfiladesmodified()`): `ivemodified()` marks every crum
-   up to its apex, and a POOM apex's father is its orgl crum in the
-   granfilade -- makes a checkpoint (`requestcheckpoint()` ->
-   `checkpointenfilades()`: the appended content first, section 2.12,
+1. if the request changed something (`xu_requestchanged()`: every change
+   goes through `ivemodified()`, which counts it and marks every crum up
+   to its apex -- a POOM apex's father is its orgl crum in the
+   granfilade), makes it durable (`reqlogcommit()`, section 2.13):
+   appends it to the request log and syncs the log, or, when a
+   checkpoint is due or the request cannot be logged, makes a checkpoint
+   (`checkpointenfilades()`: the appended content first, section 2.12,
    then the nodes, the space map, the segment table and the slot); only
-   then does it write the reply to the
-   client stream, so a reply means the change is durable;
+   then does it write the reply to the client stream, so a reply means
+   the change is durable;
 2. releases the orgls the request pinned;
 3. frees crum memory down to the budget (`reaptobudget()`, section 2.8),
    before the front end flushes the reply: the reaps are too short to be
    worth moving (`docs/history/storage.md` section 7, after the
-   crum-budget table).
+   crum-budget table).  The reaper frees only unmodified crums, so if
+   modified ones keep crum memory over the budget it checkpoints and
+   reaps again (`reqlogmemory()`).
 
-A request that fails in its read phase changes nothing on disk; the
-crum memory it read in is reaped like any other (`docs/protocol.md`
-section 3).
+A request that fails in its read phase changes nothing (`dorequest()`
+checks: an internal error if `xu_requestchanged()`); the crum memory it
+read in is reaped like any other (`docs/protocol.md` section 3).  A
+refused request that changed something is an internal error too.
 
-A request that changes nothing writes nothing.  Nothing is written while
-a request runs: `xu_runrequest()` sets `diskwritesforbidden`, and
-`diskwritehook()` aborts a write then -- every test runs with that check.
-Under `CHECK_DISK` each checkpoint also checks that no crum in memory is
-left modified (`checknothingmodified()`).  A new `enf.enf` is checkpointed
-at once (`initmagicktricks()`), so between requests nothing is ever
-modified, and closing the file writes nothing.
+A request that changes nothing writes nothing.  Nothing is written to
+`enf.enf` while a request runs: `xu_runrequest()` sets
+`diskwritesforbidden`, and `diskwritehook()` aborts a write then -- every
+test runs with that check.  Between checkpoints the crums that the logged
+requests changed stay modified in memory; `enfiladesmodified()` (the
+apexes' flags) says whether there are any, and a checkpoint writes them
+all.  Under `CHECK_DISK` each checkpoint also checks that no crum in
+memory is left modified (`checknothingmodified()`).  A new `enf.enf` is
+checkpointed at once (`initmagicktricks()`), and closing the file writes
+nothing: a clean exit checkpoints first (`diskexit()`).
 
 A request is never left half-done with its change in memory: an output
 error does not `longjmp()` out of the handler (`xuputc()` leaves it in the
 stream's error flag; the front end drops the client after the request),
 and the daemon's `longjmp()` for a client gone while its request is read
-happens before any change (if anything is modified there, it is an
+happens before any change (if anything has changed there, it is an
 internal error).  A request that fails after it has started changing
-things aborts; the restart opens the last checkpoint.
+things aborts; it is not in the log, and the restart opens the last
+checkpoint and replays the log.
 
-**Cost**: the two full syncs of each changing request (7 to 12 ms on the
-development machine, macOS on APFS with `F_FULLFSYNC`; measured
-2026-12-25), and an insert's sync of its segment, are nearly all of its
-wall time; without them a checkpoint writes 4 to 6 blocks (section
-2.11).  The request log
-(TODO 4, `docs/design/protocol-2.md`) is to make checkpoints rare.
+**Cost**: the sync of the log is nearly all of a changing request's wall
+time -- one full sync, about 5 ms on the development machine (macOS on
+APFS, `F_FULLFSYNC`; measured 2026-12-29), against the two of a
+checkpoint and an insert's sync of its segment, 9 to 11 ms -- and the
+checkpoints, every 10,000 changing requests at the most, add little
+(section 2.11).
 
 ### 2.11 Production-size benchmarks
 
@@ -688,7 +710,10 @@ totals, the longest reap and request, peak crum memory, the peak RSS, the
 CPU time, histograms of the runs, of the gaps between them and of the free
 stretches (`# layout`), and the shape of the trees in memory (`# trees`)
 (`src/stats.c`; the counters are always compiled, and with no file cost a
-test per request).  `disk.unsafe_nosync = true` skips the syncs: they
+test per request).  Two columns, `ckpts` and `logged`, say whether the
+request was checkpointed or logged, and the summary counts both;
+`tools/bench.py` reports checkpoints, syncs and wall time per changing
+request from them.  `disk.unsafe_nosync = true` skips the syncs: they
 would make production-size runs take hours and hide the engine's own
 costs.  The numbers below are without the syncs.
 
@@ -708,62 +733,81 @@ each version with its original).  `long` is one document and 8,000 inserts
 of 40 characters at random places, each retrieved.  Every reply is
 checked.
 
-**The current figures** (2026-12-29, commit 29b2355; macOS on Apple
+**The current figures** (2026-12-29, commit 5218df7; macOS on Apple
 silicon, APFS; the ordinary build, `DEBUG=none CHECK=none`, 2 KB blocks,
-low-water mark 98; `tools/bench.py run --sizes small,medium,long
---budgets 3,64,128 --blocks 2048`, and with `--word-bits 32 --budgets 3,64`
-for the small build).  With 128 MB, the default budget, every figure is
-that of 64 MB: nothing is reaped.
+low-water mark 98, the request log's default triggers; `tools/bench.py run
+--sizes small,medium,long --budgets 3,64,128 --blocks 2048`, and with
+`--word-bits 32 --budgets 3,64` for the small build).  With 128 MB, the
+default budget, every figure is that of 64 MB: nothing is reaped.
+"ckpts" is the number of checkpoints in the session, the one at its end
+included; "writes/ckpt" the blocks they wrote, divided among them.
 
-| workload | budget | requests | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB | segments MB |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| medium load | 64 MB | 35,201 | 3.3 | 0 | 0.24 | 0 | 4.1 | 24.0 | 31.2 | 1.2 | 16.4 |
-| medium edit | 64 MB | 11,294 | 1.5 | 0 | 0.38 | 453 | 6.2 | 31.7 | 40.4 | 2.1 | 16.6 |
-| medium read-hot | 64 MB | 21,626 | 0.4 | 0 | 0.03 | 331 | -- | 12.0 | 17.2 | 1.2 | 16.4 |
-| medium read-cold | 64 MB | 22,001 | 0.4 | 0 | 0.03 | 331 | -- | 12.7 | 18.2 | 1.2 | 16.4 |
-| medium links | 64 MB | 6,121 | 0.1 | 0 | 0.04 | 574 | -- | 24.0 | 31.0 | 1.2 | 16.4 |
-| long | 64 MB | 16,003 | 2.0 | 0 | 0.42 | 0 | 4.8 | 12.7 | 18.4 | 0.7 | 0.3 |
-| medium load | 3 MB | 35,201 | 3.3 | 1,934 (0.1 ms) | 0.24 | 1,390 | 4.1 | 4.1 | 23.7 | 1.2 | 16.4 |
-| medium edit | 3 MB | 11,294 | 1.5 | 4,838 (0.1 ms) | 0.38 | 7,918 | 6.1 | 4.6 | 17.5 | 2.3 | 16.6 |
-| medium read-cold | 3 MB | 22,001 | 0.5 | 4,557 (0.0 ms) | 0.03 | 3,526 | -- | 3.0 | 11.1 | 1.2 | 16.4 |
-| long | 3 MB | 16,003 | 2.1 | 4,188 (0.2 ms) | 0.50 | 64,929 | 4.9 | 5.1 | 26.2 | 2.1 | 0.3 |
+| workload | budget | requests | ckpts | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB | segments MB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| medium load | 64 MB | 35,201 | 5 | 1.7 | 0 | 0.11 | 0 | 153 | 22.3 | 32.7 | 1.6 | 16.4 |
+| medium edit | 64 MB | 11,294 | 1 | 0.8 | 0 | 0.20 | 450 | 854 | 31.4 | 42.3 | 2.9 | 16.6 |
+| medium read-hot | 64 MB | 21,626 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 12.0 | 17.0 | 1.6 | 16.4 |
+| medium read-cold | 64 MB | 22,001 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 12.7 | 18.0 | 1.6 | 16.4 |
+| medium links | 64 MB | 6,121 | 0 | 0.1 | 0 | 0.04 | 566 | -- | 24.0 | 31.0 | 1.6 | 16.4 |
+| long | 64 MB | 16,003 | 3 | 1.3 | 0 | 0.23 | 0 | 111 | 12.7 | 19.3 | 0.7 | 0.3 |
+| medium load | 3 MB | 35,201 | 61 | 1.8 | 1,825 (1.9 ms) | 0.11 | 1,656 | 85 | 4.1 | 17.4 | 1.4 | 16.4 |
+| medium edit | 3 MB | 11,294 | 266 | 0.9 | 4,714 (1.2 ms) | 0.81 | 8,217 | 73 | 3.4 | 13.4 | 2.3 | 16.6 |
+| medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 4,583 (0.0 ms) | 0.03 | 4,614 | -- | 3.1 | 9.7 | 1.4 | 16.4 |
+| long | 3 MB | 16,003 | 74 | 1.4 | 5,062 (1.1 ms) | 0.29 | 86,239 | 131 | 5.2 | 18.6 | 3.5 | 0.3 |
 
 The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
-14.6 MB (medium load), 19.3 (edit), 7.3 (read-hot), 7.7 (read-cold), 14.6
-(links), 7.6 (long); block reads with 3 MB 6,697 (medium edit), 2,765
-(read-cold), 32,733 (long).
+13.6 MB (medium load), 19.1 (edit), 7.3 (read-hot), 7.7 (read-cold), 14.5
+(links), 7.6 (long); with 3 MB checkpoints 32 (medium load), 126 (edit),
+37 (long), and block reads 7,637 (medium edit), 3,473 (read-cold), 36,107
+(long).
 
+* **Syncs and wall time** (with the syncs, `--sync --sizes small,long
+  --long-n 2000 --budgets 128`, and the same with
+  `--set log.checkpoint_requests=1`, a checkpoint per changing request as
+  before the log): one sync per changing request instead of 2.57 to 3.00
+  (two for the checkpoint, one more for an insert's segment), and 5.3 to
+  6.2 ms of wall time per changing request instead of 9.9 to 11.4 ms; the
+  small load took 8.9 s instead of 18.8, the small edit 4.9 s instead of
+  8.4, the long session (4,000 requests) 12.4 s instead of 22.7.  The sync
+  of the log is nearly all that is left; group commit (TODO 51) is the
+  next lever.
+* **Checkpoints are rare**: with 64 MB a whole workload makes one to five
+  (the count trigger every 10,000 changing requests and the one at
+  exit), each writing every node the workload changed -- 100 to 850
+  blocks -- instead of 4 to 6 per request.  With 3 MB the memory trigger
+  checkpoints whenever modified crums fill the budget: every 40 to 220
+  requests.
+* **CPU**: the medium load and edit take 1.7 and 0.8 s instead of 3.3 and
+  1.5, the long session 1.3 s instead of 2.0 (no checkpoint per request;
+  recombine looks only at what the request changed, `crumchanged()`,
+  although crums stay modified until a checkpoint).
 * **The content is in the segments**: 16.4 MB of text after the medium
-  load, the text itself, and `enf.enf` holds only the trees, 1.2 MB -- it
-  was 21.2 MB with the text in the granfilade.  A granfilade leaf holds
-  about 20 extents and orgl crums instead of one or two text crums of up
-  to 1,821 bytes, so the granfilade is a tenth of what it was, and the
-  reads are of the trees, not of text: 331 block reads for 22,000
-  retrievals, five to thirty times fewer than with the text in the nodes.
-* **Crum memory** is the trees, chiefly the POOMs: 12 to 32 MB in the
-  ordinary build (they took 29 to 53 MB with the text), 7 to 19 MB in the
-  small one.  So nothing is reaped at 64 MB; with 3 MB every workload
-  reaps, at most 0.2 ms at a time.  The long session is one document whose
-  POOM of 16,000 pieces is all its memory: unchanged by content in the
-  segments, and with 3 MB it reads its POOM back again and again (64,929
-  blocks; 32,733 in the small build).
-* **Writes**: a checkpoint writes 4 to 6 blocks (the path of each modified
-  tree, the changed map pages and the slot), 8 to 12 KB, and appends the
-  inserted text to the active segment; a medium load that wrote 6.2 blocks
-  per checkpoint writes 4.1.
+  load, and `enf.enf` holds only the trees, 1.6 MB (1.2 MB with a
+  checkpoint per request: the last checkpoint writes every node changed
+  since the one before to fresh blocks, and the old copies are freed only
+  once it is durable, so the file's tail, where the new ones go, cannot be
+  cut until the next).  A granfilade leaf holds about 20 extents and orgl
+  crums, and the reads are of the trees, not of text: 331 block reads for
+  22,000 retrievals.
+* **Crum memory** is the trees, chiefly the POOMs: 12 to 31 MB in the
+  ordinary build, 7 to 19 MB in the small one, the same as with a
+  checkpoint per request -- modified crums are as large as written ones --
+  so nothing is reaped at 64 MB; with 3 MB every workload reaps, at most
+  1.9 ms at a time (a reap now often follows a checkpoint for memory, which
+  makes many nodes reapable at once).  The long session is one document
+  whose POOM of 16,000 pieces is all its memory: with 3 MB it reads its
+  POOM back again and again (86,239 blocks; 36,107 in the small build), and
+  its `enf.enf` is 3.5 MB, the old copies of the checkpoints' many nodes
+  freed only after each.
 * **`enf.enf`** after the edits is about twice as large as after the load
-  (2.1 MB): the edits' versions and links add POOMs and spanfilade entries;
-  the segments grow only by the text inserted.
-* **The trees**: the granfilade and spanfilade are 3 levels high (about
-  83 sons per upper granfilade node, 20 per leaf; 31 per upper and 34 per
-  leaf spanfilade node); the long session's POOM is 3 levels high, the
-  medium documents' POOMs 1 to 3 (most inline in their orgl crums).
-* **Peak RSS with a 3 MB budget** is 11 to 26 MB, several times crum
+  (2.9 MB): the edits' versions and links add POOMs and spanfilade
+  entries; the segments grow only by the text inserted.
+* **The trees**: the granfilade and spanfilade are 3 levels high; the
+  long session's POOM is 3 levels high, the medium documents' POOMs 1 to 3
+  (most inline in their orgl crums).
+* **Peak RSS with a 3 MB budget** is 10 to 26 MB, several times crum
   memory: slabs of many sizes, freed and read back as the reaper churns,
   fragment the heap (`docs/NOTES.md`).
-* **The syncs** (measured 2026-12-25 with 1 KB blocks, `--sync`): the long
-  session took 107 to 110 s of wall time instead of 7 to 8 s, and the
-  small load 17 s instead of 0.2 s.
 
 ### 2.12 Content in segment files
 
@@ -866,6 +910,105 @@ as an orphan.
 import, sync of a segment file and sync of a directory is a crash point
 (`segwritehook()`, `segwritelimit`).
 
+### 2.13 The request log
+
+A changing request is made durable by a record in the request log,
+`enf.log` beside `enf.enf` (`src/reqlog.c`, `headers/reqlog.h`), synced
+before its reply is sent; a checkpoint comes only now and then, and
+opening the store replays the records the last checkpoint does not
+include.
+
+**The file**: a header of four little-endian 32-bit fields -- the magic
+number "XULG", the log's format (1), `ENFFORMAT` and the FEBE protocol
+(2) -- then the records.  A record is a 32-bit length (of the whole
+record), a 64-bit sequence number, the connection (32 bits), a byte of
+flags (`LOGOPENVERSION`: an OPEN that made a version), a byte saying
+whether there is a base address; the account and, if any, the base
+address the request ran with, as packed tumblers (as in a node); a 32-bit
+length and the request's bytes as the client framed them (without the
+"LENGTH:" prefix); and an FNV-1a 64 checksum of the bytes before it.
+Sequence numbers go up by one per record and never restart.
+
+**What is logged**: every request that changed something and succeeded
+(`reqlogcommit()`, from `dorequest()`).  Read-only requests change
+nothing, a failed one fails before it changes anything (or aborts), and
+an OPEN is logged only when it made a new version: its bert entry is not
+persistent.  XACCOUNT and BASE change only the session; each record
+carries the account and base its request ran with instead.
+
+**Checkpoints instead of a record**: the request is checkpointed rather
+than logged when a checkpoint is due anyway -- it is the
+`log.checkpoint_requests`th changing request since the last checkpoint
+(default 10,000), or its record would take the log past
+`log.checkpoint_bytes` (64 MiB) -- or when it must be: it is longer than
+`log.record_max` (1 MiB; its text would be written twice, into the log
+and into a segment), an IMPORT or IMPORTDOCUMENT (its file may have
+changed or gone by a replay, and its bytes, in the segments past their
+committed length, would be cut off at opening), `backend -i` or a
+request of xumain (neither is a FEBE request).  Between requests,
+`backend` and the daemon checkpoint after `log.checkpoint_idle` seconds
+(5) without a request (`reqlogidle()`), the daemon when its last client
+has gone, both at a clean exit, and `dorequest()` when modified crums
+keep crum memory over its budget (`reqlogmemory()`; the reaper frees
+only unmodified crums).  The defaults were chosen from the benchmarks
+(section 2.11): a checkpoint costs two full syncs, about 9 ms, so at
+10,000 requests it adds next to nothing to each, and replaying 10,000
+requests takes a few seconds.
+
+**The slot** records the sequence number of the last logged request a
+checkpoint includes (section 2.3).  Once the checkpoint is durable the
+log is cut back to its header, without a sync: the next record's sync
+makes the cut durable too, and if a crash brings old records back their
+numbers are at most the slot's, and they are skipped.
+
+**Recovery** (`reqlogopen()`, the end of `initmagicktricks()`): the
+store is opened at its last checkpoint -- with the segments' uncommitted
+appends cut off and orphan segment files removed (section 2.12) -- and
+the records after the slot's number are replayed in order, through the
+request handlers, in **replay mode**: no reply (the output goes to
+`/dev/null`), no checkpoint per request (only for memory, as in
+`dorequest()`), and no bert: every document counts as open
+(`checkforopen()`), an OPEN in the log makes its version (its flag says
+it did; COPYIF decided that from bert, which is gone after a crash), a
+CLOSE does nothing.  The task runs with the record's account and base
+(`isthisusersdocument()` asks the account of the request being run).
+Each replayed request must succeed and change something; otherwise, as
+for a gap in the numbers, the backend stops (`gerror()`).  A record that
+is short or has a bad checksum ends the log: it was being appended when
+the process died, its sync had not returned, so its request was never
+answered, and it is dropped.  Then a checkpoint, and the log is cut back
+to its header.  An insert's text is appended to the segment again by
+its replay, at the same stream addresses: opening cut the active segment
+to its committed length, and the appends are deterministic.
+
+**Determinism**: a replay must do exactly what the requests did: the
+addresses it allocates, the segments' appends, the trees' shapes may not
+depend on pointer values, uninitialized memory or what the reaper has
+freed.  `make check` runs the edit, version, link and operation scenarios
+again with the whole session in the log and every restart a crash
+(`XU_TEST_RESTART=kill`), so that every check after a restart is of what
+the replay rebuilt, and `engine-log.txt` replays sessions into an empty
+store (section 4).
+
+**Versions**: the log holds protocol bytes, so it is replayed only by a
+backend of the same log format, `ENFFORMAT` and protocol.  A log of
+another version with records still to replay stops the backend with a
+message (run that version to checkpoint them); an empty one, or one
+whose records the last checkpoint includes, is started afresh.  A clean
+exit always leaves nothing to replay.  xumain cannot replay (its request
+handlers prompt for their arguments): it refuses a store with records to
+replay; run `backend` on it first.
+
+**Crash injection**: each append has four crash points (`logwritelimit`,
+as `segwritelimit`): before it, after half of the record (a torn
+record), after the whole record and after its sync (section 4).
+
+**Not built**: group commit, one sync for the records of several
+clients' requests (TODO 51, `docs/design/protocol-2.md`); logging a large
+upload by stream address rather than checkpointing it (TODO 61); letting
+the reaper write modified crums to fresh blocks between checkpoints, so
+that memory never forces a checkpoint (not scheduled).
+
 ## 3. Why it is this way
 
 The design and how it was reached are in `docs/history/storage.md`
@@ -915,12 +1058,20 @@ The design and how it was reached are in `docs/history/storage.md`
   matters is how many file-system pages a checkpoint dirties (2 KB blocks
   write a third fewer 4 KB pages than 1 KB; 4 KB no fewer than 2 KB, with a
   larger file and more CPU -- hence 2 KB) and how many syncs there are,
-  since each one flushes the drive's cache: fewer checkpoints and group
-  commit (TODO 4, 51) are the main lever for both wall time and wear.
+  since each one flushes the drive's cache: the request log (one sync per
+  changing request instead of two or three, section 2.13) and group
+  commit (TODO 51) are the main lever for both wall time and wear.
   Contiguous allocation (TODO 37) would halve the pages at 1 KB but costs
   free space without a cleaner.  Torn writes need nothing new: blocks go
   to fresh places, and the slot has a checksum and is written after a
   sync.
+* **The log holds requests, not pages.**  A record is the request as the
+  client sent it, a few dozen bytes more than its text, and a replay runs
+  it again; the trees stay copy-on-write, written only by checkpoints,
+  each of which is consistent on its own.  A log of the changed blocks
+  would write each block twice and still need the checkpoints.  The price
+  is that replay must be deterministic (section 2.13), and that the log
+  is in the protocol's format (a new version replays only its own).
 * **The sizes** (crum budget 128 MB, low-water 98%, 2 KB blocks) come from
   the production-size benchmarks (section 2.11), decided with the user;
   tests keep small sizes, which exercise splitting and reaping.
@@ -939,7 +1090,10 @@ The unit tests drive it with the `crash N REQUEST` operation of
 the writes cut off after N blocks -- a crash in the checkpoint at the end
 of that request -- and then ends the process (as `restart` does, if the
 crash did not come).  The scenario then goes on in a new process that
-opens the file again.  `tests/unit/data/engine-crash.txt` runs one
+opens the file again.  (`engine_test` makes a checkpoint for every
+changing request unless a scenario sets `log.checkpoint_requests`, so
+that each request's checkpoint can be cut.)
+`tests/unit/data/engine-crash.txt` runs one
 scenario for each of three editing requests and every N from 0 to 4
 (their checkpoints take 3, 4 and 3 writes), and again, with a space map of
 tiny pages (`mapgeometry 2 2`: its root at level 4, a few map blocks per
@@ -975,6 +1129,25 @@ segment's file removed.  Opening's own steps -- cutting the active
 segment, removing orphans -- are repeated by the next opening if a crash
 interrupts them.
 
+The request log has its own crash points (section 2.13): before each
+append, after half of the record, after all of it and after its sync,
+cut by `logcrash N REQUESTS`; `kill` ends a process as a crash after its
+last reply would, with no checkpoint.  `tests/unit/data/engine-log.txt`
+cuts every step of an append after a logged request -- the store must
+open with the first request replayed and the second one there exactly
+when its whole record reached the file -- and every write of a
+checkpoint that follows two logged requests (they are always replayed,
+the third request is there exactly when the checkpoint completed); it
+also replays every kind of changing request after a kill, twice in a
+row, replays a session into an empty store (`dropstore`: `enf.enf` and
+the segments removed, the log kept), with small segments too, checks
+the triggers (`logged N`, `idle SECONDS`), that imports are checkpointed
+and replay right after their file changed, the account and base of each
+record, and OPENs that make a version.  `make check` also replays the
+edit, version, link and operation scenarios from the log (section 2.13,
+Determinism), and `tests/smoke.sh` kills a real `backend` after its
+replies and checks that the next one replays its requests.
+
 When a change to the disk format changes the writes of a checkpoint,
 regenerate `engine-crash.txt` (`tools/testgen/gen_engine_crash.py`,
 `NMAX` and `NMAXSMALL` covering the new counts) so that every write of
@@ -982,8 +1155,8 @@ each crashed checkpoint has a crash point, and add scenarios for what the
 change can tear.
 
 `engine.txt` checks the rest of the request cycle: the number of
-checkpoints each request makes (`checkpoints N`: one per changing request,
-none for one that changes nothing), that a checkpoint writes no block
+checkpoints each request makes (`checkpoints N`: one per changing request
+with `log.checkpoint_requests=1`, none for one that changes nothing), that a checkpoint writes no block
 twice (`blockwrites`), that an edit survives a crash in the next request's
 checkpoint without any restart, that a write during a request aborts
 (`writeinrequest`), and that crum memory is trimmed to the budget between

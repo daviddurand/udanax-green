@@ -855,6 +855,7 @@ typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allo
     ptr->isapex = FALSE;
     ptr->cenftype = (unsigned char)enftype; /* GRAN, SPAN or POOM */
     ptr->modified = TRUE /*FALSE*/;
+    ptr->changedin = requeststamp;
     ptr->isleftmost = FALSE;
     ptr->reserved = FALSE;
     ptr->leftbroorfather = NULL;

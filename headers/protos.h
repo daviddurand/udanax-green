@@ -91,7 +91,6 @@ void diskflush(void);
 void writeenfilades(void);
 bool enfiladesmodified(void);
 void checkpointenfilades(void);
-void requestcheckpoint(void);
 void checknothingmodified(void);
 void checktreesondisk(void);
 void hputinfo(typecbc *ptr, char **loafptrptr);
@@ -278,6 +277,13 @@ void disownnomodify(typecorecrum *crumptr);
 void adopt(typecorecrum *new, INT relative, typecorecrum *old);
 INT transfersons(typecuc *from, typecuc *to, bool (*moveit)(typecorecrum *, void *), void *arg);
 void ivemodified(typecorecrum *ptr);
+extern uint64_t enfmodifications; /* calls of ivemodified(): xu_requestchanged() */
+/* The request being run, by number (xu_markrequeststart()); a crum created
+   or changed by it (createcrum(), ivemodified()) records it in changedin,
+   and recombine looks only at those: modified means "changed since the
+   last checkpoint", which may be many requests ago (the request log). */
+extern uint32_t requeststamp;
+#define crumchanged(ptr) (((typecorecrum *)(ptr))->changedin == requeststamp)
 _Noreturn void qerror(char *message);
 
 /* get1.c -- xumain front end; alternates define the same functions */
@@ -305,7 +311,6 @@ bool getfindnextnlinksfromtothree(typetask *taskptr, typespecset *fromvspecsetpt
                                   typeispanset *homesetptr, typeisa *lastlinkptr, INT *nptr);
 bool getshowrelationof2versions(typetask *taskptr, typespecset *version1ptr,
                                 typespecset *version2ptr);
-void getcreatenewdocument(void);
 bool getdeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr);
 void setdebug(typetask *taskptr);
 void playwithalloc(typetask *taskptr);
@@ -318,7 +323,6 @@ bool getbase(typetask *taskptr, tumbler *baseptr);
 
 /* get1fe.c -- FEBE front end; alternates define the same functions */
 bool kluge(void);
-void logaccount(tumbler *tp);
 
 /* get2.c -- xumain front end; alternates define the same functions */
 bool getnum(typetask *taskptr, INT *numptr);

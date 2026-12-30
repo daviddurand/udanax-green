@@ -11,11 +11,14 @@
 
 /*#include <signal.h>*/
 #include <time.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <unistd.h>
 #include "xanadu.h"
 #include "settings.h"
 #include "requests.h"
 #include "players.h"
+#include "reqlog.h"
 #define MAX_PLAYERS 5
 int user = 0;
 PLAYER player[MAX_PLAYERS];
@@ -23,8 +26,6 @@ PLAYER player[MAX_PLAYERS];
 bool isxumain = FALSE;
 static char outputbuffer[BUFSIZ];
 static char inputbuffer[BUFSIZ];
-bool logstuff;
-static typetask *taskptrx;
 
 /* backend -i: the file, and what the import made */
 static const char *importpath;
@@ -114,12 +115,11 @@ int main(int argc, char *argv[]) {
     if (importpath) {
         if (transcript)
             usage(argv[0]);
-        febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null", "a");
+        febelog = logfile = nulllog = fopen("/dev/null", "a");
         importmain();
     }
 
-    taskptrx = &task;
-    febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null", "a");
+    febelog = logfile = nulllog = fopen("/dev/null", "a");
     if (transcript)
         febelog = transcript;
 
@@ -150,12 +150,44 @@ int main(int argc, char *argv[]) {
     /*lookatalloc();*/
 }
 
+/*
+ * Before reading the next request: if logged requests wait for a checkpoint
+ * (reqlog.c), checkpoint once no input has come for log.checkpoint_idle
+ * seconds.  A request may already be in the stdio buffer, which poll()
+ * does not see, so first a getc() with the descriptor non-blocking: it
+ * returns a buffered byte at once, or EOF with EAGAIN when there is none.
+ */
+static void waitidle(FILE *inp) {
+    long ms = reqlogidlems();
+    int fd = fileno(inp), fl, c;
+    struct pollfd pfd;
+
+    if (ms < 0)
+        return;
+    if ((fl = fcntl(fd, F_GETFL)) < 0 || fcntl(fd, F_SETFL, fl | O_NONBLOCK) < 0)
+        return; /* (then only QUIT or the end of the input checkpoints) */
+    c = getc(inp);
+    (void)fcntl(fd, F_SETFL, fl);
+    if (c != EOF) {
+        ungetc(c, inp);
+        return;
+    }
+    if (feof(inp))
+        return;    /* the request read will see the end */
+    clearerr(inp); /* EAGAIN */
+    pfd.fd = fd;
+    pfd.events = POLLIN;
+    if (poll(&pfd, 1, ms > INT_MAX ? INT_MAX : (int)ms) == 0)
+        reqlogidle();
+}
+
 void xanadu(typetask *taskptr) {
     typerequest request;
 
+    waitidle(taskptr->inp);
+
     if (febelog && febelog != nulllog)
         fprintf(febelog, "\nfe:\n");
-    logstuff = FALSE;
     request = dorequest(taskptr);
     sendresultoutput(taskptr);
     if (ferror(taskptr->outp)) { /* the front end is gone (e.g. EPIPE) */
@@ -169,9 +201,6 @@ void xanadu(typetask *taskptr) {
     if (request == QUIT)
         diskexit();
     /*lookatalloc();*/
-    if (interfaceinput && interfaceinput != nulllog)
-        fflush(interfaceinput);
-    logstuff = FALSE;
 }
 
 bool establishprotocol(FILE *inp, FILE *outp) {
@@ -230,10 +259,4 @@ void sourceunixcommand(typetask *taskptr) {
 
 bool decrementusers(void) {
     return (FALSE);
-}
-
-int isthisusersdocument(tumbler *tp) {
-    bool result = tumbleraccounteq(tp, &taskptrx->account);
-
-    return result;
 }

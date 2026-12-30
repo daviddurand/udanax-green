@@ -20,8 +20,6 @@
 #include "requests.h"
 
 bool getinsert(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetextset *textsetptr) {
-    logstuff = TRUE;
-    fprintf(interfaceinput, "%d~", INSERT);
     return (argument("document") && getisa(taskptr, docisaptr) && documentarg(docisaptr) &&
             argument("V-address") && gettumbler(taskptr, vsaptr) && vpositionarg(vsaptr) &&
             argument("text set") && gettextset(taskptr, textsetptr));
@@ -29,8 +27,6 @@ bool getinsert(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetexts
 
 /* IMPORT: the document, the V-address and the file's name, a text item */
 bool getimport(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetext *nameptr) {
-    logstuff = TRUE;
-    fprintf(interfaceinput, "%d~", IMPORT);
     return (argument("document") && getisa(taskptr, docisaptr) && documentarg(docisaptr) &&
             argument("V-address") && gettumbler(taskptr, vsaptr) && vpositionarg(vsaptr) &&
             argument("file") && gettext(taskptr, nameptr));
@@ -38,8 +34,6 @@ bool getimport(typetask *taskptr, tumbler *docisaptr, tumbler *vsaptr, typetext 
 
 /* IMPORTDOCUMENT: the file's name, a text item */
 bool getimportdocument(typetask *taskptr, typetext *nameptr) {
-    logstuff = TRUE;
-    fprintf(interfaceinput, "%d~", IMPORTDOCUMENT);
     return (argument("file") && gettext(taskptr, nameptr));
 }
 
@@ -49,24 +43,18 @@ bool getretrievedocvspanset(typetask *taskptr, typeisa *docisaptr) {
 }
 
 bool getcopy(typetask *taskptr, typeisa *docisaptr, typeisa *vsaptr, typespecset *localspecsetptr) {
-    logstuff = TRUE;
-    fprintf(interfaceinput, "%d~", COPY);
     return (argument("document") && getisa(taskptr, docisaptr) && lookuparg(docisaptr) &&
             argument("V-address") && gettumbler(taskptr, vsaptr) && vpositionarg(vsaptr) &&
             argument("spec set") && getspecset(taskptr, localspecsetptr));
 }
 
 bool getrearrange(typetask *taskptr, typeisa *docisaptr, typecutseq *cutseqptr) {
-    logstuff = TRUE;
-    fprintf(interfaceinput, "%d~", REARRANGE);
     return (argument("document") && getisa(taskptr, docisaptr) && lookuparg(docisaptr) &&
             argument("cuts") && getcutseq(taskptr, cutseqptr));
 }
 
 bool getcreatelink(typetask *taskptr, typeisa *docisaptr, typespecset *fromspecsetptr,
                    typespecset *tospecsetptr, typespecset *threespecsetptr) {
-    logstuff = TRUE;
-    fprintf(interfaceinput, "%d~", CREATELINK);
     return (argument("document") && getisa(taskptr, docisaptr) && documentarg(docisaptr) &&
             argument("from-set") && getspecset(taskptr, fromspecsetptr) && argument("to-set") &&
             getspecset(taskptr, tospecsetptr) && argument("three-set") &&
@@ -117,22 +105,12 @@ bool getshowrelationof2versions(typetask *taskptr, typespecset *version1ptr,
             argument("second spec set") && getspecset(taskptr, version2ptr));
 }
 
-/* createnewdocument - no get routine */
-void getcreatenewdocument(void) {
-    logstuff = TRUE;
-    fprintf(interfaceinput, "%d~", CREATENEWDOCUMENT);
-}
-
 bool getdeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr) {
-    logstuff = TRUE;
-    fprintf(interfaceinput, "%d~", DELETEVSPAN);
     return (argument("document") && getisa(taskptr, docisaptr) && lookuparg(docisaptr) &&
             argument("V-span") && getspan(taskptr, vspanptr, VSPANID));
 }
 
 bool getcreatenewversion(typetask *taskptr, typeisa *docisaptr) {
-    logstuff = TRUE;
-    fprintf(interfaceinput, "%d~", CREATENEWVERSION);
     return (argument("document") && getisa(taskptr, docisaptr) && documentarg(docisaptr));
 }
 
@@ -179,10 +157,6 @@ void playwithalloc(typetask *taskptr) {
 bool getxaccount(typetask *taskptr, typeisa *accountptr) {
     tumbler account;
 
-    logstuff = TRUE;
-    if (interfaceinput)
-        fprintf(interfaceinput, "%d~", XACCOUNT);
-
     /* Fixed: the parse result was discarded and TRUE returned, so a malformed
        account was installed and reported as success.  This also stored into
        player[user].account, which is the previously served player when called
@@ -202,9 +176,6 @@ bool getxaccount(typetask *taskptr, typeisa *accountptr) {
    made under it (by an XACCOUNT to it) got addresses with more than three
    zeros.  accountarg() refuses them (code 1). */
 bool getcreatenode_or_account(typetask *taskptr, tumbler *tp) {
-    logstuff = TRUE;
-    if (interfaceinput)
-        fprintf(interfaceinput, "%d~", CREATENODE_OR_ACCOUNT);
     /* Fixed: the getisa() result was ignored, so a request without (or
        with a malformed) tumbler was carried out on what was parsed of it:
        "38~" alone created the node 0.0 and answered "38~0.0~" instead of
@@ -213,17 +184,7 @@ bool getcreatenode_or_account(typetask *taskptr, tumbler *tp) {
     return (argument("account or node") && getisa(taskptr, tp) && accountarg(tp));
 }
 
-void logaccount(tumbler *tp) {
-    if (interfaceinput) {
-        fprintf(interfaceinput, "%d~", XACCOUNT);
-        puttumbler(interfaceinput, tp);
-    }
-}
-
 int getclose(typetask *taskptr, tumbler *tp) {
-    logstuff = TRUE;
-    if (interfaceinput)
-        fprintf(interfaceinput, "%d~", CLOSE);
     /* Fixed: the getisa() result was ignored (as it was in
        getcreatenode_or_account()), so "36~" alone was a CLOSE of document 0,
        answered "36~".  It is now refused (code 1). */
@@ -233,9 +194,6 @@ int getclose(typetask *taskptr, tumbler *tp) {
 int getopen(typetask *taskptr, tumbler *tp, INT *typep, INT *modep)
 
 {
-    logstuff = TRUE;
-    if (interfaceinput)
-        fprintf(interfaceinput, "%d~", OPEN);
     /* Fixed: parse failures were ignored, so an OPEN with a malformed
        tumbler, type or mode ran on what was parsed of it; a valid open with
        type NOBERTREQUIRED was reported as a failure, so doopen()'s

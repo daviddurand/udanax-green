@@ -180,7 +180,8 @@ struct structcorecrumhedr {
     struct structcorecrumhedr *nextcrum, *prevcrum;
     /* doubly linked circular list of */
     /*   all corecrums for grim reaping */
-    bool reserved; /* protected from the grim reaper (reserve()) */
+    bool reserved;      /* protected from the grim reaper (reserve()) */
+    uint32_t changedin; /* the request that last changed it (crumchanged()) */
     struct structcorecrumhedr *leftbroorfather;
     /* if it is NULL then this is fullcrum */
     /* father if leftmost, else leftbro */
@@ -203,7 +204,8 @@ struct structcuc {
     typecorecrum *nextcrum, *prevcrum;
     /* doubly linked circular list of */
     /*   all corecrums for grim reaping */
-    bool reserved; /* protected from the grim reaper (reserve()) */
+    bool reserved;      /* protected from the grim reaper (reserve()) */
+    uint32_t changedin; /* the request that last changed it (crumchanged()) */
     typecorecrum *leftbroorfather;
     /* if it is NULL then this is fullcrum */
     /* father if leftmost, else leftbro */
@@ -242,7 +244,8 @@ struct structcbc {
     typecorecrum *nextcrum, *prevcrum;
     /* doubly linked circular list of */
     /*   all corecrums for grim reaping */
-    bool reserved; /* protected from the grim reaper (reserve()) */
+    bool reserved;      /* protected from the grim reaper (reserve()) */
+    uint32_t changedin; /* the request that last changed it (crumchanged()) */
     typecorecrum *leftbroorfather;
     /* if it is NULL then this is fullcrum */
     /* father if leftmost, else leftbro */
@@ -265,7 +268,8 @@ struct struct2dcbc {
     typecorecrum *nextcrum, *prevcrum;
     /* doubly linked circular list of */
     /*   all corecrums for grim reaping */
-    bool reserved; /* protected from the grim reaper (reserve()) */
+    bool reserved;      /* protected from the grim reaper (reserve()) */
+    uint32_t changedin; /* the request that last changed it (crumchanged()) */
     typecorecrum *leftbroorfather;
     /* if it is NULL then this is fullcrum */
     /* father if leftmost, else leftbro */

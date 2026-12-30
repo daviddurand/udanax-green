@@ -1,11 +1,13 @@
 /*
  * xuerror.c -- request-level error propagation (see headers/xuerror.h).
  */
+#include <assert.h>
 #include <setjmp.h>
 #include <stdarg.h>
 #include "xanadu.h"
 #include "stats.h"
 #include "alloc.h"
+#include "reqlog.h"
 
 /* The request being run by xu_runrequest(), if any.  The backend is single
    threaded and runs one request at a time. */
@@ -14,7 +16,10 @@ static bool inreadphase;
 static bool changing; /* the request has entered its change phase */
 static char failmessage[256];
 static xu_status failcode;
-static xu_status refusal; /* xu_refuse()'s code, XU_OK if none */
+static xu_status refusal;             /* xu_refuse()'s code, XU_OK if none */
+static typetask *runningtask;         /* the task of the request being run */
+static uint64_t modificationsatstart; /* enfmodifications then */
+static bool modifiedatstart;          /* enfiladesmodified() then */
 
 static const char *const statusnames[] = {
     [XU_OK] = "ok",
@@ -84,8 +89,27 @@ bool xu_changephase(void) {
     return TRUE;
 }
 
+void xu_markrequeststart(void) {
+    if (++requeststamp == 0) /* (0 is for crums read from disk) */
+        requeststamp = 1;
+    modificationsatstart = enfmodifications;
+    modifiedatstart = enfiladesmodified();
+}
+
+/* A change goes through ivemodified(), which counts it; the apexes'
+   flags are a second witness, for a crum marked modified directly. */
+bool xu_requestchanged(void) {
+    /* Every change reaches an apex: from a checkpointed state, the count
+       and the flags agree (a change that did not reach the granfilade or
+       the spanfilade, or a count of something that is not a change, would
+       break replay, which logs by the count). */
+    assert(modifiedatstart || (enfmodifications != modificationsatstart) == enfiladesmodified());
+    return (enfmodifications != modificationsatstart || (!modifiedatstart && enfiladesmodified()));
+}
+
 void xu_resetrequest(void) {
     requestjmp = NULL;
+    runningtask = NULL;
     diskwritesforbidden = FALSE;
     inreadphase = FALSE;
     changing = FALSE;
@@ -98,13 +122,24 @@ xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr) {
         xu_resetrequest();
         return failcode;
     }
+    xu_markrequeststart();
     requestjmp = &here;
+    runningtask = taskptr;
     diskwritesforbidden = TRUE; /* the checkpoint comes after (dorequest()) */
     inreadphase = FALSE;        /* every request starts in the change phase */
     changing = FALSE;
     fn(taskptr);
     xu_resetrequest();
     return XU_OK;
+}
+
+/* Whether tp is in the account of the request being run (its task's
+   account: the connection's in the daemon, the replayed record's in replay,
+   reqlog.c).  Only a request asks (checkforopen(), docreatenewversion()). */
+bool isthisusersdocument(tumbler *tp) {
+    if (!runningtask)
+        gerror("isthisusersdocument() outside a request\n");
+    return (tumbleraccounteq(tp, &runningtask->account));
 }
 
 /*
@@ -184,21 +219,25 @@ static void readphasecleanup(void) {
     slabclose();
     contextfreeall();
     (void)unreserveall();
-    if (enfiladesmodified())
+    if (xu_requestchanged())
         gerror("a request changed the enfilades in its read phase\n");
 }
 
 /* Run fn as a request without a front end (backend -i): its read phase's
    failure is returned (the message in xu_failmessage()), not answered, and
-   what it changed is checkpointed, as dorequest() does. */
+   what it changed is checkpointed (it is not a FEBE request, so it cannot
+   be logged). */
 xu_status xu_runlocal(void (*fn)(typetask *), typetask *taskptr) {
     xu_status code;
 
     xu_clearfailure();
+    reqlogbegin(taskptr);
+    reqlogforcecheckpoint(); /* (it has no FEBE request to log) */
     code = xu_runrequest(fn, taskptr);
     if (code != XU_OK)
         readphasecleanup();
-    requestcheckpoint();
+    else if (xu_requestchanged())
+        reqlogcommit(taskptr);
     unpinorgls(taskptr);
     return code;
 }
@@ -211,11 +250,13 @@ xu_status xu_runlocal(void (*fn)(typetask *), typetask *taskptr) {
  * handler refused it (xu_refuse(): malformed arguments) or xu_fail() was
  * called in its read phase.  An
  * xu_fail() in the change phase, gerror() or a failed assert() aborts.  A
- * request that changed anything is checkpointed before its reply is sent
- * (docs/storage.md 2.10), so that a reply means the change is durable; then
- * the orgls it pinned are released and the reaper frees crum memory down to
- * memory.crum_budget (only freeing: everything is unmodified now).  Nothing
- * is written to enf.enf while the request runs.  Every failure is also
+ * request that changed anything is made durable before its reply is sent --
+ * appended to the request log and synced, or checkpointed (reqlogcommit();
+ * docs/storage.md 2.10, 2.13) -- so that a reply means the change is
+ * durable; then the orgls it pinned are released and the reaper frees crum
+ * memory down to memory.crum_budget (only freeing: it leaves modified crums
+ * alone), with a checkpoint if modified crums keep it over the budget
+ * (reqlogmemory()).  Nothing is written to enf.enf while the request runs.  Every failure is also
  * logged to stderr.  Returns the request number, or -1 if the request was
  * rejected.  The caller flushes the client stream (sendresultoutput()).
  */
@@ -225,6 +266,7 @@ typerequest dorequest(typetask *taskptr) {
     xu_status code;
 
     xu_clearfailure();
+    xu_markrequeststart(); /* (the daemon asks if a client gone while this is read) */
     if (!getrequest(taskptr, &request)) {
         code = xu_refusal() != XU_OK ? xu_refusal() : XU_EINPUT;
         fprintf(stderr, "request rejected (%s): %s\n", xu_statusname(code), xu_failmessage());
@@ -233,6 +275,7 @@ typerequest dorequest(typetask *taskptr) {
         return -1;
     }
     statsrequeststart();
+    reqlogbegin(taskptr);
     replybegin(taskptr, &reply);
     code = xu_runrequest(requestfns[request], taskptr);
     replyend(taskptr, &reply);
@@ -244,7 +287,14 @@ typerequest dorequest(typetask *taskptr) {
         fprintf(stderr, "request %" XU_PRId " failed (%s): %s\n", (INT)request, xu_statusname(code),
                 xu_failmessage());
     statsranrequest();
-    requestcheckpoint();
+    if (xu_requestchanged()) {
+        /* A refusal is decided before any change (xu_refuse() is for the
+           arguments), so a refused request that changed something would be
+           acknowledged as failed and not logged, yet stay in memory. */
+        if (code != XU_OK)
+            gerror("a refused request changed the enfilades\n");
+        reqlogcommit(taskptr); /* durable: logged, or checkpointed */
+    }
     statscheckpointed();
     if (code == XU_OK)
         replysend(taskptr, &reply);
@@ -252,6 +302,7 @@ typerequest dorequest(typetask *taskptr) {
         replyfailed(taskptr, &reply, code);
     unpinorgls(taskptr);
     reaptobudget();
+    reqlogmemory();
     /* Nothing a request uses outlives it (readphasecleanup()); a walk over
        every crum in memory, so under CHECK_ALLOC. */
 #if CHECK_ALLOC

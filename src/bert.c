@@ -10,6 +10,7 @@
 #include "xanadu.h"
 #include "enf.h"
 #include "players.h"
+#include "reqlog.h"
 
 typedef struct {
     int connection;
@@ -62,6 +63,8 @@ int checkforopen(tumbler *tp, int type, int connection) {
     if (type == NOBERTREQUIRED) {
         return 1; /* Random > 0 */
     }
+    if (reqlogreplaying) /* no bert: the request was permitted when it ran */
+        return WRITEBERT;
 
     for (p = berttable[hashoftumbler(tp)]; p && p->stuff; p = p->next) {
         bert = p->stuff;
@@ -282,9 +285,19 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
         tumblercopy(tp, newtp);
         return 1;
     }
+    /* Replayed (reqlog.c), an OPEN is in the log because it made a new
+       version (nothing else it does is persistent), which its record's flag
+       confirms; bert, which decided that, is not replayed. */
+    if (reqlogreplaying) {
+        if (mode == BERTMODEONLY || !(reqlogreplayflags() & LOGOPENVERSION))
+            gerror("replaying an OPEN that made no version\n");
+        docreatenewversion(taskptr, tp, &taskptr->account, newtp);
+        return 1;
+    }
 
     if (mode == BERTMODECOPY) {
         docreatenewversion(taskptr, tp, &taskptr->account, newtp);
+        reqlogflag(LOGOPENVERSION);
         addtoopen(newtp, connection, TRUE, type);
         return 1;
     }
@@ -304,6 +317,7 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
         case BERTMODECOPYIF:
             if (openState == -1) {
                 docreatenewversion(taskptr, tp, &taskptr->account, newtp);
+                reqlogflag(LOGOPENVERSION);
                 addtoopen(newtp, connection, TRUE, type);
             }
             else if (type != WRITEBERT && openState != WRITEBERT) {
@@ -313,6 +327,7 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode, 
             }
             else {
                 docreatenewversion(taskptr, tp, &taskptr->account, newtp);
+                reqlogflag(LOGOPENVERSION);
                 addtoopen(newtp, connection, TRUE, type);
             }
             return 1;
@@ -358,6 +373,8 @@ bool doclose(tumbler *tp, int connection) {
        succeeded ("36~"), so a client that closed the wrong document, or one
        twice, was not told.  It fails as not permitted (code 5), before
        anything changes. */
+    if (reqlogreplaying) /* no bert in a replay (doopen()) */
+        return TRUE;
     if (!isopenby(tp, connection))
         xu_fail(XU_EDENIED, "not permitted: document %s not open", tumblerstring(tp));
     (void)xu_changephase();

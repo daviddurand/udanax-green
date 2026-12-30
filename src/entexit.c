@@ -8,6 +8,7 @@
 */
 
 #include "xanadu.h"
+#include "reqlog.h"
 #include "enf.h"
 #include "coredisk.h"
 
@@ -53,4 +54,5 @@ void initmagicktricks(void) {
            ever modified (docs/storage.md, TODO 2). */
         checkpointenfilades();
     }
+    reqlogopen(); /* replay what the last checkpoint does not include */
 }

@@ -72,12 +72,6 @@ char pullc(typetask *taskptr) {
     else {
         c = readbyte(taskptr);
     }
-    if (logstuff && interfaceinput && interfaceinput != nulllog) {
-        if (c == WORDELIM)
-            putc('\n', interfaceinput);
-        else
-            putc(c, interfaceinput);
-    }
     return (c);
 }
 

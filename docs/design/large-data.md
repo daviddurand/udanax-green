@@ -152,10 +152,11 @@ once.
 8. **Testing at scale**: sparse segment files, synthetic imports of
    several gigabytes (`tools/bench.py`), widths above 2^32 in the unit
    tests.
-9. **The request log** (TODO 4): a logged insert or import should name
-   its content by stream address instead of carrying the bytes, so that a
-   large import is not written twice; the segment is synced before the
-   log entry.  Streamed uploads also need the daemon's per-client,
+9. **The request log** (built: `docs/storage.md` 2.13): an import, and
+   a request longer than `log.record_max`, is checkpointed rather than
+   logged, so that its content is not written twice; a streamed upload
+   (TODO 61) should be logged with its content named by stream address,
+   the segment synced before the log entry.  Streamed uploads also need the daemon's per-client,
    non-blocking I/O (TODO 15).
 10. **`enf.enf` got much smaller** without the content (1.2 MB instead of
    21.2 after the medium load, `docs/storage.md` 2.11), which changes the

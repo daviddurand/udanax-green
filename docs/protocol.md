@@ -2,7 +2,7 @@
 
 How the front ends talk to the backend, how requests, replies and errors
 flow, and how the multi-user daemon works.  The changes agreed for them
-(the request log, the daemon's event loop) are designed in
+(group commit, the daemon's event loop) are designed in
 `docs/design/protocol-2.md`; the order of the work is in `docs/PLAN.md`,
 the detail of each step in `docs/TODO.md`; the bugs in this area are the
 "Server robustness / security" and "Error handling" notes of
@@ -207,8 +207,12 @@ request:
    the request when its `get*()` function rejects the arguments
    (`xu_refuse()`, code 1 or 2), or fails it with `xu_fail()` when one of
    the checks before its first change fails (section 3);
-3. if the request changed anything, it is checkpointed (two full syncs;
-   `docs/storage.md` 2.10);
+3. if the request changed anything, it is made durable: appended to the
+   request log, `enf.log`, which is synced (one full sync), or
+   checkpointed instead when a checkpoint is due (`docs/storage.md` 2.10,
+   2.13).  The record is the request's bytes as the client framed them,
+   with the connection's account and base address, so that replaying it
+   after a crash does what the request did;
 4. the reply is written to the client stream, framed: the handler's, or
    the failure reply instead when the handler refused the request or
    `xu_fail()` was called in its read phase (section 3).  So a reply means
@@ -216,10 +220,12 @@ request:
    reply.  Every failure is also logged to stderr (`backenderror`).  The
    `-l` transcript records the replies sent;
 5. the orgls the request pinned are released and crum memory is reaped
-   to the budget.  Under `CHECK_ALLOC` it then checks that no crum is left
+   to the budget (with a checkpoint first if modified crums, which the
+   reaper cannot free, keep it over the budget).  Under `CHECK_ALLOC` it then checks that no crum is left
    reserved and no context alive.
 
-QUIT is answered like any request; the front end then closes `enf.enf` and
+QUIT is answered like any request; the front end then checkpoints what
+the request log holds, closes the store and
 exits (`backend`, xumain) or drops the client (the daemon).  xumain's
 handlers prompt for their arguments on its terminal, so in xumain
 (`task.interactive`) they write to it as they run, unframed, and a failure
@@ -245,9 +251,13 @@ changed yet); an output error drops it after the request.  The account and
 the base address are per connection (`PLAYER.account`, `PLAYER.base`),
 copied into the task for each request; XACCOUNT and BASE write them back.
 The open
-documents (bert, `bert.c`) are keyed by the player's slot.  The daemon also
-writes an edit log, `ln<month>.<day>.<hour>:<minute>`, of the requests as
-they are read (failed ones too), without context or sync.
+documents (bert, `bert.c`) are keyed by the player's slot.  Between rounds
+the daemon checkpoints the logged requests once none has come for
+`log.checkpoint_idle` seconds, and when its last client has gone, before
+it waits for the next; `backend` checkpoints them when its input has been
+silent that long (it looks without blocking first, so that a request
+already in its input buffer is not kept waiting), at QUIT and at the end
+of its input.
 
 Its failure modes (each a note in `docs/KNOWN_BUGS.md`): a client that sends
 part of a request, or connects and sends no handshake, blocks every user; requests
@@ -287,7 +297,9 @@ Every failure reaches the client as a failure reply, `?CODE~MESSAGE`
   (code 1, 5 or 6).  It returns: the `get*()` function returns FALSE,
   the handler goes on to its end, and `dorequest()` sends the failure
   reply instead of whatever the handler wrote.  The first refusal of a
-  request counts.
+  request counts.  A refusal comes before any change; a refused request
+  that has changed something is an internal error (it would be answered
+  as failed, and not logged).
 * `xu_fail(code, ...)` in a request's read phase -- every other failure
   a client can cause (the codes in section 1) -- jumps back to
   `dorequest()`, which drops the handler's reply and answers with the
@@ -296,7 +308,7 @@ Every failure reaches the client as a failure reply, `?CODE~MESSAGE`
   reserved (`unreserveall()`: none is reserved between requests), its
   contexts (`contextfreeall()`: every context is on a live list in
   `src/context.c`), a node's slab (`slabclose()`); the read phase changes
-  nothing persistent, which `dorequest()` checks (`enfiladesmodified()`,
+  nothing persistent, which `dorequest()` checks (`xu_requestchanged()`,
   an internal error if not).  A node is read from disk whole or not at
   all: `slabopen()` checks `memory.crum_max` once for all of it.
 
@@ -304,11 +316,13 @@ A `do*()` function that returns FALSE once its arguments are parsed is an
 internal error (`failed()`, `src/fns.c`), as are `xu_fail()` in the change
 phase and `gerror()` or `assert()` anywhere: they abort.  In the daemon an
 abort ends every client's session; the restart opens the last
-checkpoint.  What can still abort after a change is an exhausted limit
+checkpoint and replays the request log, which holds every request that
+was answered since (`docs/storage.md` 2.13) -- never the one that
+aborted, so the replay cannot abort on it again.  What can still abort after a change is an exhausted limit
 found only while changing -- `memory.crum_max` reached, a crum too big for
 a node (`docs/storage.md` 2.4).  Corrupt or inconsistent `enf.enf` data aborts
 rather than failing the request: the store cannot be trusted, and the
-restart reads the last checkpoint.  The daemon drops a client when
+restart reads the last checkpoint (and replays the log).  The daemon drops a client when
 writing its reply fails; the request's change is durable by then.  The
 debug assertions on tumbler kinds (`CHECK_TUMBLER`, `CHECK_ENF`;
 `docs/tumblers.md` section 7.3) are not reachable from a client: the

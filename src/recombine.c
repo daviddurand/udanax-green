@@ -31,7 +31,7 @@ void recombine(typecuc *father) {
 void recombineseq(typecuc *father) {
     typecorecrum *sptr;
     typecuc *ptr;
-    if (father->height < 3 || !father->modified) {
+    if (father->height < 3 || !crumchanged(father)) {
         return;
     }
     /* Fixed: the first loop recursed on 'ptr', which was uninitialized there
@@ -50,9 +50,10 @@ void recombineseq(typecuc *father) {
            brother's leftmost sons up to the target.  (By count, a crum
            with any room took sons until it was full, which undid the
            split that had just made room.) */
-        /* Two unmodified brothers are as they were when they were last
-           looked at; their sizes cost their sons (TODO 36a). */
-        if (!ptr->modified && !ptr->rightbro->modified)
+        /* Two brothers this request has not changed are as they were when
+           they were last looked at; their sizes cost their sons (TODO
+           36a). */
+        if (!crumchanged(ptr) && !crumchanged(ptr->rightbro))
             continue;
         if (ptr->leftson && ((typecuc *)ptr->rightbro)->leftson) {
             INT mine = sonsbytes(ptr), bros = sonsbytes((typecuc *)ptr->rightbro);
@@ -119,7 +120,7 @@ void recombinend(typecuc *father) {
     INT *bytes;
     INT i, j, n;
 
-    if (father->height < 2 || !father->modified)
+    if (father->height < 2 || !crumchanged(father))
         return;
     for (ptr = getleftson(father); ptr; ptr = (typecorecrum *)getrightbro(ptr)) {
         recombinend((typecuc *)ptr);
@@ -129,15 +130,24 @@ void recombinend(typecuc *father) {
     /* The sons' sizes, computed when first needed (-2: not yet; -1: sons
        not in memory, which are not merged) and kept up to date as brothers
        merge, so that the pairs cost O(n^2) comparisons rather than O(n^3)
-       packed sizes.  A pair of unmodified brothers is skipped: they are as
-       they were when they were last looked at (TODO 36a). */
+       packed sizes.  A pair of brothers this request has not changed
+       (crumchanged()) is skipped: they are as they were when they were
+       last looked at (TODO 36a). */
+    /* Fixed: the test was "unmodified", which stood for "not changed by
+       this request" while every changing request ended with a checkpoint.
+       With the request log (TODO 4) crums stay modified until the next
+       checkpoint, so every request recursed into and sized all the nodes
+       changed since then, and the work per edit grew through the interval
+       (recombinepm(): 139 us an insert became 556 us), and which pairs were
+       merged depended on when the last checkpoint was.  Crums record the
+       request that last changed them (changedin, ivemodified()). */
     if (!(bytes = malloc((size_t)(n > 0 ? n : 1) * sizeof(*bytes))))
         gerror("recombinend: out of memory\n");
     for (i = 0; i < n; i++)
         bytes[i] = -2;
     for (i = 0; i < n - 1; i++) {
         for (j = i + 1; sons[i] && j < n; j++) {
-            if (!sons[j] || (!sons[i]->modified && !sons[j]->modified))
+            if (!sons[j] || (!crumchanged(sons[i]) && !crumchanged(sons[j])))
                 continue;
             if (bytes[i] == -2)
                 bytes[i] = ((typecuc *)sons[i])->leftson ? sonsbytes((typecuc *)sons[i]) : -1;
@@ -176,13 +186,20 @@ static int comparevdsps(const void *a, const void *b) {
    level and recombine merged them again: 3 leaves cut per insert in the
    long benchmark at 1 KB, 12 at 4 KB.  The price: a POOM's crums are
    grouped by V only, so a lookup by I may visit more of them.  As in
-   recombinend(), a pair of unmodified brothers is skipped. */
+   recombinend(), a pair of brothers this request has not changed is
+   skipped. */
+/* Fixed: as in recombinend(), the test was "unmodified", and crums stay
+   modified from one checkpoint to the next (the request log, TODO 4), so
+   each insert re-examined every POOM node changed since the last
+   checkpoint: in the long benchmark (8,000 inserts into one document, no
+   syncs) an insert took 139 us with a checkpoint per request and 556 us
+   with one every 1,000 requests.  It asks crumchanged() now. */
 void recombinepm(typecuc *father) {
     typecorecrum **sons, *ptr;
     INT *bytes;
     INT i, j, n;
 
-    if (father->height < 2 || !father->modified)
+    if (father->height < 2 || !crumchanged(father))
         return;
     for (ptr = getleftson(father); ptr; ptr = (typecorecrum *)getrightbro(ptr)) {
         recombinepm((typecuc *)ptr);
@@ -202,7 +219,7 @@ void recombinepm(typecuc *father) {
     qsort(sons, (size_t)n, sizeof(*sons), comparevdsps);
     /* sons[i] is the crum before sons[j] in V that is still there */
     for (i = 0, j = 1; j < n; j++) {
-        if (!sons[i]->modified && !sons[j]->modified) {
+        if (!crumchanged(sons[i]) && !crumchanged(sons[j])) {
             i = j;
             continue;
         }

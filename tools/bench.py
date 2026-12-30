@@ -9,7 +9,11 @@ Each configuration (block size x crum budget) is a timing build
 (`make DEBUG=none CHECK=none BLOCKSIZE=N`, built on demand) run with
 `-o memory.crum_budget=...`, `-o stats.file=...` (per-request counters,
 src/stats.c) and, unless --sync, `-o disk.unsafe_nosync=true`: the syncs
-(two per changing request, ~11 ms here) would otherwise dominate.
+(one per changing request, of the request log, ~4 ms here, and those of
+the occasional checkpoint) would otherwise dominate.  The request log's
+checkpoint triggers are the backend's defaults unless --set changes them
+(e.g. --set log.checkpoint_requests=1: a checkpoint per changing request,
+as before the log).
 
 Sizes (--sizes):
   small   200 documents of 4 KB, 20 versions, 200 links
@@ -386,7 +390,12 @@ def layout(rows, sm, cfg):
 
 def summarize(r):
     rows, sm = r["rows"], r["summary"]
-    changing = [x for x in rows if x["ckpt_us"] > 0]
+    if rows and "logged" in rows[0]:
+        changing = [x for x in rows if x["logged"] or x["ckpts"]]
+    else:  # results from before the request log (TODO 4)
+        changing = [x for x in rows if x["ckpt_us"] > 0]
+    checkpoints = int(sm.get("checkpoints", len(changing)))
+    syncs = int(sm.get("syncs", 0))
     reaping = [x for x in rows if x["reaps"] > 0]
     times = sorted(x["run_us"] + x["ckpt_us"] + x["reap_us"] for x in rows) or [0]
     byreq = {}
@@ -410,7 +419,11 @@ def summarize(r):
         max_ms=times[-1] / 1e3,
         reads=sum(x["reads"] for x in rows),
         writes=sum(x["writes"] for x in rows),
-        writes_per_ckpt=(sum(x["writes"] for x in changing) / len(changing)) if changing else 0,
+        writes_per_ckpt=(int(sm.get("writes", sum(x["writes"] for x in rows))) / checkpoints)
+        if checkpoints else 0,
+        checkpoints=checkpoints, syncs=syncs,
+        syncs_per_change=(syncs / len(changing)) if changing else 0,
+        wall_ms_per_change=(1000.0 * r["wall"] / len(changing)) if changing else 0,
         crum_peak_mb=max([x["crum_peak"] for x in rows] or [0]) / 1e6,
         crum_end_mb=(rows[-1]["crum_after"] / 1e6) if rows else 0,
         rss_mb=int(sm.get("max_rss", 0)) / 1e6, enf_mb=r["enf"] / 1e6, seg_mb=r.get("seg", 0) / 1e6,
@@ -495,11 +508,16 @@ def report(path):
     results.sort(key=lambda x: (x["sync"], x["settings"], ["small", "medium", "long"].index(x["size"]),
                                 order[x["phase"]], x["block"], x["budget_mb"]))
     cols = [("size", "%s"), ("phase", "%s"), ("settings", "%s"), ("block", "%d"), ("budget MB", "%d"),
-            ("requests", "%d"), ("wall s", "%.1f"), ("CPU s", "%.1f"), ("reap s", "%.2f"),
+            ("requests", "%d"), ("changing", "%d"), ("checkpoints", "%d"), ("syncs/change", "%.2f"),
+            ("wall ms/change", "%.2f"), ("wall s", "%.1f"), ("CPU s", "%.1f"), ("reap s", "%.2f"),
             ("reaps", "%d"), ("max reap ms", "%.1f"), ("p99 ms", "%.2f"),
             ("block reads", "%d"), ("writes/ckpt", "%.1f"), ("crum peak MB", "%.1f"),
             ("RSS MB", "%.1f"), ("enf.enf MB", "%.1f"), ("segments MB", "%.1f")]
-    keys = ["size", "phase", "settings", "block", "budget_mb", "requests", "wall_s", "cpu_s", "reap_s",
+    for x in results:
+        for k in ("checkpoints", "syncs", "syncs_per_change", "wall_ms_per_change"):
+            x.setdefault(k, 0)
+    keys = ["size", "phase", "settings", "block", "budget_mb", "requests", "changing", "checkpoints",
+            "syncs_per_change", "wall_ms_per_change", "wall_s", "cpu_s", "reap_s",
             "reap_events", "max_reap_ms", "p99_ms", "reads", "writes_per_ckpt", "crum_peak_mb",
             "rss_mb", "enf_mb", "seg_mb"]
     sync = None

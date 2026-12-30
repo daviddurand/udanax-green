@@ -231,8 +231,3 @@ void crash(int sig) { /* signal handler */
         close(i); /* BOO HISS: too many closes */
     exit(9);
 }
-
-bool isthisusersdocument(tumbler *tp) {
-    /* was &(player[n_players].account)  !!!!!! GRRRR ECH */
-    return tumbleraccounteq(tp, &(player[user].account));
-}

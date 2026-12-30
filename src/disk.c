@@ -20,6 +20,7 @@
 #include "coredisk.h"
 #include "segment.h"
 #include "stats.h"
+#include "reqlog.h"
 void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber);
 
 /* Was "extern INT errno;", which declared a separate variable instead of the
@@ -264,7 +265,8 @@ bool initenffile(void) {
         perror("initenffile");
         gerror("cant open enf.enf or creatit");
     }
-    lockenffile(fd); /* (another process may have opened it just now: refused, as is this one then) */
+    /* (another process may have opened it just now: refused, as is this one then) */
+    lockenffile(fd);
     enffiledes = fd;
     enffileopen = TRUE;
     enffileread = TRUE;
@@ -285,6 +287,7 @@ void closediskfile(void) {
     if (dirtyblockcount() != 0)
         gerror("closediskfile: blocks that no checkpoint has written\n");
     enffileopen = FALSE;
+    reqlogclose();
     segclose();
     if (close(enffiledes) != 0) {
         perror("close in closediskfile");

@@ -61,7 +61,11 @@ extern char importdirectory[IMPORTDIRECTORYMAX]; /* import.directory: "" = no im
 extern long long importappendmax; /* import.append_max: smaller imports are appended */
 extern bool testimportcopy;       /* test.import_copy: copy, never clone, an import */
 extern int testimportfault;       /* test.import_fault: fail an import (1 open, 2 read, 3 store) */
-extern int testsegmentshift;      /* test.segment_shift: log2 of a new store's segment size */
+extern long long logcheckpointrequests; /* log.checkpoint_requests (reqlog.c) */
+extern long long logcheckpointbytes;    /* log.checkpoint_bytes */
+extern int logcheckpointidle;           /* log.checkpoint_idle: seconds, 0 = never */
+extern long long logrecordmax;          /* log.record_max: longer requests are checkpointed */
+extern int testsegmentshift;            /* test.segment_shift: log2 of a new store's segment size */
 extern int testmaxsons; /* test.max_sons: also split beyond this many sons; 0 = no limit */
 extern int
     testinlinebytes; /* test.inline_bytes: limit of an inline POOM apex record; 0 = INLINEAPEXBYTES */
