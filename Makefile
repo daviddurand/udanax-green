@@ -274,7 +274,7 @@ PROTO_OBJS    := $(PROTO_OBJ_DIR)/protocol_test.o $(call obj,febeclient.c) \
 # Rules
 # ---------------------------------------------------------------------------
 
-.PHONY: all check check-all unit sanitize analyze coverage covreport check-linux check32 check-be compdb known-bugs operations format clean-config clean distclean
+.PHONY: all check check-all unit sanitize analyze coverage covreport check-linux check32 check-be compdb known-bugs operations tutorial format clean-config clean distclean
 .DELETE_ON_ERROR:
 
 all: $(PROGRAMS)
@@ -548,6 +548,11 @@ known-bugs:
 # as in the Docker images).
 operations:
 	python3 tools/operations.py
+
+# docs/tutorial/*.html: generated from docs/tutorial/src/*.md, figures by
+# Graphviz (dot); the HTML is committed so that it can be read unbuilt.
+tutorial:
+	python3 tools/tutorial.py
 
 CHECK_OPERATIONS = if command -v python3 >/dev/null 2>&1; then \
 	    python3 tools/operations.py --check; ops=$$?; \
