@@ -38,3 +38,4 @@ nav.bottom { margin-top: 3em; }
 nav.toc { font-size: .9em; background: #f3f1ea; padding: .3em 1em; border-radius: 4px; }
 footer { margin-top: 1em; font-size: .75em; color: #999; }
 figure .pane { display: inline-block; vertical-align: middle; margin: 0 .5em; }
+code.tumbler { font-weight: 600; }

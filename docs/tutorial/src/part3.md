@@ -3,7 +3,7 @@
 Parts I and II used plain integers for every address, position, width
 and displacement.  The real system uses **tumblers**: numbers written as
 a sequence of non-negative integers separated by dots, such as
-`1.1.0.1.0.1.0.1.13`.  A tumbler can have any number of digits, and each
+`@1.1.0.1.0.1.0.1.13`.  A tumbler can have any number of digits, and each
 digit can be as large as needed.
 
 Tumblers solve a problem that integers leave open.  The store holds
@@ -17,112 +17,124 @@ Tumblers give every owner a part of the space of its own, which it can
 fill for ever without running into its neighbours, and every such part is
 a single interval of the ordered space.
 
-## 11. One line of addresses
+## 11. The four fields
 
-Tumblers are ordered **lexicographically**: digit by digit from the left,
-a shorter tumbler counting as if extended by zeros, so that a tumbler
-comes before everything that extends it.  `1` < `1.1` < `1.2` < `2`.  All
-tumblers lie on one line, and the system's whole address space -- every
-server, account, document, version, byte and link -- is laid out along
-it.
+An I-address is made of up to four **fields**, separated by single zero
+digits.  Here is the address of one byte of text:
+
+```tumbler
+caption: The address of byte 13 of a document's text, and its four fields.  Each field has its own colour, lighter for the digits after a field's first; the zeros that separate the fields are black.
+1.1.0.1.0.1.0.1.13
+sub 8-8 "kind: text"
+sub 9-9 "byte 13"
+```
+
+- the **node** is the server: `@1.1`;
+- the **account** is an owner on that server: `@1.1.0.1`;
+- the **document** is one of the account's documents: `@1.1.0.1.0.1`;
+- the **element** is a thing in the document: its first digit is the
+  kind (`1` for text, `2` for links), its second which one -- here the
+  13th byte of the text.
+
+A field is one or more non-zero digits, so a zero always marks the start
+of the next field, and an address never has two zeros in a row.  Each
+prefix of an address that ends a field names something that contains
+it: the address above is in document `@1.1.0.1.0.1`, which is in account
+`@1.1.0.1`, which is on node `@1.1`.  The rest of this section and the
+next take the fields one at a time.
+
+**One line.**  Tumblers are ordered **lexicographically**: digit by digit
+from the left, a shorter tumbler counting as if extended by zeros, so
+that a tumbler comes before everything that extends it.  `1` < `1.1` <
+`1.2` < `2`.  All tumblers lie on one line, and the system's whole
+address space -- every server, account, document, version, byte and
+link -- is laid out along it.
 
 The pictures in this part show stretches of that line, with tumblers as
 ticks, and brackets under the line for the spans that belong together: a
 bracket starts at a tumbler and runs up to, but not including, the next
 one shown after it.  An ellipsis (...) stands for more tumblers of the
-same kind.
+same kind.  The colours are those of the fields.
 
-The first digits name **nodes**, the servers.  A node can have
-sub-nodes, made by appending a digit: `1.1`, `1.2`, ... are sub-nodes of
-node `1`.
+**Nodes.**  The first field names the servers.  A node can have
+sub-nodes, made by appending a digit: `@1.1`, `@1.2`, ... are sub-nodes
+of node `@1`, and `@1.1.1` would be a sub-node of `@1.1`.
 
 ```line
-caption: Nodes.  Everything under node 1 -- its sub-nodes 1.1, 1.2, ..., and everything they hold -- comes before node 2.
+caption: Nodes.  All of these tumblers are in the node field.  Everything under node 1 -- its sub-nodes 1.1, 1.2, ..., and everything they hold -- comes before node 2.
 items: 1 | 1.1 | 1.2 | ... | 2 | 2.1 | ... | 3 | ...
-bracket 1-4 row=1 "node 1"
-bracket 5-7 row=1 "node 2"
-bracket 8-9 row=1 "node 3"
-bracket 2-2 row=2 "node 1.1"
-bracket 3-4 row=2 "node 1.2 ..."
-bracket 6-7 row=2 "node 2.1 ..."
+bracket 1-9 row=1 field=node "the node field"
+bracket 1-4 row=2 field=node "node 1"
+bracket 5-7 row=2 field=node "node 2"
+bracket 8-9 row=2 field=node "node 3 ..."
+bracket 2-2 row=3 field=node.sub "node 1.1"
+bracket 3-4 row=3 field=node.sub "node 1.2 ..."
+bracket 6-7 row=3 field=node.sub "node 2.1 ..."
 ```
 
 The tumblers a bracket covers are exactly the ones that start with its
 first tumbler's digits: the line is divided by prefixes, and every
 bracket is an interval.  This is what makes the rest work.
 
-## 12. Fields: nodes, accounts, documents, elements
+## 12. Accounts, documents, elements
 
-An I-address is made of up to four **fields**, separated by single zero
-digits:
-
-    node . 0 . account . 0 . document . 0 . element
-
-A field is one or more non-zero digits, so a zero digit always marks the
-start of the next field, and an address never has two zeros in a row.
-
-**Accounts.**  The accounts on node `1.1` are `1.1.0.1`, `1.1.0.2`,
-`1.1.0.3`, ...: the node's address, a separating `0`, and an account
+**Accounts.**  The accounts on node `@1.1` are `@1.1.0.1`, `@1.1.0.2`,
+`@1.1.0.3`, ...: the node's address, a separating `0`, and an account
 number.  Like nodes, accounts have sub-accounts, made by appending a
-digit within the field: `1.1.0.1.1`, `1.1.0.1.2`, ... are sub-accounts of
-`1.1.0.1`.
+digit within the field: `@1.1.0.1.1`, `@1.1.0.1.2`, ... are sub-accounts of
+`@1.1.0.1`.
 
 ```line
 caption: Inside node 1.1.  Its accounts come first (each with its sub-accounts and everything they hold), then its sub-nodes.
 items: 1.1 | 1.1.0.1 | 1.1.0.1.1 | ... | 1.1.0.2 | 1.1.0.3 | ... | 1.1.1 | ... | 1.2
-bracket 1-9 row=1 "node 1.1"
-bracket 2-4 row=2 "account 1.1.0.1"
-bracket 5-5 row=2 "account 1.1.0.2"
-bracket 6-7 row=2 "account 1.1.0.3 ..."
-bracket 8-9 row=2 "sub-node 1.1.1 ..."
-bracket 3-4 row=3 "sub-accounts"
+bracket 1-9 row=1 field=node "node 1.1"
+bracket 2-4 row=2 field=account "account 1.1.0.1"
+bracket 5-5 row=2 field=account "account 1.1.0.2"
+bracket 6-7 row=2 field=account "account 1.1.0.3 ..."
+bracket 8-9 row=2 field=node.sub "sub-node 1.1.1 ..."
+bracket 3-4 row=3 field=account.sub "sub-accounts"
 ```
 
 The `0` is what puts a node's accounts *inside* the node's bracket but
-*before* its sub-nodes: `1.1.0.3` < `1.1.1`, because 0 < 1 in the third
+*before* its sub-nodes: `@1.1.0.3` < `@1.1.1`, because 0 < 1 in the third
 digit.
 
 **Documents** are numbered the same way within an account:
-`1.1.0.1.0.1`, `1.1.0.1.0.2`, `1.1.0.1.0.3`, ....  A **version** of a
+`@1.1.0.1.0.1`, `@1.1.0.1.0.2`, `@1.1.0.1.0.3`, ....  A **version** of a
 document is a sub-document, made by appending a digit within the
-document field: the versions of `1.1.0.1.0.1` are `1.1.0.1.0.1.1`,
-`1.1.0.1.0.1.2`, ..., and a version of a version is
-`1.1.0.1.0.1.1.1`.  In the next picture, *A* stands for the account
-`1.1.0.1`.
+document field: the versions of `@1.1.0.1.0.1` are `@1.1.0.1.0.1.1`,
+`@1.1.0.1.0.1.2`, ..., and a version of a version is
+`@1.1.0.1.0.1.1.1`.  In the next picture, *A* stands for the account
+`@1.1.0.1`.
 
 ```line
 caption: Inside account A = 1.1.0.1: its documents, each followed by its versions, then the sub-accounts.
 items: A | A.0.1 | A.0.1.1 | A.0.1.2 | ... | A.0.2 | A.0.3 | ... | A.1 | ...
-bracket 1-10 row=1 "account A"
-bracket 2-5 row=2 "document A.0.1"
-bracket 6-6 row=2 "document A.0.2"
-bracket 7-8 row=2 "A.0.3 ..."
-bracket 9-10 row=2 "sub-account A.1 ..."
-bracket 3-3 row=3 "version A.0.1.1"
-bracket 4-5 row=3 "version A.0.1.2 ..."
+bracket 1-10 row=1 field=account "account A"
+bracket 2-5 row=2 field=document "document A.0.1"
+bracket 6-6 row=2 field=document "document A.0.2"
+bracket 7-8 row=2 field=document "A.0.3 ..."
+bracket 9-10 row=2 field=account.sub "sub-account A.1 ..."
+bracket 3-3 row=3 field=document.sub "version A.0.1.1"
+bracket 4-5 row=3 field=document.sub "version A.0.1.2 ..."
 ```
 
 **Elements** are the things a document holds.  The element field's first
 digit says what kind they are, `1` for text and `2` for links, and its
-second digit which one.  Writing *D* for the document `1.1.0.1.0.1`, the
-bytes of its text are at *D*`.0.1.1`, *D*`.0.1.2`, ..., and the links made
-in it at *D*`.0.2.1`, *D*`.0.2.2`, ....  A link has an I-address like a
+second digit which one.  Writing *D* for the document `@1.1.0.1.0.1`, the
+bytes of its text are at `@D.0.1.1`, `@D.0.1.2`, ..., and the links made
+in it at `@D.0.2.1`, `@D.0.2.2`, ....  A link has an I-address like a
 byte, which is where its map is kept (section 9).
 
 ```line
 caption: Inside document D = 1.1.0.1.0.1: its text, its links, then its versions, each holding its own content and versions in turn.
 items: D | D.0.1.1 | D.0.1.2 | ... | D.0.2.1 | D.0.2.2 | ... | D.1 | ... | D.2 | ... | 1.1.0.1.0.2
-bracket 1-11 row=1 "document D"
-bracket 2-4 row=2 "text: D.0.1"
-bracket 5-7 row=2 "links: D.0.2"
-bracket 8-9 row=2 "version D.1"
-bracket 10-11 row=2 "version D.2 ..."
+bracket 1-11 row=1 field=document "document D"
+bracket 2-4 row=2 field=element "text: D.0.1"
+bracket 5-7 row=2 field=element "links: D.0.2"
+bracket 8-9 row=2 field=document.sub "version D.1"
+bracket 10-11 row=2 field=document.sub "version D.2 ..."
 ```
-
-Put together, the full address `1.1.0.1.0.1.0.1.13` is node `1.1`,
-account `1`, document `1`, element `1.13`: byte 13 of the text of the
-first document of the first account on node 1.1.  Each shorter prefix
-names something that contains it.
 
 **Ownership.**  Each address owns the bracket it starts, and whoever
 holds it allocates under it, without asking anyone else: a server makes
@@ -293,20 +305,20 @@ anything already there.  Nothing about the order or the arithmetic
 depends on how many kinds of element a document has, or how many digits
 a position has.
 
-**A new kind of element.**  A document holds text at *D*`.0.1` and links
-at *D*`.0.2`.  A third kind -- say, some structure that is neither text
-nor link -- could be given *D*`.0.3`.  Its bracket falls after the links
+**A new kind of element.**  A document holds text at `@D.0.1` and links
+at `@D.0.2`.  A third kind -- say, some structure that is neither text
+nor link -- could be given `@D.0.3`.  Its bracket falls after the links
 and before the versions, inside the document's bracket, and every
 existing address keeps its place.
 
 ```line
 caption: A third kind of element, D.0.3 (in bold), fits between the links and the versions; nothing else moves.
 items: D | D.0.1.1 | ... | D.0.2.1 | ... | D.0.3.1* | ... | D.1 | ... | 1.1.0.1.0.2
-bracket 1-9 row=1 "document D"
-bracket 2-3 row=2 "text"
-bracket 4-5 row=2 "links"
-bracket 6-7 row=2 "new: D.0.3"
-bracket 8-9 row=2 "versions"
+bracket 1-9 row=1 field=document "document D"
+bracket 2-3 row=2 field=element "text"
+bracket 4-5 row=2 field=element "links"
+bracket 6-7 row=2 field=element "new: D.0.3"
+bracket 8-9 row=2 field=document.sub "versions"
 ```
 
 The same holds in V: a document's V-space has a subspace per kind of

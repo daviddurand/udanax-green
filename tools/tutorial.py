@@ -6,10 +6,14 @@ is a subset: ATX headings, paragraphs, *emphasis*, **strong**, `code`,
 [links](url), unordered and ordered lists (one level), fenced code blocks,
 pipe tables, blockquotes (rendered as side notes) and raw HTML lines.
 
-Two kinds of fenced block become figures:
+In running text, `@1.1.0.1` (inline code starting with @) is a tumbler
+coloured by field.
+
+Fenced blocks of these kinds become figures:
 
 ```tree               a one-dimensional enfilade (section "Tree blocks")
 ```poom               a two-dimensional enfilade: the I x V plane and the tree
+```tumbler            one tumbler, its fields bracketed (tumbler_figure())
 ```line               tumblers on a line, with brackets (line_figure())
 ```refs               rows of I-spans (the spanfilade): "LABEL: START+LEN ..."
 ```dot                Graphviz source, laid out by dot (or by neato with
@@ -568,14 +572,82 @@ def refs_figure(body, lineno0):
 
 LINE_COLOURS = ['#1d3557', '#2e7d32', '#a07830', '#1f6f8b', '#7b3f8c']
 
+# The four fields of an I-address: a colour for the field's first digit
+# and a tint for the digits after it (sub-nodes, sub-accounts, versions,
+# positions).  Zeros, the separators, are black.
+FIELDS = ['node', 'account', 'document', 'element']
+FIELD_COLOURS = {
+    'node': ('#1d4e89', '#5b8fd1'),
+    'account': ('#2e7d32', '#5fae63'),
+    'document': ('#b35c00', '#e08a2e'),
+    'element': ('#7b3f8c', '#b07cc6'),
+}
+# Abbreviations used in the pictures: the field each stands for (the
+# digits after it continue in the next field after a 0).
+ABBREV = {'A': 1, 'D': 2}
+
+
+def field_colour(spec):
+    """'node', 'node.sub', ... -> colour."""
+    name, _, sub = spec.partition('.')
+    if name not in FIELD_COLOURS:
+        fail(0, 'unknown field colour: ' + spec)
+    return FIELD_COLOURS[name][1 if sub else 0]
+
+
+def tumbler_parts(t):
+    """Split a tumbler (possibly starting with an abbreviation A or D)
+    into (text, colour) parts: each digit coloured by its field, the
+    first digit of a field in the field's colour, later ones in its
+    tint, zeros black, dots grey."""
+    parts = []
+    toks = t.split('.')
+    field, first = 0, True
+    if toks and toks[0] in ABBREV:
+        field = ABBREV[toks[0]]
+        parts.append((toks[0], field_colour(FIELDS[field])))
+        toks = toks[1:]
+        first = False
+        if toks:
+            parts.append(('.', '#999999'))
+    for k, tok in enumerate(toks):
+        if k:
+            parts.append(('.', '#999999'))
+        if tok == '0':
+            parts.append(('0', '#000000'))
+            field += 1
+            first = True
+            continue
+        name = FIELDS[min(field, 3)]
+        parts.append((tok, field_colour(name if first else name + '.sub')))
+        first = False
+    return parts
+
+
+def tumbler_html(t):
+    return '<code class="tumbler">%s</code>' % ''.join(
+        '<span style="color:%s">%s</span>' % (c, html.escape(x))
+        for x, c in tumbler_parts(t))
+
+
+def tumbler_label(t, bold=False):
+    """A Graphviz HTML-like label of a coloured tumbler."""
+    face = 'Menlo-Bold' if bold else 'Menlo'
+    return '<font face="%s" point-size="10">%s</font>' % (face, ''.join(
+        '<font color="%s">%s</font>' % (c, q(x)) for x, c in tumbler_parts(t)))
+
+
 
 def line_figure(body, lineno0):
     """Tumblers on a line, with brackets under it.
 
     items: T | T | ... | T          (in order; "..." is an ellipsis;
                                      a trailing * marks an item bold)
-    bracket A-B row=N "label"       (items A to B, numbered from 1, cover
-                                     the line from A up to the item after B)
+    bracket A-B row=N [field=F] "label"
+                                    (items A to B, numbered from 1, cover
+                                     the line from A up to the item after B;
+                                     F: node, account, document, element,
+                                     or one of them with .sub for a tint)
     """
     items, brackets, cap = [], [], ''
     for k, raw in enumerate(body):
@@ -587,13 +659,16 @@ def line_figure(body, lineno0):
         elif line.startswith('items:'):
             items = [t.strip() for t in line[len('items:'):].split('|')]
         elif line.startswith('bracket'):
-            m = re.match(r'bracket\s+(\d+)-(\d+)\s+row=(\d+)\s+"(.*)"$', line)
+            m = re.match(r'bracket\s+(\d+)-(\d+)\s+row=(\d+)'
+                         r'(?:\s+field=([\w.]+))?\s+"(.*)"$', line)
             if not m:
                 fail(lineno0 + k, 'bad bracket: ' + line)
             a, b, row = int(m.group(1)), int(m.group(2)), int(m.group(3))
             if not 1 <= a <= b <= len(items):
                 fail(lineno0 + k, 'bracket items out of range')
-            brackets.append((a - 1, b - 1, row, m.group(4)))
+            colour = (field_colour(m.group(4)) if m.group(4) else
+                      LINE_COLOURS[(row - 1) % len(LINE_COLOURS)])
+            brackets.append((a - 1, b - 1, row, m.group(5), colour))
         else:
             fail(lineno0 + k, 'expected items:, bracket or caption:')
     xs, x = [], 20.0
@@ -609,7 +684,7 @@ def line_figure(body, lineno0):
     # widen the line where a bracket is too short for its label
     tail = widths[-1] / 2 + 10
     for _ in range(3):
-        for a, b, row, label in brackets:
+        for a, b, row, label, _ in brackets:
             need = len(label) * 5.8 + 16
             x2 = xs[b + 1] - 6 if b + 1 < len(xs) else xs[-1] + tail - 4
             short = need - (x2 - (xs[a] - 3))
@@ -640,10 +715,9 @@ def line_figure(body, lineno0):
                'fontsize=11, label="&#8230;"')
             continue
         seg(x, -4, x, 4)
-        pt(x, 14, ', style="", shape=plaintext, fontname="%s", fontsize=10, '
-           'label="%s"' % ('Menlo-Bold' if bold else 'Menlo', q(label)))
-    for a, b, row, label in brackets:
-        colour = LINE_COLOURS[(row - 1) % len(LINE_COLOURS)]
+        pt(x, 14, ', style="", shape=plaintext, label=<%s>'
+           % tumbler_label(label, bold))
+    for a, b, row, label, colour in brackets:
         x1 = xs[a] - 3
         x2 = xs[b + 1] - 6 if b + 1 < len(xs) else xend - 4
         y = -(row * 30)
@@ -654,6 +728,91 @@ def line_figure(body, lineno0):
         pt((x1 + x2) / 2, y - 10, ', style="", shape=plaintext, '
            'fontname="Helvetica", fontsize=10, fontcolor="%s", label="%s"'
            % (colour, q(label)))
+    out.append('}')
+    return figure(render_dot('\n'.join(out), args=['-n2']), cap)
+
+
+# -------------------------------------------------------- tumbler blocks
+
+def tumbler_figure(body, lineno0):
+    """One tumbler, digit by digit, with a bracket under each field and,
+    on a second row, 'sub I-J "label"' brackets over digits I to J
+    (counted from 1, separators included)."""
+    t, subs, cap = None, [], ''
+    for k, raw in enumerate(body):
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith('caption:'):
+            cap = line[len('caption:'):].strip()
+        elif line.startswith('sub'):
+            m = re.match(r'sub\s+(\d+)-(\d+)\s+"(.*)"$', line)
+            if not m:
+                fail(lineno0 + k, 'bad sub: ' + line)
+            subs.append((int(m.group(1)) - 1, int(m.group(2)) - 1,
+                         m.group(3)))
+        else:
+            t = line
+    digits = t.split('.')
+    W = 13.0  # points per character
+    out = ['digraph T {', 'layout=neato;',
+           'graph [bgcolor="transparent"];',
+           'node [shape=point, width=0.01, style=invis, label=""];',
+           'edge [arrowhead=none];']
+    n = [0]
+    def pt(x, y, attrs=''):
+        n[0] += 1
+        out.append('t%d [pos="%.1f,%.1f!"%s];' % (n[0], x, y, attrs))
+        return 't%d' % n[0]
+    def seg(x1, y1, x2, y2, attrs):
+        out.append('%s -> %s [%s];' % (pt(x1, y1), pt(x2, y2), attrs))
+    xs, x = [], 20.0
+    for k, d in enumerate(digits):
+        if k:
+            pt(x + W * 0.5, 0, ', style="", shape=plaintext, fontname="Menlo",'
+               ' fontsize=18, fontcolor="#999999", label="."')
+            x += W * 1.0
+        w = len(d) * W
+        xs.append((x, x + w))
+        x += w
+    field, first, spans = 0, True, []
+    for k, d in enumerate(digits):
+        x0, x1 = xs[k]
+        if d == '0':
+            colour = '#000000'
+            field += 1
+            first = True
+        else:
+            name = FIELDS[min(field, 3)]
+            colour = field_colour(name if first else name + '.sub')
+            if first:
+                spans.append([name, k, k])
+            else:
+                spans[-1][2] = k
+            first = False
+        pt((x0 + x1) / 2, 0, ', style="", shape=plaintext, fontname="Menlo",'
+           ' fontsize=18, fontcolor="%s", label="%s"' % (colour, d))
+    def bracket(a, b, y, colour, label, drop=0):
+        x1, x2 = xs[a][0] - 2, xs[b][1] + 2
+        style = 'color="%s", penwidth=1.5' % colour
+        seg(x1, y, x2, y, style)
+        seg(x1, y, x1, y + 6, style)
+        seg(x2, y, x2, y + 6, style)
+        if drop:  # a leader down to a label on a lower line
+            seg((x1 + x2) / 2, y, (x1 + x2) / 2, y - drop, 'color="%s", '
+                'penwidth=0.6, style=dotted' % colour)
+        pt((x1 + x2) / 2, y - 11 - drop, ', style="", shape=plaintext, '
+           'fontname="Helvetica", fontsize=11, fontcolor="%s", label="%s"'
+           % (colour, q(label)))
+    for name, a, b in spans:
+        bracket(a, b, -20, field_colour(name), name)
+    for k, (a, b, label) in enumerate(subs):
+        name = None
+        for nm, sa, sb in spans:
+            if sa <= a <= sb:
+                name = nm
+        bracket(a, b, -52, field_colour((name or 'node') + '.sub'), label,
+                drop=18 * (k % 2))
     out.append('}')
     return figure(render_dot('\n'.join(out), args=['-n2']), cap)
 
@@ -691,6 +850,9 @@ def inline(s):
     parts = re.split(r'(`[^`]*`)', s)
     res = []
     for p in parts:
+        if p.startswith('`@') and p.endswith('`'):
+            res.append(tumbler_html(p[2:-1]))
+            continue
         if p.startswith('`') and p.endswith('`') and len(p) >= 2:
             res.append('<code>%s</code>' % html.escape(p[1:-1]))
             continue
@@ -732,6 +894,8 @@ def convert(text):
             if kind == 'tree':
                 root, opts, cap = parse_tree(body, i + 2)
                 out.append(figure(render_dot(tree_to_dot(root, opts)), cap))
+            elif kind == 'tumbler':
+                out.append(tumbler_figure(body, i + 2))
             elif kind == 'line':
                 out.append(line_figure(body, i + 2))
             elif kind == 'refs':
