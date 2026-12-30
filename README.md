@@ -14,7 +14,8 @@ compatibility with the original behaviour needs to be preserved.
 
 ## Building
 
-Requires GNU Make and a C17 compiler (clang or gcc).
+Requires GNU Make, a C17 compiler (clang or gcc) and, for `xufe`, libedit
+(part of macOS; `libedit-dev` on Debian and Ubuntu).
 
     make                 # build all programs (64-bit INT and digits, native pointers)
     make check           # build, then run the smoke, unit and protocol tests
@@ -144,6 +145,7 @@ exist.  One process at a time has a store open: `enf.enf` is locked
 | `backend`       | `be.c`       | `get1fe.c get2fe.c putfe.c` (FEBE)| stdin / stdout      |
 | `backenddaemon` | `bed.c`, `socketbe.c` | FEBE                     | TCP (port 55146, or `daemon.port`, see Configuration) |
 | `xumain`        | `xumain.c`   | `get1.c get2.c put.c` (human-readable) | terminal       |
+| `xufe`          | `xufe.c`     | a FEBE client (`febeclient.c`)    | starts `backend` on pipes, or TCP to `backenddaemon` |
 
 `backend [-l LOGFILE]` and `backenddaemon [-l LOGFILE]`: `-l`
 appends a transcript of the protocol traffic to LOGFILE (`fe:` sections are
@@ -156,6 +158,15 @@ the store open).
 `xumain` prompts for a request number, then for each argument in turn;
 `?` or `help` at the prompt lists the requests it has, with a line on
 what each does.  The end of its input is a QUIT.
+
+`xufe` is an interactive client of the protocol, for trying requests by
+hand and exploring a store: run in a store's directory it starts
+`backend` there (`xufe -p PORT` connects to `backenddaemon` instead and
+logs in); type a request by its mnemonic and its arguments in a
+human notation (`ins +.0.1 1.1 "hello"`, `rv +.0.1:1.1+0.5`), or just
+the request to be asked for each argument, and it shows the framed
+request and reply and the reply decoded.  `help` lists the requests,
+`help REQUEST` describes one; `docs/xufe.md` has the rest.
 
 FEBE (protocol 2): after the handshake -- the front end sends a line,
 newlines and `P2~`, the backend answers `\nP2~` -- every request is sent as its
@@ -207,8 +218,8 @@ Uploads).  `docs/protocol.md` describes the protocol, the request cycle,
 errors and the daemon in full, and `docs/operations.md` lists the
 requests, each with its arguments, its reply and an example.
 
-All other files in `src/` are the engine proper and are linked into every
-program.  Each program reads and writes the store -- `enf.enf`, `enf.seg/`
+All other files in `src/` but `xufe.c` and `febeclient.c` (no engine
+code) are the engine proper and are linked into every engine program.  Each program reads and writes the store -- `enf.enf`, `enf.seg/`
 and `enf.log` -- in the current directory (and `backenderror`, its
 messages).
 
@@ -294,9 +305,11 @@ a full disk (`docs/storage.md` 2.1).
                        (run by `make check`)
     tests/unit/        data-driven unit tests (`make unit`, also run by
                        `make check`; see tests/unit/README.md)
-    tests/protocol/    protocol tests: a FEBE client and sessions run against
-                       backend and backenddaemon (run by `make check`; see
+    tests/protocol/    protocol tests: sessions run against backend and
+                       backenddaemon (run by `make check`; see
                        tests/protocol/README.md)
+    tests/xufe/        xufe's sessions, scripts and the output expected
+                       (run by `make check`; docs/xufe.md)
     .clang-format      formatting rules (`make format`)
     tools/             known_bugs.py (`make known-bugs`), operations.py
                        (`make operations`), comments-only.sh
@@ -306,7 +319,8 @@ a full disk (`docs/storage.md` 2.1).
                        algorithms.md (enfilades and operations), storage.md
                        (disk store, crum memory), protocol.md (FEBE, request
                        cycle, daemon), operations.md (the requests, with
-                       examples; partly generated); KNOWN_BUGS.md
+                       examples; partly generated), xufe.md (the
+                       interactive client); KNOWN_BUGS.md
                        (generated), TODO.md
                        (planned work), PLAN.md (the order), NOTES.md
                        (observations, open questions)

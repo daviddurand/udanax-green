@@ -95,7 +95,7 @@ what is planned for it is in `docs/design/protocol-2.md`.
    (`daemon.socket`) whose permissions say who may connect.  Narrows the
    `socketbe.c` note on `INADDR_ANY` and the trusted account (that note
    stays until item 54).  Tests: the protocol tests' client
-   (`tests/protocol/febeclient.c`) over the Unix socket;
+   (`src/febeclient.c`) over the Unix socket;
    the settings.
 54. **Authentication** (not scheduled; when there are remote users): a
    login that proves the account, e.g. challenge-response with a
@@ -146,17 +146,7 @@ The protocol's design is in `docs/design/protocol-2.md`: FEBE evolves
 in place to protocol 2 (a new protocol was considered and not chosen).
 Protocol 2's handshake, framing, failure replies and requests are built
 (`docs/protocol.md` section 1); its items still open are in the Daemon
-section and items 51 and 62.
-
-62. **A simple TUI to drive the protocol** (scheduled 2026-12-29): an
-    interactive terminal front end that speaks protocol 2 to `backend` or
-    `backenddaemon` -- pick a request, enter its arguments, see the framed
-    reply and failures decoded -- for trying requests by hand and
-    exploring a store.  Decide with the user: its language and
-    libraries, how it relates to xumain and to the protocol tests' C
-    client (`tests/protocol/febeclient.c`, written to be linked by other
-    front ends), and
-    what it shows (documents, text, links, the base address).
+section.
 
 ## Storage management
 
