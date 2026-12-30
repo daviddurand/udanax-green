@@ -6,7 +6,7 @@ The operations reference has two generated parts, each between a
 rest of the file is written by hand.
 
   table     the requests: number, name, summary -- from the request table
-            of src/init.c (requestinfo[], which xumain's help prints too)
+            of src/requestinfo.c (requestinfo[], which xumain's help prints too)
             and the numbers in headers/requests.h; the FEBE requests, then
             xumain's own
   errors    the failure codes (the xu_status enum of headers/xuerror.h)
@@ -36,7 +36,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REQUESTS_H = os.path.join(ROOT, 'headers', 'requests.h')
-INIT_C = os.path.join(ROOT, 'src', 'init.c')
+REQUESTINFO_C = os.path.join(ROOT, 'src', 'requestinfo.c')
 DATA = os.path.join(ROOT, 'tests', 'unit', 'data', 'engine-operations.txt')
 DOC = os.path.join(ROOT, 'docs', 'operations.md')
 DATA_REL = 'tests/unit/data/engine-operations.txt'
@@ -81,23 +81,24 @@ def c_string(literals):
 
 
 def request_table():
-    """[(number, name, summary, febe)] from requestinfo[] in src/init.c, by
+    """[(number, name, summary, febe)] from requestinfo[] in src/requestinfo.c, by
     number."""
-    src = read(INIT_C)
-    m = re.search(r'\}\s*requestinfo\[NREQUESTS\]\s*=\s*\{(.*?)\n\};', src, re.S)
+    src = read(REQUESTINFO_C)
+    m = re.search(r'\brequestinfo\[NREQUESTS\]\s*=\s*\{(.*?)\n\};', src, re.S)
     if not m:
-        raise Error('src/init.c: requestinfo[] not found')
+        raise Error('src/requestinfo.c: requestinfo[] not found')
     numbers = request_numbers()
     lit = r'((?:"(?:[^"\\]|\\.)*"\s*)+)'
-    entry = re.compile(r'\[(\w+)\]\s*=\s*\{\s*' + lit + r',\s*' + lit + r',\s*(TRUE|FALSE)\s*\}')
+    entry = re.compile(r'\[(\w+)\]\s*=\s*\{\s*' + lit + r',\s*(?:' + lit + r'|NULL),\s*' + lit
+                       + r',\s*([01])\s*,')
     table = []
     for e in entry.finditer(m.group(1)):
-        macro, name, summary, febe = e.group(1), c_string(e.group(2)), c_string(e.group(3)), e.group(4)
+        macro, name, summary, febe = e.group(1), c_string(e.group(2)), c_string(e.group(4)), e.group(5)
         if macro not in numbers:
-            raise Error('src/init.c: %s is not in headers/requests.h' % macro)
-        table.append((numbers[macro], name, summary, febe == 'TRUE'))
+            raise Error('src/requestinfo.c: %s is not in headers/requests.h' % macro)
+        table.append((numbers[macro], name, summary, febe == '1'))
     if not table:
-        raise Error('src/init.c: no entries in requestinfo[]')
+        raise Error('src/requestinfo.c: no entries in requestinfo[]')
     return sorted(table)
 
 
@@ -392,7 +393,7 @@ def gen_examples(table, scens, statusnames):
     names = {name for _, name, _ in febe}
     for s in scens:
         if s['name'] not in names:
-            raise Error('%s: scenario %s is not a FEBE request of src/init.c'
+            raise Error('%s: scenario %s is not a FEBE request of src/requestinfo.c'
                         % (s['line'], s['name']))
     out = []
     for n, name, summary in febe:

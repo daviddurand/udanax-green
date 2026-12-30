@@ -152,7 +152,7 @@ bool getvsa(typetask *taskptr, tumbler *vsaptr) {
 }
 
 /* xumain's help: the requests it has, by number, with their summaries
-   (init.c): first those the FEBE front ends have too, then its own. */
+   (src/requestinfo.c): first those the FEBE front ends have too, then its own. */
 static void printrequesthelp(typetask *taskptr) {
     INT i;
     int group;

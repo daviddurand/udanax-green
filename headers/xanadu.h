@@ -24,7 +24,7 @@ extern typespanf spanf;
 #define typeorgl struct structcuc *
 
 #define typerequest INT
-#define NREQUESTS 43 /* number of requests */
+#include "requests.h" /* NREQUESTS */
 /* Every request handler has this type; see init.c for the dispatch table. */
 typedef void (*typerequestfn)(typetask *taskptr);
 extern typerequestfn requestfns[NREQUESTS];
