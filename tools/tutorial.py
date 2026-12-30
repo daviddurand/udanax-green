@@ -33,10 +33,10 @@ attributes: name=X (shown in the node), dsp=N and wid=N (checked against
 the computed values, or, with !raw, taken as given), hl (drawn highlighted:
 a node that the operation made or changed), gone (drawn faded).
 
-The script computes every width and displacement: a son's dsp is where it
-starts relative to its father's start (the first son at 0, each next one
-where its left brother ends, unless dsp= says otherwise); a father's wid
-is the largest dsp + wid of its sons; and a father whose sons' smallest
+The script computes every width and displacement: a child's dsp is where it
+starts relative to its parent's start (the first child at 0, each next one
+where its left sibling ends, unless dsp= says otherwise); a parent's wid
+is the largest dsp + wid of its children; and a parent whose children' smallest
 dsp is not 0 is normalized -- unless !raw, in which case the figure shows
 the tree as written (a state in the middle of an operation).
 
@@ -71,7 +71,7 @@ class Node:
     def __init__(self, depth, line, lineno):
         self.depth = depth
         self.lineno = lineno
-        self.sons = []
+        self.children = []
         self.text = None
         self.leafwid = None
         self.attrs = {}
@@ -134,7 +134,7 @@ def parse_tree(lines, lineno0):
         if stack:
             if stack[-1].depth != node.depth - 1 or stack[-1].isleaf:
                 fail(lineno, 'bad nesting')
-            stack[-1].sons.append(node)
+            stack[-1].children.append(node)
         else:
             roots.append(node)
         stack.append(node)
@@ -151,41 +151,41 @@ def compute(node, raw):
             fail(node.lineno, 'wid=%s, but the text is %d long'
                  % (node.attrs['wid'], node.wid))
         return
-    if not node.sons:
-        fail(node.lineno, 'a node without sons')
+    if not node.children:
+        fail(node.lineno, 'a node without children')
     at = 0
-    for s in node.sons:
+    for s in node.children:
         compute(s, raw)
         if 'dsp' in s.attrs:
             s.dsp = int(s.attrs['dsp'])
         else:
             s.dsp = at
         at = s.dsp + s.wid
-    lo = min(s.dsp for s in node.sons)
+    lo = min(s.dsp for s in node.children)
     if lo != 0 and not raw:
-        fail(node.lineno, 'sons start at %d, not 0: normalize (move %d into '
+        fail(node.lineno, 'children start at %d, not 0: normalize (move %d into '
              'this node\'s dsp) or use !raw' % (lo, lo))
-    node.wid = max(s.dsp + s.wid for s in node.sons) - (0 if raw else lo)
+    node.wid = max(s.dsp + s.wid for s in node.children) - (0 if raw else lo)
     if 'wid' in node.attrs:
         given = int(node.attrs['wid'])
         if raw:
             node.wid = given
         elif given != node.wid:
-            fail(node.lineno, 'wid=%d, but the sons give %d' % (given, node.wid))
-    for s in node.sons:
+            fail(node.lineno, 'wid=%d, but the children give %d' % (given, node.wid))
+    for s in node.children:
         if 'dsp' in s.attrs and not raw:
-            pass  # an explicit dsp places a son (a gap); it is checked above
+            pass  # an explicit dsp places a child (a gap); it is checked above
 
 
 def place(node, start):
     node.abs = start
-    for s in node.sons:
+    for s in node.children:
         place(s, start + s.dsp)
 
 
 def walk(node):
     yield node
-    for s in node.sons:
+    for s in node.children:
         yield from walk(s)
 
 
@@ -230,7 +230,7 @@ def tree_to_dot(root, opts):
                    '<tr><td>%s</td></tr></table>>];'
                    % (n.id, fill, line, label))
     for n in nodes:
-        for s in n.sons:
+        for s in n.children:
             attrs = ''
             if 'nodsp' not in opts:
                 colour = C_NEG if s.dsp < 0 else C_DSP
