@@ -1,6 +1,7 @@
 /*
  * xuerror.c -- request-level error propagation (see headers/xuerror.h).
  */
+#include <assert.h>
 #include <setjmp.h>
 #include <stdarg.h>
 #include "xanadu.h"
@@ -14,8 +15,10 @@ static bool inreadphase;
 static bool changing; /* the request has entered its change phase */
 static char failmessage[256];
 static xu_status failcode;
-static xu_status refusal;     /* xu_refuse()'s code, XU_OK if none */
-static typetask *runningtask; /* the task of the request being run */
+static xu_status refusal;             /* xu_refuse()'s code, XU_OK if none */
+static typetask *runningtask;         /* the task of the request being run */
+static uint64_t modificationsatstart; /* enfmodifications then */
+static bool modifiedatstart;          /* enfiladesmodified() then */
 
 static const char *const statusnames[] = {
     [XU_OK] = "ok",
@@ -85,6 +88,22 @@ bool xu_changephase(void) {
     return TRUE;
 }
 
+void xu_markrequeststart(void) {
+    modificationsatstart = enfmodifications;
+    modifiedatstart = enfiladesmodified();
+}
+
+/* A change goes through ivemodified(), which counts it; the apexes'
+   flags are a second witness, for a crum marked modified directly. */
+bool xu_requestchanged(void) {
+    /* Every change reaches an apex: from a checkpointed state, the count
+       and the flags agree (a change that did not reach the granfilade or
+       the spanfilade, or a count of something that is not a change, would
+       break replay, which logs by the count). */
+    assert(modifiedatstart || (enfmodifications != modificationsatstart) == enfiladesmodified());
+    return (enfmodifications != modificationsatstart || (!modifiedatstart && enfiladesmodified()));
+}
+
 void xu_resetrequest(void) {
     requestjmp = NULL;
     runningtask = NULL;
@@ -100,6 +119,7 @@ xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr) {
         xu_resetrequest();
         return failcode;
     }
+    xu_markrequeststart();
     requestjmp = &here;
     runningtask = taskptr;
     diskwritesforbidden = TRUE; /* the checkpoint comes after (dorequest()) */
@@ -196,7 +216,7 @@ static void readphasecleanup(void) {
     slabclose();
     contextfreeall();
     (void)unreserveall();
-    if (enfiladesmodified())
+    if (xu_requestchanged())
         gerror("a request changed the enfilades in its read phase\n");
 }
 
@@ -237,6 +257,7 @@ typerequest dorequest(typetask *taskptr) {
     xu_status code;
 
     xu_clearfailure();
+    xu_markrequeststart(); /* (the daemon asks if a client gone while this is read) */
     if (!getrequest(taskptr, &request)) {
         code = xu_refusal() != XU_OK ? xu_refusal() : XU_EINPUT;
         fprintf(stderr, "request rejected (%s): %s\n", xu_statusname(code), xu_failmessage());
@@ -256,6 +277,7 @@ typerequest dorequest(typetask *taskptr) {
         fprintf(stderr, "request %" XU_PRId " failed (%s): %s\n", (INT)request, xu_statusname(code),
                 xu_failmessage());
     statsranrequest();
+    (void)xu_requestchanged(); /* (its assertion) */
     requestcheckpoint();
     statscheckpointed();
     if (code == XU_OK)

@@ -278,6 +278,7 @@ void disownnomodify(typecorecrum *crumptr);
 void adopt(typecorecrum *new, INT relative, typecorecrum *old);
 INT transfersons(typecuc *from, typecuc *to, bool (*moveit)(typecorecrum *, void *), void *arg);
 void ivemodified(typecorecrum *ptr);
+extern uint64_t enfmodifications; /* calls of ivemodified(): xu_requestchanged() */
 _Noreturn void qerror(char *message);
 
 /* get1.c -- xumain front end; alternates define the same functions */

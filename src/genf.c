@@ -518,11 +518,17 @@ INT transfersons(typecuc *from, typecuc *to, bool (*moveit)(typecorecrum *, void
     return moved;
 }
 
+/* Counts the changes, so that a request can tell whether it changed
+   anything (xu_requestchanged()) when crums are already modified by the
+   requests before it, since the last checkpoint. */
+uint64_t enfmodifications;
+
 void ivemodified(typecorecrum *ptr) {
     bool fatherflag;
 
     if (!ptr)
         return;
+    ++enfmodifications;
 
     fatherflag = TRUE; /* not really, but the incoming ptr wants to get
      modified */

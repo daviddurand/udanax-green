@@ -211,7 +211,7 @@ void xanadu(typetask *taskptr) {
            framing error): nothing has been changed yet.  An output error
            does not jump here (xuputc()), so no request is ever left
            half-done with its change in memory and not checkpointed. */
-        if (enfiladesmodified())
+        if (xu_requestchanged())
             gerror("front end gone in the middle of a change\n");
         dobertexit(user);
         player[user].wantsout = TRUE;
