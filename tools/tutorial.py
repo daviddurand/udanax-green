@@ -572,16 +572,22 @@ def refs_figure(body, lineno0):
 
 LINE_COLOURS = ['#1d3557', '#2e7d32', '#a07830', '#1f6f8b', '#7b3f8c']
 
-# The four fields of an I-address: a colour for the field's first digit
-# and a tint for the digits after it (sub-nodes, sub-accounts, versions,
-# positions).  Zeros, the separators, are black.
+# The four fields of an I-address.  Blue is an ownership context (node,
+# account), orange the contents in it (document, element); within each
+# pair the subordinate field (node, element) is italic, so that the
+# fields differ in form as well as colour (for readers who do not tell
+# the colours apart).  The digits after a field's first (sub-nodes,
+# sub-accounts, versions, positions) take a lighter tint.  Zeros, the
+# separators, are black.
 FIELDS = ['node', 'account', 'document', 'element']
 FIELD_COLOURS = {
-    'node': ('#1d4e89', '#5b8fd1'),
-    'account': ('#2e7d32', '#5fae63'),
-    'document': ('#b35c00', '#e08a2e'),
-    'element': ('#7b3f8c', '#b07cc6'),
+    'node': ('#1d4e89', '#6b9bd6'),
+    'account': ('#1d4e89', '#6b9bd6'),
+    'document': ('#b35c00', '#e8964a'),
+    'element': ('#b35c00', '#e8964a'),
 }
+FIELD_ITALIC = {'node': True, 'account': False, 'document': False,
+                'element': True}
 # Abbreviations used in the pictures: the field each stands for (the
 # digits after it continue in the next field after a 0).
 ABBREV = {'A': 1, 'D': 2}
@@ -595,46 +601,62 @@ def field_colour(spec):
     return FIELD_COLOURS[name][1 if sub else 0]
 
 
+def field_italic(spec):
+    return FIELD_ITALIC[spec.partition('.')[0]]
+
+
+def styled_label(text, italic, size=None):
+    """A Graphviz HTML-like label, italic or not."""
+    t = q(text)
+    if italic:
+        t = '<i>%s</i>' % t
+    return t
+
+
 def tumbler_parts(t):
     """Split a tumbler (possibly starting with an abbreviation A or D)
-    into (text, colour) parts: each digit coloured by its field, the
-    first digit of a field in the field's colour, later ones in its
+    into (text, colour, italic) parts: each digit styled by its field,
+    the first digit of a field in the field's colour, later ones in its
     tint, zeros black, dots grey."""
     parts = []
     toks = t.split('.')
     field, first = 0, True
     if toks and toks[0] in ABBREV:
         field = ABBREV[toks[0]]
-        parts.append((toks[0], field_colour(FIELDS[field])))
+        parts.append((toks[0], field_colour(FIELDS[field]),
+                      field_italic(FIELDS[field])))
         toks = toks[1:]
         first = False
         if toks:
-            parts.append(('.', '#999999'))
+            parts.append(('.', '#999999', False))
     for k, tok in enumerate(toks):
         if k:
-            parts.append(('.', '#999999'))
+            parts.append(('.', '#999999', False))
         if tok == '0':
-            parts.append(('0', '#000000'))
+            parts.append(('0', '#000000', False))
             field += 1
             first = True
             continue
         name = FIELDS[min(field, 3)]
-        parts.append((tok, field_colour(name if first else name + '.sub')))
+        parts.append((tok, field_colour(name if first else name + '.sub'),
+                      field_italic(name)))
         first = False
     return parts
 
 
 def tumbler_html(t):
     return '<code class="tumbler">%s</code>' % ''.join(
-        '<span style="color:%s">%s</span>' % (c, html.escape(x))
-        for x, c in tumbler_parts(t))
+        '<span style="color:%s%s">%s</span>'
+        % (c, '; font-style:italic' if i else '', html.escape(x))
+        for x, c, i in tumbler_parts(t))
 
 
 def tumbler_label(t, bold=False):
     """A Graphviz HTML-like label of a coloured tumbler."""
     face = 'Menlo-Bold' if bold else 'Menlo'
     return '<font face="%s" point-size="10">%s</font>' % (face, ''.join(
-        '<font color="%s">%s</font>' % (c, q(x)) for x, c in tumbler_parts(t)))
+        '<font color="%s">%s</font>' % (c, styled_label(x, i))
+        for x, c, i in tumbler_parts(t)))
 
 
 
@@ -668,7 +690,8 @@ def line_figure(body, lineno0):
                 fail(lineno0 + k, 'bracket items out of range')
             colour = (field_colour(m.group(4)) if m.group(4) else
                       LINE_COLOURS[(row - 1) % len(LINE_COLOURS)])
-            brackets.append((a - 1, b - 1, row, m.group(5), colour))
+            italic = field_italic(m.group(4)) if m.group(4) else False
+            brackets.append((a - 1, b - 1, row, m.group(5), (colour, italic)))
         else:
             fail(lineno0 + k, 'expected items:, bracket or caption:')
     xs, x = [], 20.0
@@ -717,7 +740,7 @@ def line_figure(body, lineno0):
         seg(x, -4, x, 4)
         pt(x, 14, ', style="", shape=plaintext, label=<%s>'
            % tumbler_label(label, bold))
-    for a, b, row, label, colour in brackets:
+    for a, b, row, label, (colour, italic) in brackets:
         x1 = xs[a] - 3
         x2 = xs[b + 1] - 6 if b + 1 < len(xs) else xend - 4
         y = -(row * 30)
@@ -726,8 +749,8 @@ def line_figure(body, lineno0):
         seg(x1, y, x1, y + 7, style)
         seg(x2, y, x2, y + 7, style)
         pt((x1 + x2) / 2, y - 10, ', style="", shape=plaintext, '
-           'fontname="Helvetica", fontsize=10, fontcolor="%s", label="%s"'
-           % (colour, q(label)))
+           'fontname="Helvetica", fontsize=10, fontcolor="%s", label=<%s>'
+           % (colour, styled_label(label, italic)))
     out.append('}')
     return figure(render_dot('\n'.join(out), args=['-n2']), cap)
 
@@ -778,6 +801,7 @@ def tumbler_figure(body, lineno0):
     field, first, spans = 0, True, []
     for k, d in enumerate(digits):
         x0, x1 = xs[k]
+        italic = False
         if d == '0':
             colour = '#000000'
             field += 1
@@ -785,14 +809,16 @@ def tumbler_figure(body, lineno0):
         else:
             name = FIELDS[min(field, 3)]
             colour = field_colour(name if first else name + '.sub')
+            italic = field_italic(name)
             if first:
                 spans.append([name, k, k])
             else:
                 spans[-1][2] = k
             first = False
         pt((x0 + x1) / 2, 0, ', style="", shape=plaintext, fontname="Menlo",'
-           ' fontsize=18, fontcolor="%s", label="%s"' % (colour, d))
-    def bracket(a, b, y, colour, label, drop=0):
+           ' fontsize=18, fontcolor="%s", label=<%s>'
+           % (colour, styled_label(d, italic)))
+    def bracket(a, b, y, colour, label, drop=0, italic=False):
         x1, x2 = xs[a][0] - 2, xs[b][1] + 2
         style = 'color="%s", penwidth=1.5' % colour
         seg(x1, y, x2, y, style)
@@ -802,17 +828,18 @@ def tumbler_figure(body, lineno0):
             seg((x1 + x2) / 2, y, (x1 + x2) / 2, y - drop, 'color="%s", '
                 'penwidth=0.6, style=dotted' % colour)
         pt((x1 + x2) / 2, y - 11 - drop, ', style="", shape=plaintext, '
-           'fontname="Helvetica", fontsize=11, fontcolor="%s", label="%s"'
-           % (colour, q(label)))
+           'fontname="Helvetica", fontsize=11, fontcolor="%s", label=<%s>'
+           % (colour, styled_label(label, italic)))
     for name, a, b in spans:
-        bracket(a, b, -20, field_colour(name), name)
+        bracket(a, b, -20, field_colour(name), name,
+                italic=field_italic(name))
     for k, (a, b, label) in enumerate(subs):
         name = None
         for nm, sa, sb in spans:
             if sa <= a <= sb:
                 name = nm
         bracket(a, b, -52, field_colour((name or 'node') + '.sub'), label,
-                drop=18 * (k % 2))
+                drop=18 * (k % 2), italic=field_italic(name or 'node'))
     out.append('}')
     return figure(render_dot('\n'.join(out), args=['-n2']), cap)
 
