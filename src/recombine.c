@@ -131,6 +131,13 @@ void recombinend(typecuc *father) {
        merge, so that the pairs cost O(n^2) comparisons rather than O(n^3)
        packed sizes.  A pair of unmodified brothers is skipped: they are as
        they were when they were last looked at (TODO 36a). */
+    /* REVIEW(c17): "unmodified" stood for "not changed by this request"
+       while every changing request ended with a checkpoint.  With the
+       request log (TODO 4) crums stay modified until the next checkpoint,
+       up to log.checkpoint_requests requests later, so every request
+       recurses into and sizes (sonsbytes()) all the nodes changed since
+       then, not only its own path: the work per edit grows through the
+       interval (as in recombinepm()). */
     if (!(bytes = malloc((size_t)(n > 0 ? n : 1) * sizeof(*bytes))))
         gerror("recombinend: out of memory\n");
     for (i = 0; i < n; i++)
@@ -177,6 +184,14 @@ static int comparevdsps(const void *a, const void *b) {
    long benchmark at 1 KB, 12 at 4 KB.  The price: a POOM's crums are
    grouped by V only, so a lookup by I may visit more of them.  As in
    recombinend(), a pair of unmodified brothers is skipped. */
+/* REVIEW(c17): as in recombinend(), "unmodified" no longer means "not
+   changed by this request": crums stay modified from one checkpoint to the
+   next (the request log, TODO 4), so each insert re-examines every POOM
+   node changed since the last checkpoint.  Measured 2026-12-29 (the long
+   benchmark, 8,000 inserts into one document, no syncs): an insert took
+   139 us with a checkpoint per request and 556 us with one every 1,000
+   requests, and the cost grows with log.checkpoint_requests.  A per-request
+   mark set by ivemodified() would restore the old cost. */
 void recombinepm(typecuc *father) {
     typecorecrum **sons, *ptr;
     INT *bytes;
