@@ -1,0 +1,241 @@
+# Installing Udanax Green
+
+How to build the backend on a new machine, test it, and run a local
+server.  Linux and macOS are supported; Windows is not.  There is no
+configure step: the Makefile knows both systems.
+
+## 1. Prerequisites
+
+You need GNU Make, a C17 compiler (clang or gcc), libedit (line editing
+for `xufe`, the interactive client) and Perl (the smoke tests use it for
+time limits and test data).  Python 3 is optional: it
+is used to check that `docs/operations.md` is up to date (skipped
+without it) and by the tools in `tools/`.  Docker is optional, for the
+cross-platform checks only (section 3).
+
+**macOS.**  The Xcode Command Line Tools have everything (clang, GNU
+Make, libedit, Perl, Python 3):
+
+    xcode-select --install
+
+**Debian, Ubuntu:**
+
+    sudo apt-get install gcc libc6-dev libedit-dev make perl
+    sudo apt-get install python3                 # optional
+
+**Fedora, RHEL:**
+
+    sudo dnf install gcc glibc-devel libedit-devel make perl-interpreter diffutils
+    sudo dnf install python3                     # optional
+
+The Makefile uses clang unless told otherwise.  With gcc, set `CC` for
+every `make` below -- `make CC=gcc ...` -- or once in your shell:
+
+    export CC=gcc
+
+(or install clang as well: `clang` on both).
+
+Then get the sources:
+
+    git clone <repository URL> xanadu-green
+    cd xanadu-green
+
+## 2. Build
+
+    make
+
+This builds four programs in `build/w64-anative/`:
+
+| Program | What it is |
+|---|---|
+| `backend` | the backend for one client, speaking FEBE on stdin and stdout |
+| `backenddaemon` | the multi-user server: FEBE over TCP |
+| `xufe` | an interactive client of the protocol: starts `backend`, or connects to `backenddaemon` |
+| `xumain` | an interactive front end for a terminal that runs the engine itself (prompts for each request) |
+
+The default build has all its debugging output and consistency checks
+on (`backenderror` gets a running commentary, and some checks are
+expensive).  For a server you can build without them:
+
+    make DEBUG=none CHECK=none        # into build/w64-anative-dnone-cnone/
+
+Each configuration builds into its own directory under `build/`, so
+both can be kept.  `README.md` lists the other options (`WORD_BITS=32`
+for the small build, `PLACES`, `BLOCKSIZE`); those that change the store
+format (`PLACES`, `BLOCKSIZE`, `WORD_BITS`) must stay the same for the
+life of a store.  There is no `make install`: run the programs from
+the build directory, or copy them where you like.
+
+## 3. Test
+
+    make check
+
+builds everything and runs the smoke, unit and protocol tests (about
+15 seconds on a recent laptop).  It ends with a line such as
+
+    RESULT (build/w64-anative): PASS -- every test passed, no bugs detected
+
+Known, unfixed bugs are listed in `docs/KNOWN_BUGS.md`; those that a test
+can show are tests marked `xfail`, and while any are present plain `make
+check` fails, saying whether every failure was an expected one.  `make
+check KNOWN_BUGS_OK=1` accepts those and fails only on something
+unexpected.
+
+With Docker you can also run the tests with gcc on Linux, and on other
+architectures (emulated, so slow):
+
+    make check-linux                   # native architecture, gcc
+    make check32                       # 32-bit addresses (i386)
+    make check-be                      # big-endian (s390x)
+
+## 4. A local server
+
+### 4.1 The store
+
+A store is three things in one directory: `enf.enf` (the enfilades),
+`enf.seg/` (the content, in segment files) and `enf.log` (the request
+log).  Every program uses the store in its **current directory**, and
+makes a new one there if there is no `enf.enf`.  It also writes its
+messages to `backenderror` there.  So make a directory for the store
+and run the programs from it:
+
+    mkdir ~/xanadu-store
+    cd ~/xanadu-store
+
+Only one process at a time can have a store open: a second one exits
+with a message.
+
+### 4.2 The server's node address (not yet available)
+
+Every address in the store begins with the server's node: a new store
+makes the account `1.1.0.1` under node `1.1`, and its documents are
+`1.1.0.1.0.1`, `1.1.0.1.0.2`, and so on.  The node will be chosen once,
+when a store is created, and recorded in it, so that different servers
+make different addresses (`docs/TODO.md` item 65).  Until then every
+store uses node `1.1` and nothing needs to be set.
+
+### 4.3 Settings
+
+The programs have built-in defaults.  A file `xanadu.toml` in the store
+directory (or the file given with `-c FILE`) changes some, and
+`-o KEY=VALUE` options change them again.  To see every setting, its
+value and what it does:
+
+    backend -o help
+
+A small settings file for a server:
+
+    # ~/xanadu-store/xanadu.toml
+    [daemon]
+    port = 55146                # the TCP port (this is the default)
+
+    [import]
+    directory = "import"        # files IMPORT and IMPORTDOCUMENT may take
+
+    [memory]
+    crum_budget = 128_000_000   # bytes of tree nodes kept in memory
+
+A relative `import.directory` is relative to the store directory.  An
+unknown setting or a bad value stops the program with a message.
+
+### 4.4 Start the server
+
+From the store directory (`B` here is the build directory, e.g.
+`~/xanadu-green/build/w64-anative`):
+
+    $B/backenddaemon                    # listens on all interfaces, port 55146
+    $B/backenddaemon -o daemon.port=56000
+    $B/backenddaemon -l transcript.txt  # also log the protocol traffic
+
+It runs in the foreground; its messages go to `backenderror`.  **Anyone
+who can reach the port can use any account**: there is no
+authentication yet, so on a machine others can reach, keep the port
+behind a firewall (`docs/TODO.md` items 53 and 54).
+
+To try it, connect with `xufe`, from another terminal:
+
+    $ $B/xufe -p 55146
+    xufe: connected to 127.0.0.1:55146, protocol 2; logging in as 1.1.0.1
+    1.1.0.1> new
+      1.1.0.1.0.1
+    1.1.0.1> open $ write
+      1.1.0.1.0.1
+    1.1.0.1> ins +.0.1 1.1 "hello world"
+      ok
+    1.1.0.1> rv +.0.1:1.1+0.11
+      1 item
+        text "hello world"
+
+(on a store that already has documents, `new` gives the next address,
+and `$` stands for the last address replied).  `xufe` also shows each
+request and reply as framed on the wire, unless started with `-q`;
+`help` lists the requests, and `docs/xufe.md` describes it.  Run in a
+store directory without `-p`, `xufe` starts a `backend` of its own there
+instead of connecting to the daemon.
+
+The protocol itself is plain text, so any program can talk to the
+server; with `nc`, using a shell function that frames each request as its
+length, a colon and the request:
+
+    fr() { printf '%d:%s' "${#1}" "$1"; }
+
+    { printf 'hello\n\nP2~'                          # the handshake
+      fr '34~0.1.1.0.1~'                             # log in as account 1.1.0.1
+      fr '11~'                                       # create a document
+      fr '35~0.1.1.0.1.0.1~2~1~'                     # open it for writing
+      fr '0~0.1.1.0.1.0.1~0.1.1~1~t11~hello world'   # insert text at 1.1
+      fr '5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.11~'         # retrieve 11 bytes from 1.1
+      fr '16~'                                       # quit
+    } | nc localhost 55146
+
+The protocol is described in `docs/protocol.md`, and every request, with
+an example, in `docs/operations.md`.
+
+Without the daemon, `backend` serves one client on its stdin and stdout
+(the same requests, without the login), and `xumain` prompts for
+requests on a terminal (`?` lists them).
+
+### 4.5 Importing files
+
+`backend -i FILE` puts a file into a new document of the account
+`1.1.0.1` and prints the document and the number of bytes:
+
+    $ $B/backend -i notes.txt
+    1.1.0.1.0.2 18
+
+It needs the store to itself, so stop the server first.  While the
+server runs, clients import with the requests IMPORT and IMPORTDOCUMENT,
+which take a file by name from the import directory (`import.directory`;
+without it they are refused) -- put the files there first -- or send the
+bytes themselves over the connection with UPLOAD and UPLOADDOCUMENT
+(`docs/operations.md`).
+
+### 4.6 Stop the server
+
+Every request that has been answered is already on disk (in the request
+log, which the next start replays), so stopping the server loses
+nothing that a client was told had been done.
+
+* Ctrl-C (SIGINT) stops it cleanly: it accepts no new connections,
+  finishes the requests in progress, checkpoints and exits.
+* A second Ctrl-C, or `kill PID` (SIGTERM), stops it at once (between
+  requests), also with a checkpoint.
+* `kill -HUP PID` makes it checkpoint and carry on.
+
+A server that stopped without a checkpoint (a crash, SIGKILL, a power
+cut) loses nothing either: the next program started on the store
+replays the request log, and says so (`enf.log: 2 requests replayed`).
+It can listen on its port again at once.
+
+### 4.7 Backups
+
+There is no backup tool yet (`docs/TODO.md` item 48).  Stop the server,
+then copy `enf.enf`, `enf.seg/` and `enf.log` together:
+
+    cp -Rp ~/xanadu-store ~/xanadu-store.backup
+
+A copy taken while a server is running may be inconsistent.  To restore,
+put the three back in a directory and start the server there.  A store
+can be moved between machines, including between big- and little-endian
+ones, but only between builds with the same `WORD_BITS`, `PLACES` and
+`BLOCKSIZE` (a store made by another build is refused).

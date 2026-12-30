@@ -15,7 +15,8 @@ compatibility with the original behaviour needs to be preserved.
 ## Building
 
 Requires GNU Make, a C17 compiler (clang or gcc) and, for `xufe`, libedit
-(part of macOS; `libedit-dev` on Debian and Ubuntu).
+(part of macOS; `libedit-dev` on Debian and Ubuntu).  `INSTALL.md` takes
+a new machine from the prerequisites to a running local server.
 
     make                 # build all programs (64-bit INT and digits, native pointers)
     make check           # build, then run the smoke, unit and protocol tests
