@@ -313,7 +313,8 @@ a full disk (`docs/storage.md` 2.1).
                        (run by `make check`; docs/xufe.md)
     .clang-format      formatting rules (`make format`)
     tools/             known_bugs.py (`make known-bugs`), operations.py
-                       (`make operations`), comments-only.sh
+                       (`make operations`), tutorial.py (`make tutorial`),
+                       comments-only.sh
                        (proof of comment-only commits), testgen/ (generators
                        of three engine-test data files)
     docs/              what exists: tumblers.md (tumbler model),
@@ -325,6 +326,9 @@ a full disk (`docs/storage.md` 2.1).
                        (generated), TODO.md
                        (planned work), PLAN.md (the order), NOTES.md
                        (observations, open questions)
+    docs/tutorial/     a tutorial on enfilades and tumblers, independent of
+                       the code: src/*.md, built into *.html (committed)
+                       by `make tutorial` (needs Graphviz)
     docs/design/       designs for work not yet built (protocol 2: group
                        commit, the daemon; large data)
     docs/history/      how it got here: superseded designs, decisions,
