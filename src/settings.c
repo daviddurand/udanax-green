@@ -23,6 +23,8 @@ size_t crumbudget = 128000000; /* docs/storage.md 2.11 */
 long long crummaxbytes = 0;
 int crumlowwater = 98;
 int portname = PORT;
+int daemonmaxclients = 256;
+int daemonlogintimeout = 30;
 bool unsafenosync = FALSE;
 char statsfilename[STATSFILENAMEMAX];
 int testmaxsons = 0;
@@ -84,6 +86,10 @@ static const setting settings[] = {
      "a changing request longer than this many bytes is checkpointed instead of logged, so that its text is not written twice"},
     {"daemon.port", S_INT, &portname, sizeof(portname), 1, 65535,
      "TCP port backenddaemon listens on"},
+    {"daemon.max_clients", S_INT, &daemonmaxclients, sizeof(daemonmaxclients), 1, 65535,
+     "most client connections backenddaemon serves at once; one more is accepted and closed at once"},
+    {"daemon.login_timeout", S_INT, &daemonlogintimeout, sizeof(daemonlogintimeout), 0, 86400,
+     "seconds a new connection has for its handshake and login (XACCOUNT) before backenddaemon closes it (0: no limit)"},
     {"test.max_sons", S_INT, &testmaxsons, sizeof(testmaxsons), 0, 65535,
      "for tests only: a crum with more sons than this is split, as one whose sons do not fit a loaf is, so that small documents make deep trees (0: no limit; else at least 3)"},
     {"test.segment_shift", S_INT, &testsegmentshift, sizeof(testsegmentshift), 4, 40,

@@ -287,3 +287,34 @@ changes in `docs/design/protocol-2.md`.
   checkpoint and stop, SIGHUP checkpoints and carries on, SIGTSTP
   checkpoints before suspending; `backend` and xumain keep a plain task,
   connection 0, and their default signal actions.
+* **The blocking daemon** (2026-12-30, TODO 15 and 63).  The daemon's
+  main loop `select()`ed on its clients' descriptors (2 s timeout), read
+  each ready client's request and wrote its reply with blocking stdio,
+  and accepted new connections between rounds, reading each one's
+  handshake there, also blocking.  So a client that sent part of a
+  request, or connected and sent no handshake, hung every other user;
+  requests a client sent together sat in its stdio buffer while
+  `select()` saw the descriptor idle; a client that stopped reading hung
+  everyone once its socket's buffer was full; a new connection waited up
+  to the 2 s timeout for its handshake's answer while the others were
+  idle; and a signal arriving while a request was half sent waited for
+  it.  At most 25 clients (`MAX_CONNECTIONS`, before TODO 52
+  `MAX_PLAYERS`), with descriptors below `FD_SETSIZE`; `listen()` with a
+  backlog of 0.  The listening socket had no `SO_REUSEADDR`, so a daemon
+  restarted while the connections it had closed were in TIME_WAIT (after
+  a crash, or soon after a clean stop) could not bind its port.  The
+  design (then `docs/design/protocol-2.md` section 5): one thread,
+  `poll()` over the listening socket, the signal pipe and the
+  connections, all non-blocking; per connection an input buffer (a
+  request runs only once its whole frame has arrived) and an output
+  buffer (when a client's unread replies pass a limit, its requests wait);
+  requests round-robin; the login a connection state with a timeout, as a
+  half-sent request; `daemon.max_clients` for `MAX_CONNECTIONS`.  Decided
+  with the user while building it: a login timeout
+  (`daemon.login_timeout`, 30 s) but none for a half-sent request, which
+  holds up only its own client; `daemon.max_clients` 256; a fixed 1 MiB
+  limit of unwritten replies; a request buffer over 1 MiB freed after its
+  request; SIGINT a clean stop that lets the requests in progress finish
+  (a second SIGINT, or SIGTERM, stops at once, dropping requests partly
+  sent) -- under TODO 52 SIGINT and SIGTERM had both stopped at once
+  between requests, a half-sent request being read to its end first.

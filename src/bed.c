@@ -12,10 +12,11 @@
 
 #include <stdio.h>
 #include <signal.h>
-#include <sys/time.h> /* includes <time.h>*/
 #include <time.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <poll.h>
+#include <sys/resource.h>
 #include "xanadu.h"
 #include "settings.h"
 #include "requests.h"
@@ -23,28 +24,23 @@
 #include "reqlog.h"
 #include <errno.h>
 #include <string.h>
-#include <setjmp.h> /* an easy way to deal with unexpected EOF on frontend input */
-
-static jmp_buf frontendeof;
-jmp_buf *frontendeofjmp = NULL;
 
 bool isxumain = FALSE;
-static char outputbuffer[BUFSIZ];
-static char inputbuffer[BUFSIZ];
-static struct timeval timeout;
 
 /*
  * Signals.  A handler only records the signal and writes a byte to the
- * signal pipe, whose read end is in every select() the loop waits in, so
- * the loop wakes and acts on it between requests (handlesignals()):
- * SIGINT and SIGTERM stop the daemon cleanly, SIGHUP checkpoints, SIGTSTP
- * checkpoints and then suspends it.  The handlers are installed with
- * SA_RESTART, so a signal does not interrupt the reading of a request.
+ * signal pipe, which is in the loop's poll(), so the loop wakes and acts on
+ * it between requests (handlesignals()): SIGINT starts a clean stop (the
+ * requests in progress finish, then the daemon stops), a second SIGINT or
+ * SIGTERM stops it at once (between requests), SIGHUP checkpoints, SIGTSTP
+ * checkpoints and then suspends it.
  */
-static volatile sig_atomic_t stopsignal = 0; /* SIGINT or SIGTERM, or 0 */
+static volatile sig_atomic_t intsignals = 0; /* SIGINTs received, up to 2 */
+static volatile sig_atomic_t termsignal = 0;
 static volatile sig_atomic_t hupsignal = 0;
 static volatile sig_atomic_t tstpsignal = 0;
 static int signalpipe[2] = {-1, -1}; /* read end, write end; both non-blocking */
+static bool draining = FALSE;        /* a clean stop is under way (SIGINT) */
 
 static void usage(const char *progname) {
     fprintf(stderr,
@@ -57,8 +53,6 @@ static void usage(const char *progname) {
             progname);
     exit(2);
 }
-
-static void serve(typeconnection *c);
 
 /* Fixed (TODO 52): the handlers did the work themselves.  SIGINT's called
    stdio, closediskfile() and exit() (not async-signal-safe: a signal in the
@@ -76,8 +70,10 @@ static void onsignal(int sig) {
         hupsignal = 1;
     else if (sig == SIGTSTP)
         tstpsignal = 1;
+    else if (sig == SIGINT)
+        intsignals = intsignals < 2 ? intsignals + 1 : 2;
     else
-        stopsignal = sig;
+        termsignal = 1;
     n = write(signalpipe[1], "", 1); /* if the pipe is full, a wake is pending */
     (void)n;
     errno = savederrno;
@@ -110,12 +106,23 @@ static void opensignalpipe(void) {
         perror("pipe");
         exit(1);
     }
-    if (signalpipe[0] >= FD_SETSIZE) {
-        fprintf(stderr, "signal pipe descriptor %d too large for select()\n", signalpipe[0]);
-        exit(1);
-    }
     setnonblocking(signalpipe[0]);
     setnonblocking(signalpipe[1]);
+}
+
+/* Stop: checkpoint, give each connection's written replies one chance to
+   go out (without waiting), close every connection, close enf.enf. */
+_Noreturn static void stopnow(void) {
+    int i;
+
+    reqlogcheckpointnow();
+    for (i = 0; i < nconnections; i++)
+        connwrite(connections[i]);
+    dropallconnections(); /* their clients see the end of the stream */
+    closelistener();
+    closediskfile();
+    fprintf(stderr, "stopped\n");
+    exit(0);
 }
 
 /*
@@ -125,17 +132,19 @@ static void opensignalpipe(void) {
  */
 static void handlesignals(void) {
     char buf[64];
-    int sig;
 
     while (read(signalpipe[0], buf, sizeof(buf)) > 0)
-        ; /* drained first: a signal from here on wakes the next select() */
-    if ((sig = stopsignal) != 0) {
-        fprintf(stderr, "signal %d: checkpointing and stopping\n", sig);
-        reqlogcheckpointnow();
-        dropallconnections(); /* their clients see the end of the stream */
-        closediskfile();
-        fprintf(stderr, "stopped\n");
-        exit(0);
+        ; /* drained first: a signal from here on wakes the next poll() */
+    if (termsignal || intsignals >= 2) {
+        fprintf(stderr, "%s: checkpointing and stopping now\n",
+                termsignal ? "SIGTERM" : "SIGINT again");
+        stopnow();
+    }
+    if (intsignals == 1 && !draining) {
+        fprintf(stderr, "SIGINT: finishing the requests in progress, then stopping\n");
+        draining = TRUE;
+        closelistener(); /* new connections are refused */
+        connsdrain();
     }
     if (hupsignal) {
         hupsignal = 0;
@@ -157,14 +166,101 @@ static void handlesignals(void) {
     }
 }
 
-int main(int argc, char *argv[]) {
-    fd_set inputfds2;
-    int i;
+/* Room for daemon.max_clients connections and the daemon's own files: the
+   soft limit on descriptors raised as far as the hard one allows. */
+static void raisefdlimit(void) {
+    struct rlimit rl;
+    rlim_t want = (rlim_t)daemonmaxclients + 64;
+
+    if (getrlimit(RLIMIT_NOFILE, &rl) < 0 || rl.rlim_cur >= want)
+        return;
+    rl.rlim_cur = rl.rlim_max == RLIM_INFINITY || rl.rlim_max > want ? want : rl.rlim_max;
+    if (setrlimit(RLIMIT_NOFILE, &rl) < 0)
+        perror("setrlimit(RLIMIT_NOFILE)");
+}
+
+/* Run the connection's next request, whose frame is whole in its task
+   (connparse()); the reply goes to its output. */
+static void serve(typeconnection *c) {
+    typetask *taskptr = &c->task;
+    typerequest request;
+    char *reply = NULL;
+    size_t replylen = 0;
+
+    if (febelog && febelog != nulllog) {
+        fprintf(febelog, "\nfe (connection %" PRIu32 "):\n%" XU_PRId ":", taskptr->connection,
+                taskptr->framelen);
+        fwrite(taskptr->reqbuf, 1, (size_t)taskptr->framelen, febelog);
+    }
+    if ((taskptr->outp = open_memstream(&reply, &replylen)) == NULL)
+        gerror("open_memstream for a reply\n");
+    request = dorequest(taskptr);
+    /* Fixed (TODO 15): the reply was written with blocking stdio, so a
+       client that stopped reading its replies hung the whole daemon, for
+       every user, once its socket's send buffer was full.  It goes to the
+       connection's output, written as the socket takes it (connwrite()),
+       and the client's next requests wait while more than CONNOUTLIMIT of
+       it is unwritten (connrunnable()). */
+    if (fclose(taskptr->outp) != 0)
+        gerror("closing a reply's memory stream\n");
+    taskptr->outp = NULL;
+    connoutput(c, reply, replylen);
+    free(reply);
+    if (request == QUIT || c->lastrequest) {
+        c->wantsout = TRUE;
+    }
+    else if (taskptr->loginrequired) {
+        /* The login (the connection's first request, XACCOUNT) was
+           refused, and its failure reply sent: close the connection. */
+        fprintf(stderr, "login refused for connection %" PRIu32 ": dropping it\n",
+                taskptr->connection);
+        c->wantsout = TRUE;
+    }
+    tfree(taskptr);
+    if (taskptr->reqcap > (INT)CONNREQKEEP) { /* after a large request: give it back */
+        free(taskptr->reqbuf);
+        taskptr->reqbuf = NULL;
+        taskptr->reqcap = 0;
+    }
+    connparse(c); /* the next request, if it has come */
+}
+
+/*
+ * One round: run one request of each connection that has a whole one
+ * ready (and is reading its replies), the connections taken in turn from
+ * a starting point that moves on each round.  Returns whether any ran.
+ */
+static bool runround(void) {
+    static int start = 0;
+    int i, n = nconnections;
+    bool ran = FALSE;
     typeconnection *c;
-    int opt, noverrides = 0;
+
+    if (n == 0)
+        return FALSE;
+    start %= n;
+    for (i = 0; i < n; i++) {
+        c = connections[(start + i) % n];
+        if (!connrunnable(c))
+            continue;
+        serve(c);
+        ntaskorcommand++;
+        ran = TRUE;
+        if (termsignal || intsignals >= 2)
+            break; /* (stopping now: handlesignals()) */
+    }
+    start++;
+    return ran;
+}
+
+int main(int argc, char *argv[]) {
+    int opt, noverrides = 0, i, nfds, timeout;
+    long ms;
     FILE *transcript = NULL;
     const char *settingsfile = NULL;
     char *overrides[64];
+    struct pollfd *fds;
+    time_t now;
 
     /* Parsed before stderr is redirected, so usage errors reach the user. */
     while ((opt = getopt(argc, argv, "c:o:l:")) != -1) {
@@ -196,7 +292,7 @@ int main(int argc, char *argv[]) {
     /* Fixed: SIGPIPE -> crash() exited the whole daemon, so any one client
        disconnecting while the backend was writing to it killed every session
        without saving the enfilades.  SIGPIPE is now ignored: the failed write
-       shows up as an output error (EPIPE) and serve() drops that client. */
+       shows up as an output error (EPIPE) and connwrite() drops that client. */
     signal(SIGPIPE, SIG_IGN);
     signal(SIGXCPU, SIG_IGN);
     opensignalpipe();
@@ -204,8 +300,7 @@ int main(int argc, char *argv[]) {
     catchsignal(SIGTERM);
     catchsignal(SIGHUP);
     catchsignal(SIGTSTP);
-    timeout.tv_sec = 2; /* wait 2 seconds on a select,
-     then look for a new user*/
+    raisefdlimit();
 
     /* Fixed: the daemon wrote an edit log, ln<month>.<day>.<hour>:<minute>,
        opened with an unchecked fopen(): in an unwritable directory it was
@@ -217,166 +312,91 @@ int main(int argc, char *argv[]) {
     if (transcript)
         febelog = transcript;
 
-    setbuf(stdin, inputbuffer);
-    setbuf(stdout, outputbuffer);
     debug = 0;
     init(1);
     errno = 0;
     initmagicktricks();
     openlistener();
+    if ((fds = malloc(((size_t)daemonmaxclients + 2) * sizeof(*fds))) == NULL)
+        gerror("no memory for the poll set\n");
 
+    /*
+     * The loop (docs/protocol.md section 2): one poll() over the signal
+     * pipe, the listening socket and the connections; then new connections
+     * are accepted, what has arrived is read and parsed, a round of
+     * requests is run and the replies are written -- none of it blocking.
+     */
     for (;;) {
         handlesignals();
-        if (nconnections < 1) {
-            /* No client: checkpoint the logged requests (reqlog.c) before
-               waiting for one (or a signal). */
-            reqlogcheckpointnow();
-            acceptconnections(TRUE, signalpipe[0]);
-            continue;
-        }
-        /* Fixed: an INT was used as an fd_set bitmask; see socketbe.c. */
-        inputfds2 = inputfds;
-        FD_SET(signalpipe[0], &inputfds2);
-        /* Fixed: 'timeout' was set once, but Linux select() overwrites it with
-           the time remaining, so after the first timeout the loop busy-spun. */
-        timeout.tv_sec = 2;
-        timeout.tv_usec = 0;
-        reqlogidle(); /* checkpoint once idle for log.checkpoint_idle seconds */
-        /* REVIEW(c17): the listening socket is not in this select(): a new
-           connection is accepted only between rounds (acceptconnections()),
-           so while the connected clients are idle it waits up to the 2 s
-           timeout before its handshake is answered -- every connection
-           after the first starts up to 2 s late. */
-        /* REVIEW(c17): readiness is tested on the raw fd, but requests are
-           read through stdio (the connection's task.inp).  If a client
-           pipelines several requests, they all land in the FILE buffer,
-           select() reports the fd idle, and the remaining requests stall
-           until more bytes arrive. */
-        if (select(max(nfds, signalpipe[0]) + 1, &inputfds2, 0, 0, &timeout) < 0) {
-            if (errno == EINTR) {
-                continue;
-            }
-            perror("select");
-            gerror("select in main");
-        }
-        else {
-            for (i = 0; i <= nfds; i++) {
-                /* Fixed: this tested (1 << i) & inputfds2, undefined for
-                   i >= 31, and fdtoplayer had only 32 entries, so fds >= 32
-                   (easily reached with 25 players plus log/disk files)
-                   indexed out of bounds.  nfds < FD_SETSIZE (socketbe.c). */
-                if (FD_ISSET(i, &inputfds2) && (c = fdconnection(i)) != NULL) {
-                    /* Fixed (TODO 52): the connection's streams, account,
-                       base and login were copied into the one task shared
-                       by all connections before each request, and XACCOUNT
-                       and BASE wrote them back into the player's slot.
-                       Each connection has a task of its own. */
-                    /* REVIEW(c17): serve() reads the whole request with
-                       blocking stdio; a client that sends a partial request
-                       (or stalls mid-insert) hangs the server for all users. */
-                    serve(c);
-                    ntaskorcommand++;
-                    handlesignals();
-                }
-            }
-        }
-
+        now = time(NULL);
+        ms = connsexpire(now);
         dropleaving();
-        acceptconnections(FALSE, -1);
-    }
-}
+        if (draining && nconnections == 0) {
+            fprintf(stderr, "the requests in progress are done\n");
+            stopnow();
+        }
+        if (nconnections == 0)
+            reqlogcheckpointnow(); /* no client: checkpoint the logged requests */
+        else
+            reqlogidle(); /* once idle for log.checkpoint_idle seconds */
 
-/* Run the connection's next request. */
-static void serve(typeconnection *c) {
-    typetask *taskptr = &c->task;
-    typerequest request;
+        nfds = 0;
+        fds[nfds].fd = signalpipe[0];
+        fds[nfds++].events = POLLIN;
+        fds[nfds].fd = draining ? -1 : listenerpollfd(now);
+        fds[nfds++].events = POLLIN;
+        timeout = -1;
+        for (i = 0; i < nconnections; i++) {
+            fds[nfds].fd = connections[i]->fd;
+            fds[nfds++].events = connpollevents(connections[i]);
+            if (connrunnable(connections[i]))
+                timeout = 0; /* a request is waiting already */
+        }
+        if (timeout < 0) {
+            long idle = reqlogidlems();
 
-    if (febelog && febelog != nulllog)
-        fprintf(febelog, "\nfe (connection %" PRIu32 "):\n", taskptr->connection);
-    if (setjmp(frontendeof)) {
-        frontendeofjmp = NULL;
-        xu_resetrequest(); /* the longjmp may have left a request */
-        /* The client went away while its request was being read (EOF, a
-           framing error): nothing has been changed yet.  An output error
-           does not jump here (xuputc()), so no request is ever left
-           half-done with its change in memory and not checkpointed. */
-        if (xu_requestchanged())
-            gerror("front end gone in the middle of a change\n");
-        dobertexit(taskptr->connection);
-        c->wantsout = TRUE;
-    }
-    else {
-        frontendeofjmp = &frontendeof;
-        request = dorequest(taskptr);
-        /* REVIEW(c17): the reply is written with blocking stdio (here, and
-           whenever the BUFSIZ buffer fills as dorequest() writes it): a
-           client that stops reading its replies hangs the whole daemon, for
-           every user, once its socket's send buffer is full. */
-        sendresultoutput(taskptr);
-        if (request == QUIT) {
-            c->wantsout = TRUE;
+            if (idle >= 0 && (ms < 0 || idle < ms))
+                ms = idle;
+            if (fds[1].fd < 0 && !draining && (ms < 0 || ms > 1000))
+                ms = 1000; /* accepting again after running out of descriptors */
+            timeout = ms < 0 ? -1 : ms > INT_MAX ? INT_MAX : (int)ms;
         }
-        else if (taskptr->loginrequired) {
-            /* The login (the connection's first request, XACCOUNT) was
-               refused, and its failure reply sent: close the connection. */
-            fprintf(stderr, "login refused for connection %" PRIu32 ": dropping it\n",
-                    taskptr->connection);
-            c->wantsout = TRUE;
+        /* Fixed (TODO 15): the main loop select()ed on the clients'
+           descriptors only, with a 2 s timeout, and accepted new
+           connections between rounds, so a client connecting while the
+           others were idle waited up to 2 s for its handshake's answer.
+           The listening socket is in the poll() set. */
+        if (poll(fds, (nfds_t)nfds, timeout) < 0) {
+            if (errno == EINTR)
+                continue; /* (a signal: handlesignals()) */
+            perror("poll");
+            gerror("poll in main");
         }
-        else if (ferror(taskptr->outp)) {
-            /* The client is gone (e.g. EPIPE): drop just this one. */
-            fprintf(stderr, "output error for connection %" PRIu32 ": dropping it\n",
-                    taskptr->connection);
-            dobertexit(taskptr->connection);
-            c->wantsout = TRUE;
+        if (fds[1].fd >= 0 && (fds[1].revents & POLLIN))
+            acceptconnections();
+        /* Fixed (TODO 15): requests were read with blocking stdio, so a
+           client that sent part of a request (or stalled in the middle of
+           an insert) hung the server for every user; and readiness was
+           tested on the descriptor while requests were read through stdio,
+           so requests a client sent together sat in the FILE buffer, the
+           descriptor idle, until more bytes came.  What arrives is read
+           into the connection's buffer and parsed as it comes; a request
+           runs only once its whole frame is there, and the requests after
+           it wait in the buffer, not in a FILE (connread(), connparse()). */
+        for (i = 2; i < nfds; i++) {
+            if (fds[i].revents & (POLLIN | POLLHUP | POLLERR))
+                connread(connections[i - 2]); /* (accepted ones come after nfds) */
         }
-        frontendeofjmp = NULL;
+        (void)runround();
+        for (i = 0; i < nconnections; i++)
+            connwrite(connections[i]);
     }
-    tfree(taskptr);
-}
-
-bool establishprotocol(FILE *inp, FILE *outp) {
-    metachar ch;
-
-    /* This is the metaprotocol for the time being */
-    /* Fixed: there was no EOF check, so a client that connected and closed
-       before sending a newline made this loop spin forever (getc kept
-       returning EOF), hanging the whole daemon and flooding backenderror
-       with '.'.  EOF now fails the handshake. */
-    while ((ch = getc(inp)) != '\n') {
-        if (ch == EOF)
-            return FALSE;
-        putc((ch > ' ' ? ch : '.'), stderr);
-    }
-    while ((ch = getc(inp)) == '\n')
-        putc(ch, stderr);
-    /* Protocol 2 (see be.c's establishprotocol()). */
-    if (ch == 'P' && getc(inp) == '2' && getc(inp) == '~') {
-        if (!feof(inp)) { /* Don't send to a dead pipe */
-            xuputstring("\nP2~", outp);
-            fflush(outp);
-            return TRUE;
-        }
-    }
-    else {
-        if (!feof(inp)) { /* Don't send to a dead pipe */
-            xuputstring("\nP?~", outp);
-            fflush(outp);
-        }
-    }
-    return FALSE;
 }
 
 void frontenddied(void) {
-    /* Fixed: this always longjmp()ed to frontendeof, which is only valid
-       while xanadu() is active, but pullc()/xuputc() also run from
-       new_players() (getrequest/getxaccount on a fresh connection); EOF there
-       jumped into a returned frame (or an unset jmp_buf on the first
-       connection).  Now it goes wherever frontendeofjmp points: xanadu() or
-       new_players()'s login, which each drop just that client. */
-    if (frontendeofjmp == NULL)
-        gerror("frontenddied() outside a request\n");
-    longjmp(*frontendeofjmp, 1);
+    /* The daemon reads no stream with getc() (requests come whole, from
+       connparse()), so the end of a client's input never reaches pullc(). */
+    gerror("frontenddied() in the daemon\n");
 }
 
 /* for  linker until we get this cleaned up */

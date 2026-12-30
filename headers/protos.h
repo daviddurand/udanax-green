@@ -346,6 +346,7 @@ bool getcutseq(typetask *taskptr, typecutseq *cutseqptr);
 /* get2fe.c -- FEBE front end; alternates define the same functions */
 void pushc(typetask *taskptr, int c);
 char pullc(typetask *taskptr);
+long framefeed(typetask *taskptr, const char *buf, size_t n, const char **why);
 bool gettdigit(typetask *taskptr, INT *valueptr);
 
 /* granf1.c */
@@ -613,6 +614,7 @@ void sporglset2linksetinrange(typetask *taskptr, typecuc *spanfptr, typesporglse
 /* task.c */
 void inittask(typetask *taskptr);
 void freetask(typetask *taskptr);
+void framereset(typetask *taskptr);
 void setbase(typetask *taskptr, tumbler *baseptr);
 bool resolverelative(typetask *taskptr, tumbler *tailptr, tumbler *resultptr);
 bool iaddressarg(tumbler *t);

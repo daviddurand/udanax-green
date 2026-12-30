@@ -187,9 +187,14 @@ syntax is ASCII, and a number above `XU_INT_MAX` is bad input (code 1).
 In `backenddaemon` a connection's first request after the handshake is
 its login, an XACCOUNT (`34~0.1.1.0.1~`, answered `34~`); anything else,
 or an account that is refused, gets a failure reply and the connection is
-closed.  SIGINT or SIGTERM stops the daemon cleanly between requests
-(a checkpoint, then every connection closed); SIGHUP checkpoints and
-carries on, and SIGTSTP (^Z) checkpoints before it suspends.  IMPORT (39) and IMPORTDOCUMENT (40) take a whole file, named in
+closed.  The daemon is one thread, a `poll()` loop that serves many
+clients at once (`daemon.max_clients`) without any of them holding up the
+others: a request runs once it has arrived whole, and replies are written
+as each client reads them.  SIGINT stops it cleanly (the requests in
+progress are finished, new ones refused, then a checkpoint); a second
+SIGINT, or SIGTERM, stops it at once, between requests, with a
+checkpoint; SIGHUP checkpoints and carries on, and SIGTSTP (^Z)
+checkpoints before it suspends.  IMPORT (39) and IMPORTDOCUMENT (40) take a whole file, named in
 the import directory (`import.directory`, see Configuration; without it
 they are refused), into a document open for writing or into a new one:
 the file's bytes never pass through a request, so it is not bounded by
@@ -235,6 +240,8 @@ TOML.  The file uses a subset of TOML:
 
     [daemon]
     port = 55146
+    max_clients = 256           # connections served at once
+    login_timeout = 30          # seconds for a new connection's handshake and login (0: none)
 
 An unknown setting, a value of the wrong type or out of range, or a bad
 line stops the program with a message (exit status 2).  Crums are allocated

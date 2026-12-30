@@ -153,7 +153,7 @@ static const opinfo ops[] = {
     {"pause", 1, 1, false},  {"kill", 0, 0, false},     {"restart", 0, 1, false},
     {"alive", 0, 0, false},  {"filesize", 2, 2, false}, {"errlog", 1, MAXTOK, false},
     {"signal", 1, 1, false}, {"exited", 0, 1, false},   {"suspended", 0, 0, false},
-    {"step", 1, 1, false},   {"probe", 1, 1, false},
+    {"step", 1, 1, false},   {"probe", 1, 1, false},    {"refused", 0, 0, true},
 };
 
 static const opinfo *findop(const char *name) {
@@ -823,6 +823,26 @@ static bool runstep(run *r, const step *s) {
         return connectclient(r, cl) && login(r, cl, s->nargs ? s->arg[0] : "0.1.1.0.1");
     if (!strcmp(op, "connect"))
         return connectclient(r, cl);
+    if (!strcmp(op, "refused")) {
+        /* a connection attempt to the daemon that fails (nothing listens) */
+        febeconn probe;
+
+        if (!r->daemon) {
+            failmsg(r, "refused: the daemon only");
+            return false;
+        }
+        rc = febe_connect(&probe, "127.0.0.1", r->port, r->tmo);
+        if (rc == FEBE_OK) {
+            febe_close(&probe);
+            failmsg(r, "the connection was accepted");
+            return false;
+        }
+        if (rc != FEBE_ERROR) {
+            failmsg(r, "%s", febe_strerror(rc));
+            return false;
+        }
+        return true;
+    }
     if (!strcmp(op, "pause")) {
         sleepms(parsesecs(s->arg[0]));
         return true;

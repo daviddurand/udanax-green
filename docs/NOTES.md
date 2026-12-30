@@ -199,7 +199,6 @@ is to fix each (line numbers as in `docs/KNOWN_BUGS.md` on that date):
 
 | Note | Fixed by |
 |---|---|
-| `bed.c:153`, `bed.c:179`, `bed.c:226`, `socketbe.c:141` (blocking I/O) | TODO 15 |
 | `socketbe.c:276` (all interfaces, trusted account) | narrowed by TODO 53; closed by TODO 54 (not scheduled) |
 
 Not in any step: the xumain-only note `xumain.c:94`

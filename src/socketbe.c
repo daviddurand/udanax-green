@@ -13,30 +13,24 @@
 #include <unistd.h>
 #include "xanadu.h"
 #include "connection.h"
-#include "port.h"
+#include "settings.h"
 #include <errno.h>
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
-#include <sys/time.h>
-#include <netdb.h>
 #include <string.h>
 
-#define MAX_CONNECTIONS 25 /* max # concurrent connections */
-
-/* portname is a setting (daemon.port, settings.c) */
+/* portname, daemonmaxclients, daemonlogintimeout are settings (settings.c) */
 
 /* The open connections, in no particular order (dropleaving() fills a gap
-   with the last one: the pointer moves, the connection does not). */
-static typeconnection *connections[MAX_CONNECTIONS];
+   with the last one: the pointer moves, the connection does not); room for
+   daemon.max_clients. */
+typeconnection **connections;
 int nconnections = 0;
-/* Each open connection by its descriptor (< FD_SETSIZE), else NULL. */
-static typeconnection *fdtoconnection[FD_SETSIZE];
-fd_set inputfds; /* FD_ZERO()ed by openlistener() */
-int nfds = 0;
 
 static int main_socket = -1;
-static uint32_t lastid = 0; /* the id of the last connection accepted */
+static time_t acceptpaused = 0; /* out of descriptors: no accept() before this */
+static uint32_t lastid = 0;     /* the id of the last connection accepted */
 
 /* A new connection id: the next after the last, skipping 0 (backend's and
    xumain's session) and, once the count has wrapped round, any still in use
@@ -56,150 +50,306 @@ static uint32_t newconnectionid(void) {
     }
 }
 
-/* Close a connection that is being refused or has ended, and free it.  Both
-   FILEs; for a socket they share one descriptor, so the second fclose()
-   only frees its FILE.  outp first, so that any pending output is flushed. */
+static bool setnonblocking(int fd) {
+    int fl;
+
+    return (fl = fcntl(fd, F_GETFL)) >= 0 && fcntl(fd, F_SETFL, fl | O_NONBLOCK) >= 0;
+}
+
+/* Close a connection and free it; its opens (bert) are closed. */
 static void freeconnection(typeconnection *c) {
-    if (c->task.outp)
-        fclose(c->task.outp);
-    if (c->task.inp && c->task.inp != c->task.outp)
-        fclose(c->task.inp);
+    dobertexit(c->task.connection);
+    close(c->fd);
     freetask(&c->task);
+    free(c->outbuf);
     free(c);
 }
 
-typeconnection *fdconnection(int fd) {
-    assert(fd >= 0 && fd < FD_SETSIZE);
-    return fdtoconnection[fd];
+/* Bytes of output still to be written. */
+static size_t outpending(typeconnection *c) {
+    return c->outlen - c->outpos;
 }
 
-/*
- * Accept the connections waiting on the listening socket, one at a time,
- * each with its handshake.  If block is TRUE and none is waiting, wait for
- * one -- or, if wakefd is not -1, until wakefd is readable, and then return
- * without one.
- */
-void acceptconnections(bool block, int wakefd) {
-    fd_set readfds; /* for select() call    */
-    int s;          /* temp holder for new socket   */
-    typeconnection *c;
-    struct sockaddr_in from;          /* connection acceptor */
-    socklen_t fromlen = sizeof(from); /* was INT; accept() wants socklen_t */
-    struct timeval t;                 /* don't let select() run forever */
+/* Whether a connection is between requests: logged in, nothing of a
+   request read, no request waiting. */
+static bool connidle(typeconnection *c) {
+    return c->handshake == HANDSHAKEDONE && !c->task.loginrequired && !c->task.frameready &&
+           c->task.framestate == FRAMESTART;
+}
 
-    assert(main_socket >= 0 && main_socket < FD_SETSIZE && wakefd >= -1 && wakefd < FD_SETSIZE);
-    for (;;) {
-        /* Fixed: the fd set was kept as a bitmask in an integer and passed to
-           select() as an fd_set *, which only worked for descriptors below the
-           integer's width and relied on fd_set's internal layout. */
-        FD_ZERO(&readfds);
-        FD_SET(main_socket, &readfds);
-        if (block && wakefd >= 0)
-            FD_SET(wakefd, &readfds);
-        /* 0 s: just look, unless waiting for a first client */
-        t.tv_sec = 0L;
-        t.tv_usec = 0L;
-        if (select(max(main_socket, wakefd) + 1, &readfds, 0, 0, block ? NULL : &t) == -1) {
-            if (errno != EINTR)
-                perror("select");
-            break; /* (a signal: the caller calls again) */
-        }
-        if (!FD_ISSET(main_socket, &readfds))
-            break; /* nothing waiting, or a signal (wakefd) */
-        if ((s = accept(main_socket, (struct sockaddr *)&from, &fromlen)) < 0) {
-            perror("accept");
-            break;
-        }
-        if (nconnections >= MAX_CONNECTIONS) {
-            fprintf(stderr, "TOOMANY frontends: won't log another one\n");
-            close(s);
-        }
-        else if (s >= FD_SETSIZE) {
-            /* Fixed: s was not checked, so the descriptor's map entry and the
-               fd-set bitmask (1 << s) overflowed for descriptors >= 32. */
-            fprintf(stderr, "descriptor %d too large for select(): refusing connection\n", s);
-            close(s);
-        }
-        else {
-#if DEBUG_FEBE
-            fprintf(stderr, "accepted connection from %d ", s);
-#endif
-            /* Fixed: the 'break' error paths below leaked the accepted
-               socket and the FILEs already fdopen'd for it; they now close
-               the connection (freeconnection()). */
-            if ((c = malloc(sizeof(*c))) == NULL) {
-                fprintf(stderr, "out of memory: refusing connection\n");
-                close(s);
-                break;
+/* Append to the connection's output (written by connwrite()). */
+void connoutput(typeconnection *c, const char *bytes, size_t n) {
+    if (c->outlen + n > c->outcap) {
+        size_t cap = c->outcap ? c->outcap : 4096;
+        char *p;
+
+        while (cap < c->outlen + n)
+            cap *= 2;
+        if ((p = realloc(c->outbuf, cap)) == NULL)
+            gerror("no memory for a client's replies\n");
+        c->outbuf = p;
+        c->outcap = cap;
+    }
+    memcpy(c->outbuf + c->outlen, bytes, n);
+    c->outlen += n;
+}
+
+/* Write what the socket takes of the connection's output, without
+   blocking.  A client gone (EPIPE, a reset) is dropped. */
+void connwrite(typeconnection *c) {
+    ssize_t n;
+
+    while (outpending(c) > 0 && !c->dead) {
+        n = write(c->fd, c->outbuf + c->outpos, outpending(c));
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            if (errno != EAGAIN && errno != EWOULDBLOCK) {
+                fprintf(stderr, "output error for connection %" PRIu32 ": dropping it (%s)\n",
+                        c->task.connection, strerror(errno));
+                c->dead = TRUE;
             }
-            inittask(&c->task);
-            c->fd = s;
-            c->wantsout = FALSE;
-            c->task.inp = c->task.outp = NULL;
-            if ((c->task.inp = fdopen(s, "r")) == NULL) {
-                perror("fdopen(r)");
-                close(s);
-                freeconnection(c);
-                break;
-            }
-            if ((c->task.outp = fdopen(s, "w")) == NULL) {
-                perror("fdopen(w)");
-                freeconnection(c);
-                break;
-            }
-            /* Fixed: the login was read here, before the handshake: a
-               device line (SOCKET, or the one device of -d DEVICE, which
-               the daemon then opened and talked over instead) and a
-               framed XACCOUNT request whose getrequest() result was
-               ignored, so any request was taken for the login, and which
-               got no reply.  The login is now the connection's first
-               request, an ordinary XACCOUNT answered like any other
-               (xanadu(), bed.c); the device line is gone. */
-            /* REVIEW(c17): blocking read from an unauthenticated new
-               connection inside the single-threaded server: a client that
-               connects and sends no handshake hangs every other user.
-               (Needs non-blocking input or a timeout; see bed.c.) */
-            if (!establishprotocol(c->task.inp, c->task.outp)) {
-                fprintf(stderr, "handshake failed on new connection\n");
-                freeconnection(c);
-                break;
-            }
-            /* account and base clear (inittask()) until its XACCOUNT */
-            c->task.loginrequired = TRUE;
-            c->task.connection = newconnectionid();
-            connections[nconnections++] = c;
-            fdtoconnection[s] = c; /* s < FD_SETSIZE, checked above */
-            FD_SET(s, &inputfds);
-            nfds = max(s, nfds);
+            return;
         }
-        break;
+        c->outpos += (size_t)n; /* n >= 0 */
+    }
+    c->outpos = c->outlen = 0;
+    if (c->outcap > (size_t)CONNOUTLIMIT) { /* after a large reply */
+        free(c->outbuf);
+        c->outbuf = NULL;
+        c->outcap = 0;
     }
 }
 
-/* Close the connections that want out. */
+/*
+ * The handshake (docs/protocol.md section 1), a byte at a time as it
+ * arrives: a line (echoed to stderr), any newlines, then "P2~", answered
+ * "\nP2~"; anything else is answered "\nP?~" and the connection closed.
+ */
+enum { HANDSHAKELINE, HANDSHAKENEWLINES, HANDSHAKE2, HANDSHAKETILDE };
+_Static_assert(HANDSHAKEDONE == HANDSHAKETILDE + 1, "HANDSHAKEDONE follows the handshake states");
+
+static void handshakebyte(typeconnection *c, char ch) {
+    bool ok = TRUE;
+
+    switch (c->handshake) {
+        case HANDSHAKELINE:
+            if (ch == '\n')
+                c->handshake = HANDSHAKENEWLINES;
+            else
+                putc((ch > ' ' ? ch : '.'), stderr);
+            return;
+        case HANDSHAKENEWLINES:
+            if (ch == '\n')
+                putc(ch, stderr);
+            else if (ch == 'P')
+                c->handshake = HANDSHAKE2;
+            else
+                ok = FALSE;
+            break;
+        case HANDSHAKE2:
+            ok = ch == '2';
+            c->handshake = HANDSHAKETILDE;
+            break;
+        case HANDSHAKETILDE:
+            ok = ch == '~';
+            c->handshake = HANDSHAKEDONE;
+            break;
+    }
+    if (!ok) {
+        fprintf(stderr, "handshake failed on new connection\n");
+        connoutput(c, "\nP?~", 4);
+        c->wantsout = TRUE;
+    }
+    else if (c->handshake == HANDSHAKEDONE)
+        connoutput(c, "\nP2~", 4);
+}
+
+/*
+ * Parse what has been read: the handshake, then request frames
+ * (framefeed()), up to the end of the next request -- which waits in the
+ * task until it is run (serve(), bed.c); the bytes after it wait in inbuf.
+ * At the end of the input, a handshake or a request left incomplete drops
+ * the connection (nothing has changed for it).
+ */
+void connparse(typeconnection *c) {
+    const char *why = NULL;
+    long n;
+
+    while (c->inpos < c->inlen && !c->wantsout && !c->dead && !c->task.frameready) {
+        if (c->handshake != HANDSHAKEDONE) {
+            handshakebyte(c, c->inbuf[c->inpos++]);
+            continue;
+        }
+        n = framefeed(&c->task, c->inbuf + c->inpos, c->inlen - c->inpos, &why);
+        if (n < 0) {
+            fprintf(stderr, "FEBE protocol violation from connection %" PRIu32 ": %s\n",
+                    c->task.connection, why);
+            c->dead = TRUE;
+            return;
+        }
+        c->inpos += (size_t)n; /* <= inlen - inpos */
+    }
+    if (c->inpos == c->inlen)
+        c->inpos = c->inlen = 0;
+    if (c->eof && !c->wantsout && !c->dead && c->inpos == c->inlen &&
+        (c->handshake != HANDSHAKEDONE ||
+         (!c->task.frameready && c->task.framestate != FRAMESTART))) {
+        fprintf(stderr, "EOF on connection %" PRIu32 " in the middle of a %s\n", c->task.connection,
+                c->handshake != HANDSHAKEDONE ? "handshake" : "request");
+        c->dead = TRUE;
+    }
+}
+
+/* Read what has arrived on the connection (once: the others' turn comes
+   too), and parse it. */
+void connread(typeconnection *c) {
+    ssize_t n;
+
+    if (c->eof || c->dead || c->inlen == CONNINBUF)
+        return;
+    n = read(c->fd, c->inbuf + c->inlen, CONNINBUF - c->inlen);
+    if (n < 0) {
+        if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
+            return;
+        fprintf(stderr, "input error for connection %" PRIu32 ": dropping it (%s)\n",
+                c->task.connection, strerror(errno));
+        c->dead = TRUE;
+        return;
+    }
+    if (n == 0)
+        c->eof = TRUE;
+    c->inlen += (size_t)n; /* n >= 0 */
+    connparse(c);
+}
+
+/* Whether the connection has a request to run now: whole, and its client
+   reading its replies (no more than CONNOUTLIMIT of them unwritten). */
+bool connrunnable(typeconnection *c) {
+    return c->task.frameready && !c->wantsout && !c->dead && outpending(c) < (size_t)CONNOUTLIMIT;
+}
+
+/* What to poll() the connection's socket for. */
+short connpollevents(typeconnection *c) {
+    short ev = 0;
+
+    if (!c->eof && !c->dead && !c->wantsout && c->inlen < CONNINBUF)
+        ev |= POLLIN;
+    if (outpending(c) > 0 && !c->dead)
+        ev |= POLLOUT;
+    return ev;
+}
+
+/* The daemon is stopping cleanly (SIGINT, bed.c): connections between
+   requests (or not yet logged in) are closed; one with a request in
+   progress -- partly read, or whole and waiting -- runs it, and is closed
+   once its reply is written. */
+void connsdrain(void) {
+    int i;
+    typeconnection *c;
+
+    for (i = 0; i < nconnections; i++) {
+        c = connections[i];
+        if (connidle(c) || c->handshake != HANDSHAKEDONE || c->task.loginrequired)
+            c->wantsout = TRUE;
+        else
+            c->lastrequest = TRUE;
+    }
+}
+
+/* Drop the connections whose login is overdue (daemon.login_timeout).
+   Returns the milliseconds until the next login falls due, or -1. */
+long connsexpire(time_t now) {
+    int i;
+    long ms, next = -1;
+    typeconnection *c;
+
+    if (daemonlogintimeout == 0)
+        return -1;
+    for (i = 0; i < nconnections; i++) {
+        c = connections[i];
+        if (!c->task.loginrequired || c->dead || c->wantsout)
+            continue;
+        if (now - c->accepted >= daemonlogintimeout) {
+            fprintf(stderr, "connection %" PRIu32 " not logged in after %d s: dropping it\n",
+                    c->task.connection, daemonlogintimeout);
+            c->dead = TRUE;
+            continue;
+        }
+        ms = (long)(daemonlogintimeout - (now - c->accepted)) * 1000;
+        if (next < 0 || ms < next)
+            next = ms;
+    }
+    return next;
+}
+
+/* Accept the connections waiting on the listening socket, each with its
+   handshake still to come (connparse()). */
+void acceptconnections(void) {
+    int s;
+    typeconnection *c;
+    struct sockaddr_in from;
+    socklen_t fromlen;
+
+    for (;;) {
+        fromlen = sizeof(from);
+        if ((s = accept(main_socket, (struct sockaddr *)&from, &fromlen)) < 0) {
+            if (errno == EMFILE || errno == ENFILE) {
+                /* the connection waits in the backlog meanwhile */
+                fprintf(stderr, "accept: out of descriptors: not accepting for 1 s\n");
+                acceptpaused = time(NULL) + 1;
+            }
+            else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR &&
+                     errno != ECONNABORTED)
+                perror("accept");
+            return;
+        }
+        if (nconnections >= daemonmaxclients) {
+            fprintf(stderr, "TOOMANY frontends: won't log another one\n");
+            close(s);
+            continue;
+        }
+        if (!setnonblocking(s)) {
+            perror("fcntl(O_NONBLOCK)");
+            close(s);
+            continue;
+        }
+#if DEBUG_FEBE
+        fprintf(stderr, "accepted connection from %d ", s);
+#endif
+        /* Fixed (TODO 15): the handshake was read here with blocking
+           stdio, so a client that connected and sent no handshake hung
+           every other user.  It is parsed as it arrives (connparse()). */
+        if ((c = calloc(1, sizeof(*c))) == NULL) {
+            fprintf(stderr, "out of memory: refusing connection\n");
+            close(s);
+            continue;
+        }
+        inittask(&c->task);
+        c->task.inp = c->task.outp = NULL; /* (serve() gives it an output stream) */
+        c->fd = s;
+        c->handshake = HANDSHAKELINE;
+        c->accepted = time(NULL);
+        /* account and base clear (inittask()) until its XACCOUNT */
+        c->task.loginrequired = TRUE;
+        c->task.connection = newconnectionid();
+        connections[nconnections++] = c;
+    }
+}
+
+/* Close the connections that are done: dead, or wanting out (or at the end
+   of their input) with nothing more to run or write. */
 void dropleaving(void) {
     int i;
     typeconnection *c;
 
     for (i = 0; i < nconnections; i++) {
         c = connections[i];
-        if (!c->wantsout)
+        if (!c->dead && !((c->wantsout || c->eof) && !c->task.frameready && outpending(c) == 0))
             continue;
-        FD_CLR(c->fd, &inputfds);
-        fdtoconnection[c->fd] = NULL;
-        /* Fixed: only the fd was closed; the two FILEs from fdopen() (or
-           fopen() for the devicename case, whose output fd was never
-           closed at all) were never fclose'd, leaking memory and fds on
-           every disconnect. */
         freeconnection(c);
-        /* Fixed: the last player was moved into the freed slot without
-           updating fdtoplayer[] for its descriptor, so its requests were
-           read and run as the wrong player.  Fixed (TODO 52): bert keyed a
-           player's opens by its slot index, which was not moved with it, so
-           a moved player lost its opens and the next player given its old
-           slot found them as its own.  A connection is never moved, only
-           the pointer to it, and bert keys its opens by its id
-           (task.connection), which no other open connection has. */
+        /* A connection is never moved, only the pointer to it, and bert keys
+           its opens by its id (task.connection). */
         connections[i--] = connections[--nconnections]; /* test it again */
     }
 }
@@ -210,8 +360,21 @@ void dropallconnections(void) {
     int i;
 
     for (i = 0; i < nconnections; i++)
-        connections[i]->wantsout = TRUE;
+        connections[i]->dead = TRUE;
     dropleaving();
+}
+
+/* The listening socket's descriptor for poll(), or -1 when the daemon is
+   not accepting (stopping, or out of descriptors until acceptpaused). */
+int listenerpollfd(time_t now) {
+    return now < acceptpaused ? -1 : main_socket;
+}
+
+/* Stop listening (the daemon is stopping): new connections are refused. */
+void closelistener(void) {
+    if (main_socket >= 0)
+        close(main_socket);
+    main_socket = -1;
 }
 
 void openlistener(void) /* Open the main socket. */
@@ -219,12 +382,12 @@ void openlistener(void) /* Open the main socket. */
     int s;
     struct sockaddr_in sockaddr;
 
-    if ((s = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
-        perror("socket()");
+    if ((connections = calloc((size_t)daemonmaxclients, sizeof(*connections))) == NULL) {
+        fprintf(stderr, "no memory for %d connections\n", daemonmaxclients);
         exit(1);
     }
-    if (s >= FD_SETSIZE) {
-        fprintf(stderr, "listening descriptor %d too large for select()\n", s);
+    if ((s = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
+        perror("socket()");
         exit(1);
     }
     /* REVIEW(c17): the daemon listens on every interface (INADDR_ANY) and
@@ -236,20 +399,29 @@ void openlistener(void) /* Open the main socket. */
     sockaddr.sin_port = htons((uint16_t)portname); /* 1 .. 65535 (settings.c) */
     sockaddr.sin_addr.s_addr = /*inetaddr*/ INADDR_ANY;
 
-    FD_ZERO(&inputfds);
     fprintf(stderr, "calling bind s = %d \n", s);
 
-    /* REVIEW(c17): no SO_REUSEADDR: the daemon closes its connections
-       first (QUIT, a refused login, its exit or a crash), which leaves them
-       in TIME_WAIT on its port for a minute or more, and until then a
-       restarted daemon -- after a crash, or a clean stop -- cannot bind
-       the port and exits ("Address already in use"). */
+    /* Fixed (TODO 63): no SO_REUSEADDR: the daemon closes its
+       connections first (QUIT, a refused login, its exit or a crash), which
+       leaves them in TIME_WAIT on its port for a minute or more, and until
+       then a restarted daemon -- after a crash, or a clean stop -- could not
+       bind the port and exited ("Address already in use").  (It does not
+       let two daemons listen on one port: the second's bind() still
+       fails.) */
+    if (setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int)) < 0) {
+        perror("setsockopt(SO_REUSEADDR)");
+        exit(1);
+    }
     if (bind(s, (const struct sockaddr *)&sockaddr, sizeof(sockaddr)) < 0) {
         perror("bind()");
         exit(1);
     }
-    if (listen(s, 0) < 0) {
+    if (listen(s, SOMAXCONN) < 0) {
         perror("listen()");
+        exit(1);
+    }
+    if (!setnonblocking(s)) {
+        perror("fcntl(O_NONBLOCK)");
         exit(1);
     }
     /* clients may connect from here on (the protocol tests wait for this) */

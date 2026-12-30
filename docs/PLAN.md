@@ -10,15 +10,13 @@ ones go to `docs/history/storage.md`) and revisit the default sizes.
 
 Protocol and server (agreed 2026-12-27, reordered 2026-12-29; design in `docs/design/protocol-2.md`):
 
-1. The daemon as a poll() event loop with per-connection buffers (TODO 15)
-2. The daemon restarts on its own port: SO_REUSEADDR (TODO 63)
-3. Streamed uploads into a fresh segment (TODO 61)
-4. Group commit: one log sync per round of requests (TODO 51)
-5. A simple TUI to drive the protocol (TODO 62)
-6. Daemon access: loopback by default, optional Unix-domain socket (TODO 53)
+1. Streamed uploads into a fresh segment (TODO 61)
+2. Group commit: one log sync per round of requests (TODO 51)
+3. A simple TUI to drive the protocol (TODO 62)
+4. Daemon access: loopback by default, optional Unix-domain socket (TODO 53)
 
 Large data (scheduled 2026-12-27; design in `docs/design/large-data.md`):
 
-7. Large-scale tests (TODO 49)
-8. Backup and copying a live store (TODO 48)
-9. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
+5. Large-scale tests (TODO 49)
+6. Backup and copying a live store (TODO 48)
+7. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)

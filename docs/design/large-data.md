@@ -123,8 +123,8 @@ once.
 
 1. **The protocol comes first.**  Protocol 2's text is 8-bit clean
    (built); large imports need uploads streamed into a
-   segment without holding them in memory, although the planned daemon
-   runs a request only when its whole frame is there (TODO 15); large
+   segment without holding them in memory, although the daemon
+   runs a request only when its whole frame is there (TODO 61); large
    retrievals need streamed replies.  (Numbers are 64 bits: TODO 42.)
 2. **The segment table's structure** -- settled (TODO 43): a radix tree
    in the space map's block format, its root in the slot
@@ -156,8 +156,8 @@ once.
    a request longer than `log.record_max`, is checkpointed rather than
    logged, so that its content is not written twice; a streamed upload
    (TODO 61) should be logged with its content named by stream address,
-   the segment synced before the log entry.  Streamed uploads also need the daemon's per-client,
-   non-blocking I/O (TODO 15).
+   the segment synced before the log entry.  Streamed uploads build on the daemon's per-client,
+   non-blocking I/O (`docs/protocol.md` section 2).
 10. **`enf.enf` got much smaller** without the content (1.2 MB instead of
    21.2 after the medium load, `docs/storage.md` 2.11), which changes the
    trade-offs measured for contiguous allocation (TODO 37) and the block

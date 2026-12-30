@@ -109,6 +109,10 @@ struct structtthingheader {
     typetthingheader *tnext;
 };
 
+/* Where framefeed() (get2fe.c) is in a request's frame: before it (newlines
+   skipped), in its "LENGTH:", in its body. */
+enum { FRAMESTART, FRAMELENGTH, FRAMEBODY };
+
 typedef struct structtask {
     FILE *inp, *outp, *errp;
     typetthingheader *tempspacehead; /* doubly linked talloc space so */
@@ -135,6 +139,13 @@ typedef struct structtask {
     INT reqcap;
     INT reqlen; /* bytes in the request */
     INT reqpos; /* next byte for pullc() */
+    /* The next request's frame as it is read (framefeed()): where in it the
+       reader is, its length once known and the bytes of it in reqbuf so
+       far; frameready once it is whole (the next getrequest() takes it). */
+    int framestate;
+    INT framelen;
+    INT framefill;
+    bool frameready;
     /* Orgls (POOM apexes) a request uses, reserved so that the grim reaper
        leaves them alone until the request ends (findorgl(), tfree()). */
     struct structcorecrumhedr *pinned[32];

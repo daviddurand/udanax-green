@@ -1,7 +1,12 @@
 # The daemon's signals (format: tests/protocol/README.md; the daemon:
-# docs/protocol.md).  SIGINT and SIGTERM checkpoint, close the clients and
-# exit 0; SIGHUP checkpoints and goes on; SIGTSTP checkpoints and suspends
-# until SIGCONT.  enf.log is 16 bytes (its header) after a checkpoint.
+# docs/protocol.md).  SIGINT stops cleanly: the daemon stops listening,
+# closes the connections that are between requests, lets those with a
+# request in progress finish it (the reply is written, then the connection
+# closed), then checkpoints and exits 0.  A second SIGINT, or SIGTERM,
+# stops at once: half-sent requests are dropped, the replies already
+# computed get one write attempt, then checkpoint and exit 0.  SIGHUP
+# checkpoints and goes on; SIGTSTP checkpoints and suspends until SIGCONT.
+# enf.log is 16 bytes (its header) after a checkpoint.
 
 # SIGINT with no client: the store is checkpointed and the daemon exits 0;
 # the documents made before are there after a restart.
@@ -16,7 +21,8 @@ session sigint-idle daemon
     timeout=5 filesize enf.log 16
     signal INT
     exited 0
-    errlog signal 2: checkpointing and stopping
+    errlog SIGINT: finishing the requests in progress, then stopping
+    errlog the requests in progress are done
     errlog stopped
     filesize enf.log 16
     restart
@@ -43,7 +49,7 @@ session sigint-client daemon
     A req 5~1~v~+.0.1~1~0.1.1~1.5~ 5~1~t5~hello
 end
 
-# SIGTERM acts as SIGINT, with a change not yet checkpointed.
+# SIGTERM stops at once, with a change not yet checkpointed.
 session sigterm-client daemon
     A open
     A req 11~ 11~0.1.1.0.1.0.1~
@@ -51,7 +57,8 @@ session sigterm-client daemon
     signal TERM
     A eof
     exited 0
-    errlog signal 15: checkpointing and stopping
+    errlog SIGTERM: checkpointing and stopping now
+    errlog stopped
     filesize enf.log 16
     restart
     A open
@@ -109,8 +116,8 @@ session sigtstp daemon
     alive
 end
 
-# A signal while a request is half sent: the request completes and is
-# answered, then the daemon acts on SIGINT.
+# SIGINT while a request is half sent: the daemon waits for the rest,
+# runs the request and answers it, then closes the connection and stops.
 session sigint-half-request daemon
     A open
     A req 11~ 11~0.1.1.0.1.0.1~
@@ -144,4 +151,71 @@ session leave-without-quit daemon
     C open
     C req 35~+.0.2~2~1~ ?5~not\spermitted:*
     alive
+end
+
+# SIGINT drain: A is idle and is closed at once; B has a request half sent
+# and may finish it; nobody new can connect.  B gets its reply, then EOF;
+# the daemon exits 0 and B's change is there after a restart.
+session sigint-drain daemon
+    A open
+    B open
+    B req 11~ 11~0.1.1.0.1.0.1~
+    B req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    B raw 24:0~+.0.1~0.1.1~
+    pause 0.3
+    signal INT
+    A eof
+    errlog SIGINT: finishing the requests in progress, then stopping
+    C refused
+    B raw 1~t5~hello
+    B expect 0~
+    B eof
+    exited 0
+    errlog the requests in progress are done
+    errlog stopped
+    filesize enf.log 16
+    restart
+    B open
+    B req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    B req 5~1~v~+.0.1~1~0.1.1~1.5~ 5~1~t5~hello
+end
+
+# A second SIGINT while the drain waits on a half-sent request: it stops at
+# once, the request is dropped (nothing changed), the client sees EOF.
+session sigint-twice daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A raw 24:0~+.0.1~0.1.1~
+    pause 0.3
+    signal INT
+    errlog SIGINT: finishing the requests in progress, then stopping
+    silent 0.3
+    signal INT
+    A eof
+    exited 0
+    errlog SIGINT again: checkpointing and stopping now
+    errlog stopped
+    restart
+    A open
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.5~ 5~0~
+end
+
+# SIGTERM with a request half sent: stops at once, the request is dropped.
+session sigterm-half-request daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A raw 24:0~+.0.1~0.1.1~
+    pause 0.3
+    signal TERM
+    A eof
+    exited 0
+    errlog SIGTERM: checkpointing and stopping now
+    errlog stopped
+    restart
+    A open
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.5~ 5~0~
 end

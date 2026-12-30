@@ -6,7 +6,7 @@ with several clients at once, servers killed and restarted.  They test
 what the unit tests, which run the engine in-process, cannot: the
 handshake, framing and failure replies on the wire, the daemon's login
 and its handling of several clients, the request log across real
-crashes, and the daemon's hangs (as `xfail` cases).
+crashes, and the daemon's stalls (partial requests, silent connections, clients that do not read).
 
 | File | Covers |
 |------|--------|
@@ -15,10 +15,10 @@ crashes, and the daemon's hangs (as `xfail` cases).
 | `data/editing.txt` | insert, retrieve, rearrange, delete, copy, the base address, 8-bit text, a 1 MiB text; what survives a QUIT and a kill |
 | `data/links-versions.txt` | links (made, followed, found, their end sets), versions and the open modes that make them, accounts |
 | `data/failures.txt` | the handshake (protocol 1 refused), framing (the empty request, newlines between requests, bytes a handler does not read, a request without a length), a failure reply of each kind, tumbler overflow |
-| `data/daemon.txt` | the daemon's login (and refused logins), clients that go away during the handshake, the login or before their reply, descriptors above 32, the base address per connection, two clients on one store, a connection keeping its opens when another leaves, a restart on the same port (`xfail`) |
-| `data/daemon-hangs.txt` | the daemon's hangs, `xfail` cases naming their notes: a partial request, a connection that sends no handshake, requests sent together, a client that does not read, a new connection accepted only between rounds |
+| `data/daemon.txt` | the daemon's login (and refused logins), clients that go away during the handshake, the login or before their reply, descriptors above 32, the base address per connection, two clients on one store, a connection keeping its opens when another leaves, a restart on the same port |
+| `data/daemon-hangs.txt` | the daemon's event loop: no hang on a partial request, a connection that sends no handshake, requests sent together or a client that does not read (each once a hang); a request a byte at a time, pipelined requests, 26 clients at once, a client leaving during a large reply, the login timeout, the client limit |
 | `data/reqlog.txt` | the request log with syncs: a server killed after its replies replays the log; checkpoints when idle, at QUIT and when the daemon's last client has gone |
-| `data/signals.txt` | the daemon's signals: SIGINT and SIGTERM checkpoint and stop it, SIGHUP checkpoints, SIGTSTP checkpoints and suspends it; a signal during a half-sent request; a client that leaves without QUIT |
+| `data/signals.txt` | the daemon's signals: SIGINT drains (idle connections closed, requests in progress finished, then checkpoint and exit; a second SIGINT, or SIGTERM, stops at once and drops half-sent requests), SIGHUP checkpoints, SIGTSTP checkpoints and suspends it; a client that leaves without QUIT |
 | `data/recover.txt` | kill and recover: the server killed at every point of a scripted session, restarted, and the state checked |
 
 `make check` builds `protocol_test` into the build directory and runs
@@ -66,6 +66,7 @@ a session for both servers has one client at a time).  The steps:
 | `expect REPLY` | read one framed reply and match it |
 | `raw BYTES` | send BYTES as they are (no frame) |
 | `read BYTES` | read exactly BYTES, unframed |
+| `refused` | a connection attempt to the daemon fails (nothing listens: after SIGINT) |
 | `silent S` | nothing arrives for S seconds (and the connection stays open) |
 | `eof` | the server closes the connection, sending nothing more |
 | `close` | close the connection (and wait for its backend to exit) |
