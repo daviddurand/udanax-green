@@ -154,8 +154,8 @@ crum's interval `[grasp, reach)` in one dimension and answers
 is built on it.  A search result is a *context* (`typecontext`,
 `src/context.c`): a copy of a bottom crum's widths and info with its
 absolute position (`totaloffset`), so the caller does not hold pointers
-into a tree the reaper may change (between requests, or mid-request again
-once TODO 4 lets it).
+into a tree the reaper may change (between requests, or mid-request if
+it ever runs there again).
 
 ## 3. Tree maintenance
 

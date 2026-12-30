@@ -163,3 +163,64 @@ changes in `docs/design/protocol-2.md`.
   request rather than shrunk after a large one: the daemon has a single
   task, so it holds one such buffer, not one per client (per-connection
   buffers come with TODO 15).
+* **The request log** (designed 2026-12-27 in `docs/design/protocol-2.md`
+  section 4, built 2026-12-29, TODO 4; now `docs/storage.md` 2.10 and
+  2.13).  Until then every changing request ended with a checkpoint, two
+  full syncs (and an insert's sync of its segment), before its reply;
+  and the daemon wrote an edit log, `ln<month>.<day>.<hour>:<minute>`, of
+  the requests as they were read (failed ones too), without context or
+  sync, opened with an unchecked `fopen()` (a crash on the first editing
+  request in an unwritable directory).  The design, as written:
+
+  **Log** (TODO 4).  After a request that changed something succeeds,
+  `dorequest()` appends a record to a log next to `enf.enf` -- a sequence
+  number, the account, the connection, the raw framed request bytes and a
+  checksum -- syncs the log, then lets the reply go.  A request that fails or
+  aborts is never logged, so replay cannot fail on it again.  Read-only
+  requests are not logged.  A request may give relative addresses, resolved
+  against its connection's base address (`docs/protocol.md` section 1),
+  which BASE and XACCOUNT change without changing anything persistent: so a
+  record carries the connection's base too (or BASE and XACCOUNT are logged
+  per connection), and replay resolves relative addresses as they were.
+
+  **Checkpoints** become rare: every N logged requests, every so many log
+  bytes, after so many idle seconds, at a clean shutdown, and when the crum
+  memory held by modified crums nears the budget (the reaper cannot free a
+  modified crum until it has been written).  The checkpoint slot records the
+  sequence number of the last request it includes; once it is durable the log
+  starts afresh.
+
+  **Recovery**: open the last checkpoint, then replay the records after its
+  sequence number through the request path in replay mode: no reply, no
+  checkpoint per request, and no bert checks (the request was permitted when
+  it ran).  A replayed request that fails is an internal error.  A torn last
+  record (short, or a bad checksum) was never acknowledged and is dropped.
+  Replay must be deterministic: nothing may depend on pointer values,
+  uninitialized memory or reaping, which the tests check by recording a
+  session, replaying it into an empty `enf.enf` and comparing retrievals, and
+  by killing the backend at random points and comparing what recovers.  The
+  daemon's edit log (`ln...`) and the `logstuff` / `interfaceinput` code go.
+  A new code version must start from a checkpoint (the log is in the protocol's
+  format).
+
+  Decided with the user while building it (2026-12-29): replay runs with
+  no bert, and an OPEN is logged only when it made a version, with a flag
+  saying so, rather than logging and replaying every bert change (COPYIF
+  decides from bert whether to make a version, and bert is not
+  persistent); the slot records the last logged request it includes (a
+  format change, 10 to 11) and the log is cut after a checkpoint without
+  a sync, rather than a log header naming the checkpoint, rewritten with
+  two more syncs; imports and requests over `log.record_max` are
+  checkpointed at once rather than logged by stream address (that comes
+  with streamed uploads, TODO 61); xumain checkpoints every changing
+  request (it has no FEBE bytes to log) and refuses a log it would have
+  to replay; the record's checksum is FNV-1a 64; the triggers' defaults
+  are 10,000 requests, 64 MiB of log, 5 idle seconds and 1 MiB per
+  record (the benchmarks: `docs/history/storage.md` section 13); a log of
+  another version with records to replay stops the backend, otherwise it
+  is started afresh.  A refused request that changed something became an
+  internal error (it would have been answered as failed yet checkpointed;
+  logging needs the two to agree).  The target of a quarter as many syncs
+  is not reached by the log alone: one sync per changing request is the
+  floor for a single client, against two or three before; group commit
+  (TODO 51) lowers it for many.

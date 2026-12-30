@@ -40,6 +40,7 @@ sections of this file.
 | | 64-bit humbers and digits decided, with a small 32-bit build (section 10) | 8 |
 | 2026-12-29 | 64-bit humbers, digits and block numbers; the digit width in the slot; unassigned pointers counted by the file's size (TODO 42; section 10) | 9 |
 | | content outside the trees, in segment files; text crums hold extents; the segment table; GRANTEXTLENGTH gone (TODO 43, 46; section 11) | 10 |
+| | the request log: a changing request logged and synced instead of checkpointed; checkpoints every 10,000 requests, 64 MiB of log, 5 idle seconds, at exit, for memory; the slot records the last logged request (TODO 4; section 13) | 11 |
 
 ## 2. Earlier forms of today's mechanisms
 
@@ -1533,3 +1534,142 @@ By the implementer:
   the same day at the user's request: `initenffile()` takes an exclusive
   `flock()`, and a second process exits with a message
   (`docs/storage.md` 2.3).
+
+## 13. The request log (TODO 4, designed 2026-12-27, built 2026-12-29)
+
+What is built is described in `docs/storage.md` 2.10 and 2.13 and
+`docs/protocol.md` section 2; the design as written, and the decisions
+made with the user while building it, are in `docs/history/protocol.md`
+(The request log).  Before it, every changing request ended with a
+checkpoint (TODO 2, section 6).
+
+### 13.1 A checkpoint at the end of every changing request (`docs/storage.md` 2.10 until then)
+
+`dorequest()` (`src/xuerror.c`), which every front end calls (`be.c`,
+`bed.c`, `xumain.c`, and `engine_test`), reads and runs a request, with
+its reply collected in memory (`docs/protocol.md` section 2), and then:
+
+1. if the request changed something -- the granfilade or spanfilade apex
+   is modified (`enfiladesmodified()`): `ivemodified()` marks every crum
+   up to its apex, and a POOM apex's father is its orgl crum in the
+   granfilade -- makes a checkpoint (`requestcheckpoint()` ->
+   `checkpointenfilades()`: the appended content first, section 2.12,
+   then the nodes, the space map, the segment table and the slot); only
+   then does it write the reply to the
+   client stream, so a reply means the change is durable;
+2. releases the orgls the request pinned;
+3. frees crum memory down to the budget (`reaptobudget()`, section 2.8),
+   before the front end flushes the reply: the reaps are too short to be
+   worth moving (`docs/history/storage.md` section 7, after the
+   crum-budget table).
+
+A request that fails in its read phase changes nothing on disk; the
+crum memory it read in is reaped like any other (`docs/protocol.md`
+section 3).
+
+A request that changes nothing writes nothing.  Nothing is written while
+a request runs: `xu_runrequest()` sets `diskwritesforbidden`, and
+`diskwritehook()` aborts a write then -- every test runs with that check.
+Under `CHECK_DISK` each checkpoint also checks that no crum in memory is
+left modified (`checknothingmodified()`).  A new `enf.enf` is checkpointed
+at once (`initmagicktricks()`), so between requests nothing is ever
+modified, and closing the file writes nothing.
+
+A request is never left half-done with its change in memory: an output
+error does not `longjmp()` out of the handler (`xuputc()` leaves it in the
+stream's error flag; the front end drops the client after the request),
+and the daemon's `longjmp()` for a client gone while its request is read
+happens before any change (if anything is modified there, it is an
+internal error).  A request that fails after it has started changing
+things aborts; the restart opens the last checkpoint.
+
+**Cost**: the two full syncs of each changing request (7 to 12 ms on the
+development machine, macOS on APFS with `F_FULLFSYNC`; measured
+2026-12-25), and an insert's sync of its segment, are nearly all of its
+wall time; without them a checkpoint writes 4 to 6 blocks (section
+2.11).  The request log
+(TODO 4, `docs/design/protocol-2.md`) is to make checkpoints rare.
+
+### 13.2 The last figures with a checkpoint per request (`docs/storage.md` 2.11 until then)
+
+**The figures** (2026-12-29, commit 29b2355; macOS on Apple
+silicon, APFS; the ordinary build, `DEBUG=none CHECK=none`, 2 KB blocks,
+low-water mark 98; `tools/bench.py run --sizes small,medium,long
+--budgets 3,64,128 --blocks 2048`, and with `--word-bits 32 --budgets 3,64`
+for the small build).  With 128 MB, the default budget, every figure is
+that of 64 MB: nothing is reaped.
+
+| workload | budget | requests | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB | segments MB |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| medium load | 64 MB | 35,201 | 3.3 | 0 | 0.24 | 0 | 4.1 | 24.0 | 31.2 | 1.2 | 16.4 |
+| medium edit | 64 MB | 11,294 | 1.5 | 0 | 0.38 | 453 | 6.2 | 31.7 | 40.4 | 2.1 | 16.6 |
+| medium read-hot | 64 MB | 21,626 | 0.4 | 0 | 0.03 | 331 | -- | 12.0 | 17.2 | 1.2 | 16.4 |
+| medium read-cold | 64 MB | 22,001 | 0.4 | 0 | 0.03 | 331 | -- | 12.7 | 18.2 | 1.2 | 16.4 |
+| medium links | 64 MB | 6,121 | 0.1 | 0 | 0.04 | 574 | -- | 24.0 | 31.0 | 1.2 | 16.4 |
+| long | 64 MB | 16,003 | 2.0 | 0 | 0.42 | 0 | 4.8 | 12.7 | 18.4 | 0.7 | 0.3 |
+| medium load | 3 MB | 35,201 | 3.3 | 1,934 (0.1 ms) | 0.24 | 1,390 | 4.1 | 4.1 | 23.7 | 1.2 | 16.4 |
+| medium edit | 3 MB | 11,294 | 1.5 | 4,838 (0.1 ms) | 0.38 | 7,918 | 6.1 | 4.6 | 17.5 | 2.3 | 16.6 |
+| medium read-cold | 3 MB | 22,001 | 0.5 | 4,557 (0.0 ms) | 0.03 | 3,526 | -- | 3.0 | 11.1 | 1.2 | 16.4 |
+| long | 3 MB | 16,003 | 2.1 | 4,188 (0.2 ms) | 0.50 | 64,929 | 4.9 | 5.1 | 26.2 | 2.1 | 0.3 |
+
+The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
+14.6 MB (medium load), 19.3 (edit), 7.3 (read-hot), 7.7 (read-cold), 14.6
+(links), 7.6 (long); block reads with 3 MB 6,697 (medium edit), 2,765
+(read-cold), 32,733 (long).
+
+* **The content is in the segments**: 16.4 MB of text after the medium
+  load, the text itself, and `enf.enf` holds only the trees, 1.2 MB -- it
+  was 21.2 MB with the text in the granfilade.  A granfilade leaf holds
+  about 20 extents and orgl crums instead of one or two text crums of up
+  to 1,821 bytes, so the granfilade is a tenth of what it was, and the
+  reads are of the trees, not of text: 331 block reads for 22,000
+  retrievals, five to thirty times fewer than with the text in the nodes.
+* **Crum memory** is the trees, chiefly the POOMs: 12 to 32 MB in the
+  ordinary build (they took 29 to 53 MB with the text), 7 to 19 MB in the
+  small one.  So nothing is reaped at 64 MB; with 3 MB every workload
+  reaps, at most 0.2 ms at a time.  The long session is one document whose
+  POOM of 16,000 pieces is all its memory: unchanged by content in the
+  segments, and with 3 MB it reads its POOM back again and again (64,929
+  blocks; 32,733 in the small build).
+* **Writes**: a checkpoint writes 4 to 6 blocks (the path of each modified
+  tree, the changed map pages and the slot), 8 to 12 KB, and appends the
+  inserted text to the active segment; a medium load that wrote 6.2 blocks
+  per checkpoint writes 4.1.
+* **`enf.enf`** after the edits is about twice as large as after the load
+  (2.1 MB): the edits' versions and links add POOMs and spanfilade entries;
+  the segments grow only by the text inserted.
+* **The trees**: the granfilade and spanfilade are 3 levels high (about
+  83 sons per upper granfilade node, 20 per leaf; 31 per upper and 34 per
+  leaf spanfilade node); the long session's POOM is 3 levels high, the
+  medium documents' POOMs 1 to 3 (most inline in their orgl crums).
+* **Peak RSS with a 3 MB budget** is 11 to 26 MB, several times crum
+  memory: slabs of many sizes, freed and read back as the reaper churns,
+  fragment the heap (`docs/NOTES.md`).
+* **The syncs** (measured 2026-12-25 with 1 KB blocks, `--sync`): the long
+  session took 107 to 110 s of wall time instead of 7 to 8 s, and the
+  small load 17 s instead of 0.2 s.
+
+### 13.3 Measured while building it
+
+* **Syncs and wall time** (2026-12-29, with the syncs; `--sync --sizes
+  small,long --long-n 2000 --budgets 128 --blocks 2048`): before the log,
+  9.0 ms of wall time per changing request in the small load (16.8 s), 9.6
+  in the small edit (8.5 s), 8.7 in the long session (20.7 s), the
+  checkpoint nearly all of it (16.2 of the load's 16.8 s); with the log,
+  5.3, 5.8 and 6.2 ms (8.9, 4.9 and 12.4 s), one sync per changing
+  request.  With the log built and `log.checkpoint_requests=1` (a
+  checkpoint per request again): 2.75, 2.57 and 3.00 syncs and 11.2, 9.9
+  and 11.4 ms per changing request.  The target, a quarter as many syncs,
+  is not reached by the log alone: one per changing request is the floor
+  for one client.
+* **The recombine regression** (2026-12-29, the long benchmark without
+  syncs, 8,000 inserts): 139 us per insert with a checkpoint per request,
+  556 us with one every 1,000 requests -- `recombinepm()` re-examines
+  every node changed since the last checkpoint; noted, to be fixed later
+  (the user's decision; `src/recombine.c`).
+* **The triggers' defaults** (10,000 requests, 64 MiB, 5 seconds, 1 MiB
+  per record) were proposed from these figures and chosen by the user:
+  a checkpoint costs about 9 ms of syncs, so at 10,000 requests it adds
+  next to nothing per request, and replay costs a fraction of a
+  millisecond of CPU per request, so a recovery replays at most a few
+  seconds of requests.

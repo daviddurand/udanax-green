@@ -102,10 +102,11 @@ little-endian machines, but not between builds with another block size,
 number of tumbler places or word size: the ordinary build may store values
 the small one cannot read, so the slot records the digit width.
 
-`enf.enf` (format 10) starts with two checkpoint slots (blocks 0 and 1);
+`enf.enf` (format 11) starts with two checkpoint slots (blocks 0 and 1);
 each records the apexes of the granfilade and spanfilade, the root of
-the space map (which blocks are in use) and of the segment table, and the
-active segment's committed length, and carries a sequence number and
+the space map (which blocks are in use) and of the segment table, the
+active segment's committed length and the last logged request it
+includes, and carries a sequence number and
 checksum, and opening the file uses the newer valid one.  Every other
 block holds one node of an enfilade (the sons of one crum), a page of
 the space map or of the segment table; a small document's or link's POOM
@@ -113,17 +114,24 @@ takes no block, being kept in its entry in the granfilade.  The content
 -- the bytes of the text inserted, any bytes -- is not in `enf.enf` but in
 segment files in the directory `enf.seg/` beside it, appended to as text
 is inserted; a granfilade text crum holds where its bytes are (an
-extent).  `enf.enf` and `enf.seg/` are one store: copy or move them
-together.  Every request that changes something ends with a
-checkpoint, before its reply is sent: it writes the changed nodes and the
+extent).  `enf.enf`, `enf.seg/` and `enf.log` are one store: copy or
+move them together.  Every request that changes something is made
+durable before its reply is sent, by appending it -- the request as the
+client sent it, with the account and base address it ran with -- to the
+request log, `enf.log`, and syncing that (one `fsync()`; on macOS
+`F_FULLFSYNC`, which also makes the drive flush its cache).  A checkpoint
+comes every 10,000 such requests or 64 MiB of log, after 5 idle seconds,
+at a clean exit, for an import or a request over 1 MiB, and when
+modified crums fill the crum budget: it writes the changed nodes and the
 changed pages of the space map to new blocks (copy-on-write), then the
-other slot, with an `fsync()` before and after (on macOS `F_FULLFSYNC`,
-which also makes the drive flush its cache); the blocks the old copies
-used are freed once the new slot is durable, and free blocks at the end
-of the file are cut off.
-Nothing is written in the middle of a request, so a crash or abort at any
-point loses at most the request in progress, and the file opens to the
-last completed one.  A file without a valid slot -- damaged, of the old
+other slot, with a sync before and after; the blocks the old copies
+used are freed once the new slot is durable, free blocks at the end
+of the file are cut off, and the log starts afresh.  Opening the store
+replays the requests in the log that the last checkpoint does not
+include.  Nothing is written to `enf.enf` in the middle of a request, so
+a crash or abort at any point loses at most the request in progress (no
+reply has been sent for it), and the store opens to the last completed
+one.  A file without a valid slot -- damaged, of the old
 format, or made with another block size or `PLACES` -- is refused rather
 than re-initialized; a new file is made only when `enf.enf` does not
 exist.  One process at a time has a store open: `enf.enf` is locked
@@ -188,8 +196,9 @@ errors and the daemon in full, and `docs/operations.md` lists the
 requests, each with its arguments, its reply and an example.
 
 All other files in `src/` are the engine proper and are linked into every
-program.  Each program reads and writes `enf.enf` (and some log files) in the
-current directory.
+program.  Each program reads and writes the store -- `enf.enf`, `enf.seg/`
+and `enf.log` -- in the current directory (and `backenderror`, its
+messages).
 
 ## Configuration
 
@@ -206,7 +215,14 @@ TOML.  The file uses a subset of TOML:
     crum_max = 0                # never more than this; 0: no limit
 
     [disk]
-    unsafe_nosync = false       # benchmarks only: skip the syncs of enf.enf
+    unsafe_nosync = false       # benchmarks only: skip the syncs of enf.enf and enf.log
+
+    # the request log (enf.log): when to checkpoint instead of logging
+    [log]
+    checkpoint_requests = 10000 # at the latest after this many changing requests
+    checkpoint_bytes = 67108864 # before the log passes this many bytes
+    checkpoint_idle = 5         # once no request has come for this many seconds (0: never)
+    record_max = 1048576        # a longer request is checkpointed, not logged
 
     [stats]
     file = ""                   # per-request counters for benchmarks; "": none
@@ -224,7 +240,8 @@ in slabs, one per node read from disk, so freeing a node is one `free()`.  Durin
 a request crum memory grows as needed (up to `crum_max`; a request that
 needs more fails, or aborts if it has already changed something); after each
 request, if crum memory exceeds the budget, the grim reaper frees crums --
-all of them written by then -- down to `crum_low_water` percent of it, a
+those a checkpoint has written; if modified ones keep it over the budget,
+a checkpoint comes first -- down to `crum_low_water` percent of it, a
 node (a crum's sons, or a document's whole POOM) at a time, the least
 recently used first (docs/storage.md section 2.8).  Small budgets are for tests that must force crums to be
 freed and read back (`memory.crum_budget = 16384`; `make check` runs the
@@ -235,8 +252,8 @@ defaults were chosen from the production-size benchmarks
 `enf.enf` is limited only by the device (and 2^31 blocks in the small build).  Settings that
 change the format of `enf.enf` are compile-time (`PLACES`, `BLOCKSIZE`, `WORD_BITS`).
 `disk.unsafe_nosync` and `stats.file` are for benchmarks: the first skips
-the two syncs of each checkpoint (a crash of the machine may then lose or
-corrupt `enf.enf`), the second writes a line of counters per request
+the syncs of the request log and of each checkpoint (a crash of the machine
+may then lose or corrupt the store), the second writes a line of counters per request
 (time, block reads and writes, reaping, crum memory) and a summary at
 exit (`src/stats.c`), with the shape of the trees in memory.
 `test.max_sons` is for tests: it also splits a crum with more sons than
@@ -272,8 +289,8 @@ a full disk (`docs/storage.md` 2.1).
                        (generated), TODO.md
                        (planned work), PLAN.md (the order), NOTES.md
                        (observations, open questions)
-    docs/design/       designs for work not yet built (protocol 2, the
-                       daemon, the request log; large data)
+    docs/design/       designs for work not yet built (protocol 2: group
+                       commit, the daemon; large data)
     docs/history/      how it got here: superseded designs, decisions,
                        earlier measurements, per area
     CLAUDE.md          working methods for Claude Code sessions

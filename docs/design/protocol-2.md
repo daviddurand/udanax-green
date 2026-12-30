@@ -1,7 +1,7 @@
 # Design: FEBE protocol 2, the request log and the daemon
 
 The changes to the protocol and the server agreed on 2026-12-27, not yet
-built (TODO 4, 51, 52, 15, 53, 54, 19; their order is in
+built (TODO 51, 52, 15, 53, 54, 19; their order is in
 `docs/PLAN.md`).  How things work today is in `docs/protocol.md`.  As
 each part is built, its description moves into `docs/protocol.md` and the
 part is removed here (`docs/design/README.md`).
@@ -16,40 +16,14 @@ built: `docs/protocol.md` sections 2 and 3; so is section 2, protocol 2 --
 the handshake, framed replies and failure replies, TODO 26, and the
 requests, TODO 50: `docs/protocol.md` section 1 and, for the daemon's
 login, section 2; and section 3, error statuses, TODO 3: `docs/protocol.md`
-section 3.  The section numbers below are kept.)
+section 3; and of section 4 the request log, its checkpoints and recovery,
+TODO 4: `docs/storage.md` 2.10 and 2.13, `docs/protocol.md` section 2.
+The section numbers below are kept.)
 
-## 4. The request log and recovery (TODO 4, 51)
+## 4. Group commit (TODO 51)
 
-**Log** (TODO 4).  After a request that changed something succeeds,
-`dorequest()` appends a record to a log next to `enf.enf` -- a sequence
-number, the account, the connection, the raw framed request bytes and a
-checksum -- syncs the log, then lets the reply go.  A request that fails or
-aborts is never logged, so replay cannot fail on it again.  Read-only
-requests are not logged.  A request may give relative addresses, resolved
-against its connection's base address (`docs/protocol.md` section 1),
-which BASE and XACCOUNT change without changing anything persistent: so a
-record carries the connection's base too (or BASE and XACCOUNT are logged
-per connection), and replay resolves relative addresses as they were.
-
-**Checkpoints** become rare: every N logged requests, every so many log
-bytes, after so many idle seconds, at a clean shutdown, and when the crum
-memory held by modified crums nears the budget (the reaper cannot free a
-modified crum until it has been written).  The checkpoint slot records the
-sequence number of the last request it includes; once it is durable the log
-starts afresh.
-
-**Recovery**: open the last checkpoint, then replay the records after its
-sequence number through the request path in replay mode: no reply, no
-checkpoint per request, and no bert checks (the request was permitted when
-it ran).  A replayed request that fails is an internal error.  A torn last
-record (short, or a bad checksum) was never acknowledged and is dropped.
-Replay must be deterministic: nothing may depend on pointer values,
-uninitialized memory or reaping, which the tests check by recording a
-session, replaying it into an empty `enf.enf` and comparing retrievals, and
-by killing the backend at random points and comparing what recovers.  The
-daemon's edit log (`ln...`) and the `logstuff` / `interfaceinput` code go.
-A new code version must start from a checkpoint (the log is in the protocol's
-format).
+The request log is built (`docs/storage.md` 2.13): each changing request
+is appended to `enf.log` and synced before its reply.
 
 **Group commit** (TODO 51), once the daemon has an event loop: the daemon
 runs the whole requests that are ready, appends each changing one to the
@@ -98,9 +72,10 @@ crash-and-recover tests of the request log.  `make check` runs it.
 
 ## 8. Open questions
 
-* The checkpoint triggers' defaults (TODO 4), from the benchmarks.
 * Large content (`docs/design/large-data.md` section 4, TODO 43 and 61): a
-  request runs only when its whole frame is there (section 5) and the log keeps
-  the raw request bytes (section 4), so a large upload would be held in memory
-  whole and written twice.  The body of a large frame should be streamed
-  into a segment file as it arrives, and logged by stream address.
+  request runs only when its whole frame is there (section 5), so a large
+  upload is held in memory whole; the request log keeps the raw request
+  bytes, so one longer than `log.record_max` is checkpointed rather than
+  logged (`docs/storage.md` 2.13), not written twice.  The body of a large
+  frame should be streamed into a segment file as it arrives, and logged by
+  stream address.
