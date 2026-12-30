@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<nav class="top"><a href="index.html">Contents</a> &middot; <a href="part1.html">Part I: Enfilades</a> &middot; <a href="part2.html">Part II: Documents and links</a> &middot; <a href="part3.html">Part III: Tumblers</a></nav>
+<nav class="top"><a href="index.html">Contents</a> &middot; <a href="part1.html">Part I: Enfilades</a> &middot; <a href="part2.html">Part II: Documents and links</a> &middot; <a href="part3.html">Part III: Tumblers</a> &middot; <a href="appendix.html">Appendix: The theory of enfilades</a></nav>
 
 <h1 id="part-i-enfilades">Part I: Enfilades</h1>
 <nav class="toc"><ol><li><a href="#1-content-and-arrangement">1. Content and arrangement</a></li><li><a href="#2-widths-trees-that-know-their-size">2. Widths: trees that know their size</a></li><li><a href="#3-displacements-where-a-subtree-starts">3. Displacements: where a subtree starts</a></li><li><a href="#4-negative-displacements">4. Negative displacements</a></li><li><a href="#5-the-operations-drawn">5. The operations, drawn</a></li></ol></nav>
@@ -2291,7 +2291,7 @@
 <p>Copying positions <em>a</em> to <em>b</em> to position <em>k</em> puts new runs at <em>k</em> that show the <em>same</em> I-addresses as the runs from <em>a</em> to <em>b</em>.  It is an insertion &ndash; cut at <em>k</em>, move what follows right by <em>b - a</em>, add leaves &ndash; whose leaves come from a retrieval of <em>a..b</em> instead of from new content. The cost is in the number of runs copied, not in the number of bytes.</p>
 <h3 id="what-it-all-costs">What it all costs</h3>
 <p>Every operation is a few paths from the root to a leaf: one or two to find the positions, up to four to cut, one to insert.  Along each path it changes at most a few nodes per level &ndash; splitting one, adding to the dsps of the siblings after the path, recomputing a wid.  Below the nodes it changes, nothing is read or written, however much content moves. With <em>n</em> runs and a fan-out of <em>f</em>, the depth is about log <em>n</em> / log <em>f</em>, and an edit costs a small multiple of <em>f</em> times the depth.</p>
-<nav class="bottom"><a href="index.html">Contents</a> &middot; <a href="part1.html">Part I: Enfilades</a> &middot; <a href="part2.html">Part II: Documents and links</a> &middot; <a href="part3.html">Part III: Tumblers</a></nav>
+<nav class="bottom"><a href="index.html">Contents</a> &middot; <a href="part1.html">Part I: Enfilades</a> &middot; <a href="part2.html">Part II: Documents and links</a> &middot; <a href="part3.html">Part III: Tumblers</a> &middot; <a href="appendix.html">Appendix: The theory of enfilades</a></nav>
 <footer>Generated from <code>docs/tutorial/src/part1.md</code> by
 <code>tools/tutorial.py</code> (<code>make tutorial</code>); do not edit.</footer>
 </body>

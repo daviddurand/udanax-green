@@ -15,6 +15,11 @@ and II use plain integers for every position; Part III introduces
   system: fields and ownership, versions, order, arithmetic across levels,
   subspaces, the spanfilade's keys.
 
+- [Appendix: The theory of enfilades](appendix.html) -- what an
+  enfilade asks of its numbers: associativity for widths summed upward
+  and displacements accumulated downward, order for searching,
+  subtraction for every change of shape; and why tumblers qualify.
+
 For the backend itself -- how these ideas are implemented, with the names
 of the functions -- see `docs/algorithms.md`; for tumblers,
 `docs/tumblers.md`.
