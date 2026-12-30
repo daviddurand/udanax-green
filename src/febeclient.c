@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -53,25 +54,18 @@ static void init(febeconn *c) {
     c->len = c->cap = c->taken = 0;
 }
 
-int febe_connect(febeconn *c, const char *host, int port, int timeout_ms) {
-    struct sockaddr_in sa;
+/* Connect a new socket to the address SA (non-blocking, within
+   timeout_ms). */
+static int connectto(febeconn *c, const struct sockaddr *sa, socklen_t salen, int timeout_ms) {
     struct pollfd pfd;
     long long deadline = nowms() + timeout_ms;
     int fd, err = 0;
     socklen_t errlen = sizeof(err);
 
-    init(c);
-    memset(&sa, 0, sizeof(sa));
-    sa.sin_family = AF_INET;
-    if (port < 1 || port > 65535 || inet_pton(AF_INET, host, &sa.sin_addr) != 1) {
-        errno = EINVAL;
-        return FEBE_ERROR;
-    }
-    sa.sin_port = htons((uint16_t)port); /* 1 .. 65535, checked above */
-    if ((fd = socket(AF_INET, SOCK_STREAM, 0)) < 0)
+    if ((fd = socket(sa->sa_family, SOCK_STREAM, 0)) < 0)
         return FEBE_ERROR;
     if (nonblocking(fd) < 0 ||
-        (connect(fd, (struct sockaddr *)&sa, sizeof(sa)) < 0 && errno != EINPROGRESS)) {
+        (connect(fd, sa, salen) < 0 && errno != EINPROGRESS && errno != EAGAIN)) {
         close(fd);
         return FEBE_ERROR;
     }
@@ -99,6 +93,45 @@ int febe_connect(febeconn *c, const char *host, int port, int timeout_ms) {
     }
     c->wfd = c->rfd = fd;
     return FEBE_OK;
+}
+
+int febe_connect(febeconn *c, const char *host, int port, int timeout_ms) {
+    struct sockaddr_in sin;
+    struct sockaddr_in6 sin6;
+
+    init(c);
+    if (port < 1 || port > 65535) {
+        errno = EINVAL;
+        return FEBE_ERROR;
+    }
+    memset(&sin, 0, sizeof(sin));
+    memset(&sin6, 0, sizeof(sin6));
+    if (inet_pton(AF_INET, host, &sin.sin_addr) == 1) {
+        sin.sin_family = AF_INET;
+        sin.sin_port = htons((uint16_t)port); /* 1 .. 65535, checked above */
+        return connectto(c, (struct sockaddr *)&sin, sizeof(sin), timeout_ms);
+    }
+    if (inet_pton(AF_INET6, host, &sin6.sin6_addr) == 1) {
+        sin6.sin6_family = AF_INET6;
+        sin6.sin6_port = htons((uint16_t)port);
+        return connectto(c, (struct sockaddr *)&sin6, sizeof(sin6), timeout_ms);
+    }
+    errno = EINVAL;
+    return FEBE_ERROR;
+}
+
+int febe_connect_unix(febeconn *c, const char *path, int timeout_ms) {
+    struct sockaddr_un sun;
+
+    init(c);
+    memset(&sun, 0, sizeof(sun));
+    if (strlen(path) >= sizeof(sun.sun_path)) {
+        errno = ENAMETOOLONG;
+        return FEBE_ERROR;
+    }
+    sun.sun_family = AF_UNIX;
+    strcpy(sun.sun_path, path);
+    return connectto(c, (struct sockaddr *)&sun, sizeof(sun), timeout_ms);
 }
 
 int febe_spawn(febeconn *c, char *const argv[], const char *errfile) {

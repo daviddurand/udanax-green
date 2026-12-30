@@ -647,7 +647,7 @@ static bool startdaemon(run *r, int sameport) {
             _exit(127);
         }
         for (waited = 0; waited < START_MS; waited += 10) {
-            if (fileholds("backenderror", "listening on port")) {
+            if (fileholds("backenderror", "accepting connections")) {
                 r->dpid = pid;
                 r->port = port;
                 return true;

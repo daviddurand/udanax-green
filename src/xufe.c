@@ -1488,8 +1488,10 @@ static void usage(void) {
     fprintf(stderr,
             "usage: xufe [-q] [-r] [-t SECONDS] [-b BACKEND] [-- BACKEND-OPTIONS...]\n"
             "       xufe [-q] [-r] [-t SECONDS] -p PORT [-h HOST] [-a ACCOUNT]\n"
+            "       xufe [-q] [-r] [-t SECONDS] -s SOCKET [-a ACCOUNT]\n"
             "  Starts BACKEND (default: the backend beside xufe) in the current directory,\n"
-            "  or connects to backenddaemon on HOST (numeric, default 127.0.0.1) PORT and\n"
+            "  or connects to backenddaemon on HOST (a numeric IPv4 or IPv6 address,\n"
+            "  default 127.0.0.1) PORT, or on its Unix-domain socket SOCKET (a path), and\n"
             "  logs in as ACCOUNT (default 1.1.0.1).  -q: do not show the framed bytes;\n"
             "  -r: show the bytes of texts and frames with no escapes at all;\n"
             "  -t: the time limit of each reply (60).  Type help for the requests.\n");
@@ -1497,11 +1499,12 @@ static void usage(void) {
 }
 
 int main(int argc, char **argv) {
-    const char *host = "127.0.0.1", *account = "1.1.0.1", *backend = NULL;
+    const char *host = "127.0.0.1", *account = "1.1.0.1", *backend = NULL, *socketpath = NULL;
+    char where[1100];
     char *defaultbackend = NULL;
     int port = 0, opt, r;
 
-    while ((opt = getopt(argc, argv, "qrt:b:p:h:a:")) != -1) {
+    while ((opt = getopt(argc, argv, "qrt:b:p:h:a:s:")) != -1) {
         switch (opt) {
             case 'q':
                 showframes = false;
@@ -1528,20 +1531,33 @@ int main(int argc, char **argv) {
             case 'a':
                 account = optarg;
                 break;
+            case 's':
+                socketpath = optarg;
+                break;
             default:
                 usage();
         }
     }
     interactive = isatty(0) != 0;
     setvbuf(stdout, NULL, _IOLBF, 0);
-    if (port) {
+    if (port && socketpath)
+        usage();
+    if (port || socketpath) {
         buffer req = {0};
         long long num;
 
         if (optind < argc)
             usage();
-        if ((r = febe_connect(&conn, host, port, HANDSHAKE_MS)) < 0) {
-            printf("xufe: %s:%d: %s\n", host, port, febe_strerror(r));
+        if (socketpath) {
+            snprintf(where, sizeof where, "%s", socketpath);
+            r = febe_connect_unix(&conn, socketpath, HANDSHAKE_MS);
+        }
+        else {
+            snprintf(where, sizeof where, strchr(host, ':') ? "[%s]:%d" : "%s:%d", host, port);
+            r = febe_connect(&conn, host, port, HANDSHAKE_MS);
+        }
+        if (r < 0) {
+            printf("xufe: %s: %s\n", where, febe_strerror(r));
             return 1;
         }
         if ((r = febe_handshake(&conn, HANDSHAKE_MS)) < 0)
@@ -1552,7 +1568,7 @@ int main(int argc, char **argv) {
             free(req.p);
             return 2;
         }
-        printf("xufe: connected to %s:%d, protocol 2; logging in as %s\n", host, port, account);
+        printf("xufe: connected to %s, protocol 2; logging in as %s\n", where, account);
         sendrequest(&req, false, NULL, NULL, 0);
         free(req.p);
         num = readreply(XACCOUNT, false);

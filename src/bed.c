@@ -119,7 +119,7 @@ _Noreturn static void stopnow(void) {
     for (i = 0; i < nconnections; i++)
         connwrite(connections[i]);
     dropallconnections(); /* their clients see the end of the stream */
-    closelistener();
+    closelisteners();
     closediskfile();
     fprintf(stderr, "stopped\n");
     exit(0);
@@ -143,7 +143,7 @@ static void handlesignals(void) {
     if (intsignals == 1 && !draining) {
         fprintf(stderr, "SIGINT: finishing the requests in progress, then stopping\n");
         draining = TRUE;
-        closelistener(); /* new connections are refused */
+        closelisteners(); /* new connections are refused */
         connsdrain();
     }
     if (hupsignal) {
@@ -318,14 +318,14 @@ int main(int argc, char *argv[]) {
     init(1);
     errno = 0;
     initmagicktricks();
-    openlistener();
+    openlisteners();
     reqlogdefersync(); /* group commit: one log sync per round (runround()) */
-    if ((fds = malloc(((size_t)daemonmaxclients + 2) * sizeof(*fds))) == NULL)
+    if ((fds = malloc(((size_t)daemonmaxclients + 1 + NLISTENERS) * sizeof(*fds))) == NULL)
         gerror("no memory for the poll set\n");
 
     /*
      * The loop (docs/protocol.md section 2): one poll() over the signal
-     * pipe, the listening socket and the connections; then new connections
+     * pipe, the listening sockets and the connections; then new connections
      * are accepted, what has arrived is read and parsed, a round of
      * requests is run and the replies are written -- none of it blocking.
      */
@@ -346,8 +346,10 @@ int main(int argc, char *argv[]) {
         nfds = 0;
         fds[nfds].fd = signalpipe[0];
         fds[nfds++].events = POLLIN;
-        fds[nfds].fd = draining ? -1 : listenerpollfd(now);
-        fds[nfds++].events = POLLIN;
+        for (i = 0; i < NLISTENERS; i++) {
+            fds[nfds].fd = draining ? -1 : listenerpollfd(i, now);
+            fds[nfds++].events = POLLIN;
+        }
         timeout = -1;
         for (i = 0; i < nconnections; i++) {
             fds[nfds].fd = connections[i]->fd;
@@ -360,7 +362,7 @@ int main(int argc, char *argv[]) {
 
             if (idle >= 0 && (ms < 0 || idle < ms))
                 ms = idle;
-            if (fds[1].fd < 0 && !draining && (ms < 0 || ms > 1000))
+            if (!draining && acceptpausedat(now) && (ms < 0 || ms > 1000))
                 ms = 1000; /* accepting again after running out of descriptors */
             timeout = ms < 0 ? -1 : ms > INT_MAX ? INT_MAX : (int)ms;
         }
@@ -368,15 +370,17 @@ int main(int argc, char *argv[]) {
            descriptors only, with a 2 s timeout, and accepted new
            connections between rounds, so a client connecting while the
            others were idle waited up to 2 s for its handshake's answer.
-           The listening socket is in the poll() set. */
+           The listening sockets are in the poll() set. */
         if (poll(fds, (nfds_t)nfds, timeout) < 0) {
             if (errno == EINTR)
                 continue; /* (a signal: handlesignals()) */
             perror("poll");
             gerror("poll in main");
         }
-        if (fds[1].fd >= 0 && (fds[1].revents & POLLIN))
-            acceptconnections();
+        for (i = 0; i < NLISTENERS; i++) {
+            if (fds[1 + i].fd >= 0 && (fds[1 + i].revents & POLLIN))
+                acceptconnections(i);
+        }
         /* Fixed (TODO 15): requests were read with blocking stdio, so a
            client that sent part of a request (or stalled in the middle of
            an insert) hung the server for every user; and readiness was
@@ -386,9 +390,9 @@ int main(int argc, char *argv[]) {
            into the connection's buffer and parsed as it comes; a request
            runs only once its whole frame is there, and the requests after
            it wait in the buffer, not in a FILE (connread(), connparse()). */
-        for (i = 2; i < nfds; i++) {
+        for (i = 1 + NLISTENERS; i < nfds; i++) {
             if (fds[i].revents & (POLLIN | POLLHUP | POLLERR))
-                connread(connections[i - 2]); /* (accepted ones come after nfds) */
+                connread(connections[i - 1 - NLISTENERS]); /* (accepted ones come after nfds) */
         }
         (void)runround();
         /* Group commit: the round's changing requests are appended to the

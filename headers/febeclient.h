@@ -33,8 +33,11 @@ typedef struct {
     size_t taken; /* bytes of buf handed out by the last read, dropped by the next */
 } febeconn;
 
-/* Connect to HOST (numeric IPv4) PORT; 0 or FEBE_TIMEOUT / FEBE_ERROR. */
+/* Connect to HOST (a numeric IPv4 or IPv6 address) PORT; 0 or
+   FEBE_TIMEOUT / FEBE_ERROR. */
 int febe_connect(febeconn *c, const char *host, int port, int timeout_ms);
+/* Connect to the Unix-domain socket PATH; 0 or FEBE_TIMEOUT / FEBE_ERROR. */
+int febe_connect_unix(febeconn *c, const char *path, int timeout_ms);
 /* Start ARGV[0] (a path) with its stdin and stdout on pipes and its stderr
    on ERRFILE (NULL: inherited), in the current directory; 0 or FEBE_ERROR. */
 int febe_spawn(febeconn *c, char *const argv[], const char *errfile);
