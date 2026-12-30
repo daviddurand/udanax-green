@@ -4,5 +4,5 @@
 # this runs the whole suite where the conversions are not identities.
 FROM --platform=linux/s390x s390x/debian:bookworm-slim
 RUN apt-get update -qq \
-    && apt-get install -y -qq --no-install-recommends gcc libc6-dev make perl netcat-openbsd \
+    && apt-get install -y -qq --no-install-recommends gcc libc6-dev libedit-dev make perl netcat-openbsd \
     && rm -rf /var/lib/apt/lists/*

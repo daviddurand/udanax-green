@@ -150,8 +150,9 @@ input, code 1); retrieved text has no limit (`docs/storage.md` 2.12).
 There are no request ids: replies
 come in the order of the requests, one request at a time per connection.
 
-**The requests** (`headers/requests.h`; names, summaries and which front
-ends have them in `requestinfo[]`, `src/init.c`): the editing and
+**The requests** (`headers/requests.h`; names, mnemonics, summaries, the
+shapes of their arguments and replies and which front ends have them in
+`requestinfo[]`, `src/requestinfo.c`): the editing and
 retrieval requests, listed with their arguments, replies and an example
 each in `docs/operations.md`.  Every other number is answered with code 6, a
 request that is not a number and the empty request `0:` with code 1.  The
@@ -215,6 +216,14 @@ an import, is checkpointed at the end of its request rather than logged
 | `backenddaemon` | `bed.c`, `socketbe.c` | TCP, all interfaces, `daemon.port`; a `poll()` loop, many clients | named by the client's login (its first request, XACCOUNT) |
 | `xumain` | `xumain.c` | a terminal, prompts (`get1.c`, `get2.c`, `put.c`) | the default account |
 | `engine_test` | `tests/unit/engine_test.c` | a temporary file (the `febe` cases) | the default account |
+
+`xufe` (`src/xufe.c`, `docs/xufe.md`) is not a front end of the engine but
+a client of the protocol, for trying requests by hand: it starts `backend`
+on pipes or connects to `backenddaemon` and logs in, and sends requests
+typed in a human notation, showing the framed request and reply and the
+reply decoded.  It links no engine code: the protocol through
+`src/febeclient.c`, the requests' names and shapes from
+`src/requestinfo.c`.
 
 All of them run a request the same way: `dorequest()` (`src/xuerror.c`)
 reads it, runs it and answers it, and the front end flushes the reply.
@@ -356,7 +365,7 @@ who can reach the port can be any account.
 
 The protocol tests (`tests/protocol/README.md`) run sessions of requests
 and replies against `backend` and `backenddaemon`, with a small FEBE client
-of their own (`tests/protocol/febeclient.c`, no engine code).
+(`src/febeclient.c`, no engine code; xufe uses it too).
 
 ## 3. Errors
 

@@ -234,10 +234,14 @@ DEPFLAGS  = -MMD -MP
 MAIN_SRCS  := be.c bed.c xumain.c socketbe.c
 FEBE_SRCS  := get1fe.c get2fe.c putfe.c
 XU_SRCS    := get1.c get2.c put.c
+# The FEBE client and xufe, the interactive front end (no engine code; xufe
+# links requestinfo.c, the request table, too, and libedit).
+CLIENT_SRCS := febeclient.c xufe.c
+XUFE_LIBS   := -ledit
 
 # Everything else is the engine proper, shared by all programs.
 ALL_SRCS    := $(notdir $(wildcard $(SRC_DIR)/*.c))
-ENGINE_SRCS := $(filter-out $(MAIN_SRCS) $(FEBE_SRCS) $(XU_SRCS),$(ALL_SRCS))
+ENGINE_SRCS := $(filter-out $(MAIN_SRCS) $(FEBE_SRCS) $(XU_SRCS) $(CLIENT_SRCS),$(ALL_SRCS))
 
 obj = $(addprefix $(OBJ_DIR)/,$(1:.c=.o))
 
@@ -245,7 +249,7 @@ ENGINE_OBJS := $(call obj,$(ENGINE_SRCS))
 FEBE_OBJS   := $(call obj,$(FEBE_SRCS))
 XU_OBJS     := $(call obj,$(XU_SRCS))
 
-PROGRAMS := $(BUILD_DIR)/backend $(BUILD_DIR)/backenddaemon $(BUILD_DIR)/xumain
+PROGRAMS := $(BUILD_DIR)/backend $(BUILD_DIR)/backenddaemon $(BUILD_DIR)/xumain $(BUILD_DIR)/xufe
 
 # Unit tests (tests/unit/): one driver per group, <group>_test.c, run on
 # tests/unit/data/<group>.txt.  Drivers link the engine and the FEBE front
@@ -259,11 +263,11 @@ UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o \
 
 # Protocol tests (tests/protocol/): protocol_test runs the sessions of
 # tests/protocol/data/*.txt against backend and backenddaemon, with the FEBE
-# client febeclient.c.  No engine code is linked.
+# client src/febeclient.c.  No engine code is linked.
 PROTO_DIR     := tests/protocol
 PROTO_OBJ_DIR := $(OBJ_DIR)/protocol
 PROTO_PROG    := $(BUILD_DIR)/protocol_test
-PROTO_OBJS    := $(PROTO_OBJ_DIR)/protocol_test.o $(PROTO_OBJ_DIR)/febeclient.o \
+PROTO_OBJS    := $(PROTO_OBJ_DIR)/protocol_test.o $(call obj,febeclient.c) \
                  $(if $(COVERAGE),$(UNIT_OBJ_DIR)/covexit.o)
 
 # ---------------------------------------------------------------------------
@@ -283,6 +287,9 @@ $(BUILD_DIR)/backenddaemon: $(call obj,bed.c socketbe.c) $(FEBE_OBJS) $(ENGINE_O
 
 $(BUILD_DIR)/xumain: $(call obj,xumain.c) $(XU_OBJS) $(ENGINE_OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+$(BUILD_DIR)/xufe: $(call obj,xufe.c febeclient.c requestinfo.c)
+	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS) $(XUFE_LIBS)
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
@@ -388,10 +395,14 @@ ifeq ($(DBG_TAG),)
 unit: $(UNIT_PROGS)
 	@$(RUN_UNIT); $(VERDICT)
 
-# check: the smoke tests, and the protocol tests (one job per data file).
+# check: the smoke tests, the protocol tests (one job per data file) and
+# xufe's sessions (tests/xufe/, one job per script).
 check: EXTRA_JOBS = echo "./tests/smoke.sh $(BUILD_DIR) || exit 2"; \
 	for f in $(PROTO_DIR)/data/*.txt; do \
 	    echo "./$(PROTO_PROG) $(BUILD_DIR) '$$f'"; \
+	done; \
+	for f in tests/xufe/*.in; do \
+	    echo "./tests/xufe/run.sh $(BUILD_DIR) '$$f' || exit 2"; \
 	done;
 check: all $(UNIT_PROGS) $(PROTO_PROG)
 	@$(MAKE) --no-print-directory -s DEBUG=none CHECK=none all
@@ -548,7 +559,7 @@ CLANG_FORMAT ?= $(if $(shell command -v clang-format 2>/dev/null),clang-format,u
 
 format:
 	$(CLANG_FORMAT) -i $(SRC_DIR)/*.c $(INC_DIR)/*.h $(UNIT_DIR)/*.c $(UNIT_DIR)/*.h \
-	    $(PROTO_DIR)/*.c $(PROTO_DIR)/*.h
+	    $(PROTO_DIR)/*.c
 
 # BUILD_DIR always starts with build/w (above); the case guards against an
 # empty or changed value reaching rm -rf.

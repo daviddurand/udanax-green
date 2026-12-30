@@ -10,7 +10,7 @@
 #define XU_REQUESTS_H
 
 /* The requests */
-/* NREQUESTS (xanadu.h) is one more than the highest */
+#define NREQUESTS 43 /* one more than the highest */
 
 #define SETDEBUG 15      /*debug  15*/
 #define SHOWENFILADES 17 /* show enfs 17*/

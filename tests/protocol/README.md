@@ -10,8 +10,7 @@ crashes, and the daemon's stalls (partial requests, silent connections, clients 
 
 | File | Covers |
 |------|--------|
-| `febeclient.c`, `febeclient.h` | a small FEBE client: connect over TCP or start `backend` on pipes, the handshake, framed requests, raw bytes, framed replies, each read and write with a time limit.  No engine code, so it builds wherever the tests run; other front ends may link it |
-| `protocol_test.c` | the driver: reads a data file, runs its sessions against the servers they name, reports as the unit-test drivers do |
+| `protocol_test.c` | the driver: reads a data file, runs its sessions against the servers they name, reports as the unit-test drivers do, with the FEBE client `src/febeclient.c` (connect over TCP or start `backend` on pipes, the handshake, framed requests, raw bytes, framed replies, each read and write with a time limit; no engine code, and xufe links it too) |
 | `data/editing.txt` | insert, retrieve, rearrange, delete, copy, the base address, 8-bit text, a 1 MiB text; what survives a QUIT and a kill |
 | `data/links-versions.txt` | links (made, followed, found, their end sets), versions and the open modes that make them, accounts |
 | `data/failures.txt` | the handshake (protocol 1 refused), framing (the empty request, newlines between requests, bytes a handler does not read, a request without a length), a failure reply of each kind, tumbler overflow |

@@ -13,6 +13,7 @@
 #include <time.h>
 #include "xanadu.h"
 #include "requests.h"
+#include "requestinfo.h"
 typerequestfn requestfns[NREQUESTS];
 
 /* These two were tentative definitions in common.h (one per source file,
@@ -48,81 +49,26 @@ void nullfun(typetask *taskptr) {
     xu_refuse(XU_EUNKNOWN, "unknown request: no handler");
 }
 
-/* The requests: name, a one-line summary and whether the FEBE front ends
-   (backend, backenddaemon) have it; the others are xumain's only.  xumain's
-   help (get2.c) and the table of docs/operations.md
-   (tools/operations.py) are made from this table. */
-static const struct requestinfo {
-    const char *name;
-    const char *summary;
-    bool febe;
-} requestinfo[NREQUESTS] = {
-    [INSERT] = {"INSERT", "insert text into a document at a V-address", TRUE},
-    [RETRIEVEDOCVSPANSET] = {"RETRIEVEDOCVSPANSET", "the V-spans of a document's contents", TRUE},
-    [COPY] = {"COPY", "copy (transclude) the material of a spec set into a document", TRUE},
-    [REARRANGE] = {"REARRANGE", "move regions of a document, given by 3 or 4 cuts", TRUE},
-    [RETRIEVEV] = {"RETRIEVEV", "the contents (text, links) of a spec set", TRUE},
-    [NAVIGATEONHT] = {"NAVIGATEONHT", "historical trace: does nothing", FALSE},
-    [SHOWRELATIONOF2VERSIONS] = {"SHOWRELATIONOF2VERSIONS",
-                                 "the material two spec sets share, as span pairs", TRUE},
-    [CREATENEWDOCUMENT] = {"CREATENEWDOCUMENT", "create an empty document in the account", TRUE},
-    [DELETEVSPAN] = {"DELETEVSPAN", "delete a V-span from a document", TRUE},
-    [CREATENEWVERSION] = {"CREATENEWVERSION", "create a new version of a document", TRUE},
-    [RETRIEVEDOCVSPAN] = {"RETRIEVEDOCVSPAN", "the V-span of a document's contents", TRUE},
-    [SETDEBUG] = {"SETDEBUG", "set the debugging level", FALSE},
-    [QUIT] = {"QUIT", "end the session", TRUE},
-    [SHOWENFILADES] = {"SHOWENFILADES", "print the granfilade, the spanfilade or an orgl", FALSE},
-    [FOLLOWLINK] = {"FOLLOWLINK", "one end set of a link (1 from, 2 to, 3 three)", TRUE},
-    [EXAMINE] = {"EXAMINE", "examine the spanfilade, an orgl or the istream", FALSE},
-    [SOURCEUNIXCOMMAND] = {"SOURCEUNIXCOMMAND", "store a shell command's output as a new document",
-                           FALSE},
-    [FINDDOCSCONTAINING] = {"FINDDOCSCONTAINING",
-                            "the documents that contain material of a spec set", TRUE},
-    [DUMPGRANFWIDS] = {"DUMPGRANFWIDS", "check and print the granfilade's widths", FALSE},
-    [IOINFO] = {"IOINFO", "print the disk read and write counts", FALSE},
-    [CREATELINK] = {"CREATELINK", "create a link in a document from three spec sets", TRUE},
-    [RETRIEVEENDSETS] = {"RETRIEVEENDSETS", "the end sets of the links in a spec set", TRUE},
-    [FINDNUMOFLINKSFROMTOTHREE] = {"FINDNUMOFLINKSFROMTOTHREE",
-                                   "the number of links FINDLINKSFROMTOTHREE finds", TRUE},
-    [FINDLINKSFROMTOTHREE] = {"FINDLINKSFROMTOTHREE",
-                              "the links whose end sets overlap the given spec sets", TRUE},
-    [FINDNEXTNLINKSFROMTOTHREE] = {"FINDNEXTNLINKSFROMTOTHREE",
-                                   "the links FINDLINKSFROMTOTHREE finds after a given one", TRUE},
-    [SETMAXIMUMSETUPSIZE] = {"SETMAXIMUMSETUPSIZE", "set maximumsetupsize", FALSE},
-    [XACCOUNT] = {"XACCOUNT", "set the session's account", TRUE},
-    [OPEN] = {"OPEN", "open a document for reading or writing", TRUE},
-    [CLOSE] = {"CLOSE", "close a document", TRUE},
-    [BASE] = {"BASE", "set, clear or report the base address for relative addresses", TRUE},
-    [CREATENODE_OR_ACCOUNT] = {"CREATENODE_OR_ACCOUNT", "create a node or an account", TRUE},
-    [IMPORT] = {"IMPORT", "insert a file of the import directory into a document at a V-address",
-                TRUE},
-    [IMPORTDOCUMENT] = {"IMPORTDOCUMENT",
-                        "create a document in the account holding a file of the import directory",
-                        TRUE},
-    [UPLOAD] = {"UPLOAD", "insert the text sent after the request into a document at a V-address",
-                TRUE},
-    [UPLOADDOCUMENT] = {"UPLOADDOCUMENT",
-                        "create a document in the account holding the text sent after the request",
-                        TRUE},
-};
-
 /* The name of a request, for messages. */
 const char *requestname(INT request) {
-    if (request >= 0 && request < NREQUESTS && requestinfo[request].name)
-        return requestinfo[request].name;
-    return "request";
+    const struct xu_requestinfo *r = xu_request(request);
+
+    return r ? r->name : "request";
 }
 
 /* The one-line summary of a request (xumain's help); NULL if it has none. */
 const char *requestsummary(INT request) {
-    if (request >= 0 && request < NREQUESTS)
-        return requestinfo[request].summary;
-    return NULL;
+    const struct xu_requestinfo *r = xu_request(request);
+
+    return r ? r->summary : NULL;
 }
 
-/* Whether the FEBE front ends have the request (xumain has more). */
+/* Whether the FEBE front ends have the request (xumain has more).  The
+   table of names, summaries and shapes is src/requestinfo.c. */
 bool requestisfebe(INT request) {
-    return request >= 0 && request < NREQUESTS && requestinfo[request].febe;
+    const struct xu_requestinfo *r = xu_request(request);
+
+    return r && r->febe;
 }
 
 void init(bool safe) {
