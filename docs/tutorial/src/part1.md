@@ -50,8 +50,8 @@ The separation gives two spaces of addresses.
   permanent address when it is stored, and keeps it for ever.  Content is
   never changed or deleted.  The space of these addresses is called **I**
   (for *invariant*).
-- A document is an *arrangement* of content: position 1 shows some byte,
-  position 2 another, and so on.  The positions of a document are its
+- A document is an *arrangement* of content: position 0 shows some byte,
+  position 1 another, and so on.  The positions of a document are its
   **V** space (for *virtual*: the view the reader sees).  Editing a
   document changes its arrangement, never the content.
 
@@ -75,7 +75,7 @@ I-addresses never change, so the link follows it.
 Begin with I alone.  The store is a growing space of content: new bytes
 are appended, each at the next free I-address, and nothing in it is ever
 changed or removed.  What gets edited is a *sequence* built from that
-content: a text buffer whose positions 1, 2, 3, ... each show one byte of
+content: a text buffer whose positions 0, 1, 2, ... each show one byte of
 the store.  For now there is a single buffer; documents come later.
 
 Content that is typed in one go gets consecutive I-addresses, and it
@@ -150,27 +150,28 @@ node
 ```
 
 No node knows its position, but every position can be found from the
-root.  To find position 12, look at the root's children from left to right,
+root.  Positions are counted from 0.  To find position 11, look at the
+root's children from left to right,
 subtracting the width of each child you pass:
 
-1. at the root, 12 > 6, so it is not in "hello "; pass it: 12 - 6 = 6,
+1. at the root, 11 >= 6, so it is not in "hello "; pass it: 11 - 6 = 5,
    counted from the start of the second child;
-2. in the second child, 6 > 4: pass "big ": 6 - 4 = 2;
-3. 2 <= 5: it is the 2nd position of "world": the "o".
+2. in the second child, 5 >= 4: pass "big ": 5 - 4 = 1;
+3. 1 < 5: it is position 1 of "world": the "o".
 
 The work is proportional to the height of the tree times the number of
 children per node: logarithmic in the number of runs.
 
-**Inserting** is as cheap.  To insert "ger" at position 10 (making "hello
-bigger world"), find position 10 as above.  It falls inside the run "big ",
+**Inserting** is as cheap.  To insert "ger" at position 9 (making "hello
+bigger world"), find position 9 as above.  It falls inside the run "big ",
 so split that run in two ("big" and " "), and put a new leaf for "ger"
 between them.  Then add 3 to the wid of every node on the path back to
 the root.  Nothing to the right of the insertion is touched: the leaf
-"world" now covers positions 14 to 18 instead of 11 to 15, but nothing
-recorded that it was at 11.
+"world" now covers positions 13 to 17 instead of 10 to 14, but nothing
+recorded that it was at 10.
 
 ```tree
-caption: After inserting "ger" at position 10.  The run "big " is split; the new leaf and the nodes whose wid changed are green.
+caption: After inserting "ger" at position 9.  The run "big " is split; the new leaf and the nodes whose wid changed are green.
 !positions
 !nodsp
 node hl
@@ -195,7 +196,7 @@ enfilade makes it explicit.  Each node records a **displacement**
 (*dsp*): where it starts, relative to where its parent starts.
 
 ```tree
-caption: The same tree with displacements on the edges.  A leaf's position is the root's position plus the dsps on the path to it: "world" starts at 1 + 6 + 4 = 11.
+caption: The same tree with displacements on the edges.  A leaf's position is the root's position plus the dsps on the path to it: "world" starts at 0 + 6 + 4 = 10.  The root's dsp, on the arrow coming into it, is its absolute position.
 !positions
 node
   "hello "
@@ -207,7 +208,7 @@ node
 Reading the tree:
 
 - the **absolute position** of any node is the sum of the dsps on the
-  path from the root (plus the root's own start, 1 here);
+  path from the root (the root's dsp is its absolute position: 0 here);
 - a parent's **wid** is the extent of its children: the largest *dsp + wid*
   among them;
 - a parent **starts where its first child starts**: the smallest dsp among
@@ -221,7 +222,7 @@ left.  What do they buy?
 **A subtree moves by changing one number.**  Adding *d* to a node's dsp
 moves the node and everything below it by *d*, without touching
 anything below it.  Here the second child of the root is moved 3 positions
-right, leaving a gap at positions 7 to 9:
+right, leaving a gap at positions 6 to 8:
 
 ```tree
 caption: The subtree holding "big world" moved right by 3: one dsp changed (green), from +6 to +9, and nothing below it.  The root's wid grew to cover it.
@@ -265,7 +266,7 @@ something to the left subtracts from them.
 ### Moving a block
 
 Take the tree of section 3 and swap the first two blocks of the text:
-"hello " (positions 1 to 6) and "big " (positions 7 to 10), making "big
+"hello " (positions 0 to 5) and "big " (positions 6 to 9), making "big
 hello world".  In terms of moves:
 
 - "hello " moves right by the length of "big ": +4;
@@ -289,11 +290,11 @@ node
     "world" dsp=4
 ```
 
-Every position is still right: "big " is at 1 + 6 - 6 = 1, "hello " at
-1 + 4 = 5, "world" at 1 + 6 + 4 = 11.  The tree is *correct*, but it has
+Every position is still right: "big " is at 0 + 6 - 6 = 0, "hello " at
+0 + 4 = 4, "world" at 0 + 6 + 4 = 10.  The tree is *correct*, but it has
 lost a property that sections 2 and 3 relied on: a node no longer
 covers the positions below it.  The parent of "big " says it starts at
-7, but its first child is at 1.
+6, but its first child is at 0.
 
 ### Normalizing a parent
 
@@ -316,7 +317,7 @@ Then the node's wid is recomputed as before, the largest *dsp + wid* of
 its children: 10 + 5 = 15.
 
 ```tree
-caption: After normalizing.  The parent of "big " now starts where "big " does, at 1, and covers 1 to 15; its old dsp of +6 became 0.
+caption: After normalizing.  The parent of "big " now starts where "big " does, at 0, and covers 0 to 14; its old dsp of +6 became 0.
 !positions
 node
   "hello " dsp=4 hl
@@ -335,7 +336,7 @@ per level.
 After normalization every node again satisfies the two rules of
 section 3: its smallest child dsp is 0, and its wid is the largest *dsp
 + wid* among its children.  Together they say that a node's *extent*,
-the positions from its start to its start plus its wid, contains all
+the positions from its start *s* up to but not including *s* + wid, contains all
 of its descendants.  A search for position *k* can skip any node whose
 extent does not contain *k*.  So a negative displacement is never a
 resting state: it appears in the middle of an operation, as the offset
@@ -345,7 +346,7 @@ and normalization removes it.
 ### What the move left behind
 
 Look at the extents in the last figure.  The root's second child covers
-positions 1 to 15, but positions 5 to 10 are not its content: they belong
+positions 0 to 14, but positions 4 to 9 are not its content: they belong
 to "hello ", its sibling, which sits in a hole in the middle of it.  The
 two siblings' extents overlap.
 

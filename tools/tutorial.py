@@ -42,7 +42,8 @@ the tree as written (a state in the middle of an operation).
 
 Options (lines starting with "!"):
   !positions   draw the positions the leaves cover on a number line
-  !start=N     the root's absolute position (default 1)
+  !start=N     the root's absolute position (default 0), its dsp, shown on
+               an edge coming into the root
   !raw         do not normalize; dsp= and wid= are taken as given
   !nodsp       do not label the edges (widths only)
 """
@@ -197,7 +198,7 @@ def q(s):
 def tree_to_dot(root, opts):
     raw = 'raw' in opts
     compute(root, raw)
-    start = int(opts.get('start', 1)) if opts.get('start') is not True else 1
+    start = int(opts.get('start', 0)) if opts.get('start') is not True else 0
     if 'dsp' in root.attrs:
         start = int(root.attrs['dsp'])
     place(root, start)
@@ -229,6 +230,11 @@ def tree_to_dot(root, opts):
                    'cellpadding="5" style="rounded" bgcolor="%s" color="%s">'
                    '<tr><td>%s</td></tr></table>>];'
                    % (n.id, fill, line, label))
+    # The root's dsp (its absolute position) on an edge from nowhere.
+    if 'nodsp' not in opts:
+        out.append('top [shape=point, style=invis, width=0.01];')
+        out.append('top -> %s [label=" dsp %d", fontcolor="%s", minlen=1];'
+                   % (root.id, start, C_NEG if start < 0 else C_DSP))
     for n in nodes:
         for s in n.children:
             attrs = ''
