@@ -16,11 +16,13 @@
  *   seq        requests so far (1, 2, ...)
  *   req        the request number (headers/requests.h)
  *   run_us     microseconds the request ran (xu_runrequest())
- *   ckpt_us    microseconds of its checkpoint (0 if it changed nothing)
+ *   ckpt_us    microseconds of making it durable: its record in the request
+ *              log or a checkpoint (0 if it changed nothing)
  *   reap_us    microseconds of the reap after it (reaptobudget())
  *   reads      blocks read from enf.enf (cache misses: nolread)
  *   writes     blocks written to enf.enf (nolwrote)
- *   syncs      syncs of enf.enf (made or, with disk.unsafe_nosync, skipped)
+ *   syncs      syncs of enf.enf and of the request log (made or, with
+ *              disk.unsafe_nosync, skipped) and of segment files (made)
  *   visits     nodes the reaper's clock looked at (candidates)
  *   reaps      nodes (or orgls) the reaper freed
  *   crum_peak  the most bytes of crums in memory during the request
@@ -36,7 +38,11 @@
  *   free_blocks  free blocks in them
  *   free_max   the longest
  *   highwater  the blocks of enf.enf
- * At exit, a comment line "# summary" with the totals, the longest reap
+ *   ckpts      checkpoints during it (instead of its log record, or for
+ *              memory after it; reqlog.c)
+ *   logged     records it appended to the request log (0 or 1)
+ * At exit, a comment line "# summary" with the totals (checkpoints and
+ * logged requests among them, the checkpoint at exit included), the longest reap
  * and request, peak crum memory, the process's peak RSS and its CPU time,
  * a line "# layout" with histograms (powers of 2: NAME_K counts the sizes
  * from K to 2K-1, in blocks) of the runs each checkpoint wrote (wrun), the
@@ -241,12 +247,14 @@ static void statssummary(void) {
     fprintf(statsfp,
             "# summary requests=%llu run_us=%llu ckpt_us=%llu reap_us=%llu"
             " max_reap_us=%llu max_request_us=%llu reads=%lld writes=%lld syncs=%llu"
-            " visits=%llu reaps=%llu crum_peak=%zu max_rss=%lld user_s=%.3f sys_s=%.3f\n",
+            " visits=%llu reaps=%llu checkpoints=%llu logged=%llu crum_peak=%zu max_rss=%lld"
+            " user_s=%.3f sys_s=%.3f\n",
             (unsigned long long)nrequests, (unsigned long long)totrun, (unsigned long long)totckpt,
             (unsigned long long)totreap, (unsigned long long)maxreap,
             (unsigned long long)maxrequest, (long long)nolread, (long long)nolwrote,
             (unsigned long long)xustats.syncs, (unsigned long long)xustats.reapvisits,
-            (unsigned long long)xustats.reaps, maxcrum, rss, tvsec(ru.ru_utime),
+            (unsigned long long)xustats.reaps, (unsigned long long)xustats.checkpoints,
+            (unsigned long long)xustats.logged, maxcrum, rss, tvsec(ru.ru_utime),
             tvsec(ru.ru_stime));
     {
         freeextents f = {0, 0, 0, &hfreeend};
@@ -287,7 +295,7 @@ static bool statsenabled(void) {
         statsfp,
         "seq\treq\trun_us\tckpt_us\treap_us\treads\twrites\tsyncs\tvisits\treaps"
         "\tcrum_peak\tcrum_after\twblocks\twruns\twspan\tw4k\tw16k\tfree_ext\tfree_blocks\tfree_max"
-        "\thighwater\n");
+        "\thighwater\tckpts\tlogged\n");
     atexit(statssummary);
     return TRUE;
 }
@@ -341,15 +349,17 @@ void statsrequestend(INT request) {
     if (runs > 0)
         f.h = &hfreeckpt; /* after a checkpoint */
     diskfreeextents(addfreeextent, &f);
-    fprintf(
-        statsfp,
-        "%llu\t%lld\t%llu\t%llu\t%llu\t%lld\t%lld\t%llu\t%llu\t%llu\t%zu\t%zu"
-        "\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\n",
-        (unsigned long long)nrequests, (long long)request, (unsigned long long)(tran - t0),
-        (unsigned long long)(tckpt - tran), (unsigned long long)reap, (long long)(nolread - reads0),
-        (long long)(nolwrote - writes0), (unsigned long long)(xustats.syncs - c0.syncs),
-        (unsigned long long)(xustats.reapvisits - c0.reapvisits),
-        (unsigned long long)(xustats.reaps - c0.reaps), peak, crummemoryinuse(), (long long)blocks,
-        (long long)runs, (long long)span, (long long)pages4k, (long long)pages16k,
-        (long long)f.count, (long long)f.blocks, (long long)f.longest, (long long)diskhighwater());
+    fprintf(statsfp,
+            "%llu\t%lld\t%llu\t%llu\t%llu\t%lld\t%lld\t%llu\t%llu\t%llu\t%zu\t%zu"
+            "\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\t%llu\t%llu\n",
+            (unsigned long long)nrequests, (long long)request, (unsigned long long)(tran - t0),
+            (unsigned long long)(tckpt - tran), (unsigned long long)reap,
+            (long long)(nolread - reads0), (long long)(nolwrote - writes0),
+            (unsigned long long)(xustats.syncs - c0.syncs),
+            (unsigned long long)(xustats.reapvisits - c0.reapvisits),
+            (unsigned long long)(xustats.reaps - c0.reaps), peak, crummemoryinuse(),
+            (long long)blocks, (long long)runs, (long long)span, (long long)pages4k,
+            (long long)pages16k, (long long)f.count, (long long)f.blocks, (long long)f.longest,
+            (long long)diskhighwater(), (unsigned long long)(xustats.checkpoints - c0.checkpoints),
+            (unsigned long long)(xustats.logged - c0.logged));
 }

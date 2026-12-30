@@ -24,15 +24,18 @@
 #include "xanadu.h"
 
 typedef struct {
-    uint64_t syncs;      /* syncfile() calls (diskalloc.c), made or skipped */
-    uint64_t reapvisits; /* nodes the reaper's clock looked at (credel.c) */
-    uint64_t reaps;      /* nodes (or orgls) it freed */
+    uint64_t syncs;       /* syncfile() calls (diskalloc.c), made or skipped */
+    uint64_t reapvisits;  /* nodes the reaper's clock looked at (credel.c) */
+    uint64_t reaps;       /* nodes (or orgls) it freed */
+    uint64_t checkpoints; /* checkpoints (writecheckpoint(), diskalloc.c) */
+    uint64_t logged;      /* records appended to the request log (reqlog.c) */
 } xustatcounters;
 
 extern xustatcounters xustats;
 
 /* Called by dorequest() (xuerror.c): at the start of a request, after it
-   ran, after its checkpoint, and at the end (after the reap). */
+   ran, once it is durable (logged or checkpointed), and at the end (after
+   the reap, and a checkpoint for memory if there is one). */
 void statsrequeststart(void);
 void statsranrequest(void);
 void statscheckpointed(void);

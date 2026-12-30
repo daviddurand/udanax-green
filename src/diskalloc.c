@@ -517,6 +517,7 @@ void writecheckpoint(int fd) {
         gerror("enf.enf: write failed\n");
     }
     syncfile(fd);
+    ++xustats.checkpoints;
     checkpointsequence = cp.sequence;
     spacecheckpointed();
     segtablecheckpointed();

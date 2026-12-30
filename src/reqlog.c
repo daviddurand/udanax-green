@@ -36,6 +36,7 @@
 #include "settings.h"
 #include "alloc.h"
 #include "players.h"
+#include "stats.h"
 
 #define LOGFILE "enf.log"
 #define LOGMAGIC 0x474c5558u /* "XULG" */
@@ -223,6 +224,7 @@ void reqlogcommit(typetask *taskptr) {
     loghook();
     logend += (off_t)n;
     ++lastseq;
+    ++xustats.logged;
     lastlogged = time(NULL);
 }
 
