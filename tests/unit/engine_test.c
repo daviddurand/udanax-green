@@ -490,6 +490,13 @@ static bool op_restart(char **in, char **out) {
         tl_fail("restart: changes that neither a checkpoint nor the log holds");
         return FALSE;
     }
+    /* XU_TEST_RESTART=kill: every restart ends as kill does, so that the
+       next init replays the log -- with a large log.checkpoint_requests,
+       the scenarios' sessions are replayed (make check, REPLAY_FILES). */
+    if (getenv("XU_TEST_RESTART") && strcmp(getenv("XU_TEST_RESTART"), "kill") == 0) {
+        engineup = FALSE;
+        return TRUE;
+    }
     reqlogcheckpointnow();
     closediskfile();
     engineup = FALSE;

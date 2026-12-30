@@ -292,7 +292,8 @@ $(UNIT_OBJ_DIR)/%.o: $(UNIT_DIR)/%.c | $(UNIT_OBJ_DIR)
 # The engine tests run again with a tiny crum budget, reaped down to half of
 # it (memory.crum_low_water=50; the default, 98, would free little), so that
 # the grim reaper frees crums and they are read back all the time.  engine-crash.txt is left
-# out (a small budget moves its crash points).  (engine-disk.txt used to be
+# out (a small budget moves its crash points), and so is engine-log.txt (it
+# would checkpoint for memory after nearly every request).  (engine-disk.txt used to be
 # left out too: its large-document scenarios lost text under a small budget,
 # fixed since -- the note at subtreewriterecurs().)
 SMALLPOOL       := memory.crum_budget=16384,memory.crum_low_water=50
@@ -304,7 +305,16 @@ SMALLPOOL_FILES := engine.txt engine-edit.txt engine-disk.txt engine-links.txt e
 # to 6 did before: splitting, cutting, recombining and levelpush are
 # exercised at every height.
 NARROW          := test.max_sons=4
-NARROW_FILES    := engine.txt engine-edit.txt engine-disk.txt engine-crash.txt engine-links.txt engine-versions.txt
+NARROW_FILES    := engine.txt engine-edit.txt engine-disk.txt engine-crash.txt engine-links.txt engine-versions.txt engine-log.txt
+
+# And again with the request log (TODO 4) holding whole sessions: no
+# checkpoint but the replay's own, and every restart ending as a crash
+# would (XU_TEST_RESTART=kill), so that the next init replays the session
+# and the scenario checks what the replay rebuilt.  (Not the files that
+# count checkpoints or look at the blocks on disk, engine.txt and
+# engine-disk.txt, nor engine-crash.txt, which cuts checkpoints.)
+REPLAY          := log.checkpoint_requests=1000000000
+REPLAY_FILES    := engine-edit.txt engine-versions.txt engine-links.txt engine-operations.txt
 
 # Shell fragment: run every unit-test driver on its data files (GROUP.txt
 # and GROUP-*.txt) and set $status to the worst driver exit status: 0 =
@@ -332,6 +342,9 @@ UNIT_JOBS = for g in $(UNIT_GROUPS); do \
 	done; \
 	for f in $(NARROW_FILES); do \
 	    echo "echo 'with a narrow fan-out ($(NARROW)):'; XU_TEST_SETTINGS='$(NOSYNC),$(NARROW)' ./$(BUILD_DIR)/engine_test '$(UNIT_DIR)/data/$$f'"; \
+	done; \
+	for f in $(REPLAY_FILES); do \
+	    echo "echo 'replayed from the request log ($(REPLAY)):'; XU_TEST_RESTART=kill XU_TEST_SETTINGS='$(NOSYNC),$(REPLAY)' ./$(BUILD_DIR)/engine_test '$(UNIT_DIR)/data/$$f'"; \
 	done
 RUN_UNIT = { $(EXTRA_JOBS) $(UNIT_JOBS); } | sh tests/parallel.sh; status=$$?
 
