@@ -20,6 +20,7 @@ crashes, and the daemon's stalls (partial requests, silent connections, clients 
 | `data/reqlog.txt` | the request log with syncs: a server killed after its replies replays the log; checkpoints when idle, at QUIT and when the daemon's last client has gone |
 | `data/signals.txt` | the daemon's signals: SIGINT drains (idle connections closed, requests in progress finished, then checkpoint and exit; a second SIGINT, or SIGTERM, stops at once and drops half-sent requests), SIGHUP checkpoints, SIGTSTP checkpoints and suspends it; a client that leaves without QUIT |
 | `data/uploads.txt` | streamed uploads (UPLOAD, UPLOADDOCUMENT): small and segment-sized bodies, a body over MAXREQUESTSIZE, the log replayed after one, other clients served while a body arrives, a client or the server ending in the middle of one, the failures, pipelining |
+| `data/group-commit.txt` | the daemon's group commit: a round of requests from several clients appended to the log and synced once, replies written after the sync; one request per connection per round; replies in order; a crash between the appends and the sync (no reply sent, the requests replayed); a checkpoint inside a round |
 | `data/recover.txt` | kill and recover: the server killed at every point of a scripted session, restarted, and the state checked |
 
 `make check` builds `protocol_test` into the build directory and runs
@@ -80,6 +81,7 @@ a session for both servers has one client at a time).  The steps:
 | `suspended` | the daemon is stopped (after SIGTSTP), within the step's time limit |
 | `pause S` | wait S seconds |
 | `filesize FILE N` | FILE (in the session's directory) has N bytes; `>N`, `<N`; `-` absent.  Polled until it holds, up to the step's time limit |
+| `stats KEY SPEC` | the `# summary` line of the stats file (the session's `stats.file=NAME` setting; written by the daemon at a clean exit, so after `exited`) has KEY=value with value SPEC: `=N`, `<N` or `>N` (`stats logsyncs =1`) |
 | `errlog TEXT...` | `backenderror` contains TEXT (the words joined by blanks).  Polled until it holds, up to the step's time limit |
 
 Requests and replies are written unframed, the client adding and

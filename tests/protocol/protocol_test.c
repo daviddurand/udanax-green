@@ -154,6 +154,7 @@ static const opinfo ops[] = {
     {"alive", 0, 0, false},  {"filesize", 2, 2, false}, {"errlog", 1, MAXTOK, false},
     {"signal", 1, 1, false}, {"exited", 0, 1, false},   {"suspended", 0, 0, false},
     {"step", 1, 1, false},   {"probe", 1, 1, false},    {"refused", 0, 0, true},
+    {"stats", 2, 2, false},
 };
 
 static const opinfo *findop(const char *name) {
@@ -970,6 +971,50 @@ static bool runstep(run *r, const step *s) {
         }
         return sizeholds(r, s->arg[0], s->arg[1]);
     }
+    if (!strcmp(op, "stats")) {
+        /* KEY OP N: the "# summary" line of the stats file (the session's
+           stats.file= setting), which the daemon writes at a clean exit,
+           has KEY=value with value (=, <, >) N */
+        const char *name = NULL, *spec = s->arg[1];
+        char line[4096], pat[64], cmp = '=';
+        char *p, *end;
+        long long got, want;
+        bool found = false;
+        FILE *f;
+        int i;
+
+        if (*spec == '>' || *spec == '<' || *spec == '=')
+            cmp = *spec++;
+        want = atoll(spec);
+        for (i = 0; i < r->se->nsettings; ++i)
+            if (!strncmp(r->se->settings[i], "stats.file=", 11))
+                name = r->se->settings[i] + 11;
+        if (!name) {
+            failmsg(r, "stats: the session has no stats.file= option");
+            return false;
+        }
+        if (!(f = fopen(name, "r"))) {
+            failmsg(r, "%s: %s", name, strerror(errno));
+            return false;
+        }
+        snprintf(pat, sizeof(pat), " %s=", s->arg[0]);
+        while (!found && fgets(line, sizeof(line), f))
+            found = !strncmp(line, "# summary", 9);
+        fclose(f);
+        if (!found) {
+            failmsg(r, "%s has no summary line", name);
+            return false;
+        }
+        if (!(p = strstr(line, pat))) {
+            failmsg(r, "the summary has no %s", s->arg[0]);
+            return false;
+        }
+        got = strtoll(p + strlen(pat), &end, 10);
+        if ((cmp == '=' && got == want) || (cmp == '>' && got > want) || (cmp == '<' && got < want))
+            return true;
+        failmsg(r, "%s is %lld", s->arg[0], got);
+        return false;
+    }
     if (!strcmp(op, "errlog")) {
         char text[512] = "";
         int i, waited = 0;
@@ -1500,9 +1545,10 @@ static void checktokens(void) {
             char err[128];
 
             if (!strcmp(steps[i].op, "errlog") || !strcmp(steps[i].op, "filesize") ||
-                !strcmp(steps[i].op, "pause") || !strcmp(steps[i].op, "silent") ||
-                !strcmp(steps[i].op, "signal") || !strcmp(steps[i].op, "exited") ||
-                !strcmp(steps[i].op, "open") || !strcmp(steps[i].op, "exit"))
+                !strcmp(steps[i].op, "stats") || !strcmp(steps[i].op, "pause") ||
+                !strcmp(steps[i].op, "silent") || !strcmp(steps[i].op, "signal") ||
+                !strcmp(steps[i].op, "exited") || !strcmp(steps[i].op, "open") ||
+                !strcmp(steps[i].op, "exit"))
                 continue;
             if (!decode(steps[i].arg[a], &b, err, sizeof(err)))
                 dataerror(steps[i].line, "%s", err);

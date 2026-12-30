@@ -17,6 +17,7 @@
 #include <stdarg.h>
 #include "xanadu.h"
 #include "settings.h"
+#include "reqlog.h"
 #include "port.h"
 
 size_t crumbudget = 128000000; /* docs/storage.md 2.11 */
@@ -101,6 +102,8 @@ static const setting settings[] = {
      "for tests only: an imported file that gets segments of its own is copied, never cloned"},
     {"test.import_fault", S_INT, &testimportfault, sizeof(testimportfault), 0, 3,
      "for tests only: an import fails as if 1: its file could not be opened, 2: read, 3: stored (a full disk); 0: no fault"},
+    {"test.log_write_limit", S_INT, &logwritelimit, sizeof(logwritelimit), -1, XU_INT_MAX,
+     "for tests only: after this many more appends and syncs of the request log the process ends at once (exit status 1), as in a crash (-1: never)"},
     {"test.inline_bytes", S_INT, &testinlinebytes, sizeof(testinlinebytes), 0, INLINEAPEXBYTES,
      "for tests only: a POOM's apex node is kept inline in its orgl crum when the record takes at most this many bytes, instead of the built-in limit (0: the built-in limit; 1: never inline)"},
 };

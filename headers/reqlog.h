@@ -55,5 +55,7 @@ void reqlogpretendidle(long seconds); /* tests */
 long reqlogidlems(void);
 void reqlogidle(void);
 void reqlogcheckpointnow(void);
+void reqlogdefersync(void);
+void reqlogsync(void);
 
 #endif /* XU_REQLOG_H */

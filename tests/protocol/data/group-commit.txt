@@ -1,0 +1,138 @@
+# The daemon's group commit (format: tests/protocol/README.md; the design
+# in docs/protocol.md).  A round runs at most one whole request per
+# connection; each changing request's log record is appended to enf.log
+# without a sync; after the round ONE sync, and only then are the round's
+# replies written.  The stats file's "# summary" line counts the records
+# (logged) and the syncs of the log (logsyncs).
+#
+# A round is made deterministic with SIGTSTP: the daemon checkpoints and
+# stops, the clients' requests queue in the sockets, and after SIGCONT it
+# reads them all in one poll pass.  (The checkpoint runs first and syncs
+# nothing in the log: logsyncs counts only reqlogsync().)  A pause before
+# SIGCONT lets the last request reach its socket: without it, about a
+# quarter of the runs split the round (loopback delivery is not
+# instantaneous on macOS), and a count of syncs came out one too many.
+
+# Three clients, one changing request each, in one round: three records,
+# one sync.  Replies come in the order of the connections, but any order
+# of addresses is accepted.
+session one-round-of-three daemon stats.file=stats.txt
+    A open
+    B open
+    C open
+    signal TSTP
+    suspended
+    A send 11~
+    B send 11~
+    C send 11~
+    pause 0.2
+    signal CONT
+    A expect 11~0.1.1.0.1.0.*
+    B expect 11~0.1.1.0.1.0.*
+    C expect 11~0.1.1.0.1.0.*
+    signal INT
+    A eof
+    B eof
+    C eof
+    exited 0
+    stats logged =3
+    stats logsyncs =1
+end
+
+# Requests pipelined by one client run one per round: three rounds, three
+# syncs, the replies in order.
+session pipelined-one-per-round daemon stats.file=stats.txt
+    A open
+    A raw 3:11~3:11~3:11~
+    A expect 11~0.1.1.0.1.0.1~
+    A expect 11~0.1.1.0.1.0.2~
+    A expect 11~0.1.1.0.1.0.3~
+    signal INT
+    A eof
+    exited 0
+    stats logged =3
+    stats logsyncs =3
+end
+
+# Several clients each pipeline three requests, in rounds: every reply
+# arrives, in order on its connection (the addresses are those of the
+# whole store, so only their shape is matched, and the totals checked).
+session pipelined-three-clients daemon stats.file=stats.txt
+    A open
+    B open
+    C open
+    signal TSTP
+    suspended
+    A raw 3:11~3:11~3:11~
+    B raw 3:11~3:11~3:11~
+    C raw 3:11~3:11~3:11~
+    pause 0.2
+    signal CONT
+    A expect 11~0.1.1.0.1.0.*
+    A expect 11~0.1.1.0.1.0.*
+    A expect 11~0.1.1.0.1.0.*
+    B expect 11~0.1.1.0.1.0.*
+    B expect 11~0.1.1.0.1.0.*
+    B expect 11~0.1.1.0.1.0.*
+    C expect 11~0.1.1.0.1.0.*
+    C expect 11~0.1.1.0.1.0.*
+    C expect 11~0.1.1.0.1.0.*
+    signal INT
+    A eof
+    B eof
+    C eof
+    exited 0
+    stats logged =9
+    stats logsyncs =3
+end
+
+# A crash between the appends and the sync: three records are in enf.log
+# (the process died, the operating system keeps what it was given), none
+# synced, no reply sent.  After the restart they are replayed.  No client
+# was answered, so whether they are replayed or lost, nothing answered is
+# lost; the replay is what the log, as written, holds.
+# test.log_write_limit=6: three records (two hooks each), then the crash
+# before the sync's first hook.
+session crash-before-sync daemon test.log_write_limit=6
+    A open
+    B open
+    C open
+    signal TSTP
+    suspended
+    A send 11~
+    B send 11~
+    C send 11~
+    pause 0.2
+    signal CONT
+    A eof
+    B eof
+    C eof
+    exited 1
+    restart
+    errlog 3 requests replayed
+    A open
+    A req 11~ 11~0.1.1.0.1.0.4~
+end
+
+# A checkpoint inside a round (every 2 requests): the round's replies all
+# arrive, the checkpoint covers the records appended without a sync, and
+# the three documents are there after a kill.
+session checkpoint-in-round daemon log.checkpoint_requests=2
+    A open
+    B open
+    C open
+    signal TSTP
+    suspended
+    A send 11~
+    B send 11~
+    C send 11~
+    pause 0.2
+    signal CONT
+    A expect 11~0.1.1.0.1.0.*
+    B expect 11~0.1.1.0.1.0.*
+    C expect 11~0.1.1.0.1.0.*
+    kill
+    restart
+    A open
+    A req 11~ 11~0.1.1.0.1.0.4~
+end

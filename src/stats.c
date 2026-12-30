@@ -41,8 +41,10 @@
  *   ckpts      checkpoints during it (instead of its log record, or for
  *              memory after it; reqlog.c)
  *   logged     records it appended to the request log (0 or 1)
- * At exit, a comment line "# summary" with the totals (checkpoints and
- * logged requests among them, the checkpoint at exit included), the longest reap
+ * At exit, a comment line "# summary" with the totals (checkpoints,
+ * logged requests and the request log's syncs -- one per round of requests
+ * in the daemon, group commit -- among them, the checkpoint at exit
+ * included), the longest reap
  * and request, peak crum memory, the process's peak RSS and its CPU time,
  * a line "# layout" with histograms (powers of 2: NAME_K counts the sizes
  * from K to 2K-1, in blocks) of the runs each checkpoint wrote (wrun), the
@@ -247,15 +249,16 @@ static void statssummary(void) {
     fprintf(statsfp,
             "# summary requests=%llu run_us=%llu ckpt_us=%llu reap_us=%llu"
             " max_reap_us=%llu max_request_us=%llu reads=%lld writes=%lld syncs=%llu"
-            " visits=%llu reaps=%llu checkpoints=%llu logged=%llu crum_peak=%zu max_rss=%lld"
+            " visits=%llu reaps=%llu checkpoints=%llu logged=%llu logsyncs=%llu crum_peak=%zu"
+            " max_rss=%lld"
             " user_s=%.3f sys_s=%.3f\n",
             (unsigned long long)nrequests, (unsigned long long)totrun, (unsigned long long)totckpt,
             (unsigned long long)totreap, (unsigned long long)maxreap,
             (unsigned long long)maxrequest, (long long)nolread, (long long)nolwrote,
             (unsigned long long)xustats.syncs, (unsigned long long)xustats.reapvisits,
             (unsigned long long)xustats.reaps, (unsigned long long)xustats.checkpoints,
-            (unsigned long long)xustats.logged, maxcrum, rss, tvsec(ru.ru_utime),
-            tvsec(ru.ru_stime));
+            (unsigned long long)xustats.logged, (unsigned long long)xustats.logsyncs, maxcrum, rss,
+            tvsec(ru.ru_utime), tvsec(ru.ru_stime));
     {
         freeextents f = {0, 0, 0, &hfreeend};
 
