@@ -9,6 +9,8 @@
 /* get2fe.d - Xanadu bottom-level input routines - front end version */
 /* as of Jul 12 19:55:45 */
 
+#include <assert.h>
+#include <string.h>
 #include "xanadu.h"
 #include "requests.h"
 
@@ -82,19 +84,89 @@ static void protocolviolation(typetask *taskptr, const char *what) {
 }
 
 /*
- * readrequest(taskptr) -- read the next request, "LENGTH:" followed by
- * LENGTH bytes (newlines before LENGTH are skipped), into the task's
- * request buffer, and make pullc() read from it.  Whatever a handler does
- * not read of a request is discarded, so a request that fails to parse
- * (or has extra arguments) cannot make the rest of it be read as further
- * requests.  A malformed prefix or a request longer than MAXREQUESTSIZE
- * ends the connection: the stream can no longer be followed.
+ * framefeed(taskptr, buf, n, why) -- read the bytes buf[0 .. n) of the FEBE
+ * stream into the next request's frame: "LENGTH:" followed by LENGTH bytes,
+ * newlines before LENGTH skipped.  The body goes into the task's request
+ * buffer, which grows to the frame's length.  Returns how many bytes it
+ * took: all of them, or fewer when the frame became whole (frameready: the
+ * next getrequest() takes it, and the rest of the stream waits for the
+ * frame after it).  A stream that is not a frame -- a malformed prefix, a
+ * request longer than MAXREQUESTSIZE -- returns -1 with *why saying what
+ * is wrong: the stream can no longer be followed.
+ */
+long framefeed(typetask *taskptr, const char *buf, size_t n, const char **why) {
+    size_t i = 0, take;
+
+    assert(!taskptr->frameready);
+    while (i < n) {
+        char c = buf[i];
+
+        switch (taskptr->framestate) {
+            case FRAMESTART:
+                if (c == '\n') {
+                    ++i;
+                    continue;
+                }
+                taskptr->framestate = FRAMELENGTH;
+                if (!isdigit((unsigned char)c)) {
+                    *why = "expected a request length (\"LENGTH:\")";
+                    return -1;
+                }
+                continue;
+            case FRAMELENGTH:
+                ++i;
+                if (isdigit((unsigned char)c)) {
+                    taskptr->framelen = taskptr->framelen * 10 + (c - '0');
+                    if (taskptr->framelen > MAXREQUESTSIZE) {
+                        *why = "request too long";
+                        return -1;
+                    }
+                    continue;
+                }
+                if (c != ':') {
+                    *why = "expected a request length (\"LENGTH:\")";
+                    return -1;
+                }
+                if (taskptr->framelen > taskptr->reqcap) {
+                    char *p = realloc(taskptr->reqbuf, (size_t)taskptr->framelen);
+
+                    if (p == NULL)
+                        gerror("no memory for a FEBE request\n");
+                    taskptr->reqbuf = p;
+                    taskptr->reqcap = taskptr->framelen;
+                }
+                taskptr->framestate = FRAMEBODY;
+                break; /* (a frame of length 0 is whole here) */
+            case FRAMEBODY:
+                take = (size_t)(taskptr->framelen - taskptr->framefill);
+                if (take > n - i)
+                    take = n - i;
+                memcpy(taskptr->reqbuf + taskptr->framefill, buf + i, take);
+                taskptr->framefill += (INT)take; /* <= framelen, an INT */
+                i += take;
+                break;
+        }
+        if (taskptr->framestate == FRAMEBODY && taskptr->framefill == taskptr->framelen) {
+            taskptr->frameready = TRUE;
+            break;
+        }
+    }
+    return (long)i; /* <= n, the size of a buffer */
+}
+
+/*
+ * readrequest(taskptr) -- make the next request, "LENGTH:" followed by
+ * LENGTH bytes (newlines before LENGTH are skipped), the one pullc() reads
+ * from.  The daemon has read its frame already (framefeed(), as the bytes
+ * arrived); otherwise it is read here from the stream, a byte at a time.
+ * Whatever a handler does not read of a request is discarded, so a request
+ * that fails to parse (or has extra arguments) cannot make the rest of it
+ * be read as further requests.  A malformed prefix or a request longer than
+ * MAXREQUESTSIZE ends the connection: the stream can no longer be followed.
  */
 static void readrequest(typetask *taskptr) {
     char c;
-    long len;
-    INT i;
-    bool digits;
+    const char *why = NULL;
 
     if (taskptr->framed && taskptr->reqpos < taskptr->reqlen) {
         fprintf(stderr,
@@ -104,31 +176,15 @@ static void readrequest(typetask *taskptr) {
     }
     taskptr->framed = FALSE;
     taskptr->charinbuff = FALSE;
-    while ((c = readbyte(taskptr)) == '\n')
-        ;
-    len = 0;
-    digits = FALSE;
-    for (; isdigit((unsigned char)c); c = readbyte(taskptr)) {
-        len = len * 10 + (c - '0');
-        digits = TRUE;
-        if (len > MAXREQUESTSIZE)
-            protocolviolation(taskptr, "request too long");
+    while (!taskptr->frameready) {
+        c = readbyte(taskptr);
+        if (framefeed(taskptr, &c, 1, &why) < 0)
+            protocolviolation(taskptr, why);
     }
-    if (!digits || c != ':')
-        protocolviolation(taskptr, "expected a request length (\"LENGTH:\")");
-    if (len > taskptr->reqcap) {
-        char *buf = realloc(taskptr->reqbuf, (size_t)len);
-
-        if (buf == NULL)
-            gerror("no memory for a FEBE request\n");
-        taskptr->reqbuf = buf;
-        taskptr->reqcap = (INT)len;
-    }
-    for (i = 0; i < (INT)len; ++i)
-        taskptr->reqbuf[i] = readbyte(taskptr);
-    taskptr->reqlen = (INT)len;
+    taskptr->reqlen = taskptr->framelen;
     taskptr->reqpos = 0;
     taskptr->framed = TRUE;
+    framereset(taskptr);
 }
 
 /* Fixed: the tumbler was not checked to be well formed: a first digit 0

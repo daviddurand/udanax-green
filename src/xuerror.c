@@ -266,7 +266,7 @@ typerequest dorequest(typetask *taskptr) {
     xu_status code;
 
     xu_clearfailure();
-    xu_markrequeststart(); /* (the daemon asks if a client gone while this is read) */
+    xu_markrequeststart(); /* (changes are counted from here: xu_requestchanged()) */
     if (!getrequest(taskptr, &request)) {
         code = xu_refusal() != XU_OK ? xu_refusal() : XU_EINPUT;
         fprintf(stderr, "request rejected (%s): %s\n", xu_statusname(code), xu_failmessage());

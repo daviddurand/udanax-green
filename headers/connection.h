@@ -11,36 +11,58 @@
 
 /* The daemon's connections (socketbe.c, bed.c). */
 
-#include <setjmp.h>
-#include <sys/select.h>
+#include <poll.h>
+#include <time.h>
 #include "xanadu.h"
+
+#define CONNINBUF (64 * 1024)   /* bytes read from a socket at a time */
+#define CONNOUTLIMIT (1L << 20) /* unwritten reply bytes past which a client's requests wait */
+#define CONNREQKEEP (1L << 20)  /* a request buffer larger than this is freed after its request */
 
 /*
  * One client connection, allocated when it is accepted and freed when it
  * is closed; it does not move meanwhile.  Its task is its session: the
- * streams, the account, the base address, whether it has logged in, and
- * its id (task.connection), the key of its opens in bert.  The engine
- * sees the connection only through the task it is handed.
+ * account, the base address, whether it has logged in, its id
+ * (task.connection, the key of its opens in bert) and the request being
+ * read (framefeed(), into task.reqbuf).  The engine sees the connection
+ * only through the task it is handed.  The socket is non-blocking: what
+ * arrives is read into inbuf and parsed (the handshake, then request
+ * frames) as it comes; a request runs once its whole frame is there, and
+ * its reply goes to outbuf, written as the socket takes it.
  */
 typedef struct connection {
     typetask task;
-    int fd;        /* the socket; task.inp and task.outp are fdopen()ed on it */
-    bool wantsout; /* close it once the current round of requests is done */
+    int fd;
+    int handshake;   /* where it is in the handshake (socketbe.c); HANDSHAKEDONE after */
+    time_t accepted; /* for daemon.login_timeout */
+    char inbuf[CONNINBUF];
+    size_t inpos, inlen; /* inbuf[inpos .. inlen) is read and not yet parsed */
+    char *outbuf;
+    size_t outpos, outlen, outcap; /* outbuf[outpos .. outlen) is still to be written */
+    bool eof;                      /* the client has closed its side: no more input */
+    bool wantsout;                 /* run no more requests; close once the output is written */
+    bool lastrequest; /* the daemon is stopping: run the request in progress, then wantsout */
+    bool dead;        /* close at once, dropping any output (an error, EOF mid-request) */
 } typeconnection;
 
-/* The open connections, for the daemon's select(): their descriptors, and
-   the highest of them and of the descriptors bed.c adds. */
-extern fd_set inputfds;
-extern int nfds;
-extern int nconnections;
+#define HANDSHAKEDONE 4
 
-/* Where frontenddied() longjmp()s to (EOF from the front end), or NULL. */
-extern jmp_buf *frontendeofjmp;
+extern typeconnection **connections; /* the open ones, nconnections of them */
+extern int nconnections;
 
 /* socketbe.c */
 void openlistener(void);
-void acceptconnections(bool block, int wakefd);
-typeconnection *fdconnection(int fd);
+void closelistener(void);
+int listenerpollfd(time_t now);
+void acceptconnections(void);
+void connread(typeconnection *c);
+void connparse(typeconnection *c);
+void connwrite(typeconnection *c);
+void connoutput(typeconnection *c, const char *bytes, size_t n);
+bool connrunnable(typeconnection *c);
+short connpollevents(typeconnection *c);
+void connsdrain(void);
+long connsexpire(time_t now);
 void dropleaving(void);
 void dropallconnections(void);
 

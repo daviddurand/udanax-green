@@ -29,11 +29,20 @@ void inittask(typetask *taskptr) {
     taskptr->interactive = FALSE;
     taskptr->reqbuf = NULL;
     taskptr->reqcap = taskptr->reqlen = taskptr->reqpos = 0;
+    framereset(taskptr);
     tumblerclear(&taskptr->account);
     tumblerclear(&taskptr->base);
     taskptr->hasbase = FALSE;
     taskptr->loginrequired = FALSE;
     taskptr->connection = 0;
+}
+
+/* Start reading a new request frame (framefeed()). */
+void framereset(typetask *taskptr) {
+    taskptr->framestate = FRAMESTART;
+    taskptr->framelen = 0;
+    taskptr->framefill = 0;
+    taskptr->frameready = FALSE;
 }
 
 /* Free what a task keeps between requests (its request buffer), when its

@@ -1,40 +1,63 @@
-# The daemon's hangs (docs/protocol.md section 2; the bed.c and socketbe.c
-# notes in docs/KNOWN_BUGS.md, fixed by TODO 15): each step that a hang
-# stops is an xfail case naming its note, with a short time limit
-# (timeout=1), and passes -- an XPASS -- once the hang is gone.  Format:
-# tests/protocol/README.md.
+# The daemon does not hang (docs/protocol.md section 2).  It was once a
+# blocking select() loop that stalled every client behind one that sent part
+# of a request, sent no handshake, did not read its replies or sent two
+# requests together; it is now a poll() event loop that never waits on one
+# connection.  Each session here is one of those cases, or a limit of the
+# loop (many clients, a request a byte at a time, a client leaving during a
+# reply, the login timeout, the client limit).  A step the daemon would once
+# have hung on keeps a short time limit (timeout=1), so a regression fails
+# fast.  Format: tests/protocol/README.md.
 
-# A client that sends part of a request: the daemon reads the rest with
-# blocking stdio, and every other client waits.
+# A client that sends part of a request: B is served, and A's request
+# completes when the rest arrives.
 session partial-request daemon
     A open
     B open
-    A raw 20:0~0.1
-    xfail src/bed.c:274 timeout=1 B req 11~ 11~0.1.1.0.1.0.1~
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A raw 24:0~+.0.1~0.1.1~
+    timeout=1 B req 11~ 11~0.1.1.0.1.0.2~
+    A raw 1~t5~hello
+    A expect 0~
 end
 
-# A connection that sends no handshake: the daemon, accepting it between
-# rounds, waits for its handshake, and every other client waits.
+# A connection that sends no handshake blocks nobody, and its handshake is
+# answered when it comes.
 session silent-connection daemon
     A open
     C connect
     A req 11~ 11~0.1.1.0.1.0.1~
-    xfail src/socketbe.c:158 timeout=1 A req 11~ 11~0.1.1.0.1.0.2~
+    timeout=1 A req 11~ 11~0.1.1.0.1.0.2~
+    C handshake
+    C req 34~0.1.1.0.1~ 34~
+    C req 11~ 11~0.1.1.0.1.0.3~
 end
 
-# Requests sent together: the first is answered; the second sits in the
-# connection's stdio buffer while select() sees the socket idle.
+# Requests sent together are all answered, in order.
 session requests-together daemon
     A open
     A raw 3:11~3:11~
     A expect 11~0.1.1.0.1.0.1~
-    xfail src/bed.c:250 timeout=1 A expect 11~0.1.1.0.1.0.2~
+    timeout=1 A expect 11~0.1.1.0.1.0.2~
 end
 
-# A client that does not read its replies: once its socket's buffers are
-# full (two replies of 8 MiB, more than Linux's or macOS's socket buffers
-# hold) the daemon blocks writing to it, and every other client waits.
-# (The requests are sent apart, so as not to be stranded together.)
+# Many requests in one write, all answered in order.
+session pipelined daemon
+    A open
+    A raw 3:11~3:11~3:11~3:11~3:11~
+    A expect 11~0.1.1.0.1.0.1~
+    A expect 11~0.1.1.0.1.0.2~
+    A expect 11~0.1.1.0.1.0.3~
+    A expect 11~0.1.1.0.1.0.4~
+    A expect 11~0.1.1.0.1.0.5~
+    A req 16~ 16~
+    A eof
+end
+
+# A client that does not read its replies (two of 8 MiB, more than Linux's
+# or macOS's socket buffers hold) does not block the others: its output is
+# held in the daemon, and its requests wait while it is not reading.  B is
+# served meanwhile, and A's replies arrive in order once it reads.
 session client-not-reading daemon
     A open
     B open
@@ -45,13 +68,145 @@ session client-not-reading daemon
     pause 0.3
     A send 5~1~v~+.0.1~1~0.1.1~1.8388608~
     pause 0.3
-    xfail src/bed.c:311 timeout=1 B req 11~ 11~0.1.1.0.1.0.2~
+    timeout=1 B req 11~ 11~0.1.1.0.1.0.2~
+    timeout=1 B req 11~ 11~0.1.1.0.1.0.3~
+    A expect 5~1~t8388608~r*
+    A expect 5~1~t8388608~r*
+    A req 11~ 11~0.1.1.0.1.0.4~
 end
 
-# A new connection is accepted only between rounds: while the connected
-# clients are idle, it waits for the 2 s select() timeout before its
-# handshake is answered.
+# A client that goes away in the middle of a large reply is dropped; the
+# others go on.
+session leave-during-reply daemon
+    A open
+    B open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t8388608~\{8388608*r} 0~
+    A send 5~1~v~+.0.1~1~0.1.1~1.8388608~
+    pause 0.3
+    A close
+    timeout=2 B req 11~ 11~0.1.1.0.1.0.2~
+    alive
+    C open
+    C req 11~ 11~0.1.1.0.1.0.3~
+end
+
+# A request sent a byte at a time (the frame "3:11~"); another client is
+# served between the bytes.
+session slow-request daemon
+    A open
+    B open
+    A raw 3
+    pause 0.1
+    A raw :
+    B req 11~ 11~0.1.1.0.1.0.1~
+    A raw 1
+    pause 0.1
+    B req 11~ 11~0.1.1.0.1.0.2~
+    A raw 1
+    pause 0.1
+    A raw ~
+    A expect 11~0.1.1.0.1.0.3~
+    B req 11~ 11~0.1.1.0.1.0.4~
+end
+
+# 26 clients (A to Z) connected at once, each logged in and creating a
+# document; then a few of them again.
+session many-clients daemon
+    A open
+    B open
+    C open
+    D open
+    E open
+    F open
+    G open
+    H open
+    I open
+    J open
+    K open
+    L open
+    M open
+    N open
+    O open
+    P open
+    Q open
+    R open
+    S open
+    T open
+    U open
+    V open
+    W open
+    X open
+    Y open
+    Z open
+    A req 11~ 11~*
+    B req 11~ 11~*
+    C req 11~ 11~*
+    D req 11~ 11~*
+    E req 11~ 11~*
+    F req 11~ 11~*
+    G req 11~ 11~*
+    H req 11~ 11~*
+    I req 11~ 11~*
+    J req 11~ 11~*
+    K req 11~ 11~*
+    L req 11~ 11~*
+    M req 11~ 11~*
+    N req 11~ 11~*
+    O req 11~ 11~*
+    P req 11~ 11~*
+    Q req 11~ 11~*
+    R req 11~ 11~*
+    S req 11~ 11~*
+    T req 11~ 11~*
+    U req 11~ 11~*
+    V req 11~ 11~*
+    W req 11~ 11~*
+    X req 11~ 11~*
+    Y req 11~ 11~*
+    Z req 11~ 11~*
+    A req 11~ 11~*
+    H req 11~ 11~*
+    Z req 11~ 11~*
+    alive
+end
+
+# A new connection is answered at once, even when the connected clients are
+# idle (it was once accepted only between rounds, after a 2 s timeout).
 session accept-between-rounds daemon
     A open
-    xfail src/bed.c:245 timeout=1 B open
+    timeout=1 B open
+end
+
+# The login timeout (daemon.login_timeout, here 1 s): a connection that
+# sends nothing, or that does the handshake but no XACCOUNT, is closed; a
+# logged-in client that is idle is not.
+session login-timeout daemon daemon.login_timeout=1
+    A open
+    C connect
+    D connect
+    D handshake
+    timeout=3 C eof
+    timeout=3 D eof
+    silent 2
+    A req 11~ 11~0.1.1.0.1.0.1~
+    B open
+    B req 11~ 11~0.1.1.0.1.0.2~
+end
+
+# The client limit (daemon.max_clients, here 2): a third connection is
+# accepted and closed at once, with no handshake reply; when a client has
+# gone another can log in.
+session max-clients daemon daemon.max_clients=2
+    A open
+    B open
+    C connect
+    timeout=2 C eof
+    A req 11~ 11~0.1.1.0.1.0.1~
+    B req 11~ 11~0.1.1.0.1.0.2~
+    A req 16~ 16~
+    A eof
+    D open
+    D req 11~ 11~0.1.1.0.1.0.3~
 end
