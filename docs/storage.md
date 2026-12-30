@@ -70,7 +70,9 @@ bytes), `memory.crum_low_water` (default 98) and `memory.crum_max`
 (default 0, no limit); see section 2.8.  `import.directory` (default
 empty: none) is the directory IMPORT and IMPORTDOCUMENT take files from,
 and `import.append_max` (default 524,288,000 bytes, 500 MiB) the size
-from which an import gets segments of its own (section 2.12).
+from which an import or an upload gets segments of its own (section
+2.12); `upload.max` (default 68,719,476,736 bytes, 64 GiB; 0: refused)
+bounds an upload's body.
 `log.checkpoint_requests` (default 10,000), `log.checkpoint_bytes`
 (64 MiB), `log.checkpoint_idle` (5 seconds) and `log.record_max` (1 MiB)
 say when a checkpoint comes instead of a record in the request log
@@ -878,7 +880,9 @@ request's memory.
 
 **Imports** (IMPORT, IMPORTDOCUMENT and `backend -i FILE`;
 `docs/protocol.md`) take a whole file as one text item, without its bytes
-passing through a request, so they are not bounded by `MAXREQUESTSIZE`:
+passing through a request, and **uploads** (UPLOAD, UPLOADDOCUMENT) a
+request's body, which has arrived in a staging file,
+`enf.seg/upload.<connection>`; so neither is bounded by `MAXREQUESTSIZE`:
 only by the document's I-addresses (`XU_INT_MAX` bytes, 2^31 - 1 in the
 small build).  In the request's read phase the file's bytes go into the
 segment files where no checkpoint names them (`segimport()`,
@@ -888,7 +892,8 @@ in the room left there; any other is **cloned** -- `fclonefileat()` on
 APFS, `FICLONE` on Linux: the clone shares the file's blocks,
 copy-on-write, so later changes to the file never reach it -- or, where
 the file system cannot (another device, no clones), **copied**, into a
-new file for the segments after the active one.  A failure there -- the
+new file for the segments after the active one -- an upload's staging
+file is instead **renamed** to be that file.  A failure there -- the
 file unreadable, the disk full -- refuses the request and takes the bytes
 back: cut off the active segment, or the new file removed
 (`segimportabandon()`); so does any later failure of the read phase
@@ -904,7 +909,7 @@ granfilade entry, one POOM entry and one spanfilade entry.  The
 checkpoint syncs the new file and `enf.seg/` as it does the appends; a
 crash before it commits leaves bytes past the active segment's committed
 length, cut off at opening, or a file no checkpoint names, removed there
-as an orphan.
+as an orphan, as is an upload's staging file.
 
 **Crash injection** (section 4): every append, clone or copy of an
 import, sync of a segment file and sync of a directory is a crash point
@@ -1005,7 +1010,7 @@ record), after the whole record and after its sync (section 4).
 
 **Not built**: group commit, one sync for the records of several
 clients' requests (TODO 51, `docs/design/protocol-2.md`); logging a large
-upload by stream address rather than checkpointing it (TODO 61); letting
+upload by stream address rather than checkpointing it (TODO 64); letting
 the reaper write modified crums to fresh blocks between checkpoints, so
 that memory never forces a checkpoint (not scheduled).
 

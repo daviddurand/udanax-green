@@ -91,8 +91,8 @@ Built (TODO 43): `docs/storage.md` 2.12; the design is in
 sealed segments never change, so they can be compressed, merged, moved
 or verified by changing the segment table alone (section 3.3, TODO 44);
 local imports are built (TODO 45; `docs/history/storage.md` section 12),
-and a remote upload is to be streamed into a fresh segment in the same
-way (TODO 61).
+and so are remote uploads, streamed to disk and stored in the same way
+(TODO 61; `docs/protocol.md` section 1).
 
 ### 3.3 Compression and other segment rewrites
 
@@ -122,10 +122,9 @@ once.
 ## 4. Issues to settle
 
 1. **The protocol comes first.**  Protocol 2's text is 8-bit clean
-   (built); large imports need uploads streamed into a
-   segment without holding them in memory, although the daemon
-   runs a request only when its whole frame is there (TODO 61); large
-   retrievals need streamed replies.  (Numbers are 64 bits: TODO 42.)
+   and uploads stream their text to disk as it arrives (built:
+   `docs/protocol.md` section 1, Uploads); large retrievals need streamed
+   replies.  (Numbers are 64 bits: TODO 42.)
 2. **The segment table's structure** -- settled (TODO 43): a radix tree
    in the space map's block format, its root in the slot
    (`docs/storage.md` 2.12).
@@ -154,10 +153,9 @@ once.
    tests.
 9. **The request log** (built: `docs/storage.md` 2.13): an import, and
    a request longer than `log.record_max`, is checkpointed rather than
-   logged, so that its content is not written twice; a streamed upload
-   (TODO 61) should be logged with its content named by stream address,
-   the segment synced before the log entry.  Streamed uploads build on the daemon's per-client,
-   non-blocking I/O (`docs/protocol.md` section 2).
+   logged, so that its content is not written twice; so is an upload.
+   Logging an upload with its content named by stream address, the
+   segment synced before the log entry, is TODO 64.
 10. **`enf.enf` got much smaller** without the content (1.2 MB instead of
    21.2 after the medium load, `docs/storage.md` 2.11), which changes the
    trade-offs measured for contiguous allocation (TODO 37) and the block
@@ -168,6 +166,6 @@ once.
 64-bit humbers (TODO 42, built); streaming in the protocol;
 content outside the trees (TODO 43, built), with the segment table, the
 orphan sweep and crash injection; 8-bit content (TODO 46, built) fell out;
-local imports (TODO 45, built); streamed uploads (TODO 61); segment rewrites -- sealing, compression, merging,
+local imports (TODO 45, built); streamed uploads (TODO 61, built); segment rewrites -- sealing, compression, merging,
 moving, verification (TODO 44); backup (TODO 48) and deletion policy
 (TODO 47) when wanted; large-scale tests (TODO 49) alongside each step.

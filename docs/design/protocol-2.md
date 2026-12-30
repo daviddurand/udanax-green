@@ -45,13 +45,3 @@ TODO 53: the daemon listens on the loopback interface by default
 (`daemon.bind`), and optionally on a Unix-domain socket (`daemon.socket`)
 whose file permissions say who may connect.  Real authentication (TODO 54,
 not scheduled) waits for remote users.
-
-## 8. Open questions
-
-* Large content (`docs/design/large-data.md` section 4, TODO 43 and 61): a
-  request runs only when its whole frame is there (section 5), so a large
-  upload is held in memory whole; the request log keeps the raw request
-  bytes, so one longer than `log.record_max` is checkpointed rather than
-  logged (`docs/storage.md` 2.13), not written twice.  The body of a large
-  frame should be streamed into a segment file as it arrives, and logged by
-  stream address.

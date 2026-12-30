@@ -198,7 +198,11 @@ checkpoints before it suspends.  IMPORT (39) and IMPORTDOCUMENT (40) take a whol
 the import directory (`import.directory`, see Configuration; without it
 they are refused), into a document open for writing or into a new one:
 the file's bytes never pass through a request, so it is not bounded by
-`MAXREQUESTSIZE` (`docs/protocol.md`, Imports).  `docs/protocol.md` describes the protocol, the request cycle,
+`MAXREQUESTSIZE` (`docs/protocol.md`, Imports).  UPLOAD (41) and
+UPLOADDOCUMENT (42) do the same with a text the client sends after the
+request (`LENGTH/SIZE:`, the request and SIZE bytes of text), streamed to
+disk as it arrives, up to `upload.max` (64 GiB) (`docs/protocol.md`,
+Uploads).  `docs/protocol.md` describes the protocol, the request cycle,
 errors and the daemon in full, and `docs/operations.md` lists the
 requests, each with its arguments, its reply and an example.
 
@@ -236,7 +240,10 @@ TOML.  The file uses a subset of TOML:
 
     [import]
     directory = ""              # IMPORT and IMPORTDOCUMENT take files from here; "": refused
-    append_max = 524_288_000    # smaller imports are appended to the active segment
+    append_max = 524_288_000    # smaller imports and uploads are appended to the active segment
+
+    [upload]
+    max = 68_719_476_736        # the largest UPLOAD body, bytes (0: uploads refused)
 
     [daemon]
     port = 55146
