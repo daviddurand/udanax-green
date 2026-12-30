@@ -251,3 +251,118 @@ moves the content after the insertion point to the right, deletion moves
 it left, and rearrangement moves two blocks past each other, one right and
 one left.  A move to the left adds a negative number to a dsp.  That is
 the subject of the next section.
+
+## 4. Negative displacements
+
+A width is a size, so it is never negative.  A displacement is a
+*difference* of two positions -- where a node starts minus where its
+parent starts -- and a difference can be negative.  In a rope or an
+order-statistic tree this never comes up, because positions are implied
+by the order of the children and every child starts at or after its
+parent.  In an enfilade, positions are stated, and an edit that moves
+something to the left subtracts from them.
+
+### Moving a block
+
+Take the tree of section 3 and swap the first two blocks of the text:
+"hello " (positions 1 to 6) and "big " (positions 7 to 10), making "big
+hello world".  In terms of moves:
+
+- "hello " moves right by the length of "big ": +4;
+- "big " moves left by the length of "hello ": -6;
+- "world" stays where it is.
+
+A move is made by adding the offset to the dsp of the highest node that
+lies wholly inside the block: the leaf "hello " gets 0 + 4 = 4.  For "big
+" that node is the leaf itself, because its parent also holds "world",
+which does not move.  So the leaf "big " gets 0 - 6 = -6: it now starts
+six positions *before* its parent.
+
+```tree
+caption: Just after the moves.  "hello " has moved right by 4; "big " has moved left by 6, to before the start of its parent (in red).  Its parent's wid is out of date.
+!positions
+!raw
+node
+  "hello " dsp=4 hl
+  node dsp=6 wid=9
+    "big " dsp=-6 hl
+    "world" dsp=4
+```
+
+Every position is still right: "big " is at 1 + 6 - 6 = 1, "hello " at
+1 + 4 = 5, "world" at 1 + 6 + 4 = 11.  The tree is *correct*, but it has
+lost a property that sections 2 and 3 relied on: a node no longer
+covers the positions below it.  The parent of "big " says it starts at
+7, but its first child is at 1.
+
+### Normalizing a parent
+
+The repair is purely local.  Let *m* be the smallest dsp among a node's
+children (here -6).  Add *m* to the node's own dsp, and subtract *m* from
+each child's:
+
+- the parent of "big ": dsp 6 + (-6) = 0;
+- "big ": -6 - (-6) = 0;
+- "world": 4 - (-6) = 10.
+
+No position changes, because every path from the root to a leaf passes
+through the parent and then through exactly one of its children, and
+along that path the parent's dsp went up by *m* while the child's went
+down by *m*:
+
+    (P + m) + (d - m) = P + d
+
+Then the node's wid is recomputed as before, the largest *dsp + wid* of
+its children: 10 + 5 = 15.
+
+```tree
+caption: After normalizing.  The parent of "big " now starts where "big " does, at 1, and covers 1 to 15; its old dsp of +6 became 0.
+!positions
+node
+  "hello " dsp=4 hl
+  node dsp=0 hl
+    "big " hl
+    "world" dsp=10 hl
+```
+
+Normalizing a node changes its own dsp, so its parent may now have a
+child with a negative dsp in turn.  The repair therefore walks up the
+path to the root, stopping early as soon as a node's smallest child dsp
+is already 0.  The root's dsp is its absolute position, so it absorbs
+whatever reaches it.  Like the other edits, this costs at most one node
+per level.
+
+After normalization every node again satisfies the two rules of
+section 3: its smallest child dsp is 0, and its wid is the largest *dsp
++ wid* among its children.  Together they say that a node's *extent*,
+the positions from its start to its start plus its wid, contains all
+of its descendants.  A search for position *k* can skip any node whose
+extent does not contain *k*.  So a negative displacement is never a
+resting state: it appears in the middle of an operation, as the offset
+of a move, or in a child that has just moved left of its parent's start,
+and normalization removes it.
+
+### What the move left behind
+
+Look at the extents in the last figure.  The root's second child covers
+positions 1 to 15, but positions 5 to 10 are not its content: they belong
+to "hello ", its sibling, which sits in a hole in the middle of it.  The
+two siblings' extents overlap.
+
+The tree is still correct, and still normalized, but a search is less
+direct.  Looking for position 7, the root finds two children whose
+extents contain it.  It has to try the second, find nothing at 7 inside
+it, and then try the first.  Each further move of this kind can add
+overlaps, and in the worst case a search visits many nodes per level.
+
+There are two ways to live with this.  One is to accept overlapping
+extents, and search every child whose extent contains the position.  The
+other is to make every moved block a set of *whole* subtrees before
+moving it, by first cutting the tree at the block boundaries, so that no
+node straddles a boundary.  Then the moves are made on whole children of
+a single node, extents stay apart, and a search goes down one path.  The
+Udanax Green backend does the second, for the arrangement of a document:
+the next section shows the cutting.  With cutting, the offsets of moves
+are still negative whenever something moves left, and a child still
+briefly starts before its parent whenever an insertion puts new content
+in front of a node's start; normalization takes care of both, as here.

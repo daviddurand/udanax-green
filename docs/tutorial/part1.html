@@ -10,7 +10,7 @@
 <nav class="top"><a href="index.html">Contents</a> &middot; <a href="part1.html">Part I: Enfilades</a> &middot; <a href="part2.html">Part II: Documents and links</a> &middot; <a href="part3.html">Part III: The algebra</a></nav>
 
 <h1 id="part-i-enfilades">Part I: Enfilades</h1>
-<nav class="toc"><ol><li><a href="#1-content-and-arrangement">1. Content and arrangement</a></li><li><a href="#2-widths-trees-that-know-their-size">2. Widths: trees that know their size</a></li><li><a href="#3-displacements-where-a-subtree-starts">3. Displacements: where a subtree starts</a></li></ol></nav>
+<nav class="toc"><ol><li><a href="#1-content-and-arrangement">1. Content and arrangement</a></li><li><a href="#2-widths-trees-that-know-their-size">2. Widths: trees that know their size</a></li><li><a href="#3-displacements-where-a-subtree-starts">3. Displacements: where a subtree starts</a></li><li><a href="#4-negative-displacements">4. Negative displacements</a></li></ol></nav>
 <p>Xanadu was designed as a hypertext system, with goals that an ordinary file system or editor does not have.  Two of them shape its data structures.</p>
 <ul><li><strong>Keeping the history of documents, economically.</strong>  Every version of every document stays retrievable, and documents share content: a new version shares nearly all of its text with the version it came from, and a quotation shares its text with its source.  Storing each version as a separate copy costs space in proportion to the number of versions times their size.  Instead, each piece of content should be stored once, and each version should be represented by how it arranges content that is shared, so that a version costs in proportion to how much it differs. Sharing should also be visible: the system should be able to say what changed between two versions, and which documents contain a passage.</li><li><strong>Links that survive editing.</strong>  A link connects regions of documents &ndash; a phrase here to a paragraph there &ndash; not whole files.  When a document is edited (text inserted before the linked phrase, the phrase moved to another place), the link should stay attached to the same text.  A link that recorded character offsets would be wrong after the first edit, so a link must refer to the content itself.</li></ul>
 <p>Both goals need content to have an identity that does not depend on where it currently appears.</p>
@@ -581,6 +581,271 @@
 <p>With widths alone a gap cannot even be expressed: there is no leaf to give its width to.  With displacements the children of a node need not be contiguous, and &ndash; this will matter for two dimensions, in section 6 &ndash; they need not be in any particular order either: each child says where it is, so the order of the list of children is free.</p>
 <p><strong>Edits touch only a path.</strong>  Inserting at position <em>k</em> must move everything after <em>k</em>.  In a tree with displacements that is, at each level of the path down to <em>k</em>, adding <em>n</em> to the dsps of the children that lie wholly after <em>k</em> &ndash; at most one node's children per level &ndash; and adding <em>n</em> to the wids on the path.  Everything below those children moves with them.</p>
 <p>The cost of an edit stays proportional to the depth of the tree times its fan-out, as with widths, but now an edit can be any <em>move</em>: insertion moves the content after the insertion point to the right, deletion moves it left, and rearrangement moves two blocks past each other, one right and one left.  A move to the left adds a negative number to a dsp.  That is the subject of the next section.</p>
+<h2 id="4-negative-displacements">4. Negative displacements</h2>
+<p>A width is a size, so it is never negative.  A displacement is a <em>difference</em> of two positions &ndash; where a node starts minus where its parent starts &ndash; and a difference can be negative.  In a rope or an order-statistic tree this never comes up, because positions are implied by the order of the children and every child starts at or after its parent.  In an enfilade, positions are stated, and an edit that moves something to the left subtracts from them.</p>
+<h3 id="moving-a-block">Moving a block</h3>
+<p>Take the tree of section 3 and swap the first two blocks of the text: "hello " (positions 1 to 6) and "big " (positions 7 to 10), making "big hello world".  In terms of moves:</p>
+<ul><li>"hello " moves right by the length of "big ": +4;</li><li>"big " moves left by the length of "hello ": -6;</li><li>"world" stays where it is.</li></ul>
+<p>A move is made by adding the offset to the dsp of the highest node that lies wholly inside the block: the leaf "hello " gets 0 + 4 = 4.  For "big " that node is the leaf itself, because its parent also holds "world", which does not move.  So the leaf "big " gets 0 - 6 = -6: it now starts six positions <em>before</em> its parent.</p>
+<figure>
+<svg width="324pt" height="324pt"
+ viewBox="0.00 0.00 324.00 324.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 320)">
+<g id="node1" class="node">
+<path fill="#e8eef7" stroke="none" d="M103.58,-284C103.58,-284 132.42,-284 132.42,-284 137.08,-284 141.75,-288.67 141.75,-293.33 141.75,-293.33 141.75,-302.67 141.75,-302.67 141.75,-307.33 137.08,-312 132.42,-312 132.42,-312 103.58,-312 103.58,-312 98.92,-312 94.25,-307.33 94.25,-302.67 94.25,-302.67 94.25,-293.33 94.25,-293.33 94.25,-288.67 98.92,-284 103.58,-284"/>
+<text xml:space="preserve" text-anchor="start" x="102.25" y="-295" font-family="Helvetica,sans-Serif" font-size="11.00">wid 15</text>
+<path fill="none" stroke="#4a6a9a" d="M103.58,-284C103.58,-284 132.42,-284 132.42,-284 137.08,-284 141.75,-288.67 141.75,-293.33 141.75,-293.33 141.75,-302.67 141.75,-302.67 141.75,-307.33 137.08,-312 132.42,-312 132.42,-312 103.58,-312 103.58,-312 98.92,-312 94.25,-307.33 94.25,-302.67 94.25,-302.67 94.25,-293.33 94.25,-293.33 94.25,-288.67 98.92,-284 103.58,-284"/>
+</g>
+<g id="node2" class="node">
+<path fill="#dff3e0" stroke="none" d="M61,-142.75C61,-142.75 107,-142.75 107,-142.75 113,-142.75 119,-148.75 119,-154.75 119,-154.75 119,-168.75 119,-168.75 119,-174.75 113,-180.75 107,-180.75 107,-180.75 61,-180.75 61,-180.75 55,-180.75 49,-174.75 49,-168.75 49,-168.75 49,-154.75 49,-154.75 49,-148.75 55,-142.75 61,-142.75"/>
+<text xml:space="preserve" text-anchor="start" x="57" y="-163.3" font-family="Menlo" font-size="11.00">&quot;hello·&quot;</text>
+<text xml:space="preserve" text-anchor="start" x="71.25" y="-152.3" font-family="Helvetica,sans-Serif" font-size="11.00">wid 6</text>
+<path fill="none" stroke="#2e7d32" d="M61,-142.75C61,-142.75 107,-142.75 107,-142.75 113,-142.75 119,-148.75 119,-154.75 119,-154.75 119,-168.75 119,-168.75 119,-174.75 113,-180.75 107,-180.75 107,-180.75 61,-180.75 61,-180.75 55,-180.75 49,-174.75 49,-168.75 49,-168.75 49,-154.75 49,-154.75 49,-148.75 55,-142.75 61,-142.75"/>
+</g>
+<g id="edge1" class="edge">
+<path fill="none" stroke="#777777" d="M104.49,-280.02C101.2,-275.1 98.05,-269.56 96,-264 86.33,-237.76 84.03,-205.34 83.68,-184.37"/>
+<text xml:space="preserve" text-anchor="middle" x="112.5" y="-254.5" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp +4</text>
+</g>
+<g id="node3" class="node">
+<path fill="#e8eef7" stroke="none" d="M145.58,-204.75C145.58,-204.75 168.42,-204.75 168.42,-204.75 173.08,-204.75 177.75,-209.42 177.75,-214.08 177.75,-214.08 177.75,-223.42 177.75,-223.42 177.75,-228.08 173.08,-232.75 168.42,-232.75 168.42,-232.75 145.58,-232.75 145.58,-232.75 140.92,-232.75 136.25,-228.08 136.25,-223.42 136.25,-223.42 136.25,-214.08 136.25,-214.08 136.25,-209.42 140.92,-204.75 145.58,-204.75"/>
+<text xml:space="preserve" text-anchor="start" x="144.25" y="-215.75" font-family="Helvetica,sans-Serif" font-size="11.00">wid 9</text>
+<path fill="none" stroke="#4a6a9a" d="M145.58,-204.75C145.58,-204.75 168.42,-204.75 168.42,-204.75 173.08,-204.75 177.75,-209.42 177.75,-214.08 177.75,-214.08 177.75,-223.42 177.75,-223.42 177.75,-228.08 173.08,-232.75 168.42,-232.75 168.42,-232.75 145.58,-232.75 145.58,-232.75 140.92,-232.75 136.25,-228.08 136.25,-223.42 136.25,-223.42 136.25,-214.08 136.25,-214.08 136.25,-209.42 140.92,-204.75 145.58,-204.75"/>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="#777777" d="M126.46,-280.24C132.96,-267.37 141.89,-249.67 148.42,-236.75"/>
+<text xml:space="preserve" text-anchor="middle" x="156.34" y="-254.5" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp +6</text>
+</g>
+<g id="node6" class="node">
+<polygon fill="#dff3e0" stroke="none" points="8,-17.75 8,-39.75 28,-39.75 28,-17.75 8,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="8,-17.75 8,-39.75 28,-39.75 28,-17.75 8,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="14.62" y="-25" font-family="Menlo" font-size="11.00">b</text>
+<polygon fill="#dff3e0" stroke="none" points="28,-17.75 28,-39.75 48,-39.75 48,-17.75 28,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="28,-17.75 28,-39.75 48,-39.75 48,-17.75 28,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="34.62" y="-25" font-family="Menlo" font-size="11.00">i</text>
+<polygon fill="#dff3e0" stroke="none" points="48,-17.75 48,-39.75 68,-39.75 68,-17.75 48,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="48,-17.75 48,-39.75 68,-39.75 68,-17.75 48,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="54.62" y="-25" font-family="Menlo" font-size="11.00">g</text>
+<polygon fill="#dff3e0" stroke="none" points="68,-17.75 68,-39.75 88,-39.75 88,-17.75 68,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="68,-17.75 68,-39.75 88,-39.75 88,-17.75 68,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="74.62" y="-25" font-family="Menlo" font-size="11.00">·</text>
+<polygon fill="#dff3e0" stroke="none" points="88,-17.75 88,-39.75 108,-39.75 108,-17.75 88,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="88,-17.75 88,-39.75 108,-39.75 108,-17.75 88,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="94.62" y="-25" font-family="Menlo" font-size="11.00">h</text>
+<polygon fill="#dff3e0" stroke="none" points="108,-17.75 108,-39.75 128,-39.75 128,-17.75 108,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="108,-17.75 108,-39.75 128,-39.75 128,-17.75 108,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="114.62" y="-25" font-family="Menlo" font-size="11.00">e</text>
+<polygon fill="#dff3e0" stroke="none" points="128,-17.75 128,-39.75 148,-39.75 148,-17.75 128,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="128,-17.75 128,-39.75 148,-39.75 148,-17.75 128,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="134.62" y="-25" font-family="Menlo" font-size="11.00">l</text>
+<polygon fill="#dff3e0" stroke="none" points="148,-17.75 148,-39.75 168,-39.75 168,-17.75 148,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="148,-17.75 148,-39.75 168,-39.75 168,-17.75 148,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="154.62" y="-25" font-family="Menlo" font-size="11.00">l</text>
+<polygon fill="#dff3e0" stroke="none" points="168,-17.75 168,-39.75 188,-39.75 188,-17.75 168,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="168,-17.75 168,-39.75 188,-39.75 188,-17.75 168,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="174.62" y="-25" font-family="Menlo" font-size="11.00">o</text>
+<polygon fill="#dff3e0" stroke="none" points="188,-17.75 188,-39.75 208,-39.75 208,-17.75 188,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="188,-17.75 188,-39.75 208,-39.75 208,-17.75 188,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="194.62" y="-25" font-family="Menlo" font-size="11.00">·</text>
+<polygon fill="#fbf0dc" stroke="none" points="208,-17.75 208,-39.75 228,-39.75 228,-17.75 208,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="208,-17.75 208,-39.75 228,-39.75 228,-17.75 208,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="214.62" y="-25" font-family="Menlo" font-size="11.00">w</text>
+<polygon fill="#fbf0dc" stroke="none" points="228,-17.75 228,-39.75 248,-39.75 248,-17.75 228,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="228,-17.75 228,-39.75 248,-39.75 248,-17.75 228,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="234.62" y="-25" font-family="Menlo" font-size="11.00">o</text>
+<polygon fill="#fbf0dc" stroke="none" points="248,-17.75 248,-39.75 268,-39.75 268,-17.75 248,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="248,-17.75 248,-39.75 268,-39.75 268,-17.75 248,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="254.62" y="-25" font-family="Menlo" font-size="11.00">r</text>
+<polygon fill="#fbf0dc" stroke="none" points="268,-17.75 268,-39.75 288,-39.75 288,-17.75 268,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="268,-17.75 268,-39.75 288,-39.75 288,-17.75 268,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="274.62" y="-25" font-family="Menlo" font-size="11.00">l</text>
+<polygon fill="#fbf0dc" stroke="none" points="288,-17.75 288,-39.75 308,-39.75 308,-17.75 288,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="288,-17.75 288,-39.75 308,-39.75 308,-17.75 288,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="294.62" y="-25" font-family="Menlo" font-size="11.00">d</text>
+<text xml:space="preserve" text-anchor="start" x="15.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">1</text>
+<text xml:space="preserve" text-anchor="start" x="35.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">2</text>
+<text xml:space="preserve" text-anchor="start" x="55.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">3</text>
+<text xml:space="preserve" text-anchor="start" x="75.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">4</text>
+<text xml:space="preserve" text-anchor="start" x="95.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">5</text>
+<text xml:space="preserve" text-anchor="start" x="115.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">6</text>
+<text xml:space="preserve" text-anchor="start" x="135.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">7</text>
+<text xml:space="preserve" text-anchor="start" x="155.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">8</text>
+<text xml:space="preserve" text-anchor="start" x="175.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">9</text>
+<text xml:space="preserve" text-anchor="start" x="192.75" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">10</text>
+<text xml:space="preserve" text-anchor="start" x="213.5" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">11</text>
+<text xml:space="preserve" text-anchor="start" x="232.75" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">12</text>
+<text xml:space="preserve" text-anchor="start" x="252.75" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">13</text>
+<text xml:space="preserve" text-anchor="start" x="272.75" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">14</text>
+<text xml:space="preserve" text-anchor="start" x="292.75" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">15</text>
+</g>
+<g id="edge5" class="edge">
+<path fill="none" stroke="#a07830" stroke-dasharray="5,2" d="M87.68,-138.75C91.21,-121.23 97.58,-96.46 108,-76.75 117.74,-58.34 138,-61.58 138,-40.75"/>
+</g>
+<g id="node4" class="node">
+<path fill="#dff3e0" stroke="none" d="M140.75,-80.75C140.75,-80.75 173.25,-80.75 173.25,-80.75 179.25,-80.75 185.25,-86.75 185.25,-92.75 185.25,-92.75 185.25,-106.75 185.25,-106.75 185.25,-112.75 179.25,-118.75 173.25,-118.75 173.25,-118.75 140.75,-118.75 140.75,-118.75 134.75,-118.75 128.75,-112.75 128.75,-106.75 128.75,-106.75 128.75,-92.75 128.75,-92.75 128.75,-86.75 134.75,-80.75 140.75,-80.75"/>
+<text xml:space="preserve" text-anchor="start" x="136.75" y="-101.3" font-family="Menlo" font-size="11.00">&quot;big·&quot;</text>
+<text xml:space="preserve" text-anchor="start" x="144.25" y="-90.3" font-family="Helvetica,sans-Serif" font-size="11.00">wid 4</text>
+<path fill="none" stroke="#2e7d32" d="M140.75,-80.75C140.75,-80.75 173.25,-80.75 173.25,-80.75 179.25,-80.75 185.25,-86.75 185.25,-92.75 185.25,-92.75 185.25,-106.75 185.25,-106.75 185.25,-112.75 179.25,-118.75 173.25,-118.75 173.25,-118.75 140.75,-118.75 140.75,-118.75 134.75,-118.75 128.75,-112.75 128.75,-106.75 128.75,-106.75 128.75,-92.75 128.75,-92.75 128.75,-86.75 134.75,-80.75 140.75,-80.75"/>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="#777777" d="M157,-200.99C157,-180.39 157,-145.38 157,-122.67"/>
+<text xml:space="preserve" text-anchor="middle" x="172" y="-157.88" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#c0392b"> dsp &#45;6</text>
+</g>
+<g id="node5" class="node">
+<path fill="#fbf0dc" stroke="none" d="M238.38,-80.75C238.38,-80.75 277.62,-80.75 277.62,-80.75 283.62,-80.75 289.62,-86.75 289.62,-92.75 289.62,-92.75 289.62,-106.75 289.62,-106.75 289.62,-112.75 283.62,-118.75 277.62,-118.75 277.62,-118.75 238.38,-118.75 238.38,-118.75 232.38,-118.75 226.38,-112.75 226.38,-106.75 226.38,-106.75 226.38,-92.75 226.38,-92.75 226.38,-86.75 232.38,-80.75 238.38,-80.75"/>
+<text xml:space="preserve" text-anchor="start" x="234.38" y="-101.3" font-family="Menlo" font-size="11.00">&quot;world&quot;</text>
+<text xml:space="preserve" text-anchor="start" x="245.25" y="-90.3" font-family="Helvetica,sans-Serif" font-size="11.00">wid 5</text>
+<path fill="none" stroke="#a07830" d="M238.38,-80.75C238.38,-80.75 277.62,-80.75 277.62,-80.75 283.62,-80.75 289.62,-86.75 289.62,-92.75 289.62,-92.75 289.62,-106.75 289.62,-106.75 289.62,-112.75 283.62,-118.75 277.62,-118.75 277.62,-118.75 238.38,-118.75 238.38,-118.75 232.38,-118.75 226.38,-112.75 226.38,-106.75 226.38,-106.75 226.38,-92.75 226.38,-92.75 226.38,-86.75 232.38,-80.75 238.38,-80.75"/>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="#777777" d="M176.64,-200.86C182.12,-195.86 187.95,-190.24 193,-184.75 211.35,-164.8 230.06,-140.06 242.66,-122.62"/>
+<text xml:space="preserve" text-anchor="middle" x="246.19" y="-157.88" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp +4</text>
+</g>
+<g id="edge6" class="edge">
+<path fill="none" stroke="#a07830" stroke-dasharray="5,2" d="M120.97,-96.14C85.95,-91.4 38,-78.1 38,-40.75"/>
+</g>
+<g id="edge7" class="edge">
+<path fill="none" stroke="#a07830" stroke-dasharray="5,2" d="M258,-76.99C258,-66.11 258,-52.73 258,-40.75"/>
+</g>
+</g>
+</svg>
+
+<figcaption>Figure 5. Just after the moves.  "hello " has moved right by 4; "big " has moved left by 6, to before the start of its parent (in red).  Its parent's wid is out of date.</figcaption></figure>
+<p>Every position is still right: "big " is at 1 + 6 - 6 = 1, "hello " at 1 + 4 = 5, "world" at 1 + 6 + 4 = 11.  The tree is <em>correct</em>, but it has lost a property that sections 2 and 3 relied on: a node no longer covers the positions below it.  The parent of "big " says it starts at 7, but its first child is at 1.</p>
+<h3 id="normalizing-a-parent">Normalizing a parent</h3>
+<p>The repair is purely local.  Let <em>m</em> be the smallest dsp among a node's children (here -6).  Add <em>m</em> to the node's own dsp, and subtract <em>m</em> from each child's:</p>
+<ul><li>the parent of "big ": dsp 6 + (-6) = 0;</li><li>"big ": -6 - (-6) = 0;</li><li>"world": 4 - (-6) = 10.</li></ul>
+<p>No position changes, because every path from the root to a leaf passes through the parent and then through exactly one of its children, and along that path the parent's dsp went up by <em>m</em> while the child's went down by <em>m</em>:</p>
+<p>(P + m) + (d - m) = P + d</p>
+<p>Then the node's wid is recomputed as before, the largest <em>dsp + wid</em> of its children: 10 + 5 = 15.</p>
+<figure>
+<svg width="324pt" height="324pt"
+ viewBox="0.00 0.00 324.00 324.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 320)">
+<g id="node1" class="node">
+<path fill="#e8eef7" stroke="none" d="M102.58,-284C102.58,-284 131.42,-284 131.42,-284 136.08,-284 140.75,-288.67 140.75,-293.33 140.75,-293.33 140.75,-302.67 140.75,-302.67 140.75,-307.33 136.08,-312 131.42,-312 131.42,-312 102.58,-312 102.58,-312 97.92,-312 93.25,-307.33 93.25,-302.67 93.25,-302.67 93.25,-293.33 93.25,-293.33 93.25,-288.67 97.92,-284 102.58,-284"/>
+<text xml:space="preserve" text-anchor="start" x="101.25" y="-295" font-family="Helvetica,sans-Serif" font-size="11.00">wid 15</text>
+<path fill="none" stroke="#4a6a9a" d="M102.58,-284C102.58,-284 131.42,-284 131.42,-284 136.08,-284 140.75,-288.67 140.75,-293.33 140.75,-293.33 140.75,-302.67 140.75,-302.67 140.75,-307.33 136.08,-312 131.42,-312 131.42,-312 102.58,-312 102.58,-312 97.92,-312 93.25,-307.33 93.25,-302.67 93.25,-302.67 93.25,-293.33 93.25,-293.33 93.25,-288.67 97.92,-284 102.58,-284"/>
+</g>
+<g id="node2" class="node">
+<path fill="#dff3e0" stroke="none" d="M61,-142.75C61,-142.75 107,-142.75 107,-142.75 113,-142.75 119,-148.75 119,-154.75 119,-154.75 119,-168.75 119,-168.75 119,-174.75 113,-180.75 107,-180.75 107,-180.75 61,-180.75 61,-180.75 55,-180.75 49,-174.75 49,-168.75 49,-168.75 49,-154.75 49,-154.75 49,-148.75 55,-142.75 61,-142.75"/>
+<text xml:space="preserve" text-anchor="start" x="57" y="-163.3" font-family="Menlo" font-size="11.00">&quot;hello·&quot;</text>
+<text xml:space="preserve" text-anchor="start" x="71.25" y="-152.3" font-family="Helvetica,sans-Serif" font-size="11.00">wid 6</text>
+<path fill="none" stroke="#2e7d32" d="M61,-142.75C61,-142.75 107,-142.75 107,-142.75 113,-142.75 119,-148.75 119,-154.75 119,-154.75 119,-168.75 119,-168.75 119,-174.75 113,-180.75 107,-180.75 107,-180.75 61,-180.75 61,-180.75 55,-180.75 49,-174.75 49,-168.75 49,-168.75 49,-154.75 49,-154.75 49,-148.75 55,-142.75 61,-142.75"/>
+</g>
+<g id="edge1" class="edge">
+<path fill="none" stroke="#777777" d="M104.33,-280.29C101.11,-275.29 98.01,-269.63 96,-264 86.67,-237.82 84.27,-205.67 83.81,-184.72"/>
+<text xml:space="preserve" text-anchor="middle" x="112.5" y="-254.5" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp +4</text>
+</g>
+<g id="node3" class="node">
+<path fill="#dff3e0" stroke="none" d="M142.58,-204.75C142.58,-204.75 171.42,-204.75 171.42,-204.75 176.08,-204.75 180.75,-209.42 180.75,-214.08 180.75,-214.08 180.75,-223.42 180.75,-223.42 180.75,-228.08 176.08,-232.75 171.42,-232.75 171.42,-232.75 142.58,-232.75 142.58,-232.75 137.92,-232.75 133.25,-228.08 133.25,-223.42 133.25,-223.42 133.25,-214.08 133.25,-214.08 133.25,-209.42 137.92,-204.75 142.58,-204.75"/>
+<text xml:space="preserve" text-anchor="start" x="141.25" y="-215.75" font-family="Helvetica,sans-Serif" font-size="11.00">wid 15</text>
+<path fill="none" stroke="#2e7d32" d="M142.58,-204.75C142.58,-204.75 171.42,-204.75 171.42,-204.75 176.08,-204.75 180.75,-209.42 180.75,-214.08 180.75,-214.08 180.75,-223.42 180.75,-223.42 180.75,-228.08 176.08,-232.75 171.42,-232.75 171.42,-232.75 142.58,-232.75 142.58,-232.75 137.92,-232.75 133.25,-228.08 133.25,-223.42 133.25,-223.42 133.25,-214.08 133.25,-214.08 133.25,-209.42 137.92,-204.75 142.58,-204.75"/>
+</g>
+<g id="edge2" class="edge">
+<path fill="none" stroke="#777777" d="M125.68,-280.24C132.34,-267.37 141.51,-249.67 148.2,-236.75"/>
+<text xml:space="preserve" text-anchor="middle" x="152.89" y="-254.5" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp 0</text>
+</g>
+<g id="node6" class="node">
+<polygon fill="#dff3e0" stroke="none" points="8,-17.75 8,-39.75 28,-39.75 28,-17.75 8,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="8,-17.75 8,-39.75 28,-39.75 28,-17.75 8,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="14.62" y="-25" font-family="Menlo" font-size="11.00">b</text>
+<polygon fill="#dff3e0" stroke="none" points="28,-17.75 28,-39.75 48,-39.75 48,-17.75 28,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="28,-17.75 28,-39.75 48,-39.75 48,-17.75 28,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="34.62" y="-25" font-family="Menlo" font-size="11.00">i</text>
+<polygon fill="#dff3e0" stroke="none" points="48,-17.75 48,-39.75 68,-39.75 68,-17.75 48,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="48,-17.75 48,-39.75 68,-39.75 68,-17.75 48,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="54.62" y="-25" font-family="Menlo" font-size="11.00">g</text>
+<polygon fill="#dff3e0" stroke="none" points="68,-17.75 68,-39.75 88,-39.75 88,-17.75 68,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="68,-17.75 68,-39.75 88,-39.75 88,-17.75 68,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="74.62" y="-25" font-family="Menlo" font-size="11.00">·</text>
+<polygon fill="#dff3e0" stroke="none" points="88,-17.75 88,-39.75 108,-39.75 108,-17.75 88,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="88,-17.75 88,-39.75 108,-39.75 108,-17.75 88,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="94.62" y="-25" font-family="Menlo" font-size="11.00">h</text>
+<polygon fill="#dff3e0" stroke="none" points="108,-17.75 108,-39.75 128,-39.75 128,-17.75 108,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="108,-17.75 108,-39.75 128,-39.75 128,-17.75 108,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="114.62" y="-25" font-family="Menlo" font-size="11.00">e</text>
+<polygon fill="#dff3e0" stroke="none" points="128,-17.75 128,-39.75 148,-39.75 148,-17.75 128,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="128,-17.75 128,-39.75 148,-39.75 148,-17.75 128,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="134.62" y="-25" font-family="Menlo" font-size="11.00">l</text>
+<polygon fill="#dff3e0" stroke="none" points="148,-17.75 148,-39.75 168,-39.75 168,-17.75 148,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="148,-17.75 148,-39.75 168,-39.75 168,-17.75 148,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="154.62" y="-25" font-family="Menlo" font-size="11.00">l</text>
+<polygon fill="#dff3e0" stroke="none" points="168,-17.75 168,-39.75 188,-39.75 188,-17.75 168,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="168,-17.75 168,-39.75 188,-39.75 188,-17.75 168,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="174.62" y="-25" font-family="Menlo" font-size="11.00">o</text>
+<polygon fill="#dff3e0" stroke="none" points="188,-17.75 188,-39.75 208,-39.75 208,-17.75 188,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="188,-17.75 188,-39.75 208,-39.75 208,-17.75 188,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="194.62" y="-25" font-family="Menlo" font-size="11.00">·</text>
+<polygon fill="#dff3e0" stroke="none" points="208,-17.75 208,-39.75 228,-39.75 228,-17.75 208,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="208,-17.75 208,-39.75 228,-39.75 228,-17.75 208,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="214.62" y="-25" font-family="Menlo" font-size="11.00">w</text>
+<polygon fill="#dff3e0" stroke="none" points="228,-17.75 228,-39.75 248,-39.75 248,-17.75 228,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="228,-17.75 228,-39.75 248,-39.75 248,-17.75 228,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="234.62" y="-25" font-family="Menlo" font-size="11.00">o</text>
+<polygon fill="#dff3e0" stroke="none" points="248,-17.75 248,-39.75 268,-39.75 268,-17.75 248,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="248,-17.75 248,-39.75 268,-39.75 268,-17.75 248,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="254.62" y="-25" font-family="Menlo" font-size="11.00">r</text>
+<polygon fill="#dff3e0" stroke="none" points="268,-17.75 268,-39.75 288,-39.75 288,-17.75 268,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="268,-17.75 268,-39.75 288,-39.75 288,-17.75 268,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="274.62" y="-25" font-family="Menlo" font-size="11.00">l</text>
+<polygon fill="#dff3e0" stroke="none" points="288,-17.75 288,-39.75 308,-39.75 308,-17.75 288,-17.75"/>
+<polygon fill="none" stroke="#a07830" points="288,-17.75 288,-39.75 308,-39.75 308,-17.75 288,-17.75"/>
+<text xml:space="preserve" text-anchor="start" x="294.62" y="-25" font-family="Menlo" font-size="11.00">d</text>
+<text xml:space="preserve" text-anchor="start" x="15.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">1</text>
+<text xml:space="preserve" text-anchor="start" x="35.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">2</text>
+<text xml:space="preserve" text-anchor="start" x="55.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">3</text>
+<text xml:space="preserve" text-anchor="start" x="75.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">4</text>
+<text xml:space="preserve" text-anchor="start" x="95.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">5</text>
+<text xml:space="preserve" text-anchor="start" x="115.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">6</text>
+<text xml:space="preserve" text-anchor="start" x="135.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">7</text>
+<text xml:space="preserve" text-anchor="start" x="155.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">8</text>
+<text xml:space="preserve" text-anchor="start" x="175.38" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">9</text>
+<text xml:space="preserve" text-anchor="start" x="192.75" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">10</text>
+<text xml:space="preserve" text-anchor="start" x="213.5" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">11</text>
+<text xml:space="preserve" text-anchor="start" x="232.75" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">12</text>
+<text xml:space="preserve" text-anchor="start" x="252.75" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">13</text>
+<text xml:space="preserve" text-anchor="start" x="272.75" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">14</text>
+<text xml:space="preserve" text-anchor="start" x="292.75" y="-8.25" font-family="Helvetica,sans-Serif" font-size="9.00" fill="#777777">15</text>
+</g>
+<g id="edge5" class="edge">
+<path fill="none" stroke="#a07830" stroke-dasharray="5,2" d="M87.68,-138.75C91.21,-121.23 97.58,-96.46 108,-76.75 117.74,-58.34 138,-61.58 138,-40.75"/>
+</g>
+<g id="node4" class="node">
+<path fill="#dff3e0" stroke="none" d="M140.75,-80.75C140.75,-80.75 173.25,-80.75 173.25,-80.75 179.25,-80.75 185.25,-86.75 185.25,-92.75 185.25,-92.75 185.25,-106.75 185.25,-106.75 185.25,-112.75 179.25,-118.75 173.25,-118.75 173.25,-118.75 140.75,-118.75 140.75,-118.75 134.75,-118.75 128.75,-112.75 128.75,-106.75 128.75,-106.75 128.75,-92.75 128.75,-92.75 128.75,-86.75 134.75,-80.75 140.75,-80.75"/>
+<text xml:space="preserve" text-anchor="start" x="136.75" y="-101.3" font-family="Menlo" font-size="11.00">&quot;big·&quot;</text>
+<text xml:space="preserve" text-anchor="start" x="144.25" y="-90.3" font-family="Helvetica,sans-Serif" font-size="11.00">wid 4</text>
+<path fill="none" stroke="#2e7d32" d="M140.75,-80.75C140.75,-80.75 173.25,-80.75 173.25,-80.75 179.25,-80.75 185.25,-86.75 185.25,-92.75 185.25,-92.75 185.25,-106.75 185.25,-106.75 185.25,-112.75 179.25,-118.75 173.25,-118.75 173.25,-118.75 140.75,-118.75 140.75,-118.75 134.75,-118.75 128.75,-112.75 128.75,-106.75 128.75,-106.75 128.75,-92.75 128.75,-92.75 128.75,-86.75 134.75,-80.75 140.75,-80.75"/>
+</g>
+<g id="edge3" class="edge">
+<path fill="none" stroke="#777777" d="M157,-200.99C157,-180.39 157,-145.38 157,-122.67"/>
+<text xml:space="preserve" text-anchor="middle" x="170.5" y="-157.88" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp 0</text>
+</g>
+<g id="node5" class="node">
+<path fill="#dff3e0" stroke="none" d="M238.38,-80.75C238.38,-80.75 277.62,-80.75 277.62,-80.75 283.62,-80.75 289.62,-86.75 289.62,-92.75 289.62,-92.75 289.62,-106.75 289.62,-106.75 289.62,-112.75 283.62,-118.75 277.62,-118.75 277.62,-118.75 238.38,-118.75 238.38,-118.75 232.38,-118.75 226.38,-112.75 226.38,-106.75 226.38,-106.75 226.38,-92.75 226.38,-92.75 226.38,-86.75 232.38,-80.75 238.38,-80.75"/>
+<text xml:space="preserve" text-anchor="start" x="234.38" y="-101.3" font-family="Menlo" font-size="11.00">&quot;world&quot;</text>
+<text xml:space="preserve" text-anchor="start" x="245.25" y="-90.3" font-family="Helvetica,sans-Serif" font-size="11.00">wid 5</text>
+<path fill="none" stroke="#2e7d32" d="M238.38,-80.75C238.38,-80.75 277.62,-80.75 277.62,-80.75 283.62,-80.75 289.62,-86.75 289.62,-92.75 289.62,-92.75 289.62,-106.75 289.62,-106.75 289.62,-112.75 283.62,-118.75 277.62,-118.75 277.62,-118.75 238.38,-118.75 238.38,-118.75 232.38,-118.75 226.38,-112.75 226.38,-106.75 226.38,-106.75 226.38,-92.75 226.38,-92.75 226.38,-86.75 232.38,-80.75 238.38,-80.75"/>
+</g>
+<g id="edge4" class="edge">
+<path fill="none" stroke="#777777" d="M174.48,-200.95C179.59,-195.86 185.12,-190.17 190,-184.75 208.33,-164.39 227.87,-139.93 241.28,-122.67"/>
+<text xml:space="preserve" text-anchor="middle" x="246.94" y="-157.88" font-family="Helvetica,sans-Serif" font-style="oblique" font-size="10.00" fill="#1f6f8b"> dsp +10</text>
+</g>
+<g id="edge6" class="edge">
+<path fill="none" stroke="#a07830" stroke-dasharray="5,2" d="M120.97,-96.14C85.95,-91.4 38,-78.1 38,-40.75"/>
+</g>
+<g id="edge7" class="edge">
+<path fill="none" stroke="#a07830" stroke-dasharray="5,2" d="M258,-76.99C258,-66.11 258,-52.73 258,-40.75"/>
+</g>
+</g>
+</svg>
+
+<figcaption>Figure 6. After normalizing.  The parent of "big " now starts where "big " does, at 1, and covers 1 to 15; its old dsp of +6 became 0.</figcaption></figure>
+<p>Normalizing a node changes its own dsp, so its parent may now have a child with a negative dsp in turn.  The repair therefore walks up the path to the root, stopping early as soon as a node's smallest child dsp is already 0.  The root's dsp is its absolute position, so it absorbs whatever reaches it.  Like the other edits, this costs at most one node per level.</p>
+<p>After normalization every node again satisfies the two rules of section 3: its smallest child dsp is 0, and its wid is the largest <em>dsp + wid</em> among its children.  Together they say that a node's <em>extent</em>, the positions from its start to its start plus its wid, contains all of its descendants.  A search for position <em>k</em> can skip any node whose extent does not contain <em>k</em>.  So a negative displacement is never a resting state: it appears in the middle of an operation, as the offset of a move, or in a child that has just moved left of its parent's start, and normalization removes it.</p>
+<h3 id="what-the-move-left-behind">What the move left behind</h3>
+<p>Look at the extents in the last figure.  The root's second child covers positions 1 to 15, but positions 5 to 10 are not its content: they belong to "hello ", its sibling, which sits in a hole in the middle of it.  The two siblings' extents overlap.</p>
+<p>The tree is still correct, and still normalized, but a search is less direct.  Looking for position 7, the root finds two children whose extents contain it.  It has to try the second, find nothing at 7 inside it, and then try the first.  Each further move of this kind can add overlaps, and in the worst case a search visits many nodes per level.</p>
+<p>There are two ways to live with this.  One is to accept overlapping extents, and search every child whose extent contains the position.  The other is to make every moved block a set of <em>whole</em> subtrees before moving it, by first cutting the tree at the block boundaries, so that no node straddles a boundary.  Then the moves are made on whole children of a single node, extents stay apart, and a search goes down one path.  The Udanax Green backend does the second, for the arrangement of a document: the next section shows the cutting.  With cutting, the offsets of moves are still negative whenever something moves left, and a child still briefly starts before its parent whenever an insertion puts new content in front of a node's start; normalization takes care of both, as here.</p>
 <nav class="bottom"><a href="index.html">Contents</a> &middot; <a href="part1.html">Part I: Enfilades</a> &middot; <a href="part2.html">Part II: Documents and links</a> &middot; <a href="part3.html">Part III: The algebra</a></nav>
 <footer>Generated from <code>docs/tutorial/src/part1.md</code> by
 <code>tools/tutorial.py</code> (<code>make tutorial</code>); do not edit.</footer>
