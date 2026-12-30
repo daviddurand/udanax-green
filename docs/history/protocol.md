@@ -334,3 +334,14 @@ changes in `docs/design/protocol-2.md`.
   written into a segment reserved for it; `upload.max` (64 GiB), a body
   over it read and discarded and the request failed; checkpointed as an
   import is, logging by stream address left for TODO 64; no checksum.
+* **One log sync per request in the daemon** (2026-12-30, TODO 51).  Each
+  changing request's record was synced before its reply, in the daemon
+  as in `backend`, so every changing request cost a sync (about 4 ms on
+  the development machine), whatever the number of clients.  The design
+  (then `docs/design/protocol-2.md` section 4): run the round's whole
+  requests, append each changing one, sync once, then release all the
+  round's replies.  Decided with the user while building it: no commit
+  delay (a round is what is ready when it starts); nothing special when a
+  request in a round aborts the process (the round's earlier records,
+  appended and unsynced, are replayed or lost, their replies never sent);
+  the benchmark a `concurrent` mode of `tools/bench.py`.

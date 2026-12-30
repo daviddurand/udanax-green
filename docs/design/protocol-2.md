@@ -1,7 +1,7 @@
 # Design: FEBE protocol 2, the request log and the daemon
 
 The changes to the protocol and the server agreed on 2026-12-27, not yet
-built (TODO 51, 53, 54; their order is in
+built (TODO 53, 54; their order is in
 `docs/PLAN.md`).  How things work today is in `docs/protocol.md`.  As
 each part is built, its description moves into `docs/protocol.md` and the
 part is removed here (`docs/design/README.md`).
@@ -16,28 +16,13 @@ built: `docs/protocol.md` sections 2 and 3; so is section 2, protocol 2 --
 the handshake, framed replies and failure replies, TODO 26, and the
 requests, TODO 50: `docs/protocol.md` section 1 and, for the daemon's
 login, section 2; and section 3, error statuses, TODO 3: `docs/protocol.md`
-section 3; and of section 4 the request log, its checkpoints and recovery,
-TODO 4: `docs/storage.md` 2.10 and 2.13, `docs/protocol.md` section 2;
+section 3; and section 4, the request log, its checkpoints and recovery,
+TODO 4, and group commit, TODO 51: `docs/storage.md` 2.10 and 2.13,
+`docs/protocol.md` section 2;
 and section 7, the protocol tests, TODO 19: `tests/protocol/README.md`;
 and section 5, the daemon -- its per-connection state and signals,
 TODO 52, and its event loop, TODO 15: `docs/protocol.md` section 2.
 The section numbers below are kept.)
-
-## 4. Group commit (TODO 51)
-
-The request log is built (`docs/storage.md` 2.13): each changing request
-is appended to `enf.log` and synced before its reply.
-
-**Group commit** (TODO 51): the daemon runs a round of the whole requests
-that are ready (`runround()`, `bed.c`), appends each changing one to the
-log, syncs once, and only then releases the replies of that round (all of
-them, so that no reply shows state that a crash could still lose; the
-replies are written after the round, `connwrite()`).
-
-**Later** (not scheduled): let the reaper write modified crums to fresh
-blocks between checkpoints, so checkpoints need not be forced by memory;
-restart in-process after an internal error
-(TODO 5).
 
 ## 6. Access (TODO 53, 54)
 

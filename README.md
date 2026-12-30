@@ -190,7 +190,8 @@ or an account that is refused, gets a failure reply and the connection is
 closed.  The daemon is one thread, a `poll()` loop that serves many
 clients at once (`daemon.max_clients`) without any of them holding up the
 others: a request runs once it has arrived whole, and replies are written
-as each client reads them.  SIGINT stops it cleanly (the requests in
+as each client reads them.  It syncs the request log once per round of
+requests (group commit), so many clients share each sync.  SIGINT stops it cleanly (the requests in
 progress are finished, new ones refused, then a checkpoint); a second
 SIGINT, or SIGTERM, stops it at once, between requests, with a
 checkpoint; SIGHUP checkpoints and carries on, and SIGTSTP (^Z)

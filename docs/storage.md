@@ -694,8 +694,11 @@ Options choose the sizes, budgets and block sizes (`--sizes`,
 or 32 for the small build), the long session's length (`--long-n`),
 other settings (`--set memory.crum_low_water=90`), and whether to keep the
 syncs (`--sync`); the whole default sweep (3 sizes, 4 budgets, 2 block
-sizes) takes about five minutes.  The docstring of the script describes the
-workloads in full.  Re-run them after each change to allocation or layout,
+sizes) takes about five minutes.  `tools/bench.py concurrent` measures the
+daemon with several clients at once (`--clients 1,4,16`, `--requests` each,
+its syncs kept; `--daemon PATH` or `--build-dir TREE` to measure another
+build, such as a worktree of the previous commit), in well under a
+minute.  The docstring of the script describes the workloads in full.  Re-run them after each change to allocation or layout,
 and replace the table below; the series of earlier results is in
 `docs/history/storage.md` section 7.
 
@@ -771,8 +774,20 @@ The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
   6.2 ms of wall time per changing request instead of 9.9 to 11.4 ms; the
   small load took 8.9 s instead of 18.8, the small edit 4.9 s instead of
   8.4, the long session (4,000 requests) 12.4 s instead of 22.7.  The sync
-  of the log is nearly all that is left; group commit (TODO 51) is the
-  next lever.
+  of the log is nearly all that is left for one client; with several,
+  group commit shares it (next).
+* **Concurrent clients** (`tools/bench.py concurrent --clients 1,4,16
+  --requests 200 --docs 2`, the daemon's timing build with its syncs, each
+  client running the `edit` mix on its own two documents in a closed loop;
+  2026-12-30, commit 10a1895 against 21f6d13, two runs each, back to back;
+  macOS, APFS): with group commit the daemon did 215 to 238 requests/s
+  with 1 client, 380 to 440 with 4 and 980 to 1,060 with 16, against 180
+  to 235 whatever the number of clients before, when every changing
+  request cost a sync (about 5 ms).  Log syncs per changing request: 1.0,
+  0.57 and 0.15 (6.7 changes a sync); median latency with 16 clients
+  13 to 14 ms instead of 67 to 73, p99 31 to 194 ms (macOS's occasional
+  sync stalls, 100 to 750 ms, show in both).  The figures vary by 20 to
+  30% between runs.
 * **Checkpoints are rare**: with 64 MB a whole workload makes one to five
   (the count trigger every 10,000 changing requests and the one at
   exit), each writing every node the workload changed -- 100 to 850
@@ -923,6 +938,20 @@ before its reply is sent; a checkpoint comes only now and then, and
 opening the store replays the records the last checkpoint does not
 include.
 
+**Group commit**: the daemon syncs the log once per round of requests
+(`docs/protocol.md` section 2).  A round runs at most one whole request
+per connection; each changing one is appended unsynced
+(`reqlogdefersync()`), then one sync (`reqlogsync()`) makes them all
+durable, and only then are the round's replies written.  A checkpoint
+inside a round (a trigger, an import or upload, memory) includes the
+records appended before it.  A crash between the appends and the sync can
+leave any of the round's records torn or missing, in any order, since
+their writes reach the disk in no set order; replay stops at the first
+that is short or fails its checksum, so it loses or replays only requests
+whose replies were never sent.  `backend`, with one client, syncs each
+record (a round of one).  There is no commit delay: under load the
+requests that arrive while a round runs and syncs make up the next.
+
 **The file**: a header of four little-endian 32-bit fields -- the magic
 number "XULG", the log's format (1), `ENFFORMAT` and the FEBE protocol
 (2) -- then the records.  A record is a 32-bit length (of the whole
@@ -1004,12 +1033,13 @@ exit always leaves nothing to replay.  xumain cannot replay (its request
 handlers prompt for their arguments): it refuses a store with records to
 replay; run `backend` on it first.
 
-**Crash injection**: each append has four crash points (`logwritelimit`,
-as `segwritelimit`): before it, after half of the record (a torn
-record), after the whole record and after its sync (section 4).
+**Crash injection**: each append has three crash points
+(`logwritelimit`, as `segwritelimit`; the setting `test.log_write_limit`
+for the servers): before it, after half of the record (a torn record) and
+after the whole record; each sync has two, before and after it (section
+4).
 
-**Not built**: group commit, one sync for the records of several
-clients' requests (TODO 51, `docs/design/protocol-2.md`); logging a large
+**Not built**: logging a large
 upload by stream address rather than checkpointing it (TODO 64); letting
 the reaper write modified crums to fresh blocks between checkpoints, so
 that memory never forces a checkpoint (not scheduled).
@@ -1065,7 +1095,8 @@ The design and how it was reached are in `docs/history/storage.md`
   larger file and more CPU -- hence 2 KB) and how many syncs there are,
   since each one flushes the drive's cache: the request log (one sync per
   changing request instead of two or three, section 2.13) and group
-  commit (TODO 51) are the main lever for both wall time and wear.
+  commit (one per round of the daemon's requests) are the main lever for
+  both wall time and wear.
   Contiguous allocation (TODO 37) would halve the pages at 1 KB but costs
   free space without a cleaner.  Torn writes need nothing new: blocks go
   to fresh places, and the slot has a checksum and is written after a

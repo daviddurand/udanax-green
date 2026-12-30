@@ -2,8 +2,7 @@
 
 How the front ends talk to the backend, how requests, replies and errors
 flow, and how the multi-user daemon works.  The changes agreed for them
-(group commit, the daemon's event loop) are designed in
-`docs/design/protocol-2.md`; the order of the work is in `docs/PLAN.md`,
+(the daemon's access) are designed in `docs/design/protocol-2.md`; the order of the work is in `docs/PLAN.md`,
 the detail of each step in `docs/TODO.md`; the bugs in this area are the
 "Server robustness / security" and "Error handling" notes of
 `docs/KNOWN_BUGS.md`.
@@ -233,7 +232,8 @@ request:
    (`xu_refuse()`, code 1 or 2), or fails it with `xu_fail()` when one of
    the checks before its first change fails (section 3);
 3. if the request changed anything, it is made durable: appended to the
-   request log, `enf.log`, which is synced (one full sync), or
+   request log, `enf.log`, which is synced (one full sync; in the daemon
+   one for a round of requests, group commit), or
    checkpointed instead when a checkpoint is due (`docs/storage.md` 2.10,
    2.13).  The record is the request's bytes as the client framed them,
    with the connection's account and base address, so that replaying it
@@ -291,7 +291,11 @@ Each pass of the loop:
    appended to the connection's output buffer.  A client with more than
    1 MiB of replies unwritten runs no more requests until it has read
    them, so a client that does not read holds up only itself;
-4. **writes** each connection's output as far as its socket takes it
+4. **syncs the request log once** for the round's changing requests,
+   whose records were appended unsynced (**group commit**,
+   `reqlogsync()`; `docs/storage.md` 2.13): no reply is sent before what
+   it reports is durable;
+5. **writes** each connection's output as far as its socket takes it
    (`connwrite()`), the rest when it is writable again.
 
 So nothing one client does -- sending part of a request, a byte at a
