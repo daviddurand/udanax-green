@@ -324,7 +324,7 @@ static bool op_init(char **in, char **out) {
     (void)in;
     (void)out;
 
-    febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null", "a");
+    febelog = logfile = nulllog = fopen("/dev/null", "a");
     debug = FALSE;
     init(1);
     inittask(&task);

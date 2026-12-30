@@ -275,7 +275,6 @@ void createnewdocument(typetask *taskptr) {
     typeisa newdocisa;
 
     xu_readphase(); /* until the new address is known (createorglgr()) */
-    getcreatenewdocument();
     if (docreatenewdocument(taskptr, &newdocisa))
         putcreatenewdocument(taskptr, &newdocisa);
     else

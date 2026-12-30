@@ -10,7 +10,6 @@
 int user = 0;
 PLAYER player[MAX_PLAYERS];
 bool isxumain = FALSE;
-bool logstuff = FALSE;
 
 void frontenddied(void) {
     gerror("frontenddied() called in a unit test");

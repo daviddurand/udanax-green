@@ -26,7 +26,6 @@ PLAYER player[MAX_PLAYERS];
 bool isxumain = FALSE;
 static char outputbuffer[BUFSIZ];
 static char inputbuffer[BUFSIZ];
-bool logstuff;
 
 /* backend -i: the file, and what the import made */
 static const char *importpath;
@@ -116,11 +115,11 @@ int main(int argc, char *argv[]) {
     if (importpath) {
         if (transcript)
             usage(argv[0]);
-        febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null", "a");
+        febelog = logfile = nulllog = fopen("/dev/null", "a");
         importmain();
     }
 
-    febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null", "a");
+    febelog = logfile = nulllog = fopen("/dev/null", "a");
     if (transcript)
         febelog = transcript;
 
@@ -189,7 +188,6 @@ void xanadu(typetask *taskptr) {
 
     if (febelog && febelog != nulllog)
         fprintf(febelog, "\nfe:\n");
-    logstuff = FALSE;
     request = dorequest(taskptr);
     sendresultoutput(taskptr);
     if (ferror(taskptr->outp)) { /* the front end is gone (e.g. EPIPE) */
@@ -203,9 +201,6 @@ void xanadu(typetask *taskptr) {
     if (request == QUIT)
         diskexit();
     /*lookatalloc();*/
-    if (interfaceinput && interfaceinput != nulllog)
-        fflush(interfaceinput);
-    logstuff = FALSE;
 }
 
 bool establishprotocol(FILE *inp, FILE *outp) {

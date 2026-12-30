@@ -24,7 +24,6 @@ int user = 0;
 PLAYER player[MAX_PLAYERS];
 
 bool isxumain = TRUE;
-bool logstuff;
 
 int main(void) /* inside temporary */
 {
@@ -64,9 +63,7 @@ int main(void) /* inside temporary */
 void xanadu(typetask *taskptr) {
     typerequest request;
 
-    logstuff = FALSE;
     request = dorequest(taskptr);
-    logstuff = FALSE;
     tfree(taskptr);
     if (request == QUIT)
         diskexit(); /* everything was checkpointed at the end of its request */

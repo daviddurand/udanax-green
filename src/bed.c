@@ -32,9 +32,7 @@ int user = 0; /* Global current user ID */
 bool isxumain = FALSE;
 static char outputbuffer[BUFSIZ];
 static char inputbuffer[BUFSIZ];
-bool logstuff;
 static struct timeval timeout;
-static tumbler currentaccount;
 static bool quitafteruser = FALSE;
 static bool mightbeblocked = FALSE;
 
@@ -52,10 +50,6 @@ static void usage(const char *progname) {
 
 int main(int argc, char *argv[]) {
     typetask task;
-    char buf[100];
-    struct tm *local;
-    long clock;
-    /* unique parameter to above */
     /* if broken pipe, release port (I hope) */
 
     fd_set inputfds2;
@@ -103,16 +97,13 @@ int main(int argc, char *argv[]) {
     timeout.tv_sec = 2; /* wait 2 seconds on a select,
      then look for a new user*/
 
-    febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null", "a");
+    /* Fixed: the daemon wrote an edit log, ln<month>.<day>.<hour>:<minute>,
+       opened with an unchecked fopen(): in an unwritable directory it was
+       NULL, and the unguarded fprintf()s in get1fe.c crashed the daemon on
+       the first editing request.  It is gone; the request log (reqlog.c,
+       TODO 4) records the changing requests. */
+    febelog = logfile = nulllog = fopen("/dev/null", "a");
 
-    clock = time(0);
-    local = localtime(&clock);
-    sprintf(buf, "ln%d.%d.%d:%d", local->tm_mon + 1, local->tm_mday, local->tm_hour, local->tm_min);
-    /* REVIEW(c17): unchecked -- if the log cannot be created (e.g. an
-       unwritable current directory) interfaceinput is NULL, and the
-       unguarded fprintf(interfaceinput, ...) calls in get1fe.c crash the
-       daemon on the first editing request. */
-    interfaceinput = fopen(buf, "w");
     if (transcript)
         febelog = transcript;
 
@@ -171,19 +162,11 @@ int main(int argc, char *argv[]) {
                     task.base = player[user].base;
                     task.hasbase = player[user].hasbase;
                     task.loginrequired = !player[user].loggedin;
-                    if (!tumblereq(&currentaccount, &task.account)) {
-                        currentaccount = task.account;
-                        logaccount(&task.account);
-                    }
                     /* REVIEW(c17): xanadu() reads the whole request with
                        blocking stdio; a client that sends a partial request
                        (or stalls mid-insert) hangs the server for all users. */
                     xanadu(&task);
                     if (quitafteruser) {
-                        if (interfaceinput) {
-                            fprintf(interfaceinput, "%d~\n", QUIT);
-                            fclose(interfaceinput);
-                        }
                         reqlogcheckpointnow();
                         closediskfile();
                         exit(0);
@@ -205,7 +188,6 @@ void xanadu(typetask *taskptr) {
 
     if (febelog && febelog != nulllog)
         fprintf(febelog, "\nfe (user %d):\n", user);
-    logstuff = FALSE;
     if (setjmp(frontendeof)) {
         frontendeofjmp = NULL;
         xu_resetrequest(); /* the longjmp may have left a request */
@@ -244,9 +226,6 @@ void xanadu(typetask *taskptr) {
         frontendeofjmp = NULL;
     }
     tfree(taskptr);
-    if (interfaceinput && interfaceinput != nulllog)
-        fflush(interfaceinput);
-    logstuff = FALSE;
 }
 
 void flagquitting(int sig) { /* SIGINT handler */
@@ -258,10 +237,6 @@ void flagquitting(int sig) { /* SIGINT handler */
        request.) */
     signal(SIGINT, SIG_IGN); /* Don't die too early */
     if (mightbeblocked) {
-        if (interfaceinput) {
-            fprintf(interfaceinput, "%d~\n", QUIT);
-            fclose(interfaceinput);
-        }
         /* No checkpoint here, in a signal handler: the next start replays
            the log. */
         closediskfile();

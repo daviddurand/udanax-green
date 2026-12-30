@@ -24,8 +24,6 @@ long ntaskorcommand;
    definitions) in up to five files each; now defined once, here. */
 FILE *logfile;
 FILE *nulllog;
-FILE *reallog;
-FILE *interfaceinput;
 FILE *febelog;
 
 /* Open the protocol transcript file given with -l (backend, backenddaemon):

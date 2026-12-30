@@ -19,13 +19,10 @@
 
 /* Defined by each main program (be.c, bed.c, xumain.c). */
 extern bool isxumain; /* TRUE only in xumain */
-extern bool logstuff;
 
 /* init.c: front-end log streams */
 extern FILE *logfile;
 extern FILE *nulllog;
-extern FILE *reallog;
-extern FILE *interfaceinput;
 extern FILE *febelog;
 
 /* context.c: allocation counters */

@@ -305,7 +305,6 @@ bool getfindnextnlinksfromtothree(typetask *taskptr, typespecset *fromvspecsetpt
                                   typeispanset *homesetptr, typeisa *lastlinkptr, INT *nptr);
 bool getshowrelationof2versions(typetask *taskptr, typespecset *version1ptr,
                                 typespecset *version2ptr);
-void getcreatenewdocument(void);
 bool getdeletevspan(typetask *taskptr, typeisa *docisaptr, typevspan *vspanptr);
 void setdebug(typetask *taskptr);
 void playwithalloc(typetask *taskptr);
@@ -318,7 +317,6 @@ bool getbase(typetask *taskptr, tumbler *baseptr);
 
 /* get1fe.c -- FEBE front end; alternates define the same functions */
 bool kluge(void);
-void logaccount(tumbler *tp);
 
 /* get2.c -- xumain front end; alternates define the same functions */
 bool getnum(typetask *taskptr, INT *numptr);
