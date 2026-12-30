@@ -19,6 +19,7 @@ crashes, and the daemon's stalls (partial requests, silent connections, clients 
 | `data/daemon-hangs.txt` | the daemon's event loop: no hang on a partial request, a connection that sends no handshake, requests sent together or a client that does not read (each once a hang); a request a byte at a time, pipelined requests, 26 clients at once, a client leaving during a large reply, the login timeout, the client limit |
 | `data/reqlog.txt` | the request log with syncs: a server killed after its replies replays the log; checkpoints when idle, at QUIT and when the daemon's last client has gone |
 | `data/signals.txt` | the daemon's signals: SIGINT drains (idle connections closed, requests in progress finished, then checkpoint and exit; a second SIGINT, or SIGTERM, stops at once and drops half-sent requests), SIGHUP checkpoints, SIGTSTP checkpoints and suspends it; a client that leaves without QUIT |
+| `data/uploads.txt` | streamed uploads (UPLOAD, UPLOADDOCUMENT): small and segment-sized bodies, a body over MAXREQUESTSIZE, the log replayed after one, other clients served while a body arrives, a client or the server ending in the middle of one, the failures, pipelining |
 | `data/recover.txt` | kill and recover: the server killed at every point of a scripted session, restarted, and the state checked |
 
 `make check` builds `protocol_test` into the build directory and runs
