@@ -18,51 +18,12 @@ aborts the process -- but make an abort cheap and safe, so that it loses at
 most the request in progress, instead of trying to unwind a half-done
 request (setjmp/longjmp with undo was considered and rejected: every state
 change would need an undo, and an undo bug is silent corruption).  The
-disk store is copy-on-write with atomic checkpoints, one at the end of
-every changing request, with no disk writes in the middle of a request
-(`docs/storage.md` sections 2.7 and 2.10).  What remains, in order:
+disk store is copy-on-write with atomic checkpoints, with no disk writes
+in the middle of a request, and each changing request is made durable by
+the request log before its reply (`docs/storage.md` sections 2.7, 2.10
+and 2.13).  What remains, in order:
 
-4. **A request log with replay**, so that requests stay durable without a
-   checkpoint each (design in `docs/design/protocol-2.md`): after a request
-   completes successfully and changed something, `dorequest()` appends a
-   record -- sequence number, account, connection, the raw framed request
-   bytes (already in the task's request buffer), a checksum -- to a log
-   next to `enf.enf`, syncs it, then lets the reply go (`dorequest()` is
-   the one place a reply leaves).  Recovery: the last
-   checkpoint, whose slot records the sequence number of the last request
-   it includes, then replay of the later records in replay mode (no reply,
-   no per-request checkpoint, no bert checks: the request was permitted
-   when it ran; a replay failure is an internal error; a torn last record is
-   dropped).  Requests that fail or crash are never logged, so replay cannot
-   crash on them again; read-only requests are not logged.  Checkpoints
-   become rare: every N requests, log bytes, idle seconds, a clean
-   shutdown, and when modified crums near the crum budget (the reaper
-   cannot free them unwritten).  Open question: the triggers' defaults,
-   to be proposed to the user from `tools/bench.py` measurements, whose
-   wall time is today the two full syncs per changing request, a quarter
-   as many syncs is the target.  Both front ends (backend and
-   daemon), one sync per request; group commit is item 51.  Needs
-   deterministic replay (no dependence on pointer values, uninitialized
-   memory or reaper timing -- keep the checks on), and a checkpoint before
-   changing the code version (the log holds protocol bytes).  The
-   daemon's edit log (`ln<date>`, `logstuff` / `interfaceinput` in
-   `get1fe.c`, `get2fe.c`, the `bed.c` note on its unchecked `fopen()`)
-   goes.  Tests: engine-level scenarios that restart without a checkpoint
-   and check what replay restores; crash cases (as `engine-crash.txt`) cut
-   off in the log append, in the checkpoint, and with a torn last record;
-   record a session, replay it into an empty `enf.enf` and compare
-   retrievals; the kill-at-random-points test with item 19's client; the
-   benchmarks before and after.  Later, not scheduled: let the reaper
-   write modified crums to fresh blocks between checkpoints, so that memory
-   no longer forces checkpoints.  With content outside the trees
-   (`docs/storage.md` 2.12), a request that carries large content (an import or upload)
-   should be logged with its content named by stream address rather than
-   as raw bytes, so that it is not written twice; the segment is synced
-   before the log record (`docs/design/large-data.md` section 4).  An
-   IMPORT or IMPORTDOCUMENT must be logged so: it names a file of the
-   import directory, which may have changed or gone by the time the log
-   is replayed.
-51. **Group commit** (after items 4 and 15): one log sync for several
+51. **Group commit** (after item 15): one log sync for several
    requests.  Each sync forces the drive to flush its cache, so grouping is
    the main lever for both speed and SSD wear (`docs/storage.md` section
    3, "SSDs").  In the event loop: run the whole requests that are ready
@@ -235,8 +196,10 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     (a partial request, a silent connection, requests sent together, a
     client that does not read) become `xfail` cases naming the `bed.c` and
     `socketbe.c` notes; scripted sessions of insert, retrieve, rearrange,
-    links and versions.  Run by `make check`.  Item 4's kill-and-recover
-    test uses it.
+    links and versions.  Run by `make check`.  With it, the request log's
+    kill-and-recover test (`docs/storage.md` 2.13): kill the server at
+    random points of a scripted session, restart it, and check that every
+    request that was answered is there and nothing half-done is.
 
 ## Protocol
 
@@ -244,7 +207,7 @@ The protocol's design is in `docs/design/protocol-2.md`: FEBE evolves
 in place to protocol 2 (a new protocol was considered and not chosen).
 Protocol 2's handshake, framing, failure replies and requests are built
 (`docs/protocol.md` section 1); its items still open are in the Daemon
-section and items 4, 19 and 62.
+section and items 19, 51 and 62.
 
 62. **A simple TUI to drive the protocol** (scheduled 2026-12-29, after group commit): an
     interactive terminal front end that speaks protocol 2 to `backend` or
