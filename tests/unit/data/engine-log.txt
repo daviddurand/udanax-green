@@ -1,0 +1,735 @@
+# Request log tests (TODO 4; src/reqlog.c, docs/storage.md 2.13), run by
+# build/.../engine_test (format and operations as in engine.txt).
+#
+# A changing request that succeeds is appended to enf.log and synced instead
+# of being checkpointed; opening the store replays the records that the last
+# checkpoint does not include.  engine_test makes a checkpoint per request
+# (log.checkpoint_requests=1) unless a scenario sets it, and settings are per
+# process: these scenarios set log.checkpoint_requests (mostly 100) in every
+# process, before its init (a small crum budget makes checkpoints of its own,
+# so only the last scenario sets one).  "kill" ends the process with no checkpoint
+# (as a crash after the last reply), and the scenario goes on in a new one,
+# whose init replays the log.  Retrievals of the same state before the kill
+# and after the replay are written with the same requests and the same
+# replies.
+#
+#   restore        every kind of request, replayed, twice in a row
+#   not logged     read-only and failed requests
+#   triggers       request count, bytes, record_max, idle, clean shutdown
+#   append crash   the append of a record cut off at each of its 4 steps
+#   checkpoint crash  a checkpoint after logged requests cut off
+#   empty store    the whole log replayed into a new store (dropstore)
+#   import         imports are checkpointed, not logged
+#   session state  account and base per record; OPEN making a version
+
+# Every kind of changing request logged (no checkpoint: log.checkpoint_requests
+# is 100), the process killed, and the next init replays the log: the V-span
+# sets, texts, FINDDOCSCONTAINING, the version relation and the link's end sets
+# are as before the kill (the same checks run before it and after).  Then more
+# edits, a second kill and a second replay (on a store that the first replay
+# checkpointed).
+scenario log-restores-everything-without-a-checkpoint
+    set log.checkpoint_requests=100
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld|0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~0~
+    febe 12~0.1.1.0.1.0.1~0.1.1~1.6~|3~0.1.1.0.1.0.1~3~0.1.1~0.1.7~0.1.12~ 12~3~
+    febe 11~|35~0.1.1.0.1.0.2~2~1~ 11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.2~
+    febe 2~0.1.1.0.1.0.2~0.1.1~1~v~0.1.1.0.1.0.1~1~0.1.6~1.5~ 2~
+    febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.1.0.1.1~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.5~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    logged 9
+    checkpoints 0
+    febe 35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1.1~
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.1.0.1.1~ 1~2~0.1.1~1.11~0.2.1~1.1~1~1~0.1.1~1.5~1~1~0.1.1~1.11~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.5~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 5~1~t11~thereworld\s5~1~t5~world5~1~t11~thereworld\s
+    febe 22~1~v~0.1.1.0.1.0.2~1~0.1.1~1.5~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 22~3~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~0.1.1.0.1.0.2~10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.11~
+    febe 18~1~0.1.1.0.1.0.1.0.2.1~|18~2~0.1.1.0.1.0.1.0.2.1~|28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~|30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~0~0~0~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~18~1~v~0.1.1.0.1.0.1~1~0.1.6~1.5~28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.5~0~30~1~0.1.1.0.1.0.1.0.2.1~
+    kill
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    checkpoints 0
+    febe 35~0.1.1.0.1.0.1~2~1~|35~0.1.1.0.1.0.2~2~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.2~35~0.1.1.0.1.0.1.1~
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.1.0.1.1~ 1~2~0.1.1~1.11~0.2.1~1.1~1~1~0.1.1~1.5~1~1~0.1.1~1.11~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.5~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 5~1~t11~thereworld\s5~1~t5~world5~1~t11~thereworld\s
+    febe 22~1~v~0.1.1.0.1.0.2~1~0.1.1~1.5~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 22~3~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~0.1.1.0.1.0.2~10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.11~
+    febe 18~1~0.1.1.0.1.0.1.0.2.1~|18~2~0.1.1.0.1.0.1.0.2.1~|28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~|30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~0~0~0~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~18~1~v~0.1.1.0.1.0.1~1~0.1.6~1.5~28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.5~0~30~1~0.1.1.0.1.0.1.0.2.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X|0~0.1.1.0.1.0.2~0.1.1~1~t1~<|27~0.1.1.0.1.0.2~1~v~0.1.1.0.1.0.2~1~0.1.1~1.1~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.5~0~ 0~0~27~0.1.1.0.1.0.2.0.2.1~
+    logged 3
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.1.0.1.1~ 1~2~0.1.1~1.12~0.2.1~1.1~1~2~0.1.1~1.6~0.2.1~1.1~1~1~0.1.1~1.11~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.12~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 5~1~t12~Xthereworld\s5~1~t6~<world5~1~t11~thereworld\s
+    febe 22~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.12~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 22~3~0.1.1.0.1.0.2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~10~1~0.1.1.0.1.0.1.0.1.2~0.1.1.0.1.0.1.1.0.1.1~1.11~
+    febe 18~1~0.1.1.0.1.0.1.0.2.1~|18~2~0.1.1.0.1.0.1.0.2.1~|28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.12~|30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.12~0~0~0~ 18~1~v~0.1.1.0.1.0.1~1~0.1.2~1.5~18~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~28~1~v~0.1.1.0.1.0.1~1~0.1.2~1.5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.10~0~30~1~0.1.1.0.1.0.1.0.2.1~
+    febe 18~1~0.1.1.0.1.0.2.0.2.1~|18~2~0.1.1.0.1.0.2.0.2.1~ 18~1~v~0.1.1.0.1.0.2~1~0.1.1~1.1~18~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.5~
+    kill
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.2~1~1~|35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.2~35~0.1.1.0.1.0.1.1~
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.1.0.1.1~ 1~2~0.1.1~1.12~0.2.1~1.1~1~2~0.1.1~1.6~0.2.1~1.1~1~1~0.1.1~1.11~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.12~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 5~1~t12~Xthereworld\s5~1~t6~<world5~1~t11~thereworld\s
+    febe 22~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.12~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 22~3~0.1.1.0.1.0.2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~10~1~0.1.1.0.1.0.1.0.1.2~0.1.1.0.1.0.1.1.0.1.1~1.11~
+    febe 18~1~0.1.1.0.1.0.1.0.2.1~|18~2~0.1.1.0.1.0.1.0.2.1~|28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.12~|30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.12~0~0~0~ 18~1~v~0.1.1.0.1.0.1~1~0.1.2~1.5~18~1~v~0.1.1.0.1.0.1~1~0.1.7~1.5~28~1~v~0.1.1.0.1.0.1~1~0.1.2~1.5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.10~0~30~1~0.1.1.0.1.0.1.0.2.1~
+    febe 18~1~0.1.1.0.1.0.2.0.2.1~|18~2~0.1.1.0.1.0.2.0.2.1~ 18~1~v~0.1.1.0.1.0.2~1~0.1.1~1.1~18~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.5~
+end
+
+# Retrievals and requests that fail are not logged (logged stays 2: the
+# document's creation and its insert); after a kill the replay gives the
+# document as it was.
+scenario log-read-only-and-failed-requests-are-not-logged
+    set log.checkpoint_requests=100
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 0~
+    logged 2
+    febe 1~0.1.1.0.1.0.1~|14~0.1.1.0.1.0.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~|22~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~|30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~0~0~0~ 1~1~0.1.1~1.5~14~0.1.1~1.5~5~1~t5~hello22~1~0.1.1.0.1.0.1~30~0~
+    logged 2
+    febe 0~0.1.1.0.1.0.9~0.1.1~1~t2~ab|12~0.1.1.0.1.0.9~0.1.1~1.1~|3~0.1.1.0.1.0.9~3~0.1.1~0.1.2~0.1.3~|35~0.1.1.0.1.0.9~1~1~|13~0.1.1.0.1.0.9~ ?5~?5~?5~?4~?4~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t100000~x|12~0.1.1.0.1.0.1~0.1.1~0~|27~0.1.1.0.1.0.9~0~0~0~|35~0.1.1.0.1.0.1~1~1~ ?1~?1~?5~?5~
+    logged 2
+    checkpoints 0
+    kill
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 5~1~t5~hello
+end
+
+# log.checkpoint_requests=3: the third changing request since a checkpoint is
+# itself checkpointed, not logged (the creation is the first).
+scenario log-trigger-request-count
+    set log.checkpoint_requests=3
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~a 0~
+    logged 2
+    checkpoints 0
+    febe 0~0.1.1.0.1.0.1~0.1.2~1~t1~b 0~
+    logged 0
+    checkpoints 1
+    febe 0~0.1.1.0.1.0.1~0.1.3~1~t1~c 0~
+    febe 0~0.1.1.0.1.0.1~0.1.4~1~t1~d 0~
+    logged 2
+    checkpoints 0
+    febe 0~0.1.1.0.1.0.1~0.1.5~1~t1~e 0~
+    logged 0
+    checkpoints 1
+    febe 0~0.1.1.0.1.0.1~0.1.6~1~t1~f 0~
+    logged 1
+    kill
+    set log.checkpoint_requests=3
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.6~ 5~1~t6~abcdef
+end
+
+# log.checkpoint_bytes=2000: a request that would take the log past it is
+# checkpointed (the log grows by the request's bytes, a little more than
+# 600 for a big insert; the test is on a generous upper bound of the record).
+scenario log-trigger-bytes
+    set log.checkpoint_requests=100
+    set log.checkpoint_bytes=2000
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t600~XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX 0~
+    logged 2
+    febe 0~0.1.1.0.1.0.1~0.1.601~1~t1~y 0~
+    logged 3
+    febe 0~0.1.1.0.1.0.1~0.1.602~1~t600~XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX 0~
+    logged 0
+    checkpoints 1
+    febe 0~0.1.1.0.1.0.1~0.1.1202~1~t1~z 0~
+    logged 1
+    kill
+    set log.checkpoint_requests=100
+    set log.checkpoint_bytes=2000
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.598~1.8~|5~1~v~0.1.1.0.1.0.1~1~0.1.1199~1.4~ 5~1~t8~XXXyXXXX5~1~t4~XXXz
+end
+
+# log.record_max=100: a request longer than that is checkpointed (its text
+# would be written twice), a short one logged.
+scenario log-trigger-record-max
+    set log.checkpoint_requests=100
+    set log.record_max=100
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~short 0~
+    logged 2
+    febe 0~0.1.1.0.1.0.1~0.1.6~1~t100~LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL 0~
+    logged 0
+    checkpoints 1
+    febe 0~0.1.1.0.1.0.1~0.1.106~1~t4~tail 0~
+    logged 1
+    kill
+    set log.checkpoint_requests=100
+    set log.record_max=100
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.9~|5~1~v~0.1.1.0.1.0.1~1~0.1.103~1.7~ 5~1~t9~shortLLLL5~1~t7~LLLtail
+end
+
+# log.checkpoint_idle=5: idle for less than that (the seconds add up: 2 and 2) keeps the records
+# in the log, idle for 5 in all checkpoints them (nothing then to checkpoint again).
+scenario log-trigger-idle
+    set log.checkpoint_requests=100
+    set log.checkpoint_idle=5
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t4~idle 0~
+    logged 2
+    idle 2
+    logged 2
+    checkpoints 0
+    idle 2
+    logged 2
+    idle 1
+    logged 0
+    checkpoints 1
+    idle 10
+    checkpoints 0
+    febe 0~0.1.1.0.1.0.1~0.1.5~1~t1~! 0~
+    logged 1
+    kill
+    set log.checkpoint_requests=100
+    set log.checkpoint_idle=5
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 5~1~t5~idle!
+end
+
+# A clean shutdown checkpoints the logged requests: nothing is left to replay.
+scenario log-trigger-clean-shutdown
+    set log.checkpoint_requests=100
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t4~kept 0~
+    logged 2
+    restart
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    checkpoints 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.4~ 5~1~t4~kept
+    kill
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.4~ 5~1~t4~kept
+end
+
+# The append of the second insert's record is cut off after N steps of 4
+# (0: before the write, 1: half of it written, 2: all of it written, 3:
+# synced) and the process ends.  The replay does not have the insert when
+# the record is absent or torn (N=0, 1: dropped), and has it when the record
+# reached the file (N=2, 3: a process crash keeps the page cache).  Editing
+# goes on from there, is killed and replayed again (the log works after a
+# torn tail was cut).
+scenario log-crash-in-append-after-0-steps
+    set log.checkpoint_requests=100
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~first 0~
+    logged 2
+    logcrash 0 0~0.1.1.0.1.0.1~0.1.6~1~t6~second
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 5~1~t5~first
+    febe 0~0.1.1.0.1.0.1~0.1.6~1~t5~third 0~
+    logged 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.10~ 5~1~t10~firstthird
+    kill
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.10~ 5~1~t10~firstthird
+end
+
+scenario log-crash-in-append-after-1-steps
+    set log.checkpoint_requests=100
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~first 0~
+    logged 2
+    logcrash 1 0~0.1.1.0.1.0.1~0.1.6~1~t6~second
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 5~1~t5~first
+    febe 0~0.1.1.0.1.0.1~0.1.6~1~t5~third 0~
+    logged 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.10~ 5~1~t10~firstthird
+    kill
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.10~ 5~1~t10~firstthird
+end
+
+scenario log-crash-in-append-after-2-steps
+    set log.checkpoint_requests=100
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~first 0~
+    logged 2
+    logcrash 2 0~0.1.1.0.1.0.1~0.1.6~1~t6~second
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~ 5~1~t11~firstsecond
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t5~third 0~
+    logged 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.16~ 5~1~t16~firstsecondthird
+    kill
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.16~ 5~1~t16~firstsecondthird
+end
+
+scenario log-crash-in-append-after-3-steps
+    set log.checkpoint_requests=100
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~first 0~
+    logged 2
+    logcrash 3 0~0.1.1.0.1.0.1~0.1.6~1~t6~second
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~ 5~1~t11~firstsecond
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t5~third 0~
+    logged 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.16~ 5~1~t16~firstsecondthird
+    kill
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.16~ 5~1~t16~firstsecondthird
+end
+
+# log.checkpoint_requests=3: the document's creation and one insert are
+# logged, the third changing request (a second insert) is checkpointed, and
+# the checkpoint is cut off after K writes to enf.enf (it takes 4: three
+# blocks, then the slot).  Cut before the slot is written, the checkpoint
+# is lost and the replay gives the two logged requests; the third request
+# is there only if all 4 writes were done (K=4, 5: the process does not crash
+# and ends as restart does).  Then one more logged edit, a kill, a replay.
+scenario log-crash-in-checkpoint-after-0-writes
+    set log.checkpoint_requests=3
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~one 0~
+    logged 2
+    crash 0 0~0.1.1.0.1.0.1~0.1.4~1~t3~two
+    set log.checkpoint_requests=3
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.9~ 5~1~t3~one
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~Z 0~
+    logged 1
+    kill
+    set log.checkpoint_requests=3
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.9~ 5~1~t4~Zone
+end
+
+scenario log-crash-in-checkpoint-after-1-writes
+    set log.checkpoint_requests=3
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~one 0~
+    logged 2
+    crash 1 0~0.1.1.0.1.0.1~0.1.4~1~t3~two
+    set log.checkpoint_requests=3
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.9~ 5~1~t3~one
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~Z 0~
+    logged 1
+    kill
+    set log.checkpoint_requests=3
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.9~ 5~1~t4~Zone
+end
+
+scenario log-crash-in-checkpoint-after-2-writes
+    set log.checkpoint_requests=3
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~one 0~
+    logged 2
+    crash 2 0~0.1.1.0.1.0.1~0.1.4~1~t3~two
+    set log.checkpoint_requests=3
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.9~ 5~1~t3~one
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~Z 0~
+    logged 1
+    kill
+    set log.checkpoint_requests=3
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.9~ 5~1~t4~Zone
+end
+
+scenario log-crash-in-checkpoint-after-3-writes
+    set log.checkpoint_requests=3
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~one 0~
+    logged 2
+    crash 3 0~0.1.1.0.1.0.1~0.1.4~1~t3~two
+    set log.checkpoint_requests=3
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.9~ 5~1~t3~one
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~Z 0~
+    logged 1
+    kill
+    set log.checkpoint_requests=3
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.9~ 5~1~t4~Zone
+end
+
+scenario log-crash-in-checkpoint-after-4-writes
+    set log.checkpoint_requests=3
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~one 0~
+    logged 2
+    crash 4 0~0.1.1.0.1.0.1~0.1.4~1~t3~two
+    set log.checkpoint_requests=3
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.9~ 5~1~t6~onetwo
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~Z 0~
+    logged 1
+    kill
+    set log.checkpoint_requests=3
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.9~ 5~1~t7~Zonetwo
+end
+
+scenario log-crash-in-checkpoint-after-5-writes
+    set log.checkpoint_requests=3
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~one 0~
+    logged 2
+    crash 5 0~0.1.1.0.1.0.1~0.1.4~1~t3~two
+    set log.checkpoint_requests=3
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.9~ 5~1~t6~onetwo
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~Z 0~
+    logged 1
+    kill
+    set log.checkpoint_requests=3
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.9~ 5~1~t7~Zonetwo
+end
+
+# A session of every kind of changing request is logged, the process killed,
+# the store (enf.enf and the segment files) removed, and the next init
+# replays the log into a new, empty store: the same documents at the same
+# addresses with the same contents, links and transclusions as before (the
+# replay is deterministic).  A new document then gets the next address.
+scenario log-replay-into-an-empty-store
+    set log.checkpoint_requests=100
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t44~The\squick\sbrown\sfox\sjumps\sover\sthe\slazy\sdog. 0~
+    febe 0~0.1.1.0.1.0.1~0.1.45~1~t41~\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs. 0~
+    febe 12~0.1.1.0.1.0.1~0.1.5~1.6~|3~0.1.1.0.1.0.1~3~0.1.5~0.1.15~0.1.21~ 12~3~
+    febe 11~|35~0.1.1.0.1.0.2~2~1~ 11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.2~
+    febe 0~0.1.1.0.1.0.2~0.1.1~1~t36~A\ssecond\sdocument\swith\sits\sown\stext. 0~
+    febe 2~0.1.1.0.1.0.2~0.1.10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~|2~0.1.1.0.1.0.2~0.1.1~1~v~0.1.1.0.1.0.1~1~0.1.30~1.20~ 2~2~
+    febe 12~0.1.1.0.1.0.2~0.1.20~1.5~ 12~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    febe 0~0.1.1.0.1.0.1.1~0.1.4~1~t17~[in\sthe\sversion]\s 0~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    febe 13~0.1.1.0.1.0.1.1~ 13~0.1.1.0.1.0.1.1.1~
+    febe 35~0.1.1.0.1.0.1.1.1~1~1~ 35~0.1.1.0.1.0.1.1.1~
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.1.0.1.1~ 1~2~0.1.1~1.79~0.2.1~1.1~1~1~0.1.1~1.54~1~1~0.1.1~1.96~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.150~ 5~1~t79~The\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.5~1~t54~lazy\sdog.\sPack\smy\sbcond\sThedocument\swith\sits\sown\stext.5~1~t96~The[in\sthe\sversion]\s\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.
+    febe 22~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.150~ 22~4~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~0.1.1.0.1.0.1.1.1~0.1.1.0.1.0.2~10~2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.3~0.1.1.0.1.0.1.0.1.4~0.1.1.0.1.0.1.1.0.1.21~1.76~
+    febe 18~1~0.1.1.0.1.0.1.0.2.1~|18~2~0.1.1.0.1.0.1.0.2.1~|28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~0~0~0~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~18~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~1~v~0.1.1.0.1.0.1~1~0.1.30~1.6~0~30~1~0.1.1.0.1.0.1.0.2.1~
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.1.0.1.1.1~ 1~2~0.1.1~1.79~0.2.1~1.1~1~1~0.1.1~1.54~1~1~0.1.1~1.96~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.1.1.1~1~0.1.1~1.150~ 5~1~t79~The\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.5~1~t54~lazy\sdog.\sPack\smy\sbcond\sThedocument\swith\sits\sown\stext.5~1~t96~The[in\sthe\sversion]\s\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.
+    febe 22~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~1~v~0.1.1.0.1.0.1.1.1~1~0.1.1~1.150~ 22~4~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~0.1.1.0.1.0.1.1.1~0.1.1.0.1.0.2~10~2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.1.0.1.1~1.3~0.1.1.0.1.0.1.0.1.4~0.1.1.0.1.0.1.1.1.0.1.21~1.76~
+    febe 18~1~0.1.1.0.1.0.1.0.2.1~|18~2~0.1.1.0.1.0.1.0.2.1~|28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~0~0~0~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~18~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~1~v~0.1.1.0.1.0.1~1~0.1.30~1.6~0~30~1~0.1.1.0.1.0.1.0.2.1~
+    kill
+    dropstore
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.2~1~1~|35~0.1.1.0.1.0.1.1~1~1~|35~0.1.1.0.1.0.1.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.2~35~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1.1~
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.1.0.1.1~ 1~2~0.1.1~1.79~0.2.1~1.1~1~1~0.1.1~1.54~1~1~0.1.1~1.96~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.150~ 5~1~t79~The\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.5~1~t54~lazy\sdog.\sPack\smy\sbcond\sThedocument\swith\sits\sown\stext.5~1~t96~The[in\sthe\sversion]\s\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.
+    febe 22~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.150~ 22~4~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~0.1.1.0.1.0.1.1.1~0.1.1.0.1.0.2~10~2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.3~0.1.1.0.1.0.1.0.1.4~0.1.1.0.1.0.1.1.0.1.21~1.76~
+    febe 18~1~0.1.1.0.1.0.1.0.2.1~|18~2~0.1.1.0.1.0.1.0.2.1~|28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~0~0~0~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~18~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~1~v~0.1.1.0.1.0.1~1~0.1.30~1.6~0~30~1~0.1.1.0.1.0.1.0.2.1~
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.1.0.1.1.1~ 1~2~0.1.1~1.79~0.2.1~1.1~1~1~0.1.1~1.54~1~1~0.1.1~1.96~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.1.1.1~1~0.1.1~1.150~ 5~1~t79~The\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.5~1~t54~lazy\sdog.\sPack\smy\sbcond\sThedocument\swith\sits\sown\stext.5~1~t96~The[in\sthe\sversion]\s\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.
+    febe 22~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~1~v~0.1.1.0.1.0.1.1.1~1~0.1.1~1.150~ 22~4~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~0.1.1.0.1.0.1.1.1~0.1.1.0.1.0.2~10~2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.1.0.1.1~1.3~0.1.1.0.1.0.1.0.1.4~0.1.1.0.1.0.1.1.1.0.1.21~1.76~
+    febe 18~1~0.1.1.0.1.0.1.0.2.1~|18~2~0.1.1.0.1.0.1.0.2.1~|28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~0~0~0~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~18~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~1~v~0.1.1.0.1.0.1~1~0.1.30~1.6~0~30~1~0.1.1.0.1.0.1.0.2.1~
+    febe 11~|35~0.1.1.0.1.0.3~2~1~ 11~0.1.1.0.1.0.3~35~0.1.1.0.1.0.3~
+    febe 0~0.1.1.0.1.0.3~0.1.1~1~t31~a\snew\sdocument\safter\sthe\sreplay 0~
+    febe 5~1~v~0.1.1.0.1.0.3~1~0.1.1~1.40~ 5~1~t31~a\snew\sdocument\safter\sthe\sreplay
+    restart
+    set log.checkpoint_requests=100
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.2~1~1~|35~0.1.1.0.1.0.1.1~1~1~|35~0.1.1.0.1.0.1.1.1~1~1~|35~0.1.1.0.1.0.3~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.2~35~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1.1~35~0.1.1.0.1.0.3~
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.1.0.1.1~ 1~2~0.1.1~1.79~0.2.1~1.1~1~1~0.1.1~1.54~1~1~0.1.1~1.96~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.150~ 5~1~t79~The\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.5~1~t54~lazy\sdog.\sPack\smy\sbcond\sThedocument\swith\sits\sown\stext.5~1~t96~The[in\sthe\sversion]\s\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.
+    febe 22~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.150~ 22~4~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~0.1.1.0.1.0.1.1.1~0.1.1.0.1.0.2~10~2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.3~0.1.1.0.1.0.1.0.1.4~0.1.1.0.1.0.1.1.0.1.21~1.76~
+    febe 18~1~0.1.1.0.1.0.1.0.2.1~|18~2~0.1.1.0.1.0.1.0.2.1~|28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~0~0~0~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~18~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~1~v~0.1.1.0.1.0.1~1~0.1.30~1.6~0~30~1~0.1.1.0.1.0.1.0.2.1~
+    febe 5~1~v~0.1.1.0.1.0.3~1~0.1.1~1.40~ 5~1~t31~a\snew\sdocument\safter\sthe\sreplay
+end
+
+# The same with 16-byte segments (test.segment_shift=4, set in every process):
+# the inserts seal segments and start new segment files, which the replay
+# makes again.
+scenario log-replay-into-an-empty-store-small-segments
+    set log.checkpoint_requests=100
+    set test.segment_shift=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t44~The\squick\sbrown\sfox\sjumps\sover\sthe\slazy\sdog. 0~
+    febe 0~0.1.1.0.1.0.1~0.1.45~1~t41~\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs. 0~
+    febe 12~0.1.1.0.1.0.1~0.1.5~1.6~|3~0.1.1.0.1.0.1~3~0.1.5~0.1.15~0.1.21~ 12~3~
+    febe 11~|35~0.1.1.0.1.0.2~2~1~ 11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.2~
+    febe 0~0.1.1.0.1.0.2~0.1.1~1~t36~A\ssecond\sdocument\swith\sits\sown\stext. 0~
+    febe 2~0.1.1.0.1.0.2~0.1.10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~|2~0.1.1.0.1.0.2~0.1.1~1~v~0.1.1.0.1.0.1~1~0.1.30~1.20~ 2~2~
+    febe 12~0.1.1.0.1.0.2~0.1.20~1.5~ 12~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~
+    febe 0~0.1.1.0.1.0.1.1~0.1.4~1~t17~[in\sthe\sversion]\s 0~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    febe 13~0.1.1.0.1.0.1.1~ 13~0.1.1.0.1.0.1.1.1~
+    febe 35~0.1.1.0.1.0.1.1.1~1~1~ 35~0.1.1.0.1.0.1.1.1~
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.1.0.1.1~ 1~2~0.1.1~1.79~0.2.1~1.1~1~1~0.1.1~1.54~1~1~0.1.1~1.96~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.150~ 5~1~t79~The\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.5~1~t54~lazy\sdog.\sPack\smy\sbcond\sThedocument\swith\sits\sown\stext.5~1~t96~The[in\sthe\sversion]\s\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.
+    febe 22~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.150~ 22~4~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~0.1.1.0.1.0.1.1.1~0.1.1.0.1.0.2~10~2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.3~0.1.1.0.1.0.1.0.1.4~0.1.1.0.1.0.1.1.0.1.21~1.76~
+    febe 18~1~0.1.1.0.1.0.1.0.2.1~|18~2~0.1.1.0.1.0.1.0.2.1~|28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~0~0~0~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~18~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~1~v~0.1.1.0.1.0.1~1~0.1.30~1.6~0~30~1~0.1.1.0.1.0.1.0.2.1~
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.1.0.1.1.1~ 1~2~0.1.1~1.79~0.2.1~1.1~1~1~0.1.1~1.54~1~1~0.1.1~1.96~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.1.1.1~1~0.1.1~1.150~ 5~1~t79~The\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.5~1~t54~lazy\sdog.\sPack\smy\sbcond\sThedocument\swith\sits\sown\stext.5~1~t96~The[in\sthe\sversion]\s\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.
+    febe 22~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~1~v~0.1.1.0.1.0.1.1.1~1~0.1.1~1.150~ 22~4~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~0.1.1.0.1.0.1.1.1~0.1.1.0.1.0.2~10~2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.1.0.1.1~1.3~0.1.1.0.1.0.1.0.1.4~0.1.1.0.1.0.1.1.1.0.1.21~1.76~
+    febe 18~1~0.1.1.0.1.0.1.0.2.1~|18~2~0.1.1.0.1.0.1.0.2.1~|28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~0~0~0~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~18~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~1~v~0.1.1.0.1.0.1~1~0.1.30~1.6~0~30~1~0.1.1.0.1.0.1.0.2.1~
+    kill
+    dropstore
+    set log.checkpoint_requests=100
+    set test.segment_shift=4
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.2~1~1~|35~0.1.1.0.1.0.1.1~1~1~|35~0.1.1.0.1.0.1.1.1~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.2~35~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1.1~
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.1.0.1.1~ 1~2~0.1.1~1.79~0.2.1~1.1~1~1~0.1.1~1.54~1~1~0.1.1~1.96~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.150~ 5~1~t79~The\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.5~1~t54~lazy\sdog.\sPack\smy\sbcond\sThedocument\swith\sits\sown\stext.5~1~t96~The[in\sthe\sversion]\s\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.
+    febe 22~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.150~ 22~4~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~0.1.1.0.1.0.1.1.1~0.1.1.0.1.0.2~10~2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.3~0.1.1.0.1.0.1.0.1.4~0.1.1.0.1.0.1.1.0.1.21~1.76~
+    febe 18~1~0.1.1.0.1.0.1.0.2.1~|18~2~0.1.1.0.1.0.1.0.2.1~|28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~0~0~0~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~18~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~1~v~0.1.1.0.1.0.1~1~0.1.30~1.6~0~30~1~0.1.1.0.1.0.1.0.2.1~
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.1.0.1.1.1~ 1~2~0.1.1~1.79~0.2.1~1.1~1~1~0.1.1~1.54~1~1~0.1.1~1.96~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.1.1.1~1~0.1.1~1.150~ 5~1~t79~The\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.5~1~t54~lazy\sdog.\sPack\smy\sbcond\sThedocument\swith\sits\sown\stext.5~1~t96~The[in\sthe\sversion]\s\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.
+    febe 22~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~1~v~0.1.1.0.1.0.1.1.1~1~0.1.1~1.150~ 22~4~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~0.1.1.0.1.0.1.1.1~0.1.1.0.1.0.2~10~2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.1.0.1.1~1.3~0.1.1.0.1.0.1.0.1.4~0.1.1.0.1.0.1.1.1.0.1.21~1.76~
+    febe 18~1~0.1.1.0.1.0.1.0.2.1~|18~2~0.1.1.0.1.0.1.0.2.1~|28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~0~0~0~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~18~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~1~v~0.1.1.0.1.0.1~1~0.1.30~1.6~0~30~1~0.1.1.0.1.0.1.0.2.1~
+    febe 11~|35~0.1.1.0.1.0.3~2~1~ 11~0.1.1.0.1.0.3~35~0.1.1.0.1.0.3~
+    febe 0~0.1.1.0.1.0.3~0.1.1~1~t31~a\snew\sdocument\safter\sthe\sreplay 0~
+    febe 5~1~v~0.1.1.0.1.0.3~1~0.1.1~1.40~ 5~1~t31~a\snew\sdocument\safter\sthe\sreplay
+    restart
+    set log.checkpoint_requests=100
+    set test.segment_shift=4
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.2~1~1~|35~0.1.1.0.1.0.1.1~1~1~|35~0.1.1.0.1.0.1.1.1~1~1~|35~0.1.1.0.1.0.3~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.2~35~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1.1~35~0.1.1.0.1.0.3~
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.1.0.1.1~ 1~2~0.1.1~1.79~0.2.1~1.1~1~1~0.1.1~1.54~1~1~0.1.1~1.96~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.150~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.150~ 5~1~t79~The\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.5~1~t54~lazy\sdog.\sPack\smy\sbcond\sThedocument\swith\sits\sown\stext.5~1~t96~The[in\sthe\sversion]\s\sjumps\sbrown\sfox\sover\sthe\slazy\sdog.\sPack\smy\sbox\swith\sfive\sdozen\sliquor\sjugs.
+    febe 22~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.150~ 22~4~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~0.1.1.0.1.0.1.1.1~0.1.1.0.1.0.2~10~2~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.3~0.1.1.0.1.0.1.0.1.4~0.1.1.0.1.0.1.1.0.1.21~1.76~
+    febe 18~1~0.1.1.0.1.0.1.0.2.1~|18~2~0.1.1.0.1.0.1.0.2.1~|28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.150~|30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~0~0~0~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~18~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~1~v~0.1.1.0.1.0.1~1~0.1.30~1.6~0~30~1~0.1.1.0.1.0.1.0.2.1~
+    febe 5~1~v~0.1.1.0.1.0.3~1~0.1.1~1.40~ 5~1~t31~a\snew\sdocument\safter\sthe\sreplay
+end
+
+# IMPORTDOCUMENT is checkpointed (with the logged requests before it): the
+# file may be gone or different at a replay.  The edits after it are logged;
+# after a kill (and the file changed) the replay gives the original text.
+scenario log-importdocument-is-checkpointed
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    init
+    file drop/f original\simported\stext
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~pre 0~
+    logged 2
+    febe 40~t1~f 40~0.1.1.0.1.0.2~22~
+    logged 0
+    checkpoints 1
+    febe 35~0.1.1.0.1.0.2~2~1~ 35~0.1.1.0.1.0.2~
+    febe 0~0.1.1.0.1.0.2~0.1.1~1~t2~>> 0~
+    febe 0~0.1.1.0.1.0.2~0.1.25~1~t1~! 0~
+    logged 2
+    febe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.30~ 5~1~t25~>>original\simported\stext!
+    kill
+    file drop/f changed\scontent\sin\sthe\sfile
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.2~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.2~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~ 5~1~t3~pre
+    febe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.30~ 5~1~t25~>>original\simported\stext!
+end
+
+# The same for IMPORT into an existing document.
+scenario log-import-is-checkpointed
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    init
+    file drop/f original\simported\stext
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t2~ab 0~
+    logged 2
+    febe 39~0.1.1.0.1.0.1~0.1.3~t1~f 39~22~
+    logged 0
+    checkpoints 1
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~Z 0~
+    logged 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.30~ 5~1~t25~Zaboriginal\simported\stext
+    kill
+    file drop/f changed\scontent\sin\sthe\sfile
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.30~ 5~1~t25~Zaboriginal\simported\stext
+end
+
+# Each record carries the account and the base the request ran under:
+# relative addresses (+.0.1), a base moved with BASE, CREATENEWDOCUMENT in
+# another account (XACCOUNT, which also resets the base) replay to the
+# same documents at the same addresses.  (BASE, XACCOUNT and OPEN of
+# a document without a new version change no enfilade and are not logged.)
+scenario log-session-state-account-and-base
+    set log.checkpoint_requests=100
+    init
+    febe 11~|35~+.0.1~2~1~|0~+.0.1~0.1.1~1~t5~alpha 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    febe 37~+.0.1~|13~+~|35~+.1~2~1~|0~+.1~0.1.1~1~t4~beta 37~0.1.1.0.1.0.1~13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.1~0~
+    logged 4
+    febe 37~0.1.1.0.1~|11~|35~+.0.2~2~1~|0~+.0.2~0.1.1~1~t5~gamma 37~0.1.1.0.1~11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.2~0~
+    febe 38~0.1.1.0.2~|34~0.1.1.0.2~|37~+~|11~ 38~0.1.1.0.2~34~37~0.1.1.0.2~11~0.1.1.0.2.0.1~
+    febe 35~+.0.1~2~1~|0~+.0.1~0.1.1~1~t5~delta 35~0.1.1.0.2.0.1~0~
+    febe 34~0.1.1.0.1~|37~+~|11~|35~+.0.3~2~1~|0~+.0.3~0.1.1~1~t3~eps 34~37~0.1.1.0.1~11~0.1.1.0.1.0.3~35~0.1.1.0.1.0.3~0~
+    logged 11
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.1.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.2.0.1~|1~0.1.1.0.1.0.3~ 1~1~0.1.1~1.5~1~1~0.1.1~1.9~1~1~0.1.1~1.5~1~1~0.1.1~1.5~1~1~0.1.1~1.3~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.20~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.20~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.20~|5~1~v~0.1.1.0.2.0.1~1~0.1.1~1.20~|5~1~v~0.1.1.0.1.0.3~1~0.1.1~1.20~ 5~1~t5~alpha5~1~t9~betaalpha5~1~t5~gamma5~1~t5~delta5~1~t3~eps
+    kill
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~|35~0.1.1.0.1.0.2~1~1~|35~0.1.1.0.2.0.1~1~1~|35~0.1.1.0.1.0.3~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.2~35~0.1.1.0.2.0.1~35~0.1.1.0.1.0.3~
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.1.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.2.0.1~|1~0.1.1.0.1.0.3~ 1~1~0.1.1~1.5~1~1~0.1.1~1.9~1~1~0.1.1~1.5~1~1~0.1.1~1.5~1~1~0.1.1~1.3~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.20~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.20~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.20~|5~1~v~0.1.1.0.2.0.1~1~0.1.1~1.20~|5~1~v~0.1.1.0.1.0.3~1~0.1.1~1.20~ 5~1~t5~alpha5~1~t9~betaalpha5~1~t5~gamma5~1~t5~delta5~1~t3~eps
+end
+
+# An OPEN that makes a new version (BERTMODECOPY, or the conflict modes
+# 2 and 3 with a conflicting open) is logged, and the replay makes the same
+# version addresses with the same contents; a plain OPEN (a document
+# that is closed, or type 0) is not.
+scenario log-open-making-a-version-is-logged
+    set log.checkpoint_requests=100
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t5~alpha 0~
+    logged 2
+    febe 36~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1~2~1~ 36~35~0.1.1.0.1.0.1~
+    logged 2
+    febe 35~0.1.1.0.1.0.1~2~3~ 35~0.1.1.0.1.0.1.1~
+    logged 3
+    febe 35~0.1.1.0.1.0.1~2~2~ 35~0.1.1.0.1.0.1.2~
+    logged 4
+    febe 35~0.1.1.0.1.0.1~1~2~ 35~0.1.1.0.1.0.1.3~
+    logged 5
+    febe 35~0.1.1.0.1.0.1~0~3~ 35~0.1.1.0.1.0.1~
+    logged 5
+    febe 35~0.1.1.0.1.0.1~1~3~ 35~0.1.1.0.1.0.1.4~
+    logged 6
+    febe 0~0.1.1.0.1.0.1.1~0.1.1~1~t4~one- 0~
+    febe 0~0.1.1.0.1.0.1.2~0.1.6~1~t4~-two 0~
+    logged 8
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.1.1~|1~0.1.1.0.1.0.1.2~|1~0.1.1.0.1.0.1.3~|1~0.1.1.0.1.0.1.4~ 1~1~0.1.1~1.5~1~1~0.1.1~1.9~1~1~0.1.1~1.9~1~1~0.1.1~1.5~1~1~0.1.1~1.5~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.20~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.20~|5~1~v~0.1.1.0.1.0.1.2~1~0.1.1~1.20~|5~1~v~0.1.1.0.1.0.1.3~1~0.1.1~1.20~|5~1~v~0.1.1.0.1.0.1.4~1~0.1.1~1.20~ 5~1~t5~alpha5~1~t9~one-alpha5~1~t9~alpha-two5~1~t5~alpha5~1~t5~alpha
+    febe 22~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.20~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.20~ 22~5~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~0.1.1.0.1.0.1.2~0.1.1.0.1.0.1.3~0.1.1.0.1.0.1.4~10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.5~1.5~
+    kill
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.1.1~1~1~|35~0.1.1.0.1.0.1.2~1~1~|35~0.1.1.0.1.0.1.3~1~1~|35~0.1.1.0.1.0.1.4~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1.2~35~0.1.1.0.1.0.1.3~35~0.1.1.0.1.0.1.4~
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.1.1~|1~0.1.1.0.1.0.1.2~|1~0.1.1.0.1.0.1.3~|1~0.1.1.0.1.0.1.4~ 1~1~0.1.1~1.5~1~1~0.1.1~1.9~1~1~0.1.1~1.9~1~1~0.1.1~1.5~1~1~0.1.1~1.5~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.20~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.20~|5~1~v~0.1.1.0.1.0.1.2~1~0.1.1~1.20~|5~1~v~0.1.1.0.1.0.1.3~1~0.1.1~1.20~|5~1~v~0.1.1.0.1.0.1.4~1~0.1.1~1.20~ 5~1~t5~alpha5~1~t9~one-alpha5~1~t9~alpha-two5~1~t5~alpha5~1~t5~alpha
+    febe 22~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.20~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.20~ 22~5~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~0.1.1.0.1.0.1.2~0.1.1.0.1.0.1.3~0.1.1.0.1.0.1.4~10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.5~1.5~
+end
+
+# The memory trigger: with the smallest crum budget (1 KB, low water 50%) the
+# crums stay over budget with modified crums after every changing request, so
+# each is checkpointed, not logged, though log.checkpoint_requests is 1000.
+# After a kill nothing is left to replay and the text is all there.
+scenario log-memory-checkpoints
+    set log.checkpoint_requests=1000
+    set memory.crum_budget=1024
+    set memory.crum_low_water=50
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    logged 0
+    checkpoints 1
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t20~doc\sround0\sxxxxxxxxx 0~
+    logged 0
+    checkpoints 1
+    febe 0~0.1.1.0.1.0.1~0.1.21~1~t20~doc\sround1\sxxxxxxxxx 0~
+    logged 0
+    checkpoints 1
+    febe 0~0.1.1.0.1.0.1~0.1.41~1~t20~doc\sround2\sxxxxxxxxx 0~
+    logged 0
+    checkpoints 1
+    febe 0~0.1.1.0.1.0.1~0.1.61~1~t20~doc\sround3\sxxxxxxxxx 0~
+    logged 0
+    checkpoints 1
+    kill
+    set log.checkpoint_requests=1000
+    set memory.crum_budget=1024
+    set memory.crum_low_water=50
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.80~ 5~1~t80~doc\sround0\sxxxxxxxxxdoc\sround1\sxxxxxxxxxdoc\sround2\sxxxxxxxxxdoc\sround3\sxxxxxxxxx
+end

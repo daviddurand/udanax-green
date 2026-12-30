@@ -65,6 +65,24 @@
 #                            then their checkpoint's syncs of each segment
 #                            file with new bytes and of the directories of
 #                            new files (TODO 43)
+#   kill                     end the process with no checkpoint, as a crash
+#                            after the last reply would; the scenario goes
+#                            on in a new process, whose init replays the
+#                            records of the request log (engine-log.txt)
+#   logcrash N REQUESTS      as crash, with the appends to the request log
+#                            cut off after N steps, four per record (0:
+#                            before it is written, 1: half of it written,
+#                            2: all of it written, 3: synced): the process
+#                            ends at the next step, or after the requests,
+#                            as kill does
+#   logged N                 N requests are in the log that no checkpoint
+#                            includes
+#   idle SECONDS             as if SECONDS more had passed since the last
+#                            logged request (they add up), and the idle
+#                            check ran (log.checkpoint_idle)
+#   dropstore                (after kill or restart) remove enf.enf and the
+#                            segment files, keep enf.log: the next init
+#                            replays the log into a new, empty store
 #   febeoneof REQUESTS OUT1 OUT2
 #                            as febe, but either output passes
 #   blockwrites REQUESTS MAX run REQUESTS as febe does (replies not
