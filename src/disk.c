@@ -264,7 +264,8 @@ bool initenffile(void) {
         perror("initenffile");
         gerror("cant open enf.enf or creatit");
     }
-    lockenffile(fd); /* (another process may have opened it just now: refused, as is this one then) */
+    /* (another process may have opened it just now: refused, as is this one then) */
+    lockenffile(fd);
     enffiledes = fd;
     enffileopen = TRUE;
     enffileread = TRUE;

@@ -14,7 +14,8 @@ static bool inreadphase;
 static bool changing; /* the request has entered its change phase */
 static char failmessage[256];
 static xu_status failcode;
-static xu_status refusal; /* xu_refuse()'s code, XU_OK if none */
+static xu_status refusal;     /* xu_refuse()'s code, XU_OK if none */
+static typetask *runningtask; /* the task of the request being run */
 
 static const char *const statusnames[] = {
     [XU_OK] = "ok",
@@ -86,6 +87,7 @@ bool xu_changephase(void) {
 
 void xu_resetrequest(void) {
     requestjmp = NULL;
+    runningtask = NULL;
     diskwritesforbidden = FALSE;
     inreadphase = FALSE;
     changing = FALSE;
@@ -99,12 +101,22 @@ xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr) {
         return failcode;
     }
     requestjmp = &here;
+    runningtask = taskptr;
     diskwritesforbidden = TRUE; /* the checkpoint comes after (dorequest()) */
     inreadphase = FALSE;        /* every request starts in the change phase */
     changing = FALSE;
     fn(taskptr);
     xu_resetrequest();
     return XU_OK;
+}
+
+/* Whether tp is in the account of the request being run (its task's
+   account: the connection's in the daemon, the replayed record's in replay,
+   reqlog.c).  Only a request asks (checkforopen(), docreatenewversion()). */
+bool isthisusersdocument(tumbler *tp) {
+    if (!runningtask)
+        gerror("isthisusersdocument() outside a request\n");
+    return (tumbleraccounteq(tp, &runningtask->account));
 }
 
 /*

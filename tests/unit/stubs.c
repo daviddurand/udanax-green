@@ -23,13 +23,3 @@ void sourceunixcommand(typetask *taskptr) {
 bool decrementusers(void) {
     return (FALSE);
 }
-
-/* The requesting user's account, if the driver sets one (engine_test does, to
-   the account of its task, which XACCOUNT changes); otherwise every document
-   is the user's, as in the drivers that have no accounts. */
-extern tumbler *stubuseraccount; /* also declared in engine_test.c */
-tumbler *stubuseraccount = NULL;
-
-bool isthisusersdocument(tumbler *tp) {
-    return (stubuseraccount == NULL || tumbleraccounteq(tp, stubuseraccount));
-}

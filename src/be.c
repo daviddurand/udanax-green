@@ -24,7 +24,6 @@ bool isxumain = FALSE;
 static char outputbuffer[BUFSIZ];
 static char inputbuffer[BUFSIZ];
 bool logstuff;
-static typetask *taskptrx;
 
 /* backend -i: the file, and what the import made */
 static const char *importpath;
@@ -118,7 +117,6 @@ int main(int argc, char *argv[]) {
         importmain();
     }
 
-    taskptrx = &task;
     febelog = interfaceinput = reallog = logfile = nulllog = fopen("/dev/null", "a");
     if (transcript)
         febelog = transcript;
@@ -230,10 +228,4 @@ void sourceunixcommand(typetask *taskptr) {
 
 bool decrementusers(void) {
     return (FALSE);
-}
-
-int isthisusersdocument(tumbler *tp) {
-    bool result = tumbleraccounteq(tp, &taskptrx->account);
-
-    return result;
 }

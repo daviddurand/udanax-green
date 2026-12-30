@@ -25,7 +25,6 @@ PLAYER player[MAX_PLAYERS];
 
 bool isxumain = TRUE;
 bool logstuff;
-static typetask *taskptrx;
 
 int main(void) /* inside temporary */
 {
@@ -46,7 +45,6 @@ int main(void) /* inside temporary */
     inittask(&task);
     task.interactive = TRUE; /* prompts and answers go to the terminal */
     initmagicktricks();
-    taskptrx = &task;
     /* Fixed: getaccount() cleared the account, so xumain worked in account
        0, not in the default account 1.1.0.1 as backend does: its first new
        document was 0.0.1 (not an I-address, docs/tumblers.md section 2.1),
@@ -184,8 +182,4 @@ bool getmuchtext(
 
 bool decrementusers(void) {
     return (FALSE);
-}
-
-int isthisusersdocument(tumbler *tp) {
-    return tumbleraccounteq(tp, &taskptrx->account);
 }

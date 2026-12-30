@@ -20,7 +20,6 @@
 #include "settings.h"
 
 static typetask task;
-extern tumbler *stubuseraccount; /* stubs.c */
 static bool engineup;
 static uint64_t lastcheckpoint; /* checkpointsequence at the last "checkpoints" */
 
@@ -324,7 +323,6 @@ static bool op_init(char **in, char **out) {
     initmagicktricks();
     movetumbler(&defaultaccount, &task.account);
     setbase(&task, &task.account);
-    stubuseraccount = &task.account;
     lastcheckpoint = checkpointsequence;
     engineup = TRUE;
     return TRUE;
