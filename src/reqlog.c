@@ -244,6 +244,13 @@ long reqlogidlems(void) {
     if (!reqlogpending() || logcheckpointidle == 0)
         return (-1);
     now = time(NULL);
+    /* REVIEW(c17): the idle time is measured in whole seconds (time()):
+       a request logged at x.99 s counts as a whole second idle at x+1.0,
+       so log.checkpoint_idle checkpoints up to a second early (and the
+       wait returned can be a second too short); with
+       log.checkpoint_idle=1, at once.  engine-log.txt's
+       log-trigger-idle (4 s idle against 5) fails now and then on a
+       loaded machine.  A monotonic clock in milliseconds would fix it. */
     if (now - lastlogged >= logcheckpointidle)
         return (0);
     return ((long)(logcheckpointidle - (now - lastlogged)) * 1000);
