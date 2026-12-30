@@ -24,17 +24,18 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Server robustness / security | 9 |
-| **Total** | **9** |
+| Server robustness / security | 10 |
+| **Total** | **10** |
 
-## Server robustness / security (9)
+## Server robustness / security (10)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
-- `src/bed.c:140` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
-- `src/bed.c:165` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
-- `src/bed.c:206` -- the reply is written with blocking stdio (here, and whenever the BUFSIZ buffer fills as dorequest() writes it): a client that stops reading its replies hangs the whole daemon, for every user, once its socket's send bu...
-- `src/bed.c:233` -- this handler calls stdio, close() and exit(), which (apart from close()) are not async-signal-safe; it can corrupt state if the signal arrives in the middle of a malloc.
+- `src/bed.c:140` -- the listening socket is not in this select(): a new connection is accepted only between rounds (new_players()), so while the connected clients are idle it waits up to the 2 s timeout before its handshake is answered -...
+- `src/bed.c:145` -- readiness is tested on the raw fd, but requests are read through stdio (player[].inp).
+- `src/bed.c:170` -- xanadu() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
+- `src/bed.c:211` -- the reply is written with blocking stdio (here, and whenever the BUFSIZ buffer fills as dorequest() writes it): a client that stops reading its replies hangs the whole daemon, for every user, once its socket's send bu...
+- `src/bed.c:238` -- this handler calls stdio, close() and exit(), which (apart from close()) are not async-signal-safe; it can corrupt state if the signal arrives in the middle of a malloc.
 - `src/socketbe.c:131` -- blocking read from an unauthenticated new connection inside the single-threaded server: a client that connects and sends no handshake hangs every other user.
 - `src/socketbe.c:175` -- bert open-state is keyed by the player index (connection = user) and is not moved, so a moved player's open documents are misattributed.
 - `src/socketbe.c:196` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the port can act as any accou...

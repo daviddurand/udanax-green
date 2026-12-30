@@ -137,6 +137,11 @@ int main(int argc, char *argv[]) {
         timeout.tv_sec = 2;
         timeout.tv_usec = 0;
         reqlogidle(); /* checkpoint once idle for log.checkpoint_idle seconds */
+        /* REVIEW(c17): the listening socket is not in this select(): a new
+           connection is accepted only between rounds (new_players()), so
+           while the connected clients are idle it waits up to the 2 s
+           timeout before its handshake is answered -- every connection
+           after the first starts up to 2 s late. */
         /* REVIEW(c17): readiness is tested on the raw fd, but requests are
            read through stdio (player[].inp).  If a client pipelines several
            requests, they all land in the FILE buffer, select() reports the fd
