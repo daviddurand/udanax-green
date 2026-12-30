@@ -195,14 +195,21 @@ bool accountarg(tumbler *t) {
    does not count as the user's, so CREATENEWVERSION's internal open of
    the new version was refused and the backend aborted (docreatenewversion(),
    do1.c).  It is refused (code 1); CREATENODE_OR_ACCOUNT still takes a
-   node. */
+   node.
+   Fixed (TODO 53): an account that does not exist was accepted, and the
+   daemon's login succeeded; the session's later requests failed (a new
+   document: "not found: no such account").  It fails the request: code 4,
+   and the daemon closes a connection whose login fails. */
 bool loginaccountarg(tumbler *t) {
     if (!iaddressarg(t))
         return (FALSE);
-    if (iaddressfields(t) == 2)
-        return (TRUE);
-    refusearg(XU_EINPUT, "not an account (node.0.account)");
-    return (FALSE);
+    if (iaddressfields(t) != 2) {
+        refusearg(XU_EINPUT, "not an account (node.0.account)");
+        return (FALSE);
+    }
+    if (!isaexistsgr((typecuc *)granf, t))
+        xu_fail(XU_ENOTFOUND, "not found: no such account %s", tumblerstring(t));
+    return (TRUE);
 }
 
 /* documentarg(t) -- a document that a request makes new addresses under

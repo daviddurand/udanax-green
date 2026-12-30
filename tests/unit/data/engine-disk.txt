@@ -1623,8 +1623,9 @@ end
 # A file that cannot be read, or whose bytes cannot be stored, is refused
 # in the read phase: the bytes already put in the segment files are taken
 # back (cut off the active segment, or the import's own file removed), and
-# nothing has changed.  So when the request fails after they are stored:
-# IMPORTDOCUMENT in an account that does not exist.
+# nothing has changed.  (A request that failed after they were stored --
+# IMPORTDOCUMENT in an account that does not exist -- was tested here too;
+# since TODO 53 the session's account always exists.)
 scenario failed-imports-leave-nothing
     set import.directory=drop
     init
@@ -1642,11 +1643,7 @@ scenario failed-imports-leave-nothing
     febe 39~0.1.1.0.1.0.1~0.1.1~t1~f ?1~
     segfiles 1 3
     set test.import_fault=0
-    febe 34~0.1.1.0.5~ 34~
-    febe 40~t1~f ?4~
-    segfiles 1 3
     set import.append_max=524288000
-    febe 40~t1~f ?4~
     segsize 3
     segtable 0 0
     febe 34~0.1.1.0.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.30~ 34~5~1~t3~XYZ

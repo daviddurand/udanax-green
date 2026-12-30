@@ -131,8 +131,6 @@ scenario CREATENEWDOCUMENT
     # example
     febe 11~ 11~0.1.1.0.1.0.1~
     # failures
-    febe 34~0.1.1.0.5~ 34~
-    feberaw 3:11~ 37:?4~not\sfound:\sno\ssuch\saccount\s1.1.0.5
     p16 febe 38~0.1.1.1.1.1.1.1.1.1.1.0.1~|34~0.1.1.1.1.1.1.1.1.1.1.0.1~ 38~0.1.1.1.1.1.1.1.1.1.1.0.1~34~
     p16 feberaw 3:11~ 110:?2~tumbler\soverflow:\sa\snew\sdocument\sof\s14\sdigits,\smore\sthan\s13,\swould\shave\sno\sroom\sfor\sits\scontent's\saddresses
 end
@@ -305,8 +303,8 @@ end
 scenario XACCOUNT
     # args: account
     # reply: no results; later requests act for that account (new documents
-    #   go in it).  The daemon's login is an XACCOUNT request, the first
-    #   after the handshake.
+    #   go in it).  The account must exist.  The daemon's login is an
+    #   XACCOUNT request, the first after the handshake.
     # given: account 1.1.0.2 created (CREATENODE_OR_ACCOUNT)
     init
     febe 38~0.1.1.0.2~ 38~0.1.1.0.2~
@@ -316,6 +314,8 @@ scenario XACCOUNT
     febe 11~ 11~0.1.1.0.2.0.1~
     # failures
     feberaw 9:34~0.1.1~ 57:?1~bad\sargument:\saccount:\snot\san\saccount\s(node.0.account)
+    feberaw 13:34~0.1.1.0.5~ 37:?4~not\sfound:\sno\ssuch\saccount\s1.1.0.5
+    febe 11~ 11~0.1.1.0.2.0.2~
 end
 
 scenario OPEN

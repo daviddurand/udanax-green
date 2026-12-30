@@ -320,7 +320,6 @@ Create an empty document in the account.
 Its own failures (the general ones are under [Errors](#errors)):
 
 * 2: tumbler overflow: a new document of 14 digits, more than 13, would have no room for its content's addresses -- `> 3:11~`
-* 4: not found: no such account 1.1.0.5 -- `> 3:11~`
 
 ### 12 DELETEVSPAN
 
@@ -533,7 +532,7 @@ Its own failures (the general ones are under [Errors](#errors)):
 Set the session's account.
 
 * Arguments: account.
-* Reply: no results; later requests act for that account (new documents go in it).  The daemon's login is an XACCOUNT request, the first after the handshake.
+* Reply: no results; later requests act for that account (new documents go in it).  The account must exist.  The daemon's login is an XACCOUNT request, the first after the handshake.
 * Given: account 1.1.0.2 created (CREATENODE_OR_ACCOUNT).
 
 Then a new document, in account 1.1.0.2.
@@ -548,6 +547,7 @@ Then a new document, in account 1.1.0.2.
 Its own failures (the general ones are under [Errors](#errors)):
 
 * 1: bad argument: account: not an account (node.0.account) -- `> 9:34~0.1.1~`
+* 4: not found: no such account 1.1.0.5 -- `> 13:34~0.1.1.0.5~`
 
 ### 35 OPEN
 
