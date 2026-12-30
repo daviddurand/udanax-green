@@ -1,0 +1,97 @@
+# The handshake, framing and failure replies, against backend and
+# backenddaemon (format: tests/protocol/README.md; the protocol:
+# docs/protocol.md section 1).
+
+# Protocol 1 is refused: "\nP?~", and the connection ends (the backend
+# exits with status 1, before it makes enf.enf; the daemon goes on).
+session protocol-1 both
+    A connect
+    A raw old\sfront\send\n\nP1~3:11~
+    A read \nP?~
+    A eof
+end
+session protocol-1-exit backend
+    A connect
+    A raw x\n\nP1~
+    A read \nP?~
+    A exit 1
+    filesize enf.enf -
+end
+
+# The front end gone in the middle of the handshake: the backend exits
+# cleanly, without making enf.enf; the daemon goes on.
+session handshake-eof backend
+    A connect
+    A raw \nP2
+    A exit 0
+    filesize enf.enf -
+end
+
+# Failure replies: each a framed "?CODE~MESSAGE", and the session goes on.
+session failure-replies both
+    A open
+    A req 99~ ?6~unknown\srequest:\s99
+    A req 15~ ?6~unknown\srequest:\s15
+    A req x~ ?1~malformed\srequest*
+    A req \s ?1~malformed\srequest*
+    A req 99999999999999999999~ ?1~malformed\srequest*
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.5~ ?5~not\spermitted:\sdocument\s1.1.0.1.0.1\snot\sopen
+    A req 0~+.0.1~0.1.1~1~t2~ab ?5~not\spermitted:\sdocument\s1.1.0.1.0.1\snot\sopen\sfor\swriting
+    A req 35~0.1.1.0.1.0.9~1~1~ ?4~not\sfound:*
+    A req 35~+.0.1~7~1~ ?1~bad\sargument:\stype:\s7,\snot\s0\sto\s2
+    A req 35~0.0.5~1~1~ ?1~bad\sargument:*
+    A req 5~1~v~0~1~0.1.1~1.13~ ?1~bad\sargument:\sspec\sset,\sitem\s1:\s0,\swhich\snames\snothing
+    A req 36~+.0.1~ ?5~*
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t2~ab 0~
+    A req 5~1~v~+.0.1~1~0.1.1~1.2~ 5~1~t2~ab
+end
+
+# The empty request "0:" is refused (code 1); newlines between requests are
+# skipped; a request is read whole, so the bytes a handler does not read
+# are dropped and the next request is unaffected.
+session framing both
+    A open
+    A raw 0:
+    A expect ?1~malformed\srequest*
+    A raw \n\n3:11~
+    A expect 11~0.1.1.0.1.0.1~
+    A raw 14:11~extra\sbytes
+    A expect 11~0.1.1.0.1.0.2~
+    A req 16~ 16~
+end
+
+# A request without a length ends the connection, with no reply.
+session no-length both
+    A open
+    A raw 11~
+    A eof
+end
+
+# Versions of versions until a new document would have more than
+# NPLACES - 3 digits: refused with code 2 (tumbler overflow), in the
+# request's read phase, and the backend goes on.
+p16 session overflow-p16 both
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 13~0.1.1.0.1.0.1~ 13~0.1.1.0.1.0.1.1~
+    A req 13~0.1.1.0.1.0.1.1~ 13~0.1.1.0.1.0.1.1.1~
+    A req 13~0.1.1.0.1.0.1.1.1~ 13~0.1.1.0.1.0.1.1.1.1~
+    A req 13~0.1.1.0.1.0.1.1.1.1~ 13~0.1.1.0.1.0.1.1.1.1.1~
+    A req 13~0.1.1.0.1.0.1.1.1.1.1~ 13~0.1.1.0.1.0.1.1.1.1.1.1~
+    A req 13~0.1.1.0.1.0.1.1.1.1.1.1~ 13~0.1.1.0.1.0.1.1.1.1.1.1.1~
+    A req 13~0.1.1.0.1.0.1.1.1.1.1.1.1~ 13~0.1.1.0.1.0.1.1.1.1.1.1.1.1~
+    A req 13~0.1.1.0.1.0.1.1.1.1.1.1.1.1~ ?2~tumbler\soverflow:*
+    errlog request 13 failed (tumbler overflow)
+    A req 11~ 11~0.1.1.0.1.0.2~
+    A req 16~ 16~
+end
+p11 session overflow-p11 both
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 13~0.1.1.0.1.0.1~ 13~0.1.1.0.1.0.1.1~
+    A req 13~0.1.1.0.1.0.1.1~ 13~0.1.1.0.1.0.1.1.1~
+    A req 13~0.1.1.0.1.0.1.1.1~ ?2~tumbler\soverflow:*
+    A req 11~ 11~0.1.1.0.1.0.2~
+end

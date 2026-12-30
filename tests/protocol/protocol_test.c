@@ -1,0 +1,1460 @@
+/*
+ * protocol_test.c -- runs the protocol tests' data files (sessions of FEBE
+ * requests and replies) against backend over pipes and backenddaemon over
+ * TCP, with febeclient.c.  No engine code is linked.
+ *
+ * Usage: protocol_test BUILD_DIR DATAFILE
+ *
+ * The format of the data files is in tests/protocol/README.md.  Every step
+ * of a session is a case, run once per server the session names; each
+ * session runs in a fresh temporary directory, and its servers are killed
+ * at its end.  The report and the exit status are those of the unit-test
+ * drivers (tests/unit/README.md): 0 every case passed, 1 the only failures
+ * were expected (xfail), 2 something unexpected (FAIL, XPASS, an error).
+ */
+/* mkdtemp() is POSIX 2008, but macOS hides it under _XOPEN_SOURCE=700. */
+#define _DARWIN_C_SOURCE
+#include "febeclient.h"
+
+#include <assert.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <netinet/in.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#ifndef XU_WORD_BITS
+#define XU_WORD_BITS 64
+#endif
+#ifndef XU_TUMBLER_PLACES
+#define XU_TUMBLER_PLACES 16
+#endif
+
+#define MAXTOK 8
+#define MAXCLIENTS 26 /* A to Z */
+#define MAXSETTINGS 16
+#define MAXPROBES 64
+#define START_MS 15000 /* for a daemon to start listening (slow with sanitizers) */
+
+/* --- the data file -------------------------------------------------------- */
+
+typedef struct {
+    int line;
+    char *text;     /* the step as written, for the report */
+    char *xfail;    /* the xfail reference, or NULL */
+    int timeout_ms; /* a timeout=S prefix, or 0: the session's */
+    bool skip;      /* a w32/w64/a32/a64/pN prefix that does not apply */
+    int client;     /* 0 .. 25, or -1 for a step of the server */
+    char *op;
+    char *arg[MAXTOK];
+    int nargs;
+} step;
+
+typedef struct {
+    int line;
+    char *name;
+    char *text;
+    bool skip;
+    bool recover;    /* a "recover" block */
+    bool servers[2]; /* backend, daemon */
+    int timeout_ms;  /* for each read and write */
+    int fds;         /* extra descriptors the daemon inherits */
+    char *settings[MAXSETTINGS];
+    int nsettings;
+    int first, count; /* its steps */
+} session;
+
+static const char *datafile, *builddir;
+static step *steps;
+static int nsteps, capsteps;
+static session *sessions;
+static int nsessions, capsessions;
+static int errors;
+static int ncases, npass, nfail, nxfail, nxpass, nskip;
+static unsigned long seed;
+
+static void dataerror(int line, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static void dataerror(int line, const char *fmt, ...) {
+    va_list ap;
+
+    printf("%s:%d: ERROR: ", datafile, line);
+    va_start(ap, fmt);
+    vprintf(fmt, ap);
+    va_end(ap);
+    printf("\n");
+    ++errors;
+}
+
+static char *xstrdup(const char *s) {
+    char *d = strdup(s);
+
+    if (d == NULL) {
+        perror("strdup");
+        exit(2);
+    }
+    return d;
+}
+
+/* The prefixes of a step or a session: xfail REF, w32/w64, a32/a64, pN.
+   Returns the index of the first other token. */
+static int parsesecs(const char *s);
+
+static int prefixes(char **tok, int ntok, char **xfail, bool *skip, int *timeout_ms) {
+    int t = 0;
+    int abits = (int)(sizeof(void *) * CHAR_BIT);
+
+    *xfail = NULL;
+    *skip = false;
+    *timeout_ms = 0;
+    for (; t < ntok; ++t) {
+        const char *s = tok[t];
+
+        if (!strcmp(s, "xfail") && t + 1 < ntok)
+            *xfail = tok[++t];
+        else if (!strncmp(s, "timeout=", 8) && parsesecs(s + 8) > 0)
+            *timeout_ms = parsesecs(s + 8);
+        else if (!strcmp(s, "w32") || !strcmp(s, "w64"))
+            *skip |= atoi(s + 1) != XU_WORD_BITS;
+        else if (!strcmp(s, "a32") || !strcmp(s, "a64"))
+            *skip |= atoi(s + 1) != abits;
+        else if (s[0] == 'p' && s[1] >= '1' && s[1] <= '9' &&
+                 strspn(s + 1, "0123456789") == strlen(s + 1))
+            *skip |= atoi(s + 1) != XU_TUMBLER_PLACES;
+        else
+            break;
+    }
+    return t;
+}
+
+/* The steps: their name, how many arguments (min, max) and whether they
+   belong to a client (A, B, ...) or to the server. */
+typedef struct {
+    const char *name;
+    int min, max;
+    bool client;
+} opinfo;
+
+static const opinfo ops[] = {
+    {"open", 0, 1, true},   {"connect", 0, 0, true},   {"handshake", 0, 0, true},
+    {"send", 1, 1, true},   {"expect", 1, 1, true},    {"req", 2, 2, true},
+    {"raw", 1, 1, true},    {"read", 1, 1, true},      {"silent", 1, 1, true},
+    {"eof", 0, 0, true},    {"close", 0, 0, true},     {"exit", 0, 1, true},
+    {"pause", 1, 1, false}, {"kill", 0, 0, false},     {"restart", 0, 0, false},
+    {"alive", 0, 0, false}, {"filesize", 2, 2, false}, {"errlog", 1, MAXTOK, false},
+    {"step", 1, 1, false},  {"probe", 1, 1, false},
+};
+
+static const opinfo *findop(const char *name) {
+    size_t i;
+
+    for (i = 0; i < sizeof(ops) / sizeof(ops[0]); ++i)
+        if (!strcmp(ops[i].name, name))
+            return &ops[i];
+    return NULL;
+}
+
+/* "1.5" seconds -> milliseconds, or -1. */
+static int parsesecs(const char *s) {
+    char *end;
+    double d = strtod(s, &end);
+
+    if (end == s || *end || d < 0 || d > 3600)
+        return -1;
+    return (int)(d * 1000 + 0.5); /* at most 3,600,000 */
+}
+
+static void parseheader(session *se, char **tok, int ntok, int line) {
+    int t;
+
+    se->servers[0] = se->servers[1] = false;
+    se->timeout_ms = 10000;
+    se->fds = 0;
+    se->nsettings = 0;
+    if (ntok < 3) {
+        dataerror(line, "expected \"%s NAME backend|daemon|both [OPTION]...\"", tok[0]);
+        return;
+    }
+    se->name = xstrdup(tok[1]);
+    if (!strcmp(tok[2], "backend") || !strcmp(tok[2], "both"))
+        se->servers[0] = true;
+    if (!strcmp(tok[2], "daemon") || !strcmp(tok[2], "both"))
+        se->servers[1] = true;
+    if (!se->servers[0] && !se->servers[1])
+        dataerror(line, "unknown server \"%s\" (backend, daemon or both)", tok[2]);
+    for (t = 3; t < ntok; ++t) {
+        if (!strncmp(tok[t], "timeout=", 8)) {
+            if ((se->timeout_ms = parsesecs(tok[t] + 8)) <= 0)
+                dataerror(line, "bad %s", tok[t]);
+        }
+        else if (!strncmp(tok[t], "fds=", 4)) {
+            se->fds = atoi(tok[t] + 4);
+            if (se->fds < 1 || se->fds > 200)
+                dataerror(line, "bad %s", tok[t]);
+        }
+        else if (strchr(tok[t], '=') && strchr(tok[t], '.') && se->nsettings < MAXSETTINGS)
+            se->settings[se->nsettings++] = xstrdup(tok[t]);
+        else
+            dataerror(line, "unknown option \"%s\"", tok[t]);
+    }
+}
+
+static int readdata(void) {
+    FILE *f = fopen(datafile, "r");
+    char *buf = NULL, *copy = NULL;
+    size_t bufsize = 0, copysize = 0;
+    int line = 0;
+    session *cur = NULL;
+
+    if (f == NULL) {
+        perror(datafile);
+        return -1;
+    }
+    while (getline(&buf, &bufsize, f) >= 0) {
+        char *tok[MAXTOK + 8], *p;
+        int ntok = 0, t;
+        char *xfail;
+        bool skip;
+        int tmo;
+
+        ++line;
+        buf[strcspn(buf, "\r\n")] = '\0';
+        /* the tokens point into copy, which the next line reuses */
+        if (copy == NULL || copysize < bufsize) {
+            copysize = bufsize;
+            if ((copy = realloc(copy, copysize)) == NULL)
+                exit(2);
+        }
+        memcpy(copy, buf, strlen(buf) + 1);
+        for (p = strtok(copy, " \t"); p && ntok < (int)(sizeof(tok) / sizeof(tok[0]));
+             p = strtok(NULL, " \t")) {
+            if (p[0] == '#')
+                break;
+            tok[ntok++] = p;
+        }
+        if (ntok == 0)
+            continue;
+        t = prefixes(tok, ntok, &xfail, &skip, &tmo);
+        if (t == ntok) {
+            dataerror(line, "nothing after the prefixes");
+            continue;
+        }
+        if (!strcmp(tok[t], "session") || !strcmp(tok[t], "recover")) {
+            if (cur) {
+                dataerror(line, "\"%s\" inside session %s (no \"end\")", tok[t], cur->name);
+                continue;
+            }
+            if (nsessions == capsessions) {
+                capsessions = capsessions ? 2 * capsessions : 32;
+                sessions = realloc(sessions, (size_t)capsessions * sizeof(*sessions));
+                if (sessions == NULL)
+                    exit(2);
+            }
+            cur = &sessions[nsessions++];
+            memset(cur, 0, sizeof(*cur));
+            cur->line = line;
+            cur->name = "?";
+            cur->text = xstrdup(buf + strspn(buf, " \t"));
+            cur->skip = skip;
+            cur->recover = !strcmp(tok[t], "recover");
+            cur->first = nsteps;
+            if (xfail || tmo)
+                dataerror(line, "xfail or timeout= before a session: put it on its steps");
+            parseheader(cur, tok + t, ntok - t, line);
+            continue;
+        }
+        if (!strcmp(tok[t], "end")) {
+            if (!cur)
+                dataerror(line, "\"end\" outside a session");
+            else
+                cur->count = nsteps - cur->first;
+            cur = NULL;
+            continue;
+        }
+        if (!cur) {
+            dataerror(line, "a step outside a session");
+            continue;
+        }
+        {
+            step *s;
+            const opinfo *op;
+            int client = -1;
+
+            if (tok[t][0] >= 'A' && tok[t][0] <= 'Z' && tok[t][1] == '\0') {
+                client = tok[t][0] - 'A';
+                ++t;
+            }
+            if (t == ntok || (op = findop(tok[t])) == NULL) {
+                dataerror(line, "unknown step \"%s\"", t < ntok ? tok[t] : "");
+                continue;
+            }
+            if (ntok - t - 1 < op->min || ntok - t - 1 > op->max) {
+                dataerror(line, "%s takes %d to %d arguments", op->name, op->min, op->max);
+                continue;
+            }
+            if ((!strcmp(op->name, "step") || !strcmp(op->name, "probe")) != cur->recover) {
+                dataerror(line, "%s in a %s block", op->name, cur->recover ? "recover" : "session");
+                continue;
+            }
+            if (op->client && client < 0)
+                client = 0; /* A */
+            if (!op->client && client >= 0) {
+                dataerror(line, "%s is not a step of a client", op->name);
+                continue;
+            }
+            if (nsteps == capsteps) {
+                capsteps = capsteps ? 2 * capsteps : 256;
+                steps = realloc(steps, (size_t)capsteps * sizeof(*steps));
+                if (steps == NULL)
+                    exit(2);
+            }
+            s = &steps[nsteps++];
+            s->line = line;
+            s->text = xstrdup(buf + strspn(buf, " \t"));
+            s->text[strcspn(s->text, "#")] = '\0';
+            for (p = s->text + strlen(s->text); p > s->text && (p[-1] == ' ' || p[-1] == '\t');)
+                *--p = '\0';
+            s->xfail = xfail ? xstrdup(xfail) : NULL;
+            s->skip = skip;
+            s->timeout_ms = tmo;
+            s->client = client;
+            s->op = xstrdup(op->name);
+            s->nargs = ntok - t - 1;
+            for (int i = 0; i < s->nargs; ++i)
+                s->arg[i] = xstrdup(tok[t + 1 + i]);
+        }
+    }
+    free(copy);
+    if (cur)
+        dataerror(line, "session %s has no \"end\"", cur->name);
+    free(buf);
+    fclose(f);
+    return 0;
+}
+
+/* --- bytes ---------------------------------------------------------------- */
+
+typedef struct {
+    char *p;
+    size_t n;
+    bool prefix; /* a trailing "*": the reply starts with p */
+    bool any;    /* "_": any reply */
+} bytes;
+
+/* Decode a token: \s space, \n, \t, \\, \xHH, \* and \_ (literal), \{N*C}
+   N copies of C; a trailing unescaped * makes a prefix, a lone _ any
+   reply.  FALSE (with a message in ERR) if it is malformed. */
+static bool decode(const char *s, bytes *b, char *err, size_t errsize) {
+    size_t cap = strlen(s) + 1, n = 0;
+    char *p = malloc(cap);
+
+    b->prefix = b->any = false;
+    if (p == NULL)
+        exit(2);
+    if (!strcmp(s, "_")) {
+        b->p = p;
+        b->n = 0;
+        b->any = true;
+        return true;
+    }
+    while (*s) {
+        char c = *s++;
+
+        if (c == '*' && *s == '\0') {
+            b->prefix = true;
+            break;
+        }
+        if (c == '\\') {
+            c = *s++;
+            switch (c) {
+                case 's':
+                    c = ' ';
+                    break;
+                case 'n':
+                    c = '\n';
+                    break;
+                case 't':
+                    c = '\t';
+                    break;
+                case '\\':
+                case '*':
+                case '_':
+                    break;
+                case 'x': {
+                    unsigned v;
+
+                    if (sscanf(s, "%2x", &v) != 1 || strspn(s, "0123456789abcdefABCDEF") < 2) {
+                        snprintf(err, errsize, "bad \\x escape");
+                        free(p);
+                        return false;
+                    }
+                    s += 2;
+                    c = (char)(unsigned char)v; /* v < 256 */
+                    break;
+                }
+                case '{': {
+                    char *end;
+                    unsigned long count = strtoul(s, &end, 10);
+
+                    if (end == s || *end != '*' || end[1] == '\0' || end[2] != '}' ||
+                        count > 100000000UL) {
+                        snprintf(err, errsize, "bad \\{N*C} repetition");
+                        free(p);
+                        return false;
+                    }
+                    if (n + count + strlen(end) + 1 > cap) {
+                        cap = n + count + strlen(end) + 1;
+                        if ((p = realloc(p, cap)) == NULL)
+                            exit(2);
+                    }
+                    memset(p + n, end[1], count);
+                    n += count;
+                    s = end + 3;
+                    continue;
+                }
+                default:
+                    snprintf(err, errsize, "unknown escape \\%c", c ? c : '0');
+                    free(p);
+                    return false;
+            }
+        }
+        p[n++] = c;
+    }
+    b->p = p;
+    b->n = n;
+    return true;
+}
+
+/* Bytes as a data-file token (escaped), at most about 300 characters. */
+static const char *show(const char *p, size_t n) {
+    static char out[1400];
+    size_t o = 0, i;
+
+    for (i = 0; i < n && o < 300; ++i) {
+        unsigned char c = (unsigned char)p[i];
+
+        if (c == ' ')
+            o += (size_t)snprintf(out + o, sizeof(out) - o, "\\s");
+        else if (c == '\n')
+            o += (size_t)snprintf(out + o, sizeof(out) - o, "\\n");
+        else if (c == '\\')
+            o += (size_t)snprintf(out + o, sizeof(out) - o, "\\\\");
+        else if (c < ' ' || c >= 127)
+            o += (size_t)snprintf(out + o, sizeof(out) - o, "\\x%02x", c);
+        else
+            out[o++] = (char)c;
+    }
+    if (i < n)
+        o += (size_t)snprintf(out + o, sizeof(out) - o, "... (%zu bytes)", n);
+    out[o] = '\0';
+    return out;
+}
+
+static bool matches(const bytes *want, const char *got, size_t n) {
+    if (want->any)
+        return true;
+    if (want->prefix)
+        return n >= want->n && !memcmp(got, want->p, want->n);
+    return n == want->n && !memcmp(got, want->p, n);
+}
+
+/* --- servers and clients -------------------------------------------------- */
+
+typedef struct {
+    const session *se;
+    bool daemon;
+    char dir[PATH_MAX];
+    pid_t dpid; /* the daemon, or -1 */
+    int port;
+    febeconn conn[MAXCLIENTS];
+    bool used[MAXCLIENTS];
+    int tmo;        /* the current step's time limit, ms */
+    char msg[2048]; /* why the current step failed */
+} run;
+
+static void failmsg(run *r, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static void failmsg(run *r, const char *fmt, ...) {
+    va_list ap;
+
+    va_start(ap, fmt);
+    vsnprintf(r->msg, sizeof(r->msg), fmt, ap);
+    va_end(ap);
+}
+
+static void sleepms(int ms) {
+    struct timespec ts;
+
+    ts.tv_sec = ms / 1000;
+    ts.tv_nsec = (long)(ms % 1000) * 1000000L;
+    while (nanosleep(&ts, &ts) < 0 && errno == EINTR)
+        ;
+}
+
+static void sleepus(long us) {
+    struct timespec ts;
+
+    ts.tv_sec = us / 1000000;
+    ts.tv_nsec = (us % 1000000) * 1000L;
+    while (nanosleep(&ts, &ts) < 0 && errno == EINTR)
+        ;
+}
+
+static long long nowus(void) {
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+}
+
+/* Wait up to MS for PID to end; its status, or -1 if it has not. */
+static int waitfor(pid_t pid, int ms) {
+    int st, waited = 0;
+
+    for (;;) {
+        pid_t w = waitpid(pid, &st, WNOHANG);
+
+        if (w == pid)
+            return st;
+        if (w < 0)
+            return -1;
+        if (waited >= ms)
+            return -1;
+        sleepms(5);
+        waited += 5;
+    }
+}
+
+static void killwait(pid_t pid) {
+    if (pid > 0) {
+        kill(pid, SIGKILL);
+        waitpid(pid, NULL, 0);
+    }
+}
+
+static bool fileholds(const char *path, const char *text) {
+    FILE *f = fopen(path, "r");
+    char line[1024];
+    bool found = false;
+
+    if (f == NULL)
+        return false;
+    while (!found && fgets(line, sizeof(line), f))
+        found = strstr(line, text) != NULL;
+    fclose(f);
+    return found;
+}
+
+/* A port nobody listens on now: the kernel's choice for port 0.  (Another
+   program may take it before the daemon binds it; then the daemon fails to
+   start and the next is tried.) */
+static int freeport(void) {
+    struct sockaddr_in sa;
+    socklen_t len = sizeof(sa);
+    int s = socket(AF_INET, SOCK_STREAM, 0), port = -1;
+
+    if (s < 0)
+        return -1;
+    memset(&sa, 0, sizeof(sa));
+    sa.sin_family = AF_INET;
+    sa.sin_addr.s_addr = htonl(INADDR_ANY);
+    sa.sin_port = 0;
+    if (bind(s, (struct sockaddr *)&sa, sizeof(sa)) == 0 &&
+        getsockname(s, (struct sockaddr *)&sa, &len) == 0)
+        port = ntohs(sa.sin_port);
+    close(s);
+    return port;
+}
+
+/* The program's argument vector: PROG -o SETTING... [-o daemon.port=N]. */
+static char **argvfor(const run *r, const char *prog, int port) {
+    static char path[PATH_MAX], portset[64];
+    static char *argv[2 * MAXSETTINGS + 4];
+    int a = 0, i;
+
+    snprintf(path, sizeof(path), "%s/%s", builddir, prog);
+    argv[a++] = path;
+    for (i = 0; i < r->se->nsettings; ++i) {
+        argv[a++] = "-o";
+        argv[a++] = r->se->settings[i];
+    }
+    if (port > 0) {
+        snprintf(portset, sizeof(portset), "daemon.port=%d", port);
+        argv[a++] = "-o";
+        argv[a++] = portset;
+    }
+    argv[a] = NULL;
+    return argv;
+}
+
+/* Start the daemon in the run's directory and wait until it listens. */
+static bool startdaemon(run *r) {
+    int tries;
+
+    for (tries = 0; tries < 20; ++tries) {
+        int port = freeport(), waited;
+        char **argv = argvfor(r, "backenddaemon", port);
+        pid_t pid;
+
+        if (port < 0) {
+            failmsg(r, "no free port: %s", strerror(errno));
+            return false;
+        }
+        unlink("backenderror");
+        pid = fork();
+        if (pid < 0) {
+            failmsg(r, "fork: %s", strerror(errno));
+            return false;
+        }
+        if (pid == 0) {
+            int i, null = open("/dev/null", O_RDWR);
+
+            if (null >= 0) {
+                dup2(null, 0);
+                dup2(null, 1);
+                dup2(null, 2); /* usage errors; backenderror has the rest */
+                if (null > 2)
+                    close(null);
+            }
+            /* fds=N: descriptors the daemon inherits, so that its own get
+               numbers above N */
+            for (i = 0; i < r->se->fds; ++i)
+                (void)open("/dev/null", O_RDONLY);
+            execv(argv[0], argv);
+            _exit(127);
+        }
+        for (waited = 0; waited < START_MS; waited += 10) {
+            if (fileholds("backenderror", "listening on port")) {
+                r->dpid = pid;
+                r->port = port;
+                return true;
+            }
+            if (waitpid(pid, NULL, WNOHANG) == pid) {
+                pid = -1;
+                break;
+            }
+            sleepms(10);
+        }
+        if (pid > 0) {
+            killwait(pid);
+            failmsg(r, "backenddaemon did not start listening in %d s", START_MS / 1000);
+            return false;
+        }
+        if (!fileholds("backenderror", "bind()")) {
+            failmsg(r, "backenddaemon exited at start");
+            return false;
+        }
+    }
+    failmsg(r, "backenddaemon could not bind a port in 20 tries");
+    return false;
+}
+
+static void killall(run *r) {
+    int i;
+
+    for (i = 0; i < MAXCLIENTS; ++i) {
+        if (r->used[i]) {
+            killwait(r->conn[i].pid);
+            r->conn[i].pid = -1;
+        }
+    }
+    killwait(r->dpid);
+    r->dpid = -1;
+}
+
+static void closeall(run *r) {
+    int i;
+
+    for (i = 0; i < MAXCLIENTS; ++i) {
+        if (r->used[i]) {
+            febe_close(&r->conn[i]);
+            r->used[i] = false;
+        }
+    }
+}
+
+/* Connect client CL (or start its backend). */
+static bool connectclient(run *r, int cl) {
+    int rc;
+
+    if (r->used[cl]) {
+        febe_close(&r->conn[cl]);
+        r->used[cl] = false;
+    }
+    if (r->conn[cl].pid > 0) {
+        /* its backend, ending (after QUIT, say): let it finish */
+        if (waitfor(r->conn[cl].pid, r->tmo) < 0)
+            killwait(r->conn[cl].pid);
+        r->conn[cl].pid = -1;
+    }
+    if (r->daemon)
+        rc = febe_connect(&r->conn[cl], "127.0.0.1", r->port, r->tmo);
+    else
+        rc = febe_spawn(&r->conn[cl], argvfor(r, "backend", 0), "stderr.out");
+    if (rc < 0) {
+        failmsg(r, "%s: %s", r->daemon ? "connect" : "start backend", febe_strerror(rc));
+        return false;
+    }
+    r->used[cl] = true;
+    return true;
+}
+
+/* Read one reply on client CL and compare it with WANT. */
+static bool expectreply(run *r, int cl, const char *wanttok) {
+    bytes want;
+    char err[128];
+    const char *got;
+    size_t n;
+    int rc;
+    bool ok;
+
+    if (!decode(wanttok, &want, err, sizeof(err))) {
+        failmsg(r, "the reply: %s", err);
+        return false;
+    }
+    rc = febe_reply(&r->conn[cl], &got, &n, r->tmo);
+    if (rc < 0) {
+        failmsg(r, "no reply: %s", febe_strerror(rc));
+        free(want.p);
+        return false;
+    }
+    ok = matches(&want, got, n);
+    if (!ok)
+        failmsg(r, "got %s", show(got, n));
+    free(want.p);
+    return ok;
+}
+
+static bool sendtoken(run *r, int cl, const char *tok, bool framed) {
+    bytes b;
+    char err[128];
+    int rc;
+
+    if (!decode(tok, &b, err, sizeof(err))) {
+        failmsg(r, "%s", err);
+        return false;
+    }
+    rc = framed ? febe_send(&r->conn[cl], b.p, b.n, r->tmo)
+                : febe_write(&r->conn[cl], b.p, b.n, r->tmo);
+    free(b.p);
+    if (rc < 0) {
+        failmsg(r, "send: %s", febe_strerror(rc));
+        return false;
+    }
+    return true;
+}
+
+static bool needclient(run *r, int cl) {
+    if (!r->used[cl]) {
+        failmsg(r, "client %c is not connected", 'A' + cl);
+        return false;
+    }
+    return true;
+}
+
+static bool login(run *r, int cl, const char *account) {
+    char req[256];
+    int rc = febe_handshake(&r->conn[cl], r->tmo);
+
+    if (rc < 0) {
+        failmsg(r, "handshake: %s", febe_strerror(rc));
+        return false;
+    }
+    snprintf(req, sizeof(req), "34~%s~", account);
+    if ((rc = febe_send(&r->conn[cl], req, strlen(req), r->tmo)) < 0) {
+        failmsg(r, "login: %s", febe_strerror(rc));
+        return false;
+    }
+    return expectreply(r, cl, "34~");
+}
+
+/* Does FILE's size satisfy SPEC: N, >N, <N, or - (absent)? */
+static bool sizeholds(run *r, const char *file, const char *spec) {
+    struct stat st;
+    char cmp = (*spec == '>' || *spec == '<') ? *spec++ : '=';
+    long long want = atoll(spec);
+
+    if (!strcmp(spec, "-")) {
+        if (stat(file, &st) < 0 && errno == ENOENT)
+            return true;
+        failmsg(r, "%s exists", file);
+        return false;
+    }
+    if (stat(file, &st) < 0) {
+        failmsg(r, "%s: %s", file, strerror(errno));
+        return false;
+    }
+    if ((cmp == '=' && st.st_size == want) || (cmp == '>' && st.st_size > want) ||
+        (cmp == '<' && st.st_size < want))
+        return true;
+    failmsg(r, "%s has %lld bytes", file, (long long)st.st_size);
+    return false;
+}
+
+static bool runstep(run *r, const step *s) {
+    int cl = s->client, rc;
+    febeconn *c = cl >= 0 ? &r->conn[cl] : NULL;
+    const char *op = s->op;
+
+    if (!strcmp(op, "open"))
+        return connectclient(r, cl) && login(r, cl, s->nargs ? s->arg[0] : "0.1.1.0.1");
+    if (!strcmp(op, "connect"))
+        return connectclient(r, cl);
+    if (!strcmp(op, "pause")) {
+        sleepms(parsesecs(s->arg[0]));
+        return true;
+    }
+    if (!strcmp(op, "kill")) {
+        killall(r);
+        closeall(r);
+        return true;
+    }
+    if (!strcmp(op, "restart")) {
+        /* the daemon, unless it is running; a backend starts with its client */
+        if (!r->daemon || (r->dpid > 0 && waitpid(r->dpid, NULL, WNOHANG) == 0))
+            return true;
+        r->dpid = -1;
+        return startdaemon(r);
+    }
+    if (!strcmp(op, "alive")) {
+        pid_t pid = r->daemon ? r->dpid : r->conn[0].pid;
+
+        if (pid > 0 && waitpid(pid, NULL, WNOHANG) == 0)
+            return true;
+        if (pid > 0) {
+            if (r->daemon)
+                r->dpid = -1;
+            else
+                r->conn[0].pid = -1;
+        }
+        failmsg(r, "the %s is not running", r->daemon ? "daemon" : "backend");
+        return false;
+    }
+    if (!strcmp(op, "filesize")) {
+        /* polled until it holds, for up to the step's time limit: the
+           servers checkpoint (and so cut enf.log back) in their own time */
+        int waited = 0;
+
+        while (!sizeholds(r, s->arg[0], s->arg[1]) && waited < r->tmo) {
+            sleepms(10);
+            waited += 10;
+        }
+        return sizeholds(r, s->arg[0], s->arg[1]);
+    }
+    if (!strcmp(op, "errlog")) {
+        char text[512] = "";
+        int i;
+
+        for (i = 0; i < s->nargs; ++i) {
+            if (i)
+                strncat(text, " ", sizeof(text) - strlen(text) - 1);
+            strncat(text, s->arg[i], sizeof(text) - strlen(text) - 1);
+        }
+        if (fileholds("backenderror", text))
+            return true;
+        failmsg(r, "backenderror does not say \"%s\"", text);
+        return false;
+    }
+    /* the steps from here on are a client's: readdata() gave them one */
+    assert(cl >= 0 && cl < MAXCLIENTS && c != NULL);
+    if (!needclient(r, cl))
+        return false;
+    if (!strcmp(op, "handshake")) {
+        if ((rc = febe_handshake(c, r->tmo)) < 0) {
+            failmsg(r, "%s", febe_strerror(rc));
+            return false;
+        }
+        return true;
+    }
+    if (!strcmp(op, "send"))
+        return sendtoken(r, cl, s->arg[0], true);
+    if (!strcmp(op, "raw"))
+        return sendtoken(r, cl, s->arg[0], false);
+    if (!strcmp(op, "expect"))
+        return expectreply(r, cl, s->arg[0]);
+    if (!strcmp(op, "req"))
+        return sendtoken(r, cl, s->arg[0], true) && expectreply(r, cl, s->arg[1]);
+    if (!strcmp(op, "read")) {
+        bytes want;
+        char err[128];
+        const char *got;
+
+        if (!decode(s->arg[0], &want, err, sizeof(err))) {
+            failmsg(r, "read: %s", err);
+            return false;
+        }
+        if (want.prefix || want.any) {
+            failmsg(r, "read: exact bytes only");
+            free(want.p);
+            return false;
+        }
+        rc = febe_readn(c, want.n, &got, r->tmo);
+        if (rc < 0) {
+            /* what came before the end */
+            failmsg(r, "%s after %s", febe_strerror(rc),
+                    show(c->buf ? c->buf : "", febe_pending(c)));
+            free(want.p);
+            return false;
+        }
+        if (memcmp(got, want.p, want.n)) {
+            failmsg(r, "got %s", show(got, want.n));
+            free(want.p);
+            return false;
+        }
+        free(want.p);
+        return true;
+    }
+    if (!strcmp(op, "silent") || !strcmp(op, "eof")) {
+        bool silent = !strcmp(op, "silent");
+
+        rc = febe_waiteof(c, silent ? parsesecs(s->arg[0]) : r->tmo);
+        if (rc == FEBE_OK) {
+            const char *got;
+            size_t n = febe_pending(c);
+
+            (void)febe_readn(c, n, &got, 0);
+            failmsg(r, "got %s", show(got, n));
+            return false;
+        }
+        if (silent && rc == FEBE_TIMEOUT)
+            return true;
+        if (!silent && rc == FEBE_EOF)
+            return true;
+        failmsg(r, "%s", febe_strerror(rc));
+        return false;
+    }
+    if (!strcmp(op, "close") || !strcmp(op, "exit")) {
+        int st;
+
+        febe_close(c);
+        r->used[cl] = false;
+        if (c->pid < 0) {
+            if (!strcmp(op, "exit")) {
+                failmsg(r, "exit: not a backend this session started");
+                return false;
+            }
+            return true;
+        }
+        st = waitfor(c->pid, r->tmo);
+        if (st < 0) {
+            failmsg(r, "the backend did not exit");
+            killwait(c->pid);
+            c->pid = -1;
+            return false;
+        }
+        c->pid = -1;
+        if (!strcmp(op, "exit")) {
+            int want = s->nargs ? atoi(s->arg[0]) : 0;
+
+            if (!WIFEXITED(st) || WEXITSTATUS(st) != want) {
+                failmsg(r, "the backend %s %d",
+                        WIFEXITED(st) ? "exited with status" : "was killed by signal",
+                        WIFEXITED(st) ? WEXITSTATUS(st) : WTERMSIG(st));
+                return false;
+            }
+        }
+        return true;
+    }
+    failmsg(r, "step %s not handled", op);
+    return false;
+}
+
+/* --- running and reporting ----------------------------------------------- */
+
+static void rmtree(const char *path) {
+    DIR *d = opendir(path);
+    struct dirent *e;
+    char sub[PATH_MAX];
+    struct stat st;
+
+    if (d) {
+        while ((e = readdir(d)) != NULL) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+                continue;
+            snprintf(sub, sizeof(sub), "%s/%s", path, e->d_name);
+            if (lstat(sub, &st) == 0 && S_ISDIR(st.st_mode))
+                rmtree(sub);
+            else
+                unlink(sub);
+        }
+        closedir(d);
+    }
+    rmdir(path);
+}
+
+static char origdir[PATH_MAX];
+
+/* A fresh directory for a run, made current. */
+static bool begin(run *r, const session *se, bool daemon) {
+    const char *tmp = getenv("TMPDIR");
+
+    memset(r, 0, sizeof(*r));
+    r->se = se;
+    r->tmo = se->timeout_ms;
+    r->daemon = daemon;
+    r->dpid = -1;
+    for (int i = 0; i < MAXCLIENTS; ++i)
+        r->conn[i].pid = -1;
+    snprintf(r->dir, sizeof(r->dir), "%s/xuproto.XXXXXX", tmp && *tmp ? tmp : "/tmp");
+    if (mkdtemp(r->dir) == NULL || chdir(r->dir) < 0) {
+        printf("%s:%d: ERROR: temporary directory: %s\n", datafile, se->line, strerror(errno));
+        ++errors;
+        return false;
+    }
+    return true;
+}
+
+static void end(run *r) {
+    const char *keep = getenv("XU_PROTO_KEEP");
+
+    killall(r);
+    closeall(r);
+    if (chdir(origdir) < 0)
+        perror(origdir);
+    if (keep && *keep)
+        printf("    (kept %s)\n", r->dir);
+    else
+        rmtree(r->dir);
+}
+
+static void dumperrlog(const run *r) {
+    char path[PATH_MAX + 32], line[512];
+    FILE *f;
+    long n = 0, from;
+
+    snprintf(path, sizeof(path), "%s/backenderror", r->dir);
+    if ((f = fopen(path, "r")) == NULL)
+        return;
+    while (fgets(line, sizeof(line), f))
+        ++n;
+    if (fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return;
+    }
+    from = n > 15 ? n - 15 : 0;
+    printf("    backenderror%s:\n", from ? " (its last 15 lines)" : "");
+    for (n = 0; fgets(line, sizeof(line), f); ++n)
+        if (n >= from)
+            printf("      %s", line);
+    fclose(f);
+}
+
+static const char *servername(bool daemon) {
+    return daemon ? "daemon" : "backend";
+}
+
+/* Count and report the outcome of one case. */
+static void outcome(const run *r, int line, const char *xfail, const char *text, bool ok,
+                    bool skipped, const char *skipwhy) {
+    const char *what;
+
+    ++ncases;
+    if (skipped) {
+        ++nskip;
+        printf("%s:%d: SKIP (%s, %s): %s\n", datafile, line, servername(r->daemon), skipwhy, text);
+        return;
+    }
+    if (ok && !xfail) {
+        ++npass;
+        return;
+    }
+    if (ok) {
+        ++nxpass;
+        what = "XPASS";
+    }
+    else if (xfail) {
+        ++nxfail;
+        what = "XFAIL";
+    }
+    else {
+        ++nfail;
+        what = "FAIL";
+    }
+    printf("%s:%d: %s (%s)", datafile, line, what, servername(r->daemon));
+    if (xfail)
+        printf(" [%s]", xfail);
+    printf(": %s", text);
+    if (!ok && r->msg[0])
+        printf("\n    -> %s", r->msg);
+    printf("\n");
+    if (!ok && !xfail)
+        dumperrlog(r);
+}
+
+static void runsession(const session *se, bool daemon) {
+    run r;
+    int i, stopped = 0;
+
+    if (!begin(&r, se, daemon))
+        return;
+    if (daemon && !startdaemon(&r)) {
+        printf("%s:%d: FAIL (daemon): %s\n    -> %s\n", datafile, se->line, se->text, r.msg);
+        ++ncases;
+        ++nfail;
+        dumperrlog(&r);
+        stopped = se->line;
+    }
+    for (i = se->first; i < se->first + se->count; ++i) {
+        const step *s = &steps[i];
+        char why[64];
+        bool ok;
+
+        if (s->skip)
+            continue;
+        if (stopped) {
+            snprintf(why, sizeof(why), "the session stopped at line %d", stopped);
+            outcome(&r, s->line, s->xfail, s->text, false, true, why);
+            continue;
+        }
+        r.msg[0] = '\0';
+        r.tmo = s->timeout_ms ? s->timeout_ms : se->timeout_ms;
+        ok = runstep(&r, s);
+        outcome(&r, s->line, s->xfail, s->text, ok, false, NULL);
+        if (!ok)
+            stopped = s->line; /* the connections' state is unknown */
+    }
+    end(&r);
+}
+
+/* --- recover blocks: kill and recover ------------------------------------- */
+
+/* The replies of the probes, joined (each framed again, so that they cannot
+   run together). */
+typedef struct {
+    char *p;
+    size_t n;
+    bool valid;
+    long us; /* for a step's reply: the longest the step took, microseconds */
+} state;
+
+static void appendbytes(state *st, const char *p, size_t n) {
+    char head[32];
+    int hn = snprintf(head, sizeof(head), "%zu:", n);
+
+    st->p = realloc(st->p, st->n + (size_t)hn + n + 1);
+    if (st->p == NULL)
+        exit(2);
+    memcpy(st->p + st->n, head, (size_t)hn);
+    memcpy(st->p + st->n + hn, p, n);
+    st->n += (size_t)hn + n;
+}
+
+/* Raw request bytes of a step's token (already checked by checkrecover()). */
+static bytes reqbytes(const step *s) {
+    bytes b;
+    char err[128];
+
+    if (!decode(s->arg[0], &b, err, sizeof(err)))
+        exit(2);
+    return b;
+}
+
+/* Run steps [0, k) of the block on client A, checking each reply against
+   REPLIES (and recording it there when not yet known). */
+static bool runsteps(run *r, const step *st, int k, state *replies) {
+    int i;
+
+    for (i = 0; i < k; ++i) {
+        bytes b = reqbytes(&st[i]);
+        const char *got = NULL;
+        size_t n = 0;
+        long long t0 = nowus();
+        int rc = febe_send(&r->conn[0], b.p, b.n, r->tmo);
+
+        free(b.p);
+        if (rc == 0)
+            rc = febe_reply(&r->conn[0], &got, &n, r->tmo);
+        if (nowus() - t0 > replies[i].us)
+            replies[i].us = (long)(nowus() - t0); /* < r->tmo * 1000 */
+        if (rc < 0) {
+            failmsg(r, "step %d (line %d): %s", i + 1, st[i].line, febe_strerror(rc));
+            return false;
+        }
+        if (!replies[i].valid) {
+            replies[i].p = malloc(n + 1);
+            if (replies[i].p == NULL)
+                exit(2);
+            memcpy(replies[i].p, got, n);
+            replies[i].n = n;
+            replies[i].valid = true;
+        }
+        else if (n != replies[i].n || memcmp(got, replies[i].p, n)) {
+            failmsg(r, "step %d (line %d): got %s", i + 1, st[i].line, show(got, n));
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Run the probes on a fresh client A; their replies into OUT. */
+static bool probe(run *r, const step *pr, int np, state *out) {
+    int i;
+
+    out->p = NULL;
+    out->n = 0;
+    out->valid = false;
+    if (!connectclient(r, 0) || !login(r, 0, "0.1.1.0.1"))
+        return false;
+    for (i = 0; i < np; ++i) {
+        bytes b = reqbytes(&pr[i]);
+        const char *got = NULL;
+        size_t n = 0;
+        int rc = febe_send(&r->conn[0], b.p, b.n, r->tmo);
+
+        free(b.p);
+        if (rc == 0)
+            rc = febe_reply(&r->conn[0], &got, &n, r->tmo);
+        if (rc < 0) {
+            failmsg(r, "probe (line %d): %s", pr[i].line, febe_strerror(rc));
+            return false;
+        }
+        appendbytes(out, got, n);
+    }
+    out->valid = true;
+    return true;
+}
+
+/* Start the server (daemon) and client A. */
+static bool startup(run *r) {
+    if (r->daemon && !startdaemon(r))
+        return false;
+    return connectclient(r, 0) && login(r, 0, "0.1.1.0.1");
+}
+
+/* A clean stop: QUIT, then the backend exits; the daemon goes on. */
+static bool quit(run *r) {
+    int rc = febe_send(&r->conn[0], "16~", 3, r->tmo);
+    const char *got;
+    size_t n;
+
+    if (rc == 0)
+        rc = febe_reply(&r->conn[0], &got, &n, r->tmo);
+    if (rc < 0) {
+        failmsg(r, "QUIT: %s", febe_strerror(rc));
+        return false;
+    }
+    febe_close(&r->conn[0]);
+    r->used[0] = false;
+    if (!r->daemon && waitfor(r->conn[0].pid, r->tmo) < 0) {
+        failmsg(r, "the backend did not exit after QUIT");
+        return false;
+    }
+    r->conn[0].pid = -1;
+    return true;
+}
+
+static unsigned long nextrand(void) {
+    seed = seed * 6364136223846793005UL + 1442695040888963407UL;
+    return (unsigned long)(seed >> 33);
+}
+
+static void recoverblock(const session *se, bool daemon) {
+    int ns = 0, np = 0, k, i;
+    step stepv[256], probev[MAXPROBES];
+    state *replies, *ref;
+    run r;
+    char text[256];
+
+    for (i = se->first; i < se->first + se->count; ++i) {
+        const step *s = &steps[i];
+
+        if (s->skip)
+            continue;
+        if (!strcmp(s->op, "step") && ns < (int)(sizeof(stepv) / sizeof(stepv[0])))
+            stepv[ns++] = *s;
+        else if (!strcmp(s->op, "probe") && np < MAXPROBES)
+            probev[np++] = *s;
+    }
+    int inflight = 0, infdone = 0; /* kills in a request that changes the probes */
+
+    replies = calloc((size_t)ns + 1, sizeof(*replies));
+    ref = calloc((size_t)ns + 1, sizeof(*ref));
+    if (replies == NULL || ref == NULL)
+        exit(2);
+
+    /* The reference states: after k steps and a clean stop -- QUIT, and for
+       the backend a new one -- the probes' replies on a fresh connection. */
+    for (k = 0; k <= ns; ++k) {
+        bool ok = begin(&r, se, daemon) && startup(&r) && runsteps(&r, stepv, k, replies) &&
+                  quit(&r) && probe(&r, probev, np, &ref[k]);
+
+        if (!ok) {
+            snprintf(text, sizeof(text), "recover %s: the reference run of %d steps", se->name, k);
+            outcome(&r, k ? stepv[k - 1].line : se->line, NULL, text, false, false, NULL);
+            end(&r);
+            goto done;
+        }
+        end(&r);
+    }
+
+    /* Killed after the reply to step k: the probes give the state after k
+       steps.  Killed while step k + 1 runs -- sent, then a random wait of up
+       to one and a half times the longest it took in the reference runs:
+       after k or k + 1 steps, nothing between. */
+    for (k = 0; k <= ns; ++k) {
+        int jitter;
+
+        for (jitter = 0; jitter < 2; ++jitter) {
+            long us = 0;
+            state got = {NULL, 0, false, 0};
+            bool ok;
+            int line = k ? stepv[k - 1].line : se->line;
+
+            if (jitter && k == ns)
+                break;
+            if (jitter) {
+                us = (long)(nextrand() % (unsigned long)(replies[k].us * 3 / 2 + 1));
+                line = stepv[k].line;
+                snprintf(text, sizeof(text), "recover %s: killed %ld us into step %d", se->name, us,
+                         k + 1);
+            }
+            else
+                snprintf(text, sizeof(text), "recover %s: killed after step %d", se->name, k);
+            ok = begin(&r, se, daemon) && startup(&r) && runsteps(&r, stepv, k, replies);
+            if (ok && jitter) {
+                bytes b = reqbytes(&stepv[k]);
+
+                ok = febe_send(&r.conn[0], b.p, b.n, r.tmo) == 0;
+                free(b.p);
+                if (!ok)
+                    failmsg(&r, "sending step %d failed", k + 1);
+                sleepus(us);
+            }
+            if (ok) {
+                killall(&r);
+                closeall(&r);
+                ok = (!daemon || startdaemon(&r)) && probe(&r, probev, np, &got);
+            }
+            if (ok) {
+                bool before = got.n == ref[k].n && !memcmp(got.p, ref[k].p, got.n);
+                bool after = jitter && got.n == ref[k + 1].n && !memcmp(got.p, ref[k + 1].p, got.n);
+
+                if (jitter && ref[k].n != ref[k + 1].n) {
+                    ++inflight;
+                    infdone += !before;
+                }
+                if (!before && !after) {
+                    ok = false;
+                    failmsg(&r, "the state after the restart is neither that after %d steps%s: %s",
+                            k, jitter ? " nor after one more" : "", show(got.p, got.n));
+                }
+            }
+            outcome(&r, line, NULL, text, ok, false, NULL);
+            free(got.p);
+            end(&r);
+        }
+    }
+    printf("%s:%d: recover %s (%s): %d of %d kills during a change found it done\n", datafile,
+           se->line, se->name, servername(daemon), infdone, inflight);
+done:
+    for (k = 0; k <= ns; ++k) {
+        free(replies[k].p);
+        free(ref[k].p);
+    }
+    free(replies);
+    free(ref);
+}
+
+/* Every token of a recover block must decode. */
+static void checktokens(void) {
+    int i, a;
+
+    for (i = 0; i < nsteps; ++i) {
+        for (a = 0; a < steps[i].nargs; ++a) {
+            bytes b;
+            char err[128];
+
+            if (!strcmp(steps[i].op, "errlog") || !strcmp(steps[i].op, "filesize") ||
+                !strcmp(steps[i].op, "pause") || !strcmp(steps[i].op, "silent") ||
+                !strcmp(steps[i].op, "open") || !strcmp(steps[i].op, "exit"))
+                continue;
+            if (!decode(steps[i].arg[a], &b, err, sizeof(err)))
+                dataerror(steps[i].line, "%s", err);
+            else
+                free(b.p);
+        }
+        if ((!strcmp(steps[i].op, "pause") || !strcmp(steps[i].op, "silent")) &&
+            parsesecs(steps[i].arg[0]) < 0)
+            dataerror(steps[i].line, "bad seconds \"%s\"", steps[i].arg[0]);
+    }
+}
+
+int main(int argc, char **argv) {
+    const char *base, *s;
+    int i;
+
+    if (argc != 3) {
+        fprintf(stderr, "usage: %s BUILD_DIR DATAFILE\n", argv[0]);
+        return 2;
+    }
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    signal(SIGPIPE, SIG_IGN);
+    if (getcwd(origdir, sizeof(origdir)) == NULL) {
+        perror("getcwd");
+        return 2;
+    }
+    {
+        static char bd[PATH_MAX];
+
+        if (realpath(argv[1], bd) == NULL) {
+            perror(argv[1]);
+            return 2;
+        }
+        builddir = bd;
+    }
+    datafile = argv[2];
+    if (readdata() < 0)
+        return 2;
+    checktokens();
+    s = getenv("XU_PROTO_SEED");
+    seed = s && *s ? strtoul(s, NULL, 10) : (unsigned long)time(NULL) ^ (unsigned long)getpid();
+    {
+        unsigned long shown = seed;
+        bool anyrecover = false;
+
+        for (i = 0; i < nsessions; ++i)
+            anyrecover |= sessions[i].recover && !sessions[i].skip;
+        if (anyrecover)
+            printf("%s: kill points with seed %lu (XU_PROTO_SEED=%lu repeats them)\n", datafile,
+                   shown, shown);
+    }
+    if (!errors) {
+        for (i = 0; i < nsessions; ++i) {
+            const session *se = &sessions[i];
+            int d;
+
+            if (se->skip)
+                continue;
+            for (d = 0; d < 2; ++d) {
+                if (!se->servers[d])
+                    continue;
+                if (se->recover)
+                    recoverblock(se, d == 1);
+                else
+                    runsession(se, d == 1);
+            }
+        }
+    }
+    base = strrchr(datafile, '/');
+    base = base ? base + 1 : datafile;
+    printf(
+        "%s (WORD_BITS=%d, NPLACES=%d): %d cases: %d passed, %d failed (%d expected [known bugs], %d "
+        "unexpected), %d xpass, %d skipped",
+        base, XU_WORD_BITS, XU_TUMBLER_PLACES, ncases, npass, nxfail + nfail, nxfail, nfail, nxpass,
+        nskip);
+    if (errors)
+        printf(", %d data file error%s", errors, errors == 1 ? "" : "s");
+    printf("\n");
+    if (errors || nfail || nxpass)
+        return 2;
+    return nxfail ? 1 : 0;
+}

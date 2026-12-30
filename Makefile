@@ -50,15 +50,16 @@
 #
 # Targets:
 #   all (default)  build all three programs
-#   check          build, then run the smoke tests and the unit tests
+#   check          build, then run the smoke tests, the unit tests and the
+#                  protocol tests (tests/protocol/)
 #   unit           build and run the data-driven unit tests (tests/unit/)
 #   check-all      check, WORD_BITS=32 check, sanitize and analyze (both
 #                  word sizes, and DEBUG=none CHECK=none) at once (their
 #                  output in turn); KNOWN_BUGS_OK is passed through.
 #                  The tests of each check also run concurrently
 #                  (tests/parallel.sh; XU_JOBS=1 runs them one at a time).
-#   analyze        clang's static analyzer (clang --analyze) over src/ and
-#                  tests/unit/ with this configuration's flags; fails on
+#   analyze        clang's static analyzer (clang --analyze) over src/,
+#                  tests/unit/ and tests/protocol/ with this configuration's flags; fails on
 #                  any finding.  ANALYZER=... names another clang.
 #   sanitize       'make check' with SANITIZE=1 (AddressSanitizer and
 #                  UndefinedBehaviorSanitizer)
@@ -256,6 +257,15 @@ UNIT_PROGS    := $(addprefix $(BUILD_DIR)/,$(addsuffix _test,$(UNIT_GROUPS)))
 UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o \
                  $(if $(COVERAGE),$(UNIT_OBJ_DIR)/covexit.o)
 
+# Protocol tests (tests/protocol/): protocol_test runs the sessions of
+# tests/protocol/data/*.txt against backend and backenddaemon, with the FEBE
+# client febeclient.c.  No engine code is linked.
+PROTO_DIR     := tests/protocol
+PROTO_OBJ_DIR := $(OBJ_DIR)/protocol
+PROTO_PROG    := $(BUILD_DIR)/protocol_test
+PROTO_OBJS    := $(PROTO_OBJ_DIR)/protocol_test.o $(PROTO_OBJ_DIR)/febeclient.o \
+                 $(if $(COVERAGE),$(UNIT_OBJ_DIR)/covexit.o)
+
 # ---------------------------------------------------------------------------
 # Rules
 # ---------------------------------------------------------------------------
@@ -277,11 +287,17 @@ $(BUILD_DIR)/xumain: $(call obj,xumain.c) $(XU_OBJS) $(ENGINE_OBJS)
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
 
-$(OBJ_DIR) $(UNIT_OBJ_DIR):
+$(OBJ_DIR) $(UNIT_OBJ_DIR) $(PROTO_OBJ_DIR):
 	mkdir -p $@
 
 $(BUILD_DIR)/%_test: $(UNIT_OBJ_DIR)/%_test.o $(UNIT_LIB_OBJS) $(FEBE_OBJS) $(ENGINE_OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+$(PROTO_PROG): $(PROTO_OBJS)
+	$(CC) $(LDFLAGS) -o $@ $^
+
+$(PROTO_OBJ_DIR)/%.o: $(PROTO_DIR)/%.c | $(PROTO_OBJ_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
 
 # Keep the driver objects (make would delete them as intermediates).
 .PRECIOUS: $(UNIT_OBJ_DIR)/%.o
@@ -372,8 +388,12 @@ ifeq ($(DBG_TAG),)
 unit: $(UNIT_PROGS)
 	@$(RUN_UNIT); $(VERDICT)
 
-check: EXTRA_JOBS = echo "./tests/smoke.sh $(BUILD_DIR) $(PLACES) || exit 2";
-check: all $(UNIT_PROGS)
+# check: the smoke tests, and the protocol tests (one job per data file).
+check: EXTRA_JOBS = echo "./tests/smoke.sh $(BUILD_DIR) || exit 2"; \
+	for f in $(PROTO_DIR)/data/*.txt; do \
+	    echo "./$(PROTO_PROG) $(BUILD_DIR) '$$f'"; \
+	done;
+check: all $(UNIT_PROGS) $(PROTO_PROG)
 	@$(MAKE) --no-print-directory -s DEBUG=none CHECK=none all
 	@$(CHECK_OPERATIONS); \
 	$(RUN_UNIT); \
@@ -398,7 +418,7 @@ sanitize:
 ANALYZER ?= clang
 analyze:
 	@mkdir -p $(BUILD_DIR)
-	@for f in $(SRC_DIR)/*.c $(UNIT_DIR)/*.c; do \
+	@for f in $(SRC_DIR)/*.c $(UNIT_DIR)/*.c $(PROTO_DIR)/*.c; do \
 	    echo "$(ANALYZER) --analyze -Xanalyzer -analyzer-output=text $(CPPFLAGS) -I$(UNIT_DIR) $(CSTD) -o /dev/null $$f"; \
 	done | sh tests/parallel.sh >$(BUILD_DIR)/analyze.log 2>&1; \
 	n=$$(grep -c ': warning:' $(BUILD_DIR)/analyze.log); \
@@ -499,7 +519,7 @@ ifneq ($(IS_CLANG),yes)
 	$(error make compdb needs clang (-MJ); use CC=clang)
 endif
 	@rm -rf $(COMPDB_DIR) && mkdir -p $(COMPDB_DIR)
-	@for f in $(SRC_DIR)/*.c $(UNIT_DIR)/*.c; do \
+	@for f in $(SRC_DIR)/*.c $(UNIT_DIR)/*.c $(PROTO_DIR)/*.c; do \
 	    case $$f in $(UNIT_DIR)/*) inc=-I$(UNIT_DIR) ;; *) inc= ;; esac; \
 	    $(CC) $(CPPFLAGS) $$inc $(CFLAGS) -fsyntax-only \
 	        -MJ $(COMPDB_DIR)/$$(basename $$f).json $$f || exit 1; \
@@ -527,7 +547,8 @@ CHECK_OPERATIONS = if command -v python3 >/dev/null 2>&1; then \
 CLANG_FORMAT ?= $(if $(shell command -v clang-format 2>/dev/null),clang-format,uvx clang-format)
 
 format:
-	$(CLANG_FORMAT) -i $(SRC_DIR)/*.c $(INC_DIR)/*.h $(UNIT_DIR)/*.c $(UNIT_DIR)/*.h
+	$(CLANG_FORMAT) -i $(SRC_DIR)/*.c $(INC_DIR)/*.h $(UNIT_DIR)/*.c $(UNIT_DIR)/*.h \
+	    $(PROTO_DIR)/*.c $(PROTO_DIR)/*.h
 
 # BUILD_DIR always starts with build/w (above); the case guards against an
 # empty or changed value reaching rm -rf.
@@ -541,4 +562,4 @@ clean:
 distclean: clean
 	rm -rf compile_commands.json .cache
 
--include $(wildcard $(OBJ_DIR)/*.d $(UNIT_OBJ_DIR)/*.d)
+-include $(wildcard $(OBJ_DIR)/*.d $(UNIT_OBJ_DIR)/*.d $(PROTO_OBJ_DIR)/*.d)

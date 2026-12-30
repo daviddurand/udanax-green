@@ -213,7 +213,7 @@ int open_sock(void) /* Open the main socket. */
         perror("listen()");
         exit(1);
     }
-    /* clients may connect from here on (tests/smoke.sh waits for this) */
+    /* clients may connect from here on (the protocol tests wait for this) */
     fprintf(stderr, "listening on port %d\n", portname);
     fflush(stderr);
     return (s);

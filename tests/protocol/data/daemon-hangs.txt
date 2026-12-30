@@ -1,0 +1,49 @@
+# The daemon's hangs (docs/protocol.md section 2; the bed.c and socketbe.c
+# notes in docs/KNOWN_BUGS.md, fixed by TODO 15): each step that a hang
+# stops is an xfail case naming its note, with a short time limit
+# (timeout=1), and passes -- an XPASS -- once the hang is gone.  Format:
+# tests/protocol/README.md.
+
+# A client that sends part of a request: the daemon reads the rest with
+# blocking stdio, and every other client waits.
+session partial-request daemon
+    A open
+    B open
+    A raw 20:0~0.1
+    xfail src/bed.c:165 timeout=1 B req 11~ 11~0.1.1.0.1.0.1~
+end
+
+# A connection that sends no handshake: the daemon, accepting it between
+# rounds, waits for its handshake, and every other client waits.
+session silent-connection daemon
+    A open
+    C connect
+    A req 11~ 11~0.1.1.0.1.0.1~
+    xfail src/socketbe.c:131 timeout=1 A req 11~ 11~0.1.1.0.1.0.2~
+end
+
+# Requests sent together: the first is answered; the second sits in the
+# connection's stdio buffer while select() sees the socket idle.
+session requests-together daemon
+    A open
+    A raw 3:11~3:11~
+    A expect 11~0.1.1.0.1.0.1~
+    xfail src/bed.c:140 timeout=1 A expect 11~0.1.1.0.1.0.2~
+end
+
+# A client that does not read its replies: once its socket's buffers are
+# full (two replies of 8 MiB, more than Linux's or macOS's socket buffers
+# hold) the daemon blocks writing to it, and every other client waits.
+# (The requests are sent apart, so as not to be stranded together.)
+session client-not-reading daemon
+    A open
+    B open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t8388608~\{8388608*r} 0~
+    A send 5~1~v~+.0.1~1~0.1.1~1.8388608~
+    pause 0.3
+    A send 5~1~v~+.0.1~1~0.1.1~1.8388608~
+    pause 0.3
+    xfail src/bed.c:206 timeout=1 B req 11~ 11~0.1.1.0.1.0.2~
+end

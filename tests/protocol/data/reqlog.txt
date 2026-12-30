@@ -1,0 +1,45 @@
+# The request log (docs/storage.md 2.13) through the real programs, with
+# syncs (format: tests/protocol/README.md).  enf.log is a 16-byte header
+# and the records not yet checkpointed.
+
+# Changing requests are logged and synced, not checkpointed: a server
+# killed (SIGKILL) after its replies loses nothing -- the next one replays
+# enf.log, checkpoints and cuts it back to its header.
+session killed-after-replies both
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t11~hello\sworld 0~
+    filesize enf.log >16
+    kill
+    restart
+    A open
+    errlog requests replayed
+    timeout=5 filesize enf.log 16
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.11~ 5~1~t11~hello\sworld
+end
+
+# A server whose clients say nothing for log.checkpoint_idle seconds
+# checkpoints by itself (the backend while its input is silent).
+session idle-checkpoint both log.checkpoint_idle=1
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    filesize enf.log >16
+    timeout=5 filesize enf.log 16
+    kill
+    restart
+    A open
+    A req 11~ 11~0.1.1.0.1.0.2~
+end
+
+# The daemon checkpoints when its last client has gone, before it waits for
+# the next; the backend at QUIT.
+session checkpoint-at-quit both
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    filesize enf.log >16
+    A req 16~ 16~
+    A eof
+    timeout=5 filesize enf.log 16
+end
