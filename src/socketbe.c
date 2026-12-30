@@ -257,16 +257,3 @@ void openlistener(void) /* Open the main socket. */
     fflush(stderr);
     main_socket = s;
 }
-
-void crash(int sig) { /* signal handler */
-    int i;
-
-    (void)sig;
-    /* REVIEW(c17): fprintf, close and exit are not async-signal-safe; this
-       handler should only use _exit() and write(). */
-
-    fprintf(stderr, "CRASH while serving the daemon's clients\n");
-    for (i = 0; i < 32; i++)
-        close(i); /* BOO HISS: too many closes */
-    exit(9);
-}

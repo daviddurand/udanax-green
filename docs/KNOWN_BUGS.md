@@ -24,20 +24,18 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Server robustness / security | 10 |
-| **Total** | **10** |
+| Server robustness / security | 8 |
+| **Total** | **8** |
 
-## Server robustness / security (10)
+## Server robustness / security (8)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
-- `src/bed.c:133` -- the listening socket is not in this select(): a new connection is accepted only between rounds (acceptconnections()), so while the connected clients are idle it waits up to the 2 s timeout before its handshake is answ...
-- `src/bed.c:138` -- readiness is tested on the raw fd, but requests are read through stdio (the connection's task.inp).
-- `src/bed.c:162` -- serve() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
-- `src/bed.c:205` -- the reply is written with blocking stdio (here, and whenever the BUFSIZ buffer fills as dorequest() writes it): a client that stops reading its replies hangs the whole daemon, for every user, once its socket's send bu...
-- `src/bed.c:234` -- this handler calls stdio, close() and exit(), which (apart from close()) are not async-signal-safe; it can corrupt state if the signal arrives in the middle of a malloc.
+- `src/bed.c:245` -- the listening socket is not in this select(): a new connection is accepted only between rounds (acceptconnections()), so while the connected clients are idle it waits up to the 2 s timeout before its handshake is answ...
+- `src/bed.c:250` -- readiness is tested on the raw fd, but requests are read through stdio (the connection's task.inp).
+- `src/bed.c:274` -- serve() reads the whole request with blocking stdio; a client that sends a partial request (or stalls mid-insert) hangs the server for all users.
+- `src/bed.c:311` -- the reply is written with blocking stdio (here, and whenever the BUFSIZ buffer fills as dorequest() writes it): a client that stops reading its replies hangs the whole daemon, for every user, once its socket's send bu...
 - `src/socketbe.c:158` -- blocking read from an unauthenticated new connection inside the single-threaded server: a client that connects and sends no handshake hangs every other user.
 - `src/socketbe.c:230` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the port can act as any accou...
 - `src/socketbe.c:242` -- no SO_REUSEADDR: the daemon closes its connections first (QUIT, a refused login, its exit or a crash), which leaves them in TIME_WAIT on its port for a minute or more, and until then a restarted daemon -- after a cras...
-- `src/socketbe.c:265` -- fprintf, close and exit are not async-signal-safe; this handler should only use _exit() and write().
 - `src/xumain.c:96` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.

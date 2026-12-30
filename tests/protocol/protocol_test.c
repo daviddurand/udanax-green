@@ -146,13 +146,14 @@ typedef struct {
 } opinfo;
 
 static const opinfo ops[] = {
-    {"open", 0, 1, true},   {"connect", 0, 0, true},   {"handshake", 0, 0, true},
-    {"send", 1, 1, true},   {"expect", 1, 1, true},    {"req", 2, 2, true},
-    {"raw", 1, 1, true},    {"read", 1, 1, true},      {"silent", 1, 1, true},
-    {"eof", 0, 0, true},    {"close", 0, 0, true},     {"exit", 0, 1, true},
-    {"pause", 1, 1, false}, {"kill", 0, 0, false},     {"restart", 0, 1, false},
-    {"alive", 0, 0, false}, {"filesize", 2, 2, false}, {"errlog", 1, MAXTOK, false},
-    {"step", 1, 1, false},  {"probe", 1, 1, false},
+    {"open", 0, 1, true},    {"connect", 0, 0, true},   {"handshake", 0, 0, true},
+    {"send", 1, 1, true},    {"expect", 1, 1, true},    {"req", 2, 2, true},
+    {"raw", 1, 1, true},     {"read", 1, 1, true},      {"silent", 1, 1, true},
+    {"eof", 0, 0, true},     {"close", 0, 0, true},     {"exit", 0, 1, true},
+    {"pause", 1, 1, false},  {"kill", 0, 0, false},     {"restart", 0, 1, false},
+    {"alive", 0, 0, false},  {"filesize", 2, 2, false}, {"errlog", 1, MAXTOK, false},
+    {"signal", 1, 1, false}, {"exited", 0, 1, false},   {"suspended", 0, 0, false},
+    {"step", 1, 1, false},   {"probe", 1, 1, false},
 };
 
 static const opinfo *findop(const char *name) {
@@ -620,6 +621,16 @@ static bool startdaemon(run *r, int sameport) {
         if (pid == 0) {
             int i, null = open("/dev/null", O_RDWR);
 
+            /* A session that sends signals gives the daemon a process group
+               of its own: where the test's group is orphaned (in a container,
+               under a service manager) the kernel drops SIGTSTP and the
+               other stop signals sent to a process in an orphaned group. */
+            for (i = 0; i < r->se->count; ++i) {
+                if (!strcmp(steps[r->se->first + i].op, "signal")) {
+                    setpgid(0, 0);
+                    break;
+                }
+            }
             if (null >= 0) {
                 dup2(null, 0);
                 dup2(null, 1);
@@ -847,6 +858,87 @@ static bool runstep(run *r, const step *s) {
         failmsg(r, "the %s is not running", r->daemon ? "daemon" : "backend");
         return false;
     }
+    if (!strcmp(op, "signal")) {
+        static const struct {
+            const char *name;
+            int sig;
+        } sigs[] = {{"INT", SIGINT},   {"TERM", SIGTERM}, {"HUP", SIGHUP},   {"TSTP", SIGTSTP},
+                    {"CONT", SIGCONT}, {"QUIT", SIGQUIT}, {"USR1", SIGUSR1}, {"USR2", SIGUSR2},
+                    {"PIPE", SIGPIPE}, {"STOP", SIGSTOP}, {"KILL", SIGKILL}};
+        const char *name = s->arg[0];
+        pid_t pid = r->daemon ? r->dpid : r->conn[0].pid;
+        size_t i;
+
+        if (!strncmp(name, "SIG", 3))
+            name += 3;
+        for (i = 0; i < sizeof(sigs) / sizeof(sigs[0]) && strcmp(sigs[i].name, name); ++i)
+            ;
+        if (i == sizeof(sigs) / sizeof(sigs[0])) {
+            failmsg(r, "signal: unknown signal %s", s->arg[0]);
+            return false;
+        }
+        if (pid <= 0 || kill(pid, sigs[i].sig) < 0) {
+            failmsg(r, "signal: the %s is not running", r->daemon ? "daemon" : "backend");
+            return false;
+        }
+        return true;
+    }
+    if (!strcmp(op, "exited")) {
+        /* the daemon ends by itself (not killed by a signal) with STATUS;
+           its clients' connections are dropped, and "restart" starts it
+           again */
+        int want = s->nargs ? atoi(s->arg[0]) : 0, st;
+
+        if (!r->daemon) {
+            failmsg(r, "exited: only for the daemon (use exit for a backend)");
+            return false;
+        }
+        if (r->dpid <= 0) {
+            failmsg(r, "the daemon is not running");
+            return false;
+        }
+        st = waitfor(r->dpid, r->tmo);
+        if (st < 0) {
+            failmsg(r, "the daemon did not exit");
+            return false;
+        }
+        r->dpid = -1;
+        closeall(r);
+        if (!WIFEXITED(st) || WEXITSTATUS(st) != want) {
+            failmsg(r, "the daemon %s %d",
+                    WIFEXITED(st) ? "exited with status" : "was killed by signal",
+                    WIFEXITED(st) ? WEXITSTATUS(st) : WTERMSIG(st));
+            return false;
+        }
+        return true;
+    }
+    if (!strcmp(op, "suspended")) {
+        /* the daemon is stopped (SIGTSTP), polled up to the time limit */
+        int waited = 0;
+
+        if (!r->daemon || r->dpid <= 0) {
+            failmsg(r, "suspended: no daemon is running");
+            return false;
+        }
+        for (;;) {
+            int st;
+            pid_t w = waitpid(r->dpid, &st, WNOHANG | WUNTRACED);
+
+            if (w == r->dpid && WIFSTOPPED(st))
+                return true;
+            if (w == r->dpid || w < 0) {
+                failmsg(r, "the daemon ended instead of stopping");
+                r->dpid = -1;
+                return false;
+            }
+            if (waited >= r->tmo)
+                break;
+            sleepms(10);
+            waited += 10;
+        }
+        failmsg(r, "the daemon is not stopped");
+        return false;
+    }
     if (!strcmp(op, "filesize")) {
         /* polled until it holds, for up to the step's time limit: the
            servers checkpoint (and so cut enf.log back) in their own time */
@@ -860,12 +952,18 @@ static bool runstep(run *r, const step *s) {
     }
     if (!strcmp(op, "errlog")) {
         char text[512] = "";
-        int i;
+        int i, waited = 0;
 
         for (i = 0; i < s->nargs; ++i) {
             if (i)
                 strncat(text, " ", sizeof(text) - strlen(text) - 1);
             strncat(text, s->arg[i], sizeof(text) - strlen(text) - 1);
+        }
+        /* polled, as filesize is: a signal is acted on in the daemon's
+           own time */
+        while (!fileholds("backenderror", text) && waited < r->tmo) {
+            sleepms(10);
+            waited += 10;
         }
         if (fileholds("backenderror", text))
             return true;
@@ -1383,6 +1481,7 @@ static void checktokens(void) {
 
             if (!strcmp(steps[i].op, "errlog") || !strcmp(steps[i].op, "filesize") ||
                 !strcmp(steps[i].op, "pause") || !strcmp(steps[i].op, "silent") ||
+                !strcmp(steps[i].op, "signal") || !strcmp(steps[i].op, "exited") ||
                 !strcmp(steps[i].op, "open") || !strcmp(steps[i].op, "exit"))
                 continue;
             if (!decode(steps[i].arg[a], &b, err, sizeof(err)))

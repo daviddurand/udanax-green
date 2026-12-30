@@ -43,9 +43,5 @@ void acceptconnections(bool block, int wakefd);
 typeconnection *fdconnection(int fd);
 void dropleaving(void);
 void dropallconnections(void);
-void crash(int sig);
-
-/* bed.c */
-void flagquitting(int sig);
 
 #endif /* XU_CONNECTION_H */

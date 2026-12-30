@@ -22,6 +22,7 @@
 #include "connection.h"
 #include "reqlog.h"
 #include <errno.h>
+#include <string.h>
 #include <setjmp.h> /* an easy way to deal with unexpected EOF on frontend input */
 
 static jmp_buf frontendeof;
@@ -31,8 +32,19 @@ bool isxumain = FALSE;
 static char outputbuffer[BUFSIZ];
 static char inputbuffer[BUFSIZ];
 static struct timeval timeout;
-static bool quitafteruser = FALSE;
-static bool mightbeblocked = FALSE;
+
+/*
+ * Signals.  A handler only records the signal and writes a byte to the
+ * signal pipe, whose read end is in every select() the loop waits in, so
+ * the loop wakes and acts on it between requests (handlesignals()):
+ * SIGINT and SIGTERM stop the daemon cleanly, SIGHUP checkpoints, SIGTSTP
+ * checkpoints and then suspends it.  The handlers are installed with
+ * SA_RESTART, so a signal does not interrupt the reading of a request.
+ */
+static volatile sig_atomic_t stopsignal = 0; /* SIGINT or SIGTERM, or 0 */
+static volatile sig_atomic_t hupsignal = 0;
+static volatile sig_atomic_t tstpsignal = 0;
+static int signalpipe[2] = {-1, -1}; /* read end, write end; both non-blocking */
 
 static void usage(const char *progname) {
     fprintf(stderr,
@@ -47,6 +59,103 @@ static void usage(const char *progname) {
 }
 
 static void serve(typeconnection *c);
+
+/* Fixed (TODO 52): the handlers did the work themselves.  SIGINT's called
+   stdio, closediskfile() and exit() (not async-signal-safe: a signal in the
+   middle of a malloc or a write to enf.enf could corrupt state), at once
+   if the daemon was waiting, else after the request in progress; SIGHUP's,
+   crash(), called fprintf(), closed descriptors 0 to 31 and exit(9),
+   without a checkpoint; SIGTERM killed the daemon outright.  This only
+   records the signal and wakes the loop (async-signal-safe: write() and
+   sig_atomic_t stores, errno saved). */
+static void onsignal(int sig) {
+    int savederrno = errno;
+    ssize_t n;
+
+    if (sig == SIGHUP)
+        hupsignal = 1;
+    else if (sig == SIGTSTP)
+        tstpsignal = 1;
+    else
+        stopsignal = sig;
+    n = write(signalpipe[1], "", 1); /* if the pipe is full, a wake is pending */
+    (void)n;
+    errno = savederrno;
+}
+
+static void catchsignal(int sig) {
+    struct sigaction sa;
+
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = onsignal;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESTART;
+    if (sigaction(sig, &sa, NULL) < 0) {
+        perror("sigaction");
+        exit(1);
+    }
+}
+
+static void setnonblocking(int fd) {
+    int fl;
+
+    if ((fl = fcntl(fd, F_GETFL)) < 0 || fcntl(fd, F_SETFL, fl | O_NONBLOCK) < 0) {
+        perror("fcntl(O_NONBLOCK)");
+        exit(1);
+    }
+}
+
+static void opensignalpipe(void) {
+    if (pipe(signalpipe) < 0) {
+        perror("pipe");
+        exit(1);
+    }
+    if (signalpipe[0] >= FD_SETSIZE) {
+        fprintf(stderr, "signal pipe descriptor %d too large for select()\n", signalpipe[0]);
+        exit(1);
+    }
+    setnonblocking(signalpipe[0]);
+    setnonblocking(signalpipe[1]);
+}
+
+/*
+ * Act on the signals received, between requests: nothing is half done, and
+ * every request answered has been logged (reqlog.c), so a checkpoint here
+ * leaves enf.enf complete.
+ */
+static void handlesignals(void) {
+    char buf[64];
+    int sig;
+
+    while (read(signalpipe[0], buf, sizeof(buf)) > 0)
+        ; /* drained first: a signal from here on wakes the next select() */
+    if ((sig = stopsignal) != 0) {
+        fprintf(stderr, "signal %d: checkpointing and stopping\n", sig);
+        reqlogcheckpointnow();
+        dropallconnections(); /* their clients see the end of the stream */
+        closediskfile();
+        fprintf(stderr, "stopped\n");
+        exit(0);
+    }
+    if (hupsignal) {
+        hupsignal = 0;
+        fprintf(stderr, "SIGHUP: checkpointing\n");
+        reqlogcheckpointnow();
+    }
+    if (tstpsignal) {
+        tstpsignal = 0;
+        fprintf(stderr, "SIGTSTP: checkpointing and suspending\n");
+        reqlogcheckpointnow();
+        signal(SIGTSTP, SIG_DFL);
+        /* Stops here until SIGCONT -- unless the daemon's process group is
+           orphaned (no job-control shell over it: a container, a service
+           manager), where the kernel discards it (Linux does), and the
+           daemon carries on, checkpointed. */
+        raise(SIGTSTP);
+        catchsignal(SIGTSTP);
+        fprintf(stderr, "continued\n");
+    }
+}
 
 int main(int argc, char *argv[]) {
     fd_set inputfds2;
@@ -87,11 +196,14 @@ int main(int argc, char *argv[]) {
     /* Fixed: SIGPIPE -> crash() exited the whole daemon, so any one client
        disconnecting while the backend was writing to it killed every session
        without saving the enfilades.  SIGPIPE is now ignored: the failed write
-       shows up as an output error (EPIPE) and xanadu() drops that client. */
+       shows up as an output error (EPIPE) and serve() drops that client. */
     signal(SIGPIPE, SIG_IGN);
-    signal(SIGHUP, crash);
     signal(SIGXCPU, SIG_IGN);
-    signal(SIGINT, flagquitting);
+    opensignalpipe();
+    catchsignal(SIGINT);
+    catchsignal(SIGTERM);
+    catchsignal(SIGHUP);
+    catchsignal(SIGTSTP);
     timeout.tv_sec = 2; /* wait 2 seconds on a select,
      then look for a new user*/
 
@@ -114,17 +226,17 @@ int main(int argc, char *argv[]) {
     openlistener();
 
     for (;;) {
+        handlesignals();
         if (nconnections < 1) {
             /* No client: checkpoint the logged requests (reqlog.c) before
-               waiting for one. */
+               waiting for one (or a signal). */
             reqlogcheckpointnow();
-            mightbeblocked = TRUE;
-            acceptconnections(TRUE, -1); /* wait for fe to talk to */
-            mightbeblocked = FALSE;
+            acceptconnections(TRUE, signalpipe[0]);
             continue;
         }
         /* Fixed: an INT was used as an fd_set bitmask; see socketbe.c. */
         inputfds2 = inputfds;
+        FD_SET(signalpipe[0], &inputfds2);
         /* Fixed: 'timeout' was set once, but Linux select() overwrites it with
            the time remaining, so after the first timeout the loop busy-spun. */
         timeout.tv_sec = 2;
@@ -140,7 +252,7 @@ int main(int argc, char *argv[]) {
            pipelines several requests, they all land in the FILE buffer,
            select() reports the fd idle, and the remaining requests stall
            until more bytes arrive. */
-        if (select(nfds + 1, &inputfds2, 0, 0, &timeout) < 0) {
+        if (select(max(nfds, signalpipe[0]) + 1, &inputfds2, 0, 0, &timeout) < 0) {
             if (errno == EINTR) {
                 continue;
             }
@@ -163,20 +275,14 @@ int main(int argc, char *argv[]) {
                        blocking stdio; a client that sends a partial request
                        (or stalls mid-insert) hangs the server for all users. */
                     serve(c);
-                    if (quitafteruser) {
-                        reqlogcheckpointnow();
-                        closediskfile();
-                        exit(0);
-                    }
                     ntaskorcommand++;
+                    handlesignals();
                 }
             }
         }
 
         dropleaving();
-        mightbeblocked = TRUE;
         acceptconnections(FALSE, -1);
-        mightbeblocked = FALSE;
     }
 }
 
@@ -227,24 +333,6 @@ static void serve(typeconnection *c) {
         frontendeofjmp = NULL;
     }
     tfree(taskptr);
-}
-
-void flagquitting(int sig) { /* SIGINT handler */
-    (void)sig;
-    /* REVIEW(c17): this handler calls stdio, close() and exit(), which
-       (apart from close()) are not async-signal-safe; it can corrupt state
-       if the signal arrives in the middle of a malloc.  (It no longer
-       writes the enfilades: every change is checkpointed at the end of its
-       request.) */
-    signal(SIGINT, SIG_IGN); /* Don't die too early */
-    if (mightbeblocked) {
-        /* No checkpoint here, in a signal handler: the next start replays
-           the log. */
-        closediskfile();
-        exit(0);
-    }
-    else
-        quitafteruser = TRUE; /* Flag to stop backend after current request */
 }
 
 bool establishprotocol(FILE *inp, FILE *outp) {

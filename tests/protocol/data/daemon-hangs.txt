@@ -10,7 +10,7 @@ session partial-request daemon
     A open
     B open
     A raw 20:0~0.1
-    xfail src/bed.c:162 timeout=1 B req 11~ 11~0.1.1.0.1.0.1~
+    xfail src/bed.c:274 timeout=1 B req 11~ 11~0.1.1.0.1.0.1~
 end
 
 # A connection that sends no handshake: the daemon, accepting it between
@@ -28,7 +28,7 @@ session requests-together daemon
     A open
     A raw 3:11~3:11~
     A expect 11~0.1.1.0.1.0.1~
-    xfail src/bed.c:138 timeout=1 A expect 11~0.1.1.0.1.0.2~
+    xfail src/bed.c:250 timeout=1 A expect 11~0.1.1.0.1.0.2~
 end
 
 # A client that does not read its replies: once its socket's buffers are
@@ -45,7 +45,7 @@ session client-not-reading daemon
     pause 0.3
     A send 5~1~v~+.0.1~1~0.1.1~1.8388608~
     pause 0.3
-    xfail src/bed.c:205 timeout=1 B req 11~ 11~0.1.1.0.1.0.2~
+    xfail src/bed.c:311 timeout=1 B req 11~ 11~0.1.1.0.1.0.2~
 end
 
 # A new connection is accepted only between rounds: while the connected
@@ -53,5 +53,5 @@ end
 # handshake is answered.
 session accept-between-rounds daemon
     A open
-    xfail src/bed.c:133 timeout=1 B open
+    xfail src/bed.c:245 timeout=1 B open
 end
