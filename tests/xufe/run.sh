@@ -3,9 +3,10 @@
 # backend and backenddaemon and compare what xufe prints with FILE.out.
 #
 # The script's "# servers: backend|daemon|both" line (default both) says
-# which.  Each run is in a fresh temporary directory holding a copy of
-# tests/xufe/files/ (for uploads); the daemon listens on a free port and
-# xufe logs in as 1.1.0.1, so the sessions are the same.  xufe's opening
+# which; a "# options: ..." line gives xufe options (e.g. -r).  Each run
+# is in a fresh temporary directory holding a copy of tests/xufe/files/
+# (for uploads); the daemon listens on a free port and xufe logs in as
+# 1.1.0.1, so the sessions are the same.  xufe's opening
 # lines (up to "xufe: help lists the requests", which differ by server)
 # are not compared.  Exit status 0 if every run matched, 2 if not.
 build=$1
@@ -15,6 +16,7 @@ build=$(cd "$build" && pwd)
 out=${in%.in}.out
 name=$(basename "$in")
 servers=$(sed -n 's/^# servers: *//p' "$in")
+options=$(sed -n 's/^# options: *//p' "$in")
 [ -n "$servers" ] || servers=both
 [ "$servers" = both ] && servers="backend daemon"
 status=0
@@ -34,7 +36,7 @@ for server in $servers; do
     cp "$here"/files/* "$dir"/ 2>/dev/null
     cd "$dir" || exit 2
     if [ "$server" = backend ]; then
-        "$build/xufe" <"$here/$name" >got 2>&1
+        "$build/xufe" $options <"$here/$name" >got 2>&1
         st=$?
     else
         tries=0
@@ -54,7 +56,7 @@ for server in $servers; do
                 exit 2
             fi
         done
-        "$build/xufe" -p "$port" -a 1.1.0.1 <"$here/$name" >got 2>&1
+        "$build/xufe" $options -p "$port" -a 1.1.0.1 <"$here/$name" >got 2>&1
         st=$?
         kill $pid
         wait $pid

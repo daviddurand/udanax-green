@@ -18,6 +18,7 @@
 #include <limits.h>
 #include <stdarg.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,7 +35,7 @@
 #define MAXDIGITS 64       /* digits of a tumbler xufe handles (NPLACES is at most 32) */
 #define MAXTOKENS 64       /* tokens of a line or a {group} */
 #define SHOWFRAME 200      /* bytes of a framed request or reply shown */
-#define SHOWTEXT 4096      /* bytes of a text shown */
+#define SHOWTEXT 4096      /* bytes of a failure message shown (texts are shown whole) */
 #define BODYCHUNK 65536    /* bytes of an upload's body sent at a time */
 #define HANDSHAKE_MS 10000 /* the time limit of the handshake */
 
@@ -44,6 +45,7 @@ static febeconn conn;
 static int timeout_ms = 60000; /* -t: the time limit of each reply */
 static bool interactive;       /* the input is a terminal (readline) */
 static bool showframes = true; /* frames on|off, -q */
+static bool rawbytes;          /* -r: show bytes with no escapes at all */
 
 /* A tumbler as a list of digits, trailing zeros dropped (0 has none). */
 typedef struct {
@@ -684,24 +686,32 @@ static char *readinput(const char *prompt) {
 
 /* ----------------------------------------------------------- showing */
 
-/* N bytes of P, escaped (\n \t \\ \xHH; \" too if QUOTED), at most MAX of
-   them, then "..." and the count if there are more. */
+/* N bytes of P, at most MAX of them, then "..." and the count if there
+   are more.  Content is taken to be UTF-8 or another 8-bit encoding:
+   bytes 128-255 and whitespace are written as they are, so the terminal
+   shows the text.  The other control bytes are escaped (\xHH), so that
+   content cannot drive the terminal, and \\ (\" too if QUOTED); with -r
+   (rawbytes) nothing is escaped.  A cut does not split a UTF-8
+   sequence. */
 static void showbytes(FILE *f, const char *p, size_t n, size_t max, bool quoted) {
-    size_t i;
+    size_t i, stop = n < max ? n : max, back = 0;
 
-    for (i = 0; i < n && i < max; ++i) {
+    /* Back up over at most 3 continuation bytes (a sequence is at most 4
+       bytes); anything longer is not UTF-8 and is cut where it falls. */
+    while (stop < n && back < 3 && stop > back && ((unsigned char)p[stop - back] & 0xc0) == 0x80)
+        ++back;
+    if (stop < n && ((unsigned char)p[stop - back] & 0xc0) == 0xc0)
+        stop -= back;
+    for (i = 0; i < stop; ++i) {
         unsigned char c = (unsigned char)p[i];
 
-        if (c == '\n')
-            fputs("\\n", f);
-        else if (c == '\t')
-            fputs("\\t", f);
-        else if (c == '\\' || (quoted && c == '"'))
-            fprintf(f, "\\%c", c);
-        else if (c < 0x20 || c >= 0x7f)
-            fprintf(f, "\\x%02x", c);
-        else
+        if (rawbytes || isspace(c) ||
+            (c >= 0x20 && c != 0x7f && c != '\\' && !(quoted && c == '"')))
             fputc(c, f);
+        else if (c == '\\' || c == '"')
+            fprintf(f, "\\%c", c);
+        else
+            fprintf(f, "\\x%02x", c);
     }
     if (n > max)
         fprintf(f, "... (%zu bytes)", n);
@@ -798,7 +808,7 @@ static bool rditemset(cursor *c, const char *label) {
             if (!rdnumber(c, &len) || len > c->end - c->p)
                 return false;
             printf("text \"");
-            showbytes(stdout, c->p, (size_t)len, SHOWTEXT, true);
+            showbytes(stdout, c->p, (size_t)len, SIZE_MAX, true);
             printf("\"\n");
             c->p += len;
         }
@@ -1476,11 +1486,12 @@ static void command(char *line) {
 
 static void usage(void) {
     fprintf(stderr,
-            "usage: xufe [-q] [-t SECONDS] [-b BACKEND] [-- BACKEND-OPTIONS...]\n"
-            "       xufe [-q] [-t SECONDS] -p PORT [-h HOST] [-a ACCOUNT]\n"
+            "usage: xufe [-q] [-r] [-t SECONDS] [-b BACKEND] [-- BACKEND-OPTIONS...]\n"
+            "       xufe [-q] [-r] [-t SECONDS] -p PORT [-h HOST] [-a ACCOUNT]\n"
             "  Starts BACKEND (default: the backend beside xufe) in the current directory,\n"
             "  or connects to backenddaemon on HOST (numeric, default 127.0.0.1) PORT and\n"
             "  logs in as ACCOUNT (default 1.1.0.1).  -q: do not show the framed bytes;\n"
+            "  -r: show the bytes of texts and frames with no escapes at all;\n"
             "  -t: the time limit of each reply (60).  Type help for the requests.\n");
     exit(2);
 }
@@ -1490,10 +1501,13 @@ int main(int argc, char **argv) {
     char *defaultbackend = NULL;
     int port = 0, opt, r;
 
-    while ((opt = getopt(argc, argv, "qt:b:p:h:a:")) != -1) {
+    while ((opt = getopt(argc, argv, "qrt:b:p:h:a:")) != -1) {
         switch (opt) {
             case 'q':
                 showframes = false;
+                break;
+            case 'r':
+                rawbytes = true;
                 break;
             case 't':
                 timeout_ms = atoi(optarg) * 1000;

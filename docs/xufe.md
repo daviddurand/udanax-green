@@ -19,16 +19,17 @@ system; on Debian it is `libedit-dev`).
 
 ## Running it
 
-    xufe [-q] [-t SECONDS] [-b BACKEND] [-- BACKEND-OPTIONS...]
-    xufe [-q] [-t SECONDS] -p PORT [-h HOST] [-a ACCOUNT]
+    xufe [-q] [-r] [-t SECONDS] [-b BACKEND] [-- BACKEND-OPTIONS...]
+    xufe [-q] [-r] [-t SECONDS] -p PORT [-h HOST] [-a ACCOUNT]
 
 The first form starts BACKEND (by default the `backend` in xufe's own
 directory, `build/.../backend`) on pipes, in the current directory, which
 holds the store (`enf.enf`, made there if absent): the options after `--`
 are BACKEND's (`-- -o import.directory=/tmp/in`).  The second connects to
 `backenddaemon` on HOST (numeric IPv4, default 127.0.0.1) and PORT and
-logs in as ACCOUNT (default 1.1.0.1).  `-q` hides the framed bytes; `-t`
-is the time limit of each reply (60 seconds).  The end of the input
+logs in as ACCOUNT (default 1.1.0.1).  `-q` hides the framed bytes;
+`-r` shows texts and frames with no escapes at all; `-t` is the time
+limit of each reply (60 seconds).  The end of the input
 (Ctrl-D) closes the connection (the backend checkpoints and exits); QUIT
 does too, after its reply.
 
@@ -122,8 +123,12 @@ failure replies are shown as they come (`failed (CODE): MESSAGE`).
 Replies are decoded by the request's reply shapes: addresses, numbers,
 spans (`1.1+0.11`), span sets (`{1.1+0.11 2.1+0.3}`), lists of items
 (texts, V-specs, I-spans, addresses) and span pairs.  Text is shown
-quoted, with the bytes that are not printable ASCII escaped, and cut
-after 4096 bytes; a framed request or reply is cut after 200.
+quoted, whole, and taken to be UTF-8 (or another 8-bit encoding): bytes
+128-255 and whitespace (newlines, tabs, ...) are written as they are;
+the other control bytes are escaped (`\xHH`) so that content cannot
+drive the terminal, as are `\\` and `\"`; with `-r` nothing is escaped.
+A framed request or reply is cut after 200 bytes, a failure message
+after 4096, never in the middle of a UTF-8 sequence.
 
 ## Scripts
 
@@ -134,4 +139,5 @@ prompt, so a script's output reads as the session:
 
 The tests in `tests/xufe/` are such scripts (`NAME.in`) with the output
 expected (`NAME.out`); `make check` runs each against `backend` and
-`backenddaemon` (`tests/xufe/run.sh`).
+`backenddaemon` (`tests/xufe/run.sh`), or the servers a script's
+`# servers:` line names, with the options its `# options:` line gives.

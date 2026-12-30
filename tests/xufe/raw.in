@@ -1,0 +1,9 @@
+# xufe -r: texts and frames shown with no escapes at all (docs/xufe.md);
+# run by tests/xufe/run.sh.
+# servers: backend
+# options: -r
+new
+open $ write
+ins $ 1.1 "tab\tnewline\nbell\x07 soh\x01 backslash\\ quote\" caf\xc3\xa9"
+rv $:1.1+0.50
+quit

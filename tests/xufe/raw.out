@@ -1,0 +1,28 @@
+1.1.0.1> # xufe -r: texts and frames shown with no escapes at all (docs/xufe.md);
+1.1.0.1> # run by tests/xufe/run.sh.
+1.1.0.1> # servers: backend
+1.1.0.1> # options: -r
+1.1.0.1> new
+  > 3:11~
+  < 17:11~0.1.1.0.1.0.1~
+  1.1.0.1.0.1
+1.1.0.1> open $ write
+  > 21:35~0.1.1.0.1.0.1~2~1~
+  < 17:35~0.1.1.0.1.0.1~
+  1.1.0.1.0.1
+1.1.0.1> ins $ 1.1 "tab\tnewline\nbell\x07 soh\x01 backslash\\ quote\" caf\xc3\xa9"
+  > 74:0~0.1.1.0.1.0.1~0.1.1~1~t46~tab	newline
+bell soh backslash\ quote" café
+  < 2:0~
+  ok
+1.1.0.1> rv $:1.1+0.50
+  > 33:5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.50~
+  < 54:5~1~t46~tab	newline
+bell soh backslash\ quote" café
+  1 item
+    text "tab	newline
+bell soh backslash\ quote" café"
+1.1.0.1> quit
+  > 3:16~
+  < 3:16~
+  ok
