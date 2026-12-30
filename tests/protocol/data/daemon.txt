@@ -135,7 +135,7 @@ session restart-same-port daemon
     A open
     A req 11~ 11~0.1.1.0.1.0.1~
     kill
-    xfail src/socketbe.c:404 restart sameport
+    restart sameport
     A open
     A req 11~ 11~0.1.1.0.1.0.2~
 end

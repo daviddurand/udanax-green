@@ -401,11 +401,17 @@ void openlistener(void) /* Open the main socket. */
 
     fprintf(stderr, "calling bind s = %d \n", s);
 
-    /* REVIEW(c17): no SO_REUSEADDR: the daemon closes its connections
-       first (QUIT, a refused login, its exit or a crash), which leaves them
-       in TIME_WAIT on its port for a minute or more, and until then a
-       restarted daemon -- after a crash, or a clean stop -- cannot bind
-       the port and exits ("Address already in use"). */
+    /* Fixed (TODO 63): no SO_REUSEADDR: the daemon closes its
+       connections first (QUIT, a refused login, its exit or a crash), which
+       leaves them in TIME_WAIT on its port for a minute or more, and until
+       then a restarted daemon -- after a crash, or a clean stop -- could not
+       bind the port and exited ("Address already in use").  (It does not
+       let two daemons listen on one port: the second's bind() still
+       fails.) */
+    if (setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int)) < 0) {
+        perror("setsockopt(SO_REUSEADDR)");
+        exit(1);
+    }
     if (bind(s, (const struct sockaddr *)&sockaddr, sizeof(sockaddr)) < 0) {
         perror("bind()");
         exit(1);

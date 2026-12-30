@@ -24,13 +24,12 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Server robustness / security | 3 |
-| **Total** | **3** |
+| Server robustness / security | 2 |
+| **Total** | **2** |
 
-## Server robustness / security (3)
+## Server robustness / security (2)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
 - `src/socketbe.c:393` -- the daemon listens on every interface (INADDR_ANY) and has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the port can act as any accou...
-- `src/socketbe.c:404` -- no SO_REUSEADDR: the daemon closes its connections first (QUIT, a refused login, its exit or a crash), which leaves them in TIME_WAIT on its port for a minute or more, and until then a restarted daemon -- after a cras...
 - `src/xumain.c:96` -- 'file' is never initialized (the sprintf that named it was commented out), so garbage is appended to the shell command, then fopen()ed and unlink()ed below.
