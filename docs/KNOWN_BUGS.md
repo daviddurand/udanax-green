@@ -24,15 +24,8 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 1 |
 | Server robustness / security | 2 |
-| **Total** | **3** |
-
-## Logic errors (1)
-
-Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
-
-- `src/reqlog.c:247` -- the idle time is measured in whole seconds (time()): a request logged at x.99 s counts as a whole second idle at x+1.0, so log.checkpoint_idle checkpoints up to a second early (and the wait returned can be a second to...
+| **Total** | **2** |
 
 ## Server robustness / security (2)
 

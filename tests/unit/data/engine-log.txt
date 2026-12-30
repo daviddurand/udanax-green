@@ -177,6 +177,23 @@ scenario log-trigger-record-max
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.9~|5~1~v~0.1.1.0.1.0.1~1~0.1.103~1.7~ 5~1~t9~shortLLLL5~1~t7~LLLtail
 end
 
+# log.checkpoint_idle=1 counts from the request, not from the second it was
+# logged in: no idle time keeps the record in the log; a second checkpoints
+# it.  (Counted in whole seconds of time(), a request logged late in a second
+# was checkpointed as soon as the next began: at once, now and then.)
+scenario log-trigger-idle-from-the-request
+    set log.checkpoint_requests=100
+    set log.checkpoint_idle=1
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    idle 0
+    logged 1
+    checkpoints 0
+    idle 1
+    logged 0
+    checkpoints 1
+end
+
 # log.checkpoint_idle=5: idle for less than that (the seconds add up: 2 and 2) keeps the records
 # in the log, idle for 5 in all checkpoints them (nothing then to checkpoint again).
 scenario log-trigger-idle
