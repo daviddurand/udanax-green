@@ -143,7 +143,8 @@ caption: Widths only.  Every node knows how many positions it covers; no node kn
 !positions
 !nodsp
 node
-  "hello "
+  node
+    "hello "
   node
     "big "
     "world"
@@ -154,7 +155,8 @@ root.  Positions are counted from 0.  To find position 11, look at the
 root's children from left to right,
 subtracting the width of each child you pass:
 
-1. at the root, 11 >= 6, so it is not in "hello "; pass it: 11 - 6 = 5,
+1. at the root, 11 >= 6, so it is not in the first child (wid 6, the
+   node holding "hello "); pass it: 11 - 6 = 5,
    counted from the start of the second child;
 2. in the second child, 5 >= 4: pass "big ": 5 - 4 = 1;
 3. 1 < 5: it is position 1 of "world": the "o".
@@ -175,7 +177,8 @@ caption: After inserting "ger" at position 9.  The run "big " is split; the new 
 !positions
 !nodsp
 node hl
-  "hello "
+  node
+    "hello "
   node hl
     "big" hl
     "ger" hl
@@ -199,7 +202,8 @@ enfilade makes it explicit.  Each node records a **displacement**
 caption: The same tree with displacements on the edges.  A leaf's position is the root's position plus the dsps on the path to it: "world" starts at 0 + 6 + 4 = 10.  The root's dsp, on the arrow coming into it, is its absolute position.
 !positions
 node
-  "hello "
+  node
+    "hello "
   node
     "big "
     "world"
@@ -228,7 +232,8 @@ right, leaving a gap at positions 6 to 8:
 caption: The subtree holding "big world" moved right by 3: one dsp changed (green), from +6 to +9, and nothing below it.  The root's wid grew to cover it.
 !positions
 node hl
-  "hello "
+  node
+    "hello "
   node dsp=9 hl
     "big "
     "world"
@@ -274,8 +279,9 @@ hello world".  In terms of moves:
 - "world" stays where it is.
 
 A move is made by adding the offset to the dsp of the highest node that
-lies wholly inside the block: the leaf "hello " gets 0 + 4 = 4.  For "big
-" that node is the leaf itself, because its parent also holds "world",
+lies wholly inside the block.  For "hello " that is the root's first
+child, which holds nothing else: its dsp becomes 0 + 4 = 4.  For "big "
+that node is the leaf itself, because its parent also holds "world",
 which does not move.  So the leaf "big " gets 0 - 6 = -6: it now starts
 six positions *before* its parent.
 
@@ -284,7 +290,8 @@ caption: Just after the moves.  "hello " has moved right by 4; "big " has moved 
 !positions
 !raw
 node
-  "hello " dsp=4 hl
+  node dsp=4 hl
+    "hello " hl
   node dsp=6 wid=9
     "big " dsp=-6 hl
     "world" dsp=4
@@ -320,7 +327,8 @@ its children: 10 + 5 = 15.
 caption: After normalizing.  The parent of "big " now starts where "big " does, at 0, and covers 0 to 14; its old dsp of +6 became 0.
 !positions
 node
-  "hello " dsp=4 hl
+  node dsp=4 hl
+    "hello " hl
   node dsp=0 hl
     "big " hl
     "world" dsp=10 hl
@@ -347,7 +355,8 @@ and normalization removes it.
 
 Look at the extents in the last figure.  The root's second child covers
 positions 0 to 14, but positions 4 to 9 are not its content: they belong
-to "hello ", its sibling, which sits in a hole in the middle of it.  The
+to the subtree holding "hello ", its sibling, which sits in a hole in the
+middle of it.  The
 two siblings' extents overlap.
 
 The tree is still correct, and still normalized, but a search is less
@@ -367,3 +376,259 @@ the next section shows the cutting.  With cutting, the offsets of moves
 are still negative whenever something moves left, and a child still
 briefly starts before its parent whenever an insertion puts new content
 in front of a node's start; normalization takes care of both, as here.
+
+## 5. The operations, drawn
+
+This section goes through the edits on a small example.  Real nodes hold
+dozens or hundreds of children (as many as fit in a disk block); here a
+node may hold at most **two**, so that a single edit shows every step.
+As in a B-tree, all the leaves are at the same depth.  The names on the
+upper nodes (R, A, B, ...) are only there to refer to them in the text.
+
+### Inserting
+
+Start from "hello big world" and insert "ger" at position 9, as in
+section 2.  Going down the path to position 9, the run "big " is split
+in two, "big" and " ", and the new leaf "ger" goes between them.  At each
+level of the path, the children that lie wholly after the insertion
+point move right by 3 -- here " " and "world", inside B -- and the wids
+on the path grow by 3.
+
+```tree
+caption: After the insertion.  B now has four children, two more than it may hold.  Changed nodes are green.
+!positions
+node name=R hl
+  node name=A
+    "hello "
+  node name=B hl
+    "big" hl
+    "ger" hl
+    " " dsp=6 hl
+    "world" hl
+```
+
+**Splitting.**  B has too many children, so it is split in two: its
+right half moves to a new node C, which becomes B's right sibling.  C
+needs a dsp relative to R: it starts where its first child, " ", started,
+which was 6 inside B, so 6 + 6 = 12.  The children that moved must now
+be expressed relative to C instead of B, by *subtracting* C's start
+within B: " " was at 6 and is now at 6 - 6 = 0; "world" was at 7 and is
+now at 1.  Nothing below them changes.
+
+```tree
+caption: B split in two.  C's dsp is B's plus where C starts inside B; the children that moved are re-expressed relative to C.  Now R has three children.
+!positions
+node name=R
+  node name=A
+    "hello "
+  node name=B hl
+    "big"
+    "ger"
+  node name=C hl
+    " "
+    "world"
+```
+
+**Growing a new root.**  Now R has too many children.  A node is split
+by giving part of its children to a new sibling, but the root has no
+siblings: first a new root N is made, with R as its only child (dsp 0,
+since N starts where R does), and then R is split like any other node.
+The tree is now one level taller, and still balanced: this is the only
+way it grows in height.
+
+```tree
+caption: A new root N above R, then R split into R and S.  S's dsp, 12, is where C was inside R; C itself is re-expressed relative to S, at 0.
+!positions
+node name=N hl
+  node name=R hl
+    node name=A
+      "hello "
+    node name=B
+      "big"
+      "ger"
+  node name=S hl
+    node name=C dsp=0 hl
+      " "
+      "world"
+```
+
+Every step here touched one path and the nodes split off it.  The leaves
+"hello ", " " and "world" were never visited, and the positions of " "
+and "world" changed without anything recording it: only dsps above them
+did.
+
+### Cutting
+
+Deleting and rearranging move whole blocks of text, and section 4 showed
+that a block should be a set of *whole* subtrees before it is moved.
+Cutting the tree at a position *c* makes it so: afterwards no node
+straddles *c*, so everything is either wholly before *c* or wholly after
+it.  Cutting works from the bottom of the path up:
+
+1. if *c* falls strictly inside a leaf, the leaf is split in two at *c*
+   (its run becomes two runs);
+2. then, at each level going up, the node on the path that straddles *c*
+   is split in two: its children after *c* move to a new right sibling,
+   whose dsp is where the first of them started, and which re-expresses
+   them relative to itself by subtraction -- the same step as splitting
+   an overfull node, at a given place instead of in the middle.
+
+The root itself is never split by a cut: what is needed is that its
+*children* lie on one side of *c* or the other.  A cut costs one path,
+and adds at most one node per level.  The root may end up with more
+children than it may hold; that is put right after the edit, by
+recombining or splitting.
+
+To delete "bigger " (positions 6 to 12, so the cuts are at 6 and 13) from
+"hello bigger world":
+
+- the cut at 6 falls between two leaves, so no leaf is split, but R
+  straddles 6: its child B moves to a new sibling R', at dsp 6;
+- the cut at 13 falls between the leaves " " and "world", inside C: C is
+  split, "world" moving to a new node C' (dsp 1 within S); then S
+  straddles 13, and C' moves to a new node S' (dsp 13 within N).
+
+```tree
+caption: After the cuts at 6 and 13 (new nodes green).  Every child of the root now lies wholly before 6, between 6 and 13, or after 13.
+!positions
+node name=N
+  node name=R hl
+    node name=A
+      "hello "
+  node name=R' hl
+    node name=B dsp=0
+      "big"
+      "ger"
+  node name=S hl
+    node name=C hl
+      " "
+  node name=S' hl
+    node name=C' hl
+      "world"
+```
+
+### Deleting
+
+With the cuts made, deleting positions *a* to *b* is a matter of
+classifying the root's children:
+
+- a child wholly before *a* stays as it is;
+- a child wholly inside the span is removed, with its whole subtree (the
+  runs go; the content they showed stays in the store);
+- a child wholly after *b* moves left by the width deleted, *b* - *a*:
+  its dsp goes down by that amount.
+
+Here R' and S are removed, and S' moves left by 7, from 13 to 6.  Its
+subtree is not visited.
+
+```tree
+caption: After deleting positions 6 to 12: two children of N removed, and one dsp changed, 13 - 7 = 6.  Correct, but thin: four nodes with a single child each.
+!positions
+node name=N hl
+  node name=R
+    node name=A
+      "hello "
+  node name=S' hl
+    node name=C'
+      "world"
+```
+
+### Recombining
+
+Cutting and deleting leave thin nodes behind.  After an edit, siblings
+whose children would fit together in one node are merged: the right one's
+children move into the left one, each re-expressed relative to its new
+parent by adding the old parent's dsp and subtracting the new one's
+(here, C' was at 0 inside S', which is at 6; R is at 0, so C' is at
+0 + 6 - 0 = 6 inside R).  Merging goes on at the level below, where A
+and C' now have one child each and are merged in the same way.
+
+```tree
+caption: After recombining: S' merged into R, then C' into A.  The root now has a single child.
+!positions
+node name=N hl
+  node name=R hl
+    node name=A hl
+      "hello "
+      "world" dsp=6
+```
+
+A root with a single child can be removed, making the tree one level
+shorter again -- the reverse of growing a new root.  (The Udanax Green
+backend does not do this: its trees keep their height.)
+
+### Rearranging
+
+Rearranging is cutting followed by moves.  With **three cuts** *c0 <
+c1 < c2*, the blocks from *c0* to *c1* and from *c1* to *c2* swap places:
+the first moves right by the length of the second, *c2 - c1*, and the
+second moves left by the length of the first, an offset of *-(c1 - c0)*.
+This is the swap of section 4, "hello " and "big " in "hello big world",
+now with cutting: the cuts are at 0, 6 and 10.  The cut at 10 splits B,
+the others fall on existing boundaries, and then the root's children are
+moved by the offsets of their blocks: A by +4, B by -6.
+
+```tree
+caption: Swapping "hello " and "big " by cutting at 0, 6 and 10, then moving whole children of the root: A by +4, B by -6.  No extents overlap.
+!positions
+node name=R
+  node name=A dsp=4 hl
+    "hello "
+  node name=B dsp=0 hl
+    "big "
+  node name=B' dsp=10 hl
+    "world"
+```
+
+Compare the last figure of section 4: the same text, but now each child
+of the root covers only its own content.  The move to the left is still
+a negative offset, -6, added to a dsp; what cutting avoided is the hole.
+
+With **four cuts** *c0 < c1 < c2 < c3*, the blocks from *c0* to *c1* and
+from *c2* to *c3* swap places, and the block between them stays between
+them.  The offsets:
+
+| Block | Moves by |
+|---|---|
+| *c0* to *c1* | *c3 - c1* |
+| *c1* to *c2* | *(c3 - c2) - (c1 - c0)* |
+| *c2* to *c3* | *-(c2 - c0)* |
+
+The middle block moves by the difference of the two lengths, so it moves
+left when the first block is the longer.  Swapping "hello " and "world"
+in "hello big world", with cuts at 0, 6, 10 and 15: "hello " moves by
+15 - 6 = 9, "big " by 5 - 6 = -1, and "world" by -10.
+
+```tree
+caption: Four cuts: "hello " and "world" swap, "big " stays between them.  Two of the three offsets are negative.
+!positions
+node name=R
+  node name=A dsp=9 hl
+    "hello "
+  node name=B dsp=5 hl
+    "big "
+  node name=B' dsp=0 hl
+    "world"
+```
+
+Moving a single block to another place is a rearrangement too: moving
+the block from *a* to *b* to before position *c* (with *c* after *b*) is
+the three-cut swap of *a..b* and *b..c*.
+
+### Copying
+
+Copying positions *a* to *b* to position *k* puts new runs at *k* that
+show the *same* I-addresses as the runs from *a* to *b*.  It is an
+insertion -- cut at *k*, move what follows right by *b - a*, add leaves --
+whose leaves come from a retrieval of *a..b* instead of from new content.
+The cost is in the number of runs copied, not in the number of bytes.
+
+### What it all costs
+
+Every operation is a few paths from the root to a leaf: one or two to
+find the positions, up to four to cut, one to insert.  Along each path it
+changes at most a few nodes per level -- splitting one, adding to the
+dsps of the siblings after the path, recomputing a wid.  Below the nodes
+it changes, nothing is read or written, however much content moves.
+With *n* runs and a fan-out of *f*, the depth is about log *n* / log
+*f*, and an edit costs a small multiple of *f* times the depth.
