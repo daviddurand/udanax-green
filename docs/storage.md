@@ -705,7 +705,9 @@ sizes) takes about five minutes.  `tools/bench.py concurrent` measures the
 daemon with several clients at once (`--clients 1,4,16`, `--requests` each,
 its syncs kept; `--daemon PATH` or `--build-dir TREE` to measure another
 build, such as a worktree of the previous commit), in well under a
-minute.  The docstring of the script describes the workloads in full.  Re-run them after each change to allocation or layout,
+minute.  `tools/bench.py relation` times SHOWRELATIONOF2VERSIONS of
+fragmented versions of N pieces (`--pieces 1000,4000,16000`;
+`--backend PATH` or `--build-dir TREE` as for `concurrent`).  The docstring of the script describes the workloads in full.  Re-run them after each change to allocation or layout,
 and replace the table below; the series of earlier results is in
 `docs/history/storage.md` section 7.
 
@@ -795,6 +797,19 @@ The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
   13 to 14 ms instead of 67 to 73, p99 31 to 194 ms (macOS's occasional
   sync stalls, 100 to 750 ms, show in both).  The figures vary by 20 to
   30% between runs.
+* **SHOWRELATIONOF2VERSIONS of fragmented versions** (`tools/bench.py
+  relation` and its setup, 2026-12-31, commits c72dd0f and 9a6d56b
+  against master 2104b80; one-byte
+  pieces, run time of the request): with N = 1,000, 4,000 and 16,000
+  pieces, D with S (N pairs) took 2.0, 8.6 and 37 ms (33, 481 and 7,810
+  before), D with its version (one pair) 1.6, 6.9 and 32 ms (96, 1,520
+  and 31,279), D with the edited version (N/2 pairs) 2.3, 9.8 and 45 ms
+  (164, 2,637 and 50,685): linear in N where it was quadratic
+  (`docs/algorithms.md` 5.9).  Setting the documents up, COPY of the N
+  spans took 37, 122 and 538 ms (47, 485 and 6,426 before) and
+  CREATENEWVERSION of D 23, 107 and 504 ms (48, 537 and 7,193): one
+  recombine per request instead of one per piece (`docs/algorithms.md`
+  3.3), and the retrievals' contexts sorted once (5.1).
 * **Checkpoints are rare**: with 64 MB a whole workload makes one to five
   (the count trigger every 10,000 changing requests and the one at
   exit), each writing every node the workload changed -- 100 to 850
