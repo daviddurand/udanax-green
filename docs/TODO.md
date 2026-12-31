@@ -58,14 +58,14 @@ and 2.13).  Nothing is planned here.
    very verbose; decide first whether tracing gets its own level (e.g.
    `#if DEBUG_DISK >= 2`) or switch.  Some will be stale and need fixing
    to compile.
-13. **Turn debugging off by default** once things are stable: change
+13. **Turn debugging off by default** (scheduled 2026-12-31) once things are stable: change
     `DEBUG ?= all` (and perhaps `CHECK`) in the Makefile; no code changes
     needed.  Tests keep everything on.
 
 ## Resources
 
 58. **SHOWRELATIONOF2VERSIONS in time proportional to its input and
-    answer.**  `showrelationof2specsets()` (`src/correspond.c`) compares
+    answer.** (scheduled 2026-12-31)  `showrelationof2specsets()` (`src/correspond.c`) compares
     every piece of the first specset with every piece of the second (n x
     m `pairofpieces()` calls, twice: once to count, once to fill), and
     then merges each pair into any earlier pair it continues by scanning
