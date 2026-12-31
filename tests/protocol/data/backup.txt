@@ -1,0 +1,264 @@
+# Backups of a live store by the daemon (TODO 48; src/backup.c, src/bed.c;
+# format: tests/protocol/README.md).  SIGUSR1 starts a backup into a new
+# directory of backup.directory (named by the time and the checkpoint); it is
+# copied in steps between rounds of requests, backup.step_bytes each, so the
+# clients are served meanwhile; messages go to backenderror.  A copy is a store:
+# "verify" runs backend -V on it, and "cd" into it and "restart" runs a daemon
+# on it.
+
+# No backup.directory: the signal is ignored.
+session usr1-without-a-directory daemon
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    signal USR1
+    errlog SIGUSR1: no backup.directory: ignored
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    alive
+end
+
+# SIGUSR1 makes a backup of the checkpoint it starts with; changes made
+# after it are not in it.  A daemon started on the copy reads back the text.
+session backup-of-a-live-store daemon backup.directory=backups backup.step_bytes=2048 test.backup_copy=true
+    mkfile backups/.keep
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t11~hello\sworld 0~
+    A req 0~+.0.1~0.1.12~1~t6~\sthere 0~
+    signal USR1
+    errlog backup backups/
+    errlog done: checkpoint
+    backups backups 1
+    partials backups 0
+    A req 12~+.0.1~0.1.1~1.6~ 12~
+    A req 0~+.0.1~0.1.1~1~t3~abc 0~
+    A req 5~1~v~+.0.1~1~0.1.1~1.14~ 5~1~t14~abcworld\sthere
+    A req 36~+.0.1~ 36~
+    A req 16~ 16~
+    A eof
+    signal INT
+    exited 0
+    copy backups@1 restored
+    cd restored
+    restart
+    A open
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.17~ 5~1~t17~hello\sworld\sthere
+    signal INT
+    exited 0
+    cd ..
+    verify backups@1
+end
+
+# SIGUSR1 twice with changes between: the second backup links the sealed
+# segment files of the first (test.segment_shift=5: 32-byte segments, six
+# sealed by 200 bytes), and both verify.  A daemon on the second copy reads
+# back its text.
+session incremental-backups daemon backup.directory=backups backup.step_bytes=2048 test.backup_copy=true test.segment_shift=5
+    mkfile backups/.keep
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t200~A\{198*b}Z 0~
+    signal USR1
+    errlog done: checkpoint
+    errlog 0 linked, 0 cloned, 7 copied
+    A req 0~+.0.1~0.1.201~1~t100~c\{98*d}Z 0~
+    signal USR1
+    errlog 6 linked, 0 cloned, 4 copied
+    backups backups 2
+    partials backups 0
+    A req 36~+.0.1~ 36~
+    A req 16~ 16~
+    A eof
+    signal INT
+    exited 0
+    copy backups@2 restored
+    cd restored
+    restart
+    A open
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    A req 5~1~v~+.0.1~1~0.1.295~1.6~ 5~1~t6~dddddZ
+    signal INT
+    exited 0
+    cd ..
+    verify backups@1
+    verify backups@2
+end
+
+# A partial copy left in backup.directory (a crashed backup) is removed by
+# the next backup; the backup is made and verifies.
+session backup-removes-a-stale-partial daemon backup.directory=backups test.backup_copy=true
+    mkfile backups/20000101T000000Z-1.partial/enf.enf
+    mkfile backups/20000101T000000Z-1.partial/backup.manifest
+    mkfile backups/20000101T000000Z-1.partial/enf.seg/0000000000000001
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t5~hello 0~
+    partials backups 1
+    signal USR1
+    errlog left by a backup that did not finish
+    errlog done: checkpoint
+    partials backups 0
+    backups backups 1
+    verify backups@1
+end
+
+# A backup.directory that is not there: the signal is answered, no backup
+# is made, and the daemon goes on (and makes one once it is).
+session backup-directory-missing daemon backup.directory=backups test.backup_copy=true
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    signal USR1
+    errlog SIGUSR1: no backup: cannot open backups
+    alive
+    mkfile backups/.keep
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t5~hello 0~
+    signal USR1
+    errlog done: checkpoint
+    backups backups 1
+end
+
+# Other clients are served while a backup is copied: 96 MiB in eight
+# uploads make the copy about a hundred steps (a step copies up to 1 MiB of a
+# file whatever backup.step_bytes is), and a second client, which logs in,
+# creates a document and edits it, is answered before the backup is done.  A
+# second SIGUSR1 meanwhile is ignored.  None of the second client's changes
+# is in the copy, which a daemon on it reads back (the first upload's end).
+session backup-serves-other-clients daemon timeout=60 backup.directory=backups backup.step_bytes=2048 test.backup_copy=true
+    mkfile backups/.keep
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A raw 15/12582912:41~+.0.1~0.1.1~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.12582913~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.25165825~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.37748737~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.50331649~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.62914561~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.75497473~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.88080385~\{12582909*u}xyz
+    A expect 41~12582912~
+    signal USR1
+    errlog backup backups/
+    B open
+    B req 11~ 11~0.1.1.0.1.0.2~
+    B req 35~+.0.2~2~1~ 35~0.1.1.0.1.0.2~
+    B req 0~+.0.2~0.1.1~1~t11~second\sword 0~
+    B req 5~1~v~+.0.2~1~0.1.1~1.11~ 5~1~t11~second\sword
+    A req 5~1~v~+.0.1~1~0.1.12582908~1.5~ 5~1~t5~uuxyz
+    noerrlog done: checkpoint
+    signal USR1
+    errlog SIGUSR1: a backup is being made: ignored
+    errlog done: checkpoint
+    backups backups 1
+    partials backups 0
+    A req 0~+.0.1~0.1.100663297~1~t5~later 0~
+    B req 36~+.0.2~ 36~
+    B req 16~ 16~
+    A req 36~+.0.1~ 36~
+    A req 16~ 16~
+    A eof
+    B eof
+    signal INT
+    exited 0
+    copy backups@1 restored
+    cd restored
+    restart
+    A open
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.12582908~1.5~ 5~1~t5~uuxyz
+    A req 5~1~v~+.0.1~1~0.1.100663297~1.5~ 5~0~
+    signal INT
+    exited 0
+    cd ..
+    xfail NEW-backup.c:backupverify verify backups@1
+end
+
+# SIGINT during a backup: the daemon stops, the backup is abandoned, and
+# neither the copy nor a partial copy is left; a daemon started again makes a
+# backup.  (SIGSTOP holds the daemon while SIGUSR1 and SIGINT are sent, so
+# that both are there when it goes on.)
+session sigint-abandons-a-backup daemon timeout=60 backup.directory=backups backup.step_bytes=2048 test.backup_copy=true
+    mkfile backups/.keep
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A raw 15/12582912:41~+.0.1~0.1.1~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.12582913~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.25165825~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.37748737~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.50331649~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.62914561~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.75497473~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.88080385~\{12582909*u}xyz
+    A expect 41~12582912~
+    signal STOP
+    signal USR1
+    signal INT
+    signal CONT
+    errlog SIGINT: finishing the requests in progress, then stopping
+    errlog checkpoint
+    errlog abandoned: the server is stopping
+    exited 0
+    backups backups 0
+    partials backups 0
+    restart
+    A open
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.12582908~1.5~ 5~1~t5~uuxyz
+    signal USR1
+    errlog done: checkpoint
+    backups backups 1
+    verify backups@1
+end
+
+# SIGTERM during a backup (it is started: backenderror says so, and 96 MiB
+# take longer than that): stopped at once, the backup abandoned, nothing left.
+session sigterm-abandons-a-backup daemon timeout=60 backup.directory=backups backup.step_bytes=2048 test.backup_copy=true
+    mkfile backups/.keep
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A raw 15/12582912:41~+.0.1~0.1.1~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.12582913~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.25165825~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.37748737~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.50331649~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.62914561~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.75497473~\{12582909*u}xyz
+    A expect 41~12582912~
+    A raw 22/12582912:41~+.0.1~0.1.88080385~\{12582909*u}xyz
+    A expect 41~12582912~
+    signal USR1
+    errlog backup backups/
+    signal TERM
+    errlog SIGTERM: checkpointing and stopping now
+    errlog abandoned: the server is stopping
+    exited 0
+    backups backups 0
+    partials backups 0
+end

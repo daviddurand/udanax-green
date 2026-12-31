@@ -23,6 +23,7 @@ crashes, and the daemon's stalls (partial requests, silent connections, clients 
 | `data/access.txt` | who can reach the daemon: the default loopback bind and the refusal of other addresses, `daemon.bind` 0.0.0.0 and ::1, the Unix-domain socket (alone, with TCP, its mode, a stale socket file removed, a file or a live socket in its place refused at start), the login of an account that does not exist.  What another user could do is not tested (that needs a second user or machine) |
 | `data/restart.txt` | restarts in-process after an internal error (`test.internal_error`): the failing request answered with code 7, the other connections, their opens and edits carrying on, the failing connection's opens dropped, `backend`'s session going on, an upload arriving meanwhile completed, the daemon stopping after `restart.max` restarts |
 | `data/recover.txt` | kill and recover: the server killed at every point of a scripted session, restarted, and the state checked |
+| `data/backup.txt` | the daemon's backups (SIGUSR1, `backup.directory`, `backup.step_bytes`): ignored without a directory or while one is being made, a backup that verifies and that a daemon started on a copy reads back (not the changes after its checkpoint), other clients served while 96 MiB are copied, a second backup linking the first's sealed segment files, a stale `.partial` removed, a missing directory, and SIGINT or SIGTERM during a backup (abandoned, nothing left) |
 
 `make check` builds `protocol_test` into the build directory and runs
 each data file as a job of its own, concurrently with the unit tests
@@ -91,6 +92,12 @@ a session for both servers has one client at a time).  The steps:
 | `filesize FILE N` | FILE (in the session's directory) has N bytes; `>N`, `<N`; `-` absent.  Polled until it holds, up to the step's time limit |
 | `stats KEY SPEC` | the `# summary` line of the stats file (the session's `stats.file=NAME` setting; written by the daemon at a clean exit, so after `exited`) has KEY=value with value SPEC: `=N`, `<N` or `>N` (`stats logsyncs =1`) |
 | `errlog TEXT...` | `backenderror` contains TEXT (the words joined by blanks).  Polled until it holds, up to the step's time limit |
+| `noerrlog TEXT...` | `backenderror` does not contain TEXT (not polled) |
+| `verify DIR[@N] [bad]` | `backend -V` on the backup DIR, or the Nth (1 is the oldest) complete backup of the directory DIR: it must say OK (exit 0), or with `bad` BAD (exit 1) |
+| `cd DIR[@N]` | the later steps, and a daemon started by `restart`, work in DIR (a backup, or a copy of one, which the daemon changes), or in the Nth backup of DIR; `cd ..` goes back |
+| `copy DIR[@N] DST` | `cp -R` of a backup (or directory) to DST, so that a daemon can run on it and the backup stay as it was |
+| `backups DIR N`, `partials DIR N` | DIR holds N complete backups / N partial copies (names ending in `.partial`) |
+| `mkfile PATH` | a small file, its directories made as need be |
 
 Requests and replies are written unframed, the client adding and
 removing the `LENGTH:`, with escapes for the bytes a token cannot hold:
