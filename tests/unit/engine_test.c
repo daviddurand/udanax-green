@@ -13,6 +13,8 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <dirent.h>
+#include <signal.h>
+#include <sys/wait.h>
 #include "testlib.h"
 #include "coredisk.h"
 #include "segment.h"
@@ -20,6 +22,7 @@
 #include "settings.h"
 #include "reqlog.h"
 #include "stats.h"
+#include "backup.h"
 #include "engine.h"
 
 static typetask task;
@@ -298,9 +301,27 @@ static bool op_badset(char **in, char **out) {
 /* Settings for every scenario, from the environment: XU_TEST_SETTINGS is a
    comma-separated list of KEY=VALUE (e.g. a tiny memory pool for the whole
    file).  Applied before the first allocation. */
+static char rootdir[512]; /* the scenario's directory (before "enter") */
+#define ENTERFILE ".enter"
+
 static void envsettings(void) {
     const char *env = getenv("XU_TEST_SETTINGS");
-    char buf[1024], msg[600], *p, *next;
+    char buf[1024], msg[600], *p, *next, dir[1024];
+    FILE *f;
+
+    /* "enter DIR" (backups): the steps run in DIR until "leave". */
+    if (!getcwd(rootdir, sizeof(rootdir)))
+        rootdir[0] = '\0';
+    if ((f = fopen(ENTERFILE, "r"))) {
+        if (fgets(dir, sizeof(dir), f)) {
+            dir[strcspn(dir, "\n")] = '\0';
+            if (chdir(dir) != 0) {
+                perror(dir);
+                exit(2);
+            }
+        }
+        fclose(f);
+    }
 
     /* A checkpoint for every changing request, as the scenarios about
        checkpoints expect; the request log's scenarios set a larger number
@@ -1679,8 +1700,353 @@ static bool op_xufail(char **in, char **out) {
     return TRUE;
 }
 
+/* ---------------- backups (src/backup.c) ---------------- */
+
+static bool backupstatusis(backupstatus got, const char *want) {
+    const char *names[] = {"idle", "running", "done", "failed"};
+
+    if (strcmp(names[got], want) != 0) {
+        tl_fail("the backup is %s, expected %s", names[got], want);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* backup DEST PREV RESULT: backupstart(); PREV "-" is none; RESULT is "ok",
+   or a text the failure's reason must contain. */
+static bool op_backup(char **in, char **out) {
+    char err[300] = "", want[200];
+    bool ok;
+
+    if (!engineup) {
+        tl_fail("backup before init");
+        return FALSE;
+    }
+    ok = backupstart(in[0], strcmp(in[1], "-") ? in[1] : "", err, sizeof(err));
+    unescape(out[0], want, sizeof(want));
+    if (!strcmp(want, "ok") ? !ok : ok || !strstr(err, want)) {
+        tl_fail("backupstart: %s (\"%s\"), expected %s", ok ? "started" : "failed", err, want);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* backupstep BUDGET STATUS: one backupstep(); STATUS idle, running, done or
+   failed. */
+static bool op_backupstep(char **in, char **out) {
+    INT budget;
+
+    if (!tl_parse_int(in[0], &budget))
+        return FALSE;
+    return backupstatusis(backupstep(budget), out[0]);
+}
+
+/* backuprun BUDGET STATUS: steps of BUDGET bytes until the backup is not
+   running; STATUS is how it ended. */
+static bool op_backuprun(char **in, char **out) {
+    INT budget;
+    backupstatus st;
+
+    if (!tl_parse_int(in[0], &budget))
+        return FALSE;
+    while ((st = backupstep(budget)) == BACKUPRUNNING)
+        ;
+    return backupstatusis(st, out[0]);
+}
+
+/* backupall DEST PREV BUDGET STATUS: backupstart() and every step (as
+   backend -b); a start that fails counts as "failed". */
+static bool op_backupall(char **in, char **out) {
+    char err[300];
+    INT budget;
+    backupstatus st = BACKUPFAILED;
+
+    if (!tl_parse_int(in[2], &budget))
+        return FALSE;
+    if (backupstart(in[0], strcmp(in[1], "-") ? in[1] : "", err, sizeof(err))) {
+        while ((st = backupstep(budget)) == BACKUPRUNNING)
+            ;
+    }
+    return backupstatusis(st, out[0]);
+}
+
+/* backupcrash N DEST PREV: a whole backup with the process ending after N
+   operations on the copy (test.backup_write_limit), or as restart does if it
+   has fewer; the scenario goes on in a new process. */
+static bool op_backupcrash(char **in, char **out) {
+    char err[300];
+    INT n;
+
+    if (!engineup) {
+        tl_fail("backupcrash before init");
+        return FALSE;
+    }
+    if (!tl_parse_int(in[0], &n) || n < 0)
+        return FALSE;
+    diskcrashstatus = TL_CRASH_EXIT;
+    backupwritelimit = n;
+    if (!backupstart(in[1], strcmp(in[2], "-") ? in[2] : "", err, sizeof(err))) {
+        tl_fail("backupstart: %s", err);
+        return FALSE;
+    }
+    while (backupstep(1 << 20) == BACKUPRUNNING)
+        ;
+    backupwritelimit = -1;
+    return op_restart(in, out);
+}
+
+/* backuprunning yes|no: a backup is being made. */
+static bool op_backuprunning(char **in, char **out) {
+    (void)out;
+
+    if (backuprunning() != !strcmp(in[0], "yes")) {
+        tl_fail("a backup is %sbeing made", backuprunning() ? "" : "not ");
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* backuppinned MIN: the running backup keeps at least MIN blocks of its
+   checkpoint in use that later checkpoints freed (the pin). */
+static bool op_backuppinned(char **in, char **out) {
+    (void)out;
+    INT min;
+
+    if (!tl_parse_int(in[0], &min))
+        return FALSE;
+    if (xu.backup.pinned.n < min) {
+        tl_fail("%" XU_PRId " blocks pinned, expected at least %" XU_PRId, xu.backup.pinned.n, min);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* backuplinked N, backupcopied N, backupops N: the last backup linked /
+   copied N segment files; the backups of this process made N operations on
+   their copies in all (the crash and fault points of
+   test.backup_write_limit and test.backup_fault). */
+static bool backupcounted(const char *what, int64_t got, const char *want) {
+    INT n;
+
+    if (!tl_parse_int(want, &n))
+        return FALSE;
+    if (got != n) {
+        tl_fail("%lld %s, expected %" XU_PRId, (long long)got, what, n);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static bool op_backuplinked(char **in, char **out) {
+    (void)out;
+    return backupcounted("segment files linked", xu.backup.linked, in[0]);
+}
+
+static bool op_backupcopied(char **in, char **out) {
+    (void)out;
+    return backupcounted("segment files copied", xu.backup.copied, in[0]);
+}
+
+static bool op_backupops(char **in, char **out) {
+    (void)out;
+    return backupcounted("operations", xu.backup.ops, in[0]);
+}
+
+/* exists PATH yes|no */
+static bool op_exists(char **in, char **out) {
+    (void)out;
+    struct stat st;
+    bool there = lstat(in[0], &st) == 0;
+
+    if (there != !strcmp(in[1], "yes")) {
+        tl_fail("%s %s", in[0], there ? "exists" : "does not exist");
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* remove PATH: unlink a file. */
+static bool op_remove(char **in, char **out) {
+    (void)out;
+
+    if (unlink(in[0]) != 0) {
+        tl_fail("cannot remove %s", in[0]);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* nlink PATH N: the file has N hard links. */
+static bool op_nlink(char **in, char **out) {
+    (void)out;
+    struct stat st;
+    INT n;
+
+    if (!tl_parse_int(in[1], &n))
+        return FALSE;
+    if (stat(in[0], &st) != 0) {
+        tl_fail("cannot stat %s", in[0]);
+        return FALSE;
+    }
+    if ((INT)st.st_nlink != n) {
+        tl_fail("%s has %lld links, expected %" XU_PRId, in[0], (long long)st.st_nlink, n);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* backend -V on DIR, in a child process (it enters DIR and reads the copy
+   into the engine's globals, so the engine must not be up: after leave,
+   enter or a crash).  Returns "ok" (its output "backup DIR: OK", exit 0),
+   "bad" ("BAD", exit 1), "abort" (as opening a copy without a valid
+   checkpoint does), or "?" for anything else; the output is in BUF. */
+static const char *verifydir(const char *dir, char *buf, size_t size) {
+    FILE *f = tmpfile();
+    size_t n;
+    int status = 0;
+    pid_t pid;
+
+    buf[0] = '\0';
+    if (!f)
+        return "?";
+    fflush(stdout);
+    fflush(stderr);
+    if ((pid = fork()) == 0) {
+        dup2(fileno(f), 1);
+        _exit(backupverify(dir));
+    }
+    while (pid > 0 && waitpid(pid, &status, 0) < 0 && errno == EINTR)
+        ;
+    n = fseek(f, 0, SEEK_SET) == 0 ? fread(buf, 1, size - 1, f) : 0;
+    buf[n] = '\0';
+    fclose(f);
+    if (pid < 0)
+        return "?";
+    if (WIFSIGNALED(status))
+        return WTERMSIG(status) == SIGABRT ? "abort" : "?";
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 0 && strstr(buf, ": OK: "))
+        return "ok";
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 1 && strstr(buf, ": BAD: "))
+        return "bad";
+    return "?";
+}
+
+/* verify DIR ok|bad|abort: what verifydir() says. */
+static bool op_verify(char **in, char **out) {
+    (void)out;
+    char buf[1024];
+    const char *got;
+
+    if (engineup) {
+        tl_fail("verify while the engine is up (leave first: it reads the copy as a new process)");
+        return FALSE;
+    }
+    got = verifydir(in[0], buf, sizeof(buf));
+    if (strcmp(got, in[1]) != 0) {
+        tl_fail("verify %s: %s, expected %s (output \"%s\")", in[0], got, in[1], buf);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* crashed DEST: after a backup that was cut off (backupcrash), in a new
+   process: either DEST does not exist, or it is the whole backup and
+   verifies ("ok") -- and DEST.partial is then gone; and a DEST.partial that
+   is there is not a backup unless it verifies (it is not a store without a
+   valid slot: "bad" or "abort", never anything else). */
+static bool op_crashed(char **in, char **out) {
+    (void)out;
+    char buf[1024], partial[600];
+    struct stat st;
+    const char *got;
+
+    if (engineup) {
+        tl_fail("crashed while the engine is up");
+        return FALSE;
+    }
+    snprintf(partial, sizeof(partial), "%s.partial", in[0]);
+    if (lstat(in[0], &st) == 0) {
+        got = verifydir(in[0], buf, sizeof(buf));
+        if (strcmp(got, "ok") != 0) {
+            tl_fail("%s exists but is %s: %s", in[0], got, buf);
+            return FALSE;
+        }
+        if (lstat(partial, &st) == 0) {
+            tl_fail("%s and %s both exist", in[0], partial);
+            return FALSE;
+        }
+    }
+    else if (lstat(partial, &st) == 0) {
+        got = verifydir(partial, buf, sizeof(buf));
+        if (!strcmp(got, "?")) {
+            tl_fail("verify of %s: neither OK nor BAD nor an abort: %s", partial, buf);
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+/* enter DIR: end the process as restart does; the scenario goes on in a new
+   one inside DIR (made if need be, relative to the current directory), until
+   "leave".  An "init" there opens the store in DIR. */
+static bool op_enter(char **in, char **out) {
+    char dir[1024], here[512], marker[600];
+    FILE *f;
+
+    if (engineup && !op_restart(in, out))
+        return FALSE;
+    if (in[0][0] == '/') {
+        snprintf(dir, sizeof(dir), "%s", in[0]);
+    }
+    else {
+        if (!getcwd(here, sizeof(here))) {
+            tl_fail("getcwd");
+            return FALSE;
+        }
+        snprintf(dir, sizeof(dir), "%s/%s", here, in[0]);
+    }
+    if (mkdir(dir, 0777) != 0 && errno != EEXIST) {
+        tl_fail("cannot make %s", dir);
+        return FALSE;
+    }
+    snprintf(marker, sizeof(marker), "%s/" ENTERFILE, rootdir);
+    if (!(f = fopen(marker, "w")) || fprintf(f, "%s\n", dir) < 0 || fclose(f) != 0) {
+        tl_fail("cannot write %s", marker);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* leave: back to the scenario's directory, in a new process. */
+static bool op_leave(char **in, char **out) {
+    char marker[600];
+
+    if (engineup && !op_restart(in, out))
+        return FALSE;
+    snprintf(marker, sizeof(marker), "%s/" ENTERFILE, rootdir);
+    (void)unlink(marker);
+    return TRUE;
+}
+
 static const tl_op ops[] = {
     {"set", 1, 0, op_set, FALSE},
+    {"backup", 2, 1, op_backup, FALSE},
+    {"backupstep", 1, 1, op_backupstep, FALSE},
+    {"backuprun", 1, 1, op_backuprun, FALSE},
+    {"backupall", 3, 1, op_backupall, FALSE},
+    {"backupcrash", 3, 0, op_backupcrash, TRUE},
+    {"backuprunning", 1, 0, op_backuprunning, FALSE},
+    {"backuppinned", 1, 0, op_backuppinned, FALSE},
+    {"backuplinked", 1, 0, op_backuplinked, FALSE},
+    {"backupcopied", 1, 0, op_backupcopied, FALSE},
+    {"backupops", 1, 0, op_backupops, FALSE},
+    {"exists", 2, 0, op_exists, FALSE},
+    {"nlink", 2, 0, op_nlink, FALSE},
+    {"remove", 1, 0, op_remove, FALSE},
+    {"verify", 2, 0, op_verify, FALSE},
+    {"crashed", 1, 0, op_crashed, FALSE},
+    {"enter", 1, 0, op_enter, TRUE},
+    {"leave", 0, 0, op_leave, TRUE},
     {"badset", 1, 0, op_badset, FALSE},
     {"ealloc", 2, 0, op_ealloc, FALSE},
     {"slabspill", 3, 0, op_slabspill, FALSE},

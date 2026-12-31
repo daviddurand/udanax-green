@@ -611,6 +611,7 @@ static void dumpstderr(FILE *errf) {
 static void removetree(const char *dir) {
     DIR *d = opendir(dir);
     struct dirent *e;
+    struct stat st;
     char path[1024];
 
     if (d) {
@@ -618,7 +619,10 @@ static void removetree(const char *dir) {
             if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
                 continue;
             snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
-            unlink(path);
+            if (lstat(path, &st) == 0 && S_ISDIR(st.st_mode))
+                removetree(path);
+            else
+                unlink(path);
         }
         closedir(d);
     }

@@ -1,0 +1,2794 @@
+# Backups of a live store (TODO 48; src/backup.c, docs/storage.md 2.14), run by
+# build/.../engine_test (format and operations as in engine.txt).
+#
+# backupstart() checkpoints and notes the checkpoint; backupstep() copies
+# about a budget of bytes per call, between requests; the copy is made in
+# DEST.partial and renamed to DEST when it is complete.  What is checked:
+# the copy reads back exactly the state of its checkpoint however the store
+# changes while it is made (the checkpoint's blocks that later checkpoints
+# free stay in use until the backup is over), sealed segment files of an
+# earlier backup are linked, a failure (test.backup_fault: the Nth write, link,
+# clone, sync or rename of a backup fails as on a full disk) leaves nothing
+# behind and the store unaffected, a crash at any point
+# (test.backup_write_limit) leaves the store as any crash does and no DEST
+# that is not whole, and a restart of the engine in the process abandons the
+# backup.  test.backup_copy makes the copies the same on every file system
+# (cloning is not done); the numbers of operations in the fault and crash
+# scenarios (18 for the small store) depend on it.
+#
+# OPERATIONS (besides those of engine.txt)
+#   backup DEST PREV RESULT   backupstart(); PREV "-" is none; RESULT "ok", or
+#                             a text that the failure's reason must contain
+#   backupstep BUDGET STATUS  one backupstep(): idle, running, done or failed
+#   backuprun BUDGET STATUS   steps of BUDGET bytes until it is not running
+#   backupall DEST PREV BUDGET STATUS
+#                             backupstart() and every step, as backend -b; a
+#                             start that fails is "failed"
+#   backupcrash N DEST PREV   a whole backup, the process ending after N
+#                             operations on the copy; the scenario goes on in a
+#                             new process
+#   backuprunning yes|no      a backup is being made
+#   backuppinned MIN          the running backup keeps at least MIN blocks of
+#                             its checkpoint in use that later checkpoints freed
+#   backuplinked N, backupcopied N
+#                             the last backup linked / copied N segment files
+#   backupops N               the backups of the process made N operations on
+#                             their copies in all
+#   exists PATH yes|no, nlink PATH N
+#                             a file or directory exists; a file has N links
+#   enter DIR, leave          the next steps run (in a new process) in DIR, a
+#                             copy, or back in the scenario's directory
+#   verify DIR ok|bad|abort   backend -V on DIR (with the engine not up: after
+#                             leave, enter or a crash): its verdict, or that it
+#                             aborts as opening a copy without a valid slot does
+#   crashed DEST              after a cut-off backup: DEST does not exist, or it
+#                             verifies and has no .partial; a .partial is bad or
+#                             aborts, never taken for a backup
+#
+# The verify cases marked xfail NEW-backup.c:backupverify are a known bug (the
+# copy is good, but its manifest and slot disagree on the high-water mark when
+# the checkpoint cut a free tail off the file).
+
+scenario backup-of-an-empty-store
+    init
+    backupall b1 - 4096 done
+    exists b1 yes
+    exists b1.partial no
+    leave
+    verify b1 ok
+    enter b1
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~5~1~t5~hello
+end
+
+# The state at the checkpoint, not the later edits.  A document of 24 pieces
+# (set test.max_sons=4, test.inline_bytes=60: a tree of several levels in
+# blocks of its own), a backup copying one block per step, and between the
+# steps a delete, an insert, a rearrangement, a new version and a delete of
+# most of it, each a checkpoint that frees blocks of the backup's checkpoint
+# (they stay in use, backuppinned).  The copy opened by a new process holds the
+# document as it was; the live store holds the edits, the version and no block
+# lost (orphans 0).
+scenario backup-reads-back-its-checkpoint-not-later-edits
+    set test.max_sons=4
+    set test.inline_bytes=60
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~a 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~b 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~c 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~d 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~e 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~f 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~g 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~h 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~i 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~j 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~k 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~l 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~m 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~n 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~o 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~p 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~q 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~r 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~s 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~t 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~u 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~v 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~w 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~x 0~
+    backup b1 - ok
+    backupstep 1 running
+    febe 12~0.1.1.0.1.0.1~0.1.1~1.6~ 12~
+    backupstep 1 running
+    febe 0~0.1.1.0.1.0.1~0.1.3~1~t2~QQ 0~
+    backupstep 1 running
+    febe 3~0.1.1.0.1.0.1~3~0.1.1~0.1.5~0.1.12~ 3~
+    backupstep 1 running
+    febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.1.0.1.1~
+    backupstep 1 running
+    febe 12~0.1.1.0.1.0.1~0.1.4~1.14~ 12~
+    backuppinned 1
+    backuprun 1 done
+    orphans 0
+    checktrees
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~ 5~1~t1~p5~1~t1~o5~1~t1~n5~1~t1~c5~1~t1~b5~1~t1~a
+    febe 35~0.1.1.0.1.0.1.1~1~1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.18~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.19~1.1~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.20~1.1~ 35~0.1.1.0.1.0.1.1~5~1~t1~p5~1~t1~o5~1~t1~n5~1~t1~m5~1~t1~l5~1~t1~k5~1~t1~j5~1~t1~r5~1~t1~q5~1~t1~Q5~1~t1~Q5~1~t1~i5~1~t1~h5~1~t1~g5~1~t1~f5~1~t1~e5~1~t1~d5~1~t1~c5~1~t1~b5~1~t1~a
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~p5~1~t1~o5~1~t1~n5~1~t1~c5~1~t1~b5~1~t1~a
+    leave
+    xfail NEW-backup.c:backupverify verify b1 ok
+    enter b1
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.19~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.20~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.21~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.22~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.23~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.24~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~x5~1~t1~w5~1~t1~v5~1~t1~u5~1~t1~t5~1~t1~s5~1~t1~r5~1~t1~q5~1~t1~p5~1~t1~o5~1~t1~n5~1~t1~m5~1~t1~l5~1~t1~k5~1~t1~j5~1~t1~i5~1~t1~h5~1~t1~g5~1~t1~f5~1~t1~e5~1~t1~d5~1~t1~c5~1~t1~b5~1~t1~a
+    febe 35~0.1.1.0.1.0.1.1~1~1~ ?4~
+end
+
+# Every block of the checkpoint freed while it is copied: the whole document
+# deleted and written again, twice, with a checkpoint for each request
+# (backuppinned), then no block is lost or reused: the space map and the trees
+# agree (orphans 0), after a restart too, and the copy is the old document.
+scenario backup-pins-blocks-of-a-deleted-document
+    set test.backup_copy=true
+    set test.max_sons=4
+    set test.inline_bytes=60
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~a 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~b 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~c 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~d 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~e 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~f 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~g 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~h 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~i 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~j 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~k 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~l 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~m 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~n 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~o 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~p 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~q 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~r 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~s 0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~t 0~
+    backup b1 - ok
+    backupstep 2048 running
+    febe 12~0.1.1.0.1.0.1~0.1.1~1.20~ 12~
+    backuppinned 3
+    backupstep 1 running
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t4~wxyz 0~
+    febe 0~0.1.1.0.1.0.1~0.1.3~1~t1~Q 0~
+    febe 12~0.1.1.0.1.0.1~0.1.1~1.5~ 12~
+    backuprunning yes
+    backuprun 1 done
+    backuprunning no
+    orphans 0
+    checktrees
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~ 5~0~
+    restart
+    init
+    orphans 0
+    leave
+    verify b1 ok
+    enter b1
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.19~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.20~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~t5~1~t1~s5~1~t1~r5~1~t1~q5~1~t1~p5~1~t1~o5~1~t1~n5~1~t1~m5~1~t1~l5~1~t1~k5~1~t1~j5~1~t1~i5~1~t1~h5~1~t1~g5~1~t1~f5~1~t1~e5~1~t1~d5~1~t1~c5~1~t1~b5~1~t1~a
+end
+
+# What backupstart() refuses, and backupstep() with no backup.
+scenario backup-refusals
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupstep 1 idle
+    backuprun 1 idle
+    backuprunning no
+    backup b1 - ok
+    backuprunning yes
+    backup b2 - a\sbackup\s(b1)\sis\sbeing\smade
+    exists b2.partial no
+    exists b2 no
+    backuprun 1 done
+    backuprunning no
+    backup b1 - exists
+    exists b1.partial no
+    backup b3 nothere not\sa\scomplete\sbackup
+    exists b3.partial no
+    exists b3 no
+    file notbackup/x y
+    backup b3 notbackup not\sa\scomplete\sbackup
+    backupstep 1 idle
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backup b4 - ok
+    backuprun 1000000 done
+    leave
+    xfail NEW-backup.c:backupverify verify b4 ok
+end
+
+# A backup of another store is refused as PREV: the stores have ids.
+scenario backup-prev-of-another-store
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 done
+    enter other
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~other 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    backup x ../b1 backup\sof\sanother\sstore
+    exists x no
+    exists x.partial no
+    backup y - ok
+    backuprun 4096 done
+    leave
+    xfail NEW-backup.c:backupverify verify b1 ok
+end
+
+# A partial copy in the way (a crashed backup) is removed by the next backup
+# of the name; a directory that is not a partial copy stays, and is refused.
+scenario backup-removes-a-stale-partial-copy
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    file b1.partial/enf.enf junk
+    file b1.partial/backup.manifest junk
+    file b1.partial/enf.seg/0000000000000001 junk
+    file b1.partial/enf.seg/0000000000000002 junk
+    backup b1 - ok
+    backuprun 4096 done
+    exists b1.partial no
+    exists b1 yes
+    file b2.partial/other.txt keep
+    backup b2 - b2.partial\sis\sin\sthe\sway
+    exists b2.partial/other.txt yes
+    exists b2 no
+    backuprunning no
+    leave
+    xfail NEW-backup.c:backupverify verify b1 ok
+    enter b1
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+end
+
+# backend -V on damaged copies: a manifest that is missing, a segment file of
+# the wrong length (or not there), and an enf.enf without a valid slot (as a
+# copy cut off before its slot was written; it aborts, as opening it would).
+scenario verify-a-missing-manifest
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 done
+    leave
+    xfail NEW-backup.c:backupverify verify b1 ok
+    file b1/backup.manifest x
+    verify b1 bad
+end
+
+scenario verify-a-truncated-manifest
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 done
+    leave
+    xfail NEW-backup.c:backupverify verify b1 ok
+    file b1/backup.manifest xanadu-backup\s1\n
+    verify b1 bad
+end
+
+scenario verify-a-shortened-segment-file
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 done
+    leave
+    xfail NEW-backup.c:backupverify verify b1 ok
+    file b1/enf.seg/0000000000000001 short
+    verify b1 bad
+end
+
+scenario verify-a-segment-file-that-is-a-dangling-link
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 done
+    leave
+    xfail NEW-backup.c:backupverify verify b1 ok
+    remove b1/enf.seg/0000000000000001
+    verify b1 bad
+end
+
+scenario verify-an-enf-without-a-valid-slot
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 done
+    leave
+    xfail NEW-backup.c:backupverify verify b1 ok
+    file b1/enf.enf x
+    verify b1 abort
+end
+
+# Incremental backups: with 32-byte segments, 200 bytes make six sealed
+# segment files and an active one.  A second backup, PREV the first, links the
+# six (the same inodes: two links each) and copies the active one and what is
+# new; both read back their own states, and the first is not changed by the
+# second.
+scenario backup-links-the-sealed-segments-of-the-previous-one
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    segtable 6 0
+    backupall b1 - 4096 done
+    backuplinked 0
+    backupcopied 7
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    segtable 9 0
+    backupall b2 b1 4096 done
+    backuplinked 6
+    backupcopied 4
+    nlink b1/enf.seg/0000000000000001 2
+    nlink b2/enf.seg/0000000000000001 2
+    nlink b1/enf.seg/0000000000000002 2
+    nlink b2/enf.seg/0000000000000002 2
+    nlink b1/enf.seg/0000000000000003 2
+    nlink b2/enf.seg/0000000000000003 2
+    nlink b1/enf.seg/0000000000000004 2
+    nlink b2/enf.seg/0000000000000004 2
+    nlink b1/enf.seg/0000000000000005 2
+    nlink b2/enf.seg/0000000000000005 2
+    nlink b1/enf.seg/0000000000000006 2
+    nlink b2/enf.seg/0000000000000006 2
+    nlink b1/enf.seg/0000000000000007 1
+    nlink b2/enf.seg/0000000000000007 1
+    leave
+    verify b1 ok
+    verify b2 ok
+    enter b2
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~|5~1~v~0.1.1.0.1.0.1~1~0.1.295~1.6~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd5~1~t6~dddddZ
+    leave
+    enter b1
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t6~bbbbbZ
+end
+
+# A third backup links the files of the second (a chain), and a segment file
+# that was active in PREV but is sealed now is copied: its length differs.
+scenario backup-chain-of-incremental-backups
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupall b2 b1 4096 done
+    backuplinked 6
+    febe 0~0.1.1.0.1.0.1~0.1.301~1~t100~e\*98:fZ 0~
+    backupall b3 b2 4096 done
+    backuplinked 9
+    backupcopied 4
+    nlink b1/enf.seg/0000000000000001 3
+    nlink b3/enf.seg/0000000000000009 2
+    leave
+    verify b1 ok
+    verify b2 ok
+    xfail NEW-backup.c:backupverify verify b3 ok
+end
+
+# A restart of the engine in the process (enginerestart(): "reload", or an
+# internal error) abandons the backup: its partial copy is removed and there is
+# no DEST; the live store is as before; a new backup of the same name works.
+scenario reload-abandons-a-backup
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backup b1 - ok
+    backupstep 1 running
+    exists b1.partial yes
+    backuprunning yes
+    reload
+    backuprunning no
+    exists b1.partial no
+    exists b1 no
+    backupstep 1 idle
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b1 - 4096 done
+    leave
+    verify b1 ok
+end
+
+scenario internal-error-abandons-a-backup
+    set log.checkpoint_requests=100
+    restartable
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backup b1 - ok
+    backupstep 1 running
+    exists b1.partial yes
+    set test.internal_error_at=0
+    set test.internal_error=5
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X ?7~
+    restarts 1
+    backuprunning no
+    exists b1.partial no
+    exists b1 no
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b1 - 4096 done
+    leave
+    verify b1 ok
+    enter b1
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+end
+
+# A failure of the Nth operation on the copy (test.backup_fault: a full disk,
+# 1 to 18 for the small store): the backup fails, neither DEST nor DEST.partial
+# is left, and the live store is not affected: it reads back what it held,
+# takes another change, reopens, and makes a backup of its own afterwards.  The
+# 18th operation is the sync of the directory after the rename: the copy is
+# whole then, and the backup is done.
+scenario backup-fault-at-operation-1
+    set test.backup_copy=true
+    set test.backup_fault=1
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 1
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-2
+    set test.backup_copy=true
+    set test.backup_fault=2
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 2
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-3
+    set test.backup_copy=true
+    set test.backup_fault=3
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 3
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-4
+    set test.backup_copy=true
+    set test.backup_fault=4
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 4
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-5
+    set test.backup_copy=true
+    set test.backup_fault=5
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 5
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-6
+    set test.backup_copy=true
+    set test.backup_fault=6
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 6
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-7
+    set test.backup_copy=true
+    set test.backup_fault=7
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 7
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-8
+    set test.backup_copy=true
+    set test.backup_fault=8
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 8
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-9
+    set test.backup_copy=true
+    set test.backup_fault=9
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 9
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-10
+    set test.backup_copy=true
+    set test.backup_fault=10
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 10
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-11
+    set test.backup_copy=true
+    set test.backup_fault=11
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 11
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-12
+    set test.backup_copy=true
+    set test.backup_fault=12
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 12
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-13
+    set test.backup_copy=true
+    set test.backup_fault=13
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 13
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-14
+    set test.backup_copy=true
+    set test.backup_fault=14
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 14
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-15
+    set test.backup_copy=true
+    set test.backup_fault=15
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 15
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-16
+    set test.backup_copy=true
+    set test.backup_fault=16
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 16
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-17
+    set test.backup_copy=true
+    set test.backup_fault=17
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 failed
+    backupops 17
+    exists b1.partial no
+    exists b1 no
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+end
+
+scenario backup-fault-at-operation-18
+    set test.backup_copy=true
+    set test.backup_fault=18
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupall b1 - 4096 done
+    backupops 18
+    exists b1.partial no
+    exists b1 yes
+    set test.backup_fault=0
+    backuprunning no
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 35~0.1.1.0.1.0.1~5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    leave
+    verify b2 ok
+    xfail NEW-backup.c:backupverify verify b1 ok
+end
+
+# The same for a backup with PREV (the links count as operations too): the
+# first backup is not touched.
+scenario incremental-backup-fault-at-operation-1
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=38
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-2
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=39
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-3
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=40
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-4
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=41
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-5
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=42
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-6
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=43
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-7
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=44
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-8
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=45
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-9
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=46
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-10
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=47
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-11
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=48
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-12
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=49
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-13
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=50
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-14
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=51
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-15
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=52
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-16
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=53
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-17
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=54
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-18
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=55
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-19
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=56
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-20
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=57
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-21
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=58
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-22
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=59
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-23
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=60
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-24
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=61
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-25
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=62
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-26
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=63
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-27
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=64
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-28
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=65
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-29
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=66
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-30
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=67
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-31
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=68
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-32
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=69
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-33
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=70
+    backupall b2 b1 4096 failed
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 no
+    nlink b1/enf.seg/0000000000000001 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+scenario incremental-backup-fault-at-operation-34
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    backupops 37
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    set test.backup_fault=71
+    backupall b2 b1 4096 done
+    set test.backup_fault=0
+    exists b2.partial no
+    exists b2 yes
+    nlink b1/enf.seg/0000000000000001 2
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 5~1~t10~bbbbbZcddd
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b1 ok
+    verify b3 ok
+end
+
+# A crash after N operations on the copy (test.backup_write_limit): the process
+# ends.  A new process opens the store as after any crash: it reads back what
+# it held, and what it was given afterwards.  DEST does not exist, or is whole
+# and verifies; a DEST.partial is never taken for a backup; a later backup
+# works.  (N from 0 to 18 for the small store; with 18 or more it is done
+# before the process ends.)
+scenario backup-crash-after-0-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 0 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-1-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 1 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-2-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 2 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-3-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 3 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-4-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 4 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-5-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 5 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-6-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 6 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-7-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 7 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-8-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 8 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-9-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 9 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-10-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 10 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-11-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 11 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-12-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 12 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-13-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 13 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-14-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 14 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-15-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 15 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-16-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 16 b1 -
+    crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-17-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 17 b1 -
+    xfail NEW-backup.c:backupverify crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+scenario backup-crash-after-18-operations
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld 0~
+    febe 0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~
+    backupcrash 18 b1 -
+    xfail NEW-backup.c:backupverify crashed b1
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~ 5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X 0~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.2~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.3~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.4~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.5~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.7~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.8~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.9~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.10~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.11~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.12~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.13~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.14~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.15~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.16~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.17~1.1~|5~1~v~0.1.1.0.1.0.1~1~0.1.18~1.1~ 5~1~t1~X5~1~t1~h5~1~t1~e5~1~t1~l5~1~t1~l5~1~t1~o5~1~t1~\s5~1~t1~w5~1~t1~o5~1~t1~r5~1~t1~l5~1~t1~d5~1~t1~\s5~1~t1~t5~1~t1~h5~1~t1~e5~1~t1~r5~1~t1~e
+    backupall b2 - 4096 done
+    orphans 0
+    leave
+    verify b2 ok
+end
+
+# A crash during an incremental backup: the first one is whole afterwards.
+scenario incremental-backup-crash-after-0-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 0 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-1-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 1 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-2-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 2 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-3-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 3 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-4-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 4 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-5-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 5 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-6-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 6 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-7-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 7 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-8-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 8 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-9-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 9 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-10-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 10 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-11-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 11 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-12-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 12 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-13-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 13 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-14-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 14 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-15-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 15 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-16-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 16 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-17-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 17 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-18-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 18 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-19-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 19 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-20-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 20 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-21-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 21 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-22-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 22 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-23-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 23 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-24-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 24 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-25-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 25 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-26-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 26 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-27-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 27 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-28-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 28 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-29-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 29 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-30-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 30 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-31-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 31 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-32-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 32 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-33-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 33 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
+scenario incremental-backup-crash-after-34-operations
+    set test.segment_shift=5
+    set test.backup_copy=true
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t200~A\*198:bZ 0~
+    backupall b1 - 4096 done
+    febe 0~0.1.1.0.1.0.1~0.1.201~1~t100~c\*98:dZ 0~
+    backupcrash 34 b2 b1
+    crashed b2
+    verify b1 ok
+    set test.backup_copy=true
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.195~1.10~ 35~0.1.1.0.1.0.1~5~1~t10~bbbbbZcddd
+    backupall b3 b1 4096 done
+    leave
+    verify b3 ok
+end
+
