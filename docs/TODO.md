@@ -54,38 +54,25 @@ and 2.13).
    make a fixed tumbler 144 bytes instead of 80 and crum memory 26 to 64%
    larger than the small build's (`docs/storage.md` 2.11), while a typical
    packed tumbler takes 5 to 15 bytes, which makes this more attractive.
-   Item 71 measures what it would save in CPU.
+   Measured 2026-12-31 (`docs/design/tumblers.md`): tumbler handling is
+   67 to 82% of an edit's CPU (compares, `absadd()` and its whole-mantissa
+   copies, `nstories()` scanning from place 16, `tumblerpackedsize()`);
+   an inline form -- a count and the significant digits, 32 bits each,
+   inline up to 8 to 12 (8 hold 95 to 99% of the tumblers held, 12 all
+   those seen, the deepest a version chain's 13) -- does the per-son walks
+   in 0.3 to 0.6 of the time (*estimate*: 30 to 50% less CPU per edit,
+   crum memory about 13 MB instead of 30 in the medium edit), and would
+   replace the `NPLACES` limit by a limit in bytes from node fit (section
+   7 there).  The packed form loses on the walks (compare and add 1.5 to
+   2.7 times slower) and is not a good in-memory form.  Do it after TODO
+   69, which takes most of the CPU saving without changing the
+   representation, and with TODO 7 (a role tag in the same header word).
 10. **Settle the open questions** in `docs/tumblers.md` section 8: how an
    account's `node.0.account` separator is created (nodes and accounts are
    both allocated with depth 1); whether I-displacements can be negative;
-   whether anything depends on `nstories(0)` being 1 and on
-   `tumblerlength(0)`.
-71. **Would variable-length tumblers cut the CPU of wide nodes?**
-    (investigation, scheduled 2026-12-31; suggested by the user with
-    TODO 69 and 70.)  In a standard B-tree wide nodes cost little: most
-    operations are one sequential scan over compact, sorted keys.  Here
-    they are not: every edit walks all the sons of each node on its path
-    several times (TODO 69), and each walk handles whole fixed tumblers --
-    144 bytes with 64-bit digits, almost all of it zero places -- packing
-    and unpacking them (`tumblerfixedtoptr()`, `packedtumbler()`,
-    `tumblerpackedsize()`, `nstories()`), copying them (struct copies,
-    `movetumbler()`, `absadd()` and the other arithmetic, which copy the
-    whole mantissa) and comparing them place by place.  Measure, at each
-    block size (1 to 8 KB) and on the benchmarks of `docs/storage.md`
-    2.11, what share of the CPU goes to packing, unpacking, copying and
-    comparing tumblers (`sample` on macOS, `perf` on Linux; inclusive and
-    self time), and estimate what a variable-length in-memory form (TODO
-    9: a digit count with only the significant digits, inline up to a
-    small size; or the packed humber form itself) would save -- e.g. by
-    a micro-benchmark of the hot operations in both forms, and the
-    smaller crums' effect on the cache.  It would also remove the
-    `NPLACES` limit on tumbler length (deep version chains, long
-    addresses: the fixed-size checks of TODO 3 and 42).  The answer
-    decides the order of TODO 9, 69 and 70: whether the per-son walks
-    should first be made fewer (69) or each step cheaper (9), and whether
-    shorter packed keys (70) follow from the same representation.
-    Overlaps TODO 7 (typed tumblers), best designed with 9.
-
+   whether anything else depends on `nstories(0)` being 1 and on
+   `tumblerlength(0)` (the packed form does: zero is written with one
+   digit).
 ## Debugging and checks
 
 12. **Commented-out debugging statements** (about 115 one-line
@@ -191,6 +178,13 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     estimate the gain: fewer blocks and smaller checkpoints for the same
     trees, or a larger fan-out at the same block size -- which costs CPU
     until the per-son scans of TODO 69 are cheaper.  A format change.
+    Measured 2026-12-31 (`docs/design/tumblers.md` section 5, TODO 71):
+    the dsps of bottom crums are short (relative to the father: a POOM's
+    1 to 4 digits, widths 1), the long keys are absolute addresses (an
+    upper POOM crum's I-dsp, 9 digits; a spanfilade crum's document dsp,
+    4 to 10, and homedoc, 6 to 7), and a quarter of all tumblers are zero
+    (each packed in 3 bytes, `nstories(0)` being 1).  Shorter keys do not
+    follow from TODO 9: the in-memory form should not be the packed one.
 
 ## Enfilade algorithms
 
@@ -238,8 +232,22 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     `docs/NOTES.md` note 2); keep a 2D crum's sons in V order, so that a
     cut or a search stops at the first son past it; a cheaper tumbler
     add (no copy of the whole mantissa).  Overlaps TODO 67 (editing by
-    descent would make fewer, not cheaper, walks) and TODO 71 (cheaper
-    steps through a variable-length tumbler form).  Measure again at each
+    descent would make fewer, not cheaper, walks) and TODO 9 (cheaper
+    steps through a variable-length tumbler form).  Measured 2026-12-31
+    (`docs/design/tumblers.md`, TODO 71), self time in the tumbler
+    functions, 1 / 2 / 4 / 8 KB: 67 / 76 / 80 / 82% in the long session,
+    69 / 74 / 75 / 80% in the medium edit -- compares 11 to 35%,
+    arithmetic 17 to 25%, packed sizes 10 to 30% (rising with the block
+    size), copies of whole tumblers 14 to 23% (`absadd()` copies the
+    mantissa and then the answer: a third of its time).  Do this item
+    first, before TODO 9: the cached `sonsbytes()`, an `absadd()` that
+    writes in place and copies only the significant digits, and a digit
+    count kept in the tumbler (the unused `varandnotfixed` byte, so that
+    `nstories()`, compares and copies stop at the last digit) take a half
+    to two thirds of what a variable-length form would save (*estimate*),
+    with no change of representation.  Also look at the long session at
+    4 KB: with 30,000 inserts it took 17.8 s of CPU against 6.9 at 2 KB
+    and 10.5 at 8 KB, 71% of it `setwispnd()` under `recombinepm()`.  Measure again at each
     block size afterwards: the default stays 2 KB (decided with the user
     2026-12-31) because 4 KB costs 30 to 60% more CPU in the edits today;
     4 KB (one block per page of most file systems and SSDs) is preferred

@@ -53,7 +53,13 @@
  * exit (freeend), and a line "# trees" with the shape of the trees in memory then: the
  * heights of the granfilade, the spanfilade and the tallest POOM, and for
  * each enfilade the nodes whose sons are in memory and their sons, apart
- * for nodes of height 1 (leaves: their sons are bottom crums) and above.
+ * for nodes of height 1 (leaves: their sons are bottom crums) and above,
+ * and a line "# tumblers" with the sizes of the tumblers those crums hold:
+ * TREE.LEVEL.FIELD.N=COUNT, the number of dsp0, dsp1, wid0, wid1 (one per
+ * dimension) and home (a 2D bottom crum's homedoc) tumblers with N
+ * significant digits (nstories(); 0 for the zero tumbler) in the bottom or upper crums of the
+ * granfilade, the POOMs and the spanfilade, and how many of their
+ * significant digits need more than 31 bits (TODO 71).
  */
 /* ru_maxrss (getrusage()) is a Darwin extension there, hidden by the
    Makefile's _XOPEN_SOURCE unless _DARWIN_C_SOURCE is set. */
@@ -235,6 +241,61 @@ static void statstrees(void) {
     fprintf(statsfp, "\n");
 }
 
+/* The significant digits (nstories()) of the tumblers the crums in memory
+   hold (see the comment at the top; TODO 71): one count per tree, bottom
+   or upper crum, field (dsp, wid, the homedoc of a 2D bottom crum),
+   dimension and number of digits, and the digits that need more than 31
+   bits. */
+static void statstumblers(void) {
+    static const char *const names[] = {"", "gran", "poom", "span"};
+    static const char *const fields[] = {"dsp0", "dsp1", "wid0", "wid1", "home"};
+    long long n[4][2][5][NPLACES + 1];
+    long long wide = 0, total = 0;
+    typecorecrum *ptr;
+    tumbler *t;
+    INT d, k;
+    int i, e, b, f;
+
+    memset(n, 0, sizeof(n));
+    if ((ptr = xu.crum.allcrums)) {
+        do {
+            e = (int)ptr->cenftype; /* GRAN .. SPAN, checked below */
+            if (e >= GRAN && e <= SPAN) {
+                b = ptr->height > 0;
+                for (f = 0; f < 5; ++f) {
+                    if (f < 2)
+                        t = f < (INT)dspsize(e) ? &ptr->cdsp.dsas[f] : NULL;
+                    else if (f < 4)
+                        t = f - 2 < (INT)widsize(e) ? &ptr->cwid.dsas[f - 2] : NULL;
+                    else
+                        t = !b && is2dcrum(ptr) ? &((type2dcbc *)ptr)->c2dinfo.homedoc : NULL;
+                    if (!t)
+                        continue;
+                    d = iszerotumbler(t) ? 0 : nstories(t); /* 0 (zero) .. NPLACES */
+                    ++n[e][b][f][d];
+                    for (k = 0; k < d; ++k) {
+                        ++total;
+                        if (t->mantissa[k] > (tdigit)INT32_MAX)
+                            ++wide;
+                    }
+                }
+            }
+            ptr = ptr->nextcrum;
+        }
+        while (ptr != xu.crum.allcrums);
+    }
+    fprintf(statsfp, "# tumblers places=%d digits=%lld digits_over_31_bits=%lld", NPLACES, total,
+            wide);
+    for (e = GRAN; e <= SPAN; ++e)
+        for (b = 0; b < 2; ++b)
+            for (f = 0; f < 5; ++f)
+                for (i = 0; i <= NPLACES; ++i)
+                    if (n[e][b][f][i])
+                        fprintf(statsfp, " %s.%s.%s.%d=%lld", names[e], b ? "upper" : "bottom",
+                                fields[f], i, n[e][b][f][i]);
+    fprintf(statsfp, "\n");
+}
+
 static void statssummary(void) {
     struct rusage ru;
     long long rss;
@@ -275,6 +336,7 @@ static void statssummary(void) {
         fprintf(statsfp, "\n");
     }
     statstrees();
+    statstumblers();
     fclose(statsfp);
     statsfp = NULL;
 }

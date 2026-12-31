@@ -56,6 +56,9 @@
 #   check          build, then run the smoke tests, the unit tests and the
 #                  protocol tests (tests/protocol/)
 #   unit           build and run the data-driven unit tests (tests/unit/)
+#   tumbler-bench  build (the default build) and run tests/bench/tumbler_bench,
+#                  the micro-benchmark of tumbler forms (TODO 71); BENCH_MS=N
+#                  milliseconds per run
 #   check-all      check, WORD_BITS=32 check, check with the smallest and
 #                  the largest block (BLOCKSIZE=1024 and 8192), sanitize
 #                  and analyze (both word sizes with DEBUG=all CHECK=all,
@@ -297,6 +300,15 @@ UNIT_PROGS    := $(addprefix $(BUILD_DIR)/,$(addsuffix _test,$(UNIT_GROUPS)))
 UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o \
                  $(if $(COVERAGE),$(UNIT_OBJ_DIR)/covexit.o)
 
+# Micro-benchmarks (tests/bench/): tumbler_bench times the tumbler
+# operations of the per-son walks in the engine's fixed form and in two
+# variable-length forms (TODO 71, docs/design/tumblers.md).  Linked like a
+# unit-test driver; 'check' builds it, 'tumbler-bench' runs it.
+BENCH_DIR     := tests/bench
+BENCH_OBJ_DIR := $(OBJ_DIR)/bench
+BENCH_PROG    := $(BUILD_DIR)/tumbler_bench
+BENCH_OBJS    := $(BENCH_OBJ_DIR)/tumbler_bench.o $(BENCH_OBJ_DIR)/vtumbler.o
+
 # Protocol tests (tests/protocol/): protocol_test runs the sessions of
 # tests/protocol/data/*.txt against backend and backenddaemon, with the FEBE
 # client src/febeclient.c.  No engine code is linked.
@@ -310,7 +322,7 @@ PROTO_OBJS    := $(PROTO_OBJ_DIR)/protocol_test.o $(call obj,febeclient.c) \
 # Rules
 # ---------------------------------------------------------------------------
 
-.PHONY: all check check-all unit sanitize analyze coverage covreport build-dir build-flags check-linux check32 check-be large large-linux compdb known-bugs operations tutorial format clean-config clean distclean
+.PHONY: all check check-all unit tumbler-bench sanitize analyze coverage covreport build-dir build-flags check-linux check32 check-be large large-linux compdb known-bugs operations tutorial format clean-config clean distclean
 .DELETE_ON_ERROR:
 
 all: $(PROGRAMS)
@@ -334,7 +346,7 @@ $(OBJ_DIR):
 	mkdir -p $@
 	@echo '$(BUILD_FLAGS)' >$(FLAGS_FILE)
 
-$(UNIT_OBJ_DIR) $(PROTO_OBJ_DIR): | $(OBJ_DIR)
+$(UNIT_OBJ_DIR) $(PROTO_OBJ_DIR) $(BENCH_OBJ_DIR): | $(OBJ_DIR)
 	mkdir -p $@
 
 $(BUILD_DIR)/%_test: $(UNIT_OBJ_DIR)/%_test.o $(UNIT_LIB_OBJS) $(FEBE_OBJS) $(ENGINE_OBJS)
@@ -342,6 +354,18 @@ $(BUILD_DIR)/%_test: $(UNIT_OBJ_DIR)/%_test.o $(UNIT_LIB_OBJS) $(FEBE_OBJS) $(EN
 
 $(PROTO_PROG): $(PROTO_OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^
+
+$(BENCH_PROG): $(BENCH_OBJS) $(UNIT_LIB_OBJS) $(FEBE_OBJS) $(ENGINE_OBJS)
+	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+$(BENCH_OBJ_DIR)/%.o: $(BENCH_DIR)/%.c | $(BENCH_OBJ_DIR)
+	$(CC) $(CPPFLAGS) -I$(UNIT_DIR) -I$(BENCH_DIR) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
+
+# Run tumbler_bench in this configuration's default (timing) build;
+# BENCH_MS sets the milliseconds of each run (default 40).
+tumbler-bench:
+	@$(DEFAULT_MAKE) $(QUIET_DIR)/tumbler_bench
+	$(QUIET_DIR)/tumbler_bench $(BENCH_MS)
 
 $(PROTO_OBJ_DIR)/%.o: $(PROTO_DIR)/%.c | $(PROTO_OBJ_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
@@ -444,7 +468,7 @@ check: EXTRA_JOBS = echo "./tests/smoke.sh $(BUILD_DIR) || exit 2"; \
 	for f in tests/xufe/*.in; do \
 	    echo "./tests/xufe/run.sh $(BUILD_DIR) '$$f' || exit 2"; \
 	done;
-check: all $(UNIT_PROGS) $(PROTO_PROG)
+check: all $(UNIT_PROGS) $(PROTO_PROG) $(BENCH_PROG)
 	@$(CHECK_DEFAULT_BUILD)
 	@$(CHECK_OPERATIONS); \
 	$(RUN_UNIT); \
@@ -494,8 +518,8 @@ sanitize:
 ANALYZER ?= clang
 analyze:
 	@mkdir -p $(BUILD_DIR)
-	@for f in $(SRC_DIR)/*.c $(UNIT_DIR)/*.c $(PROTO_DIR)/*.c; do \
-	    echo "$(ANALYZER) --analyze -Xanalyzer -analyzer-output=text $(CPPFLAGS) -I$(UNIT_DIR) $(CSTD) -o /dev/null $$f"; \
+	@for f in $(SRC_DIR)/*.c $(UNIT_DIR)/*.c $(PROTO_DIR)/*.c $(BENCH_DIR)/*.c; do \
+	    echo "$(ANALYZER) --analyze -Xanalyzer -analyzer-output=text $(CPPFLAGS) -I$(UNIT_DIR) -I$(BENCH_DIR) $(CSTD) -o /dev/null $$f"; \
 	done | sh tests/parallel.sh >$(BUILD_DIR)/analyze.log 2>&1; \
 	n=$$(grep -c ': warning:' $(BUILD_DIR)/analyze.log); \
 	if [ "$$n" -ne 0 ] || grep -q ': error:' $(BUILD_DIR)/analyze.log; then \
@@ -607,8 +631,8 @@ ifneq ($(IS_CLANG),yes)
 	$(error make compdb needs clang (-MJ); use CC=clang)
 endif
 	@rm -rf $(COMPDB_DIR) && mkdir -p $(COMPDB_DIR)
-	@for f in $(SRC_DIR)/*.c $(UNIT_DIR)/*.c $(PROTO_DIR)/*.c; do \
-	    case $$f in $(UNIT_DIR)/*) inc=-I$(UNIT_DIR) ;; *) inc= ;; esac; \
+	@for f in $(SRC_DIR)/*.c $(UNIT_DIR)/*.c $(PROTO_DIR)/*.c $(BENCH_DIR)/*.c; do \
+	    case $$f in $(UNIT_DIR)/*) inc=-I$(UNIT_DIR) ;; $(BENCH_DIR)/*) inc="-I$(UNIT_DIR) -I$(BENCH_DIR)" ;; *) inc= ;; esac; \
 	    $(CC) $(CPPFLAGS) $$inc $(CFLAGS) -fsyntax-only \
 	        -MJ $(COMPDB_DIR)/$$(basename $$f).json $$f || exit 1; \
 	done
@@ -641,7 +665,7 @@ CLANG_FORMAT ?= $(if $(shell command -v clang-format 2>/dev/null),clang-format,u
 
 format:
 	$(CLANG_FORMAT) -i $(SRC_DIR)/*.c $(INC_DIR)/*.h $(UNIT_DIR)/*.c $(UNIT_DIR)/*.h \
-	    $(PROTO_DIR)/*.c
+	    $(PROTO_DIR)/*.c $(BENCH_DIR)/*.c $(BENCH_DIR)/*.h
 
 # BUILD_DIR always starts with build/w (above); the case guards against an
 # empty or changed value reaching rm -rf.
@@ -655,4 +679,4 @@ clean:
 distclean: clean
 	rm -rf compile_commands.json .cache
 
--include $(wildcard $(OBJ_DIR)/*.d $(UNIT_OBJ_DIR)/*.d $(PROTO_OBJ_DIR)/*.d)
+-include $(wildcard $(OBJ_DIR)/*.d $(UNIT_OBJ_DIR)/*.d $(PROTO_OBJ_DIR)/*.d $(BENCH_OBJ_DIR)/*.d)

@@ -53,6 +53,14 @@ Options for run:
   --set KEY=VALUE             another backend setting (-o), e.g.
                               memory.crum_low_water=90; repeatable, kept
                               with the results
+  --word-bits 64              the digit width (64, the ordinary build, or 32)
+  --places 16                 digits in a tumbler (the Makefile's PLACES,
+                              11 to 32), kept with the results with the
+                              word width: TODO 71 compares the widths
+  --profile DIR               profile each session with macOS sample(1)
+                              (every millisecond) into
+                              DIR/SIZE-BLOCK-BUDGET-PHASE-wW-pP.txt;
+                              summarize with tools/profile.py
 
 Concurrent clients (TODO 51, group commit): `concurrent` starts the timing
 build of backenddaemon (with its syncs: no disk.unsafe_nosync) in a fresh
@@ -342,8 +350,9 @@ def timing_build(tree, *settings):
                         % (s.get("WORD_BITS", 64), "" if block == 2048 else "-b%d" % block))
 
 
-def backend_for(block, word_bits):
-    return os.path.join(timing_build(ROOT, "WORD_BITS=%d" % word_bits, "BLOCKSIZE=%d" % block),
+def backend_for(block, word_bits, places=16):
+    return os.path.join(timing_build(ROOT, "WORD_BITS=%d" % word_bits, "BLOCKSIZE=%d" % block,
+                                     "PLACES=%d" % places),
                         "backend")
 
 
@@ -359,6 +368,9 @@ def parse_stats(path):
                 summary.update(kv.split("=") for kv in line.split()[2:])
             elif line.startswith("# trees"):
                 summary.update(kv.split("=") for kv in line.split()[2:])
+            elif line.startswith("# tumblers"):
+                summary.update(("tumblers:" + k, v) for k, v in
+                               (kv.split("=") for kv in line.split()[2:]))
             elif line.startswith("# xanadu stats:"):
                 config = dict(kv.split("=") for kv in line.split()[3:])
             elif line.startswith("#"):
@@ -392,15 +404,27 @@ def replies(out):
     return frames
 
 
-def run_backend(backend, data, cwd, budget, sync, extra):
+def run_backend(backend, data, cwd, budget, sync, extra, profile=None):
     args = [backend, "-o", "memory.crum_budget=%d" % budget, "-o", "stats.file=stats.tsv"]
     for kv in extra:
         args += ["-o", kv]
     if not sync:
         args += ["-o", "disk.unsafe_nosync=true"]
     start = time.monotonic()
-    proc = subprocess.run(args, input=data, cwd=cwd, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE)
+    if profile:
+        # macOS sample(1) on the running backend, every millisecond, until it
+        # exits; the report goes to PROFILE (summarized by tools/profile.py).
+        p = subprocess.Popen(args, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE)
+        sampler = subprocess.Popen(["sample", str(p.pid), "3600", "1", "-mayDie",
+                                    "-file", profile],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        out, err = p.communicate(data)
+        sampler.wait()
+        proc = subprocess.CompletedProcess(args, p.returncode, out, err)
+    else:
+        proc = subprocess.run(args, input=data, cwd=cwd, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE)
     wall = time.monotonic() - start
     frames = replies(proc.stdout)
     complete = bool(frames) and frames[-1] == b"16~"
@@ -497,6 +521,8 @@ def summarize(r):
         trees={k: int(v) for k, v in sm.items()
                if k.endswith("_height") or k.endswith("_height_max") or k.endswith("_nodes")
                or k.endswith("_sons")},
+        tumblers={k[len("tumblers:"):]: int(v) for k, v in sm.items()
+                  if k.startswith("tumblers:")},
     )
 
 
@@ -509,7 +535,7 @@ def run_suite(a):
     work = tempfile.mkdtemp(prefix="xubench.")
     try:
         for block in a.blocks:
-            backend = backend_for(block, a.word_bits)
+            backend = backend_for(block, a.word_bits, a.places)
             for budget_mb in a.budgets:
                 budget = budget_mb * 1000000
                 for size in a.sizes:
@@ -533,7 +559,12 @@ def run_suite(a):
                             shutil.copy(os.path.join(base, "enf.enf"), d)
                             if os.path.isdir(os.path.join(base, "enf.seg")):  # content (TODO 43)
                                 shutil.copytree(os.path.join(base, "enf.seg"), os.path.join(d, "enf.seg"))
-                        r = run_backend(backend, make(), d, budget, a.sync, a.set)
+                        prof = None
+                        if a.profile:
+                            os.makedirs(a.profile, exist_ok=True)
+                            prof = os.path.join(a.profile, "%s-%d-%dMB-%s-w%d-p%d.txt" % (
+                                size, block, budget_mb, phase, a.word_bits, a.places))
+                        r = run_backend(backend, make(), d, budget, a.sync, a.set, prof)
                         if phase == "load":
                             shutil.rmtree(base, ignore_errors=True)
                             shutil.copytree(d, base)
@@ -543,11 +574,14 @@ def run_suite(a):
                             shutil.copytree(d, k)
                         s = summarize(r)
                         s.update(size=size, block=block, budget_mb=budget_mb, phase=phase,
+                                 word_bits=a.word_bits, places=a.places,
                                  sync=a.sync, seed=a.seed, settings=" ".join(a.set),
                                  long_n=a.long_n if size == "long" else None)
                         results = [x for x in results if not (
                             x["size"] == size and x["block"] == block and x["budget_mb"] == budget_mb
                             and x["phase"] == phase and x["sync"] == a.sync
+                            and x.get("word_bits", 64) == a.word_bits
+                            and x.get("places", 16) == a.places
                             and x.get("settings", "") == " ".join(a.set))]
                         results.append(s)
                         with open(a.out, "w") as f:
@@ -1033,6 +1067,9 @@ def main():
     ap.add_argument("--blocks", default="1024,2048")
     ap.add_argument("--word-bits", type=int, choices=[32, 64], default=64,
                     help="64: the ordinary build; 32: the small build")
+    ap.add_argument("--places", type=int, default=16,
+                    help="digits in a tumbler (the Makefile's PLACES, 11 to 32)")
+    ap.add_argument("--profile")
     ap.add_argument("--long-n", type=int, default=8000)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--sync", action="store_true")

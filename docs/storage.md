@@ -739,9 +739,11 @@ runs the suite for each crum budget and appends the results to
 `bench-results.json`; `tools/bench.py report FILE` prints them as Markdown.
 Options choose the sizes, budgets and block sizes (`--sizes`,
 `--budgets` in MB, `--blocks`), the build (`--word-bits 64`, the default,
-or 32 for the small build), the long session's length (`--long-n`),
-other settings (`--set memory.crum_low_water=90`), and whether to keep the
-syncs (`--sync`); the whole default sweep (3 sizes, 4 budgets, 2 block
+or 32 for the small build; `--places N`, the digits of a tumbler), the long session's length (`--long-n`),
+other settings (`--set memory.crum_low_water=90`), whether to keep the
+syncs (`--sync`), and whether to profile each session with macOS's
+`sample` (`--profile DIR`; `tools/profile.py` summarizes the reports, by
+function, line and category of tumbler work, `docs/design/tumblers.md`); the whole default sweep (3 sizes, 4 budgets, 2 block
 sizes) takes about five minutes.  `tools/bench.py concurrent` measures the
 daemon with several clients at once (`--clients 1,4,16`, `--requests` each,
 its syncs kept; `--daemon PATH` or `--build-dir TREE` to measure another
@@ -763,7 +765,9 @@ span, and in how many 4 KB and 16 KB pages of the file -- and how much of
 the file is free, in how many stretches -- and a summary at exit with the
 totals, the longest reap and request, peak crum memory, the peak RSS, the
 CPU time, histograms of the runs, of the gaps between them and of the free
-stretches (`# layout`), and the shape of the trees in memory (`# trees`)
+stretches (`# layout`), the shape of the trees in memory (`# trees`) and the
+sizes of the tumblers their crums hold (`# tumblers`: significant digits
+by tree, field and level; `tools/tumblersizes.py` summarizes them)
 (`src/stats.c`; the counters are always compiled, and with no file cost a
 test per request).  Two columns, `ckpts` and `logged`, say whether the
 request was checkpointed or logged, and the summary counts both;

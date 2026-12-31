@@ -25,6 +25,7 @@ a new machine from the prerequisites to a running local server.
     make check-all       # check, WORD_BITS=32 check, check at 1 KB and 8 KB blocks, sanitize and analyze, at the same time
     make analyze         # clang's static analyzer over src/ and the tests' C sources
     make coverage        # the unit tests with clang's source coverage: report for src/
+    make tumbler-bench   # micro-benchmark of tumbler forms (tests/bench/, docs/design/tumblers.md)
     make WORD_BITS=32    # the small build: 32-bit INT and digits
     make PLACES=11       # tumblers of 11 digits (default 16)
     make BLOCKSIZE=4096  # 4 KB disk blocks (1024, 2048, 4096 or 8192; default 2048)
@@ -353,10 +354,14 @@ on a full disk, or crash after so many writes (`docs/storage.md` 2.14).
                        tests/protocol/README.md)
     tests/xufe/        xufe's sessions, scripts and the output expected
                        (run by `make check`; docs/xufe.md)
+    tests/bench/       micro-benchmarks (`make tumbler-bench`; built by
+                       `make check`)
     .clang-format      formatting rules (`make format`)
     tools/             known_bugs.py (`make known-bugs`), operations.py
                        (`make operations`), tutorial.py (`make tutorial`),
-                       bench.py (benchmarks), large.py (`make large`),
+                       bench.py (benchmarks), profile.py (summaries of
+                       macOS sample(1) profiles), tumblersizes.py (sizes
+                       of the tumblers held), large.py (`make large`),
                        comments-only.sh
                        (proof of comment-only commits), testgen/ (generators
                        of three engine-test data files)
