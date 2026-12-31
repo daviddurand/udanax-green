@@ -37,8 +37,8 @@ every `make` below -- `make CC=gcc ...` -- or once in your shell:
 
 Then get the sources:
 
-    git clone <repository URL> xanadu-green
-    cd xanadu-green
+    git clone https://github.com/daviddurand/udanax-green
+    cd udanax-green
 
 ## 2. Build
 
@@ -141,7 +141,7 @@ unknown setting or a bad value stops the program with a message.
 ### 4.4 Start the server
 
 From the store directory (`B` here is the build directory, e.g.
-`~/xanadu-green/build/w64-anative`):
+`~/udanax-green/build/w64-anative`):
 
     $B/backenddaemon                    # listens on all interfaces, port 55146
     $B/backenddaemon -o daemon.port=56000
