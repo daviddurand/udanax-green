@@ -11,6 +11,7 @@
 #include "reqlog.h"
 #include "enf.h"
 #include "coredisk.h"
+#include "backup.h"
 #include "engine.h"
 #include "segment.h"
 
@@ -31,6 +32,9 @@ struct xuengine xu = {
     .seg.segshift = SEGSHIFT,
     .import.importfd = -1,
     .log.logfd = -1,
+    .backup.srcfd = -1,
+    .backup.dstfd = -1,
+    .backup.enffd = -1,
 };
 
 tumbler defaultaccount = {NULL, 0, 0, 0, {1, 1, 0, 1}}; /* 1.1.0.1 */
@@ -93,8 +97,9 @@ void initmagicktricks(void) {
 uint64_t enginerestart(void) {
     uint64_t slotsequence;
 
-    xu_resetrequest(); /* (disk writes allowed again) */
-    importdone();      /* an import's file closed, its bytes taken back */
+    xu_resetrequest();                     /* (disk writes allowed again) */
+    backupabandon("the engine restarted"); /* its pin is gone with the engine */
+    importdone();                          /* an import's file closed, its bytes taken back */
     contextfreeall();
     crumfreeall();
     xu.enf.granf = NULL;

@@ -15,6 +15,7 @@
 #include <poll.h>
 #include <unistd.h>
 #include "xanadu.h"
+#include "backup.h"
 #include "settings.h"
 #include "requests.h"
 #include "reqlog.h"
@@ -60,10 +61,33 @@ _Noreturn static void importmain(void) {
     exit(0);
 }
 
+/* backend -b DEST [-p PREV]: back the store up into the new directory DEST
+   (the store to itself: refused while the server runs; the daemon backs
+   up on SIGUSR1); the exit status is 1 if it fails. */
+static const char *backupdest, *backupprev = "", *verifydir;
+
+_Noreturn static void backupmain(void) {
+    char err[512];
+    backupstatus st;
+
+    init(1);
+    initmagicktricks();
+    if (!backupstart(backupdest, backupprev, err, sizeof(err))) {
+        fprintf(stderr, "backend -b: %s\n", err);
+        exit(1);
+    }
+    while ((st = backupstep(backupstepbytes)) == BACKUPRUNNING)
+        ;
+    closediskfile(); /* (nothing changed since the backup's checkpoint) */
+    exit(st == BACKUPDONE ? 0 : 1);
+}
+
 static void usage(const char *progname) {
     fprintf(stderr,
             "usage: %s [-c file] [-o key=value]... [-l logfile]\n"
             "       %s [-c file] [-o key=value]... -i file\n"
+            "       %s [-c file] [-o key=value]... -b dest [-p prev]\n"
+            "       %s -V dir\n"
             "  -c file     read the settings from file (default: ./xanadu.toml if it\n"
             "              exists)\n"
             "  -o key=value  change one setting (repeatable); -o help lists them\n"
@@ -71,8 +95,14 @@ static void usage(const char *progname) {
             "              traffic to logfile\n"
             "  -i file     import file into a new document in the default account,\n"
             "              print the document and the bytes imported, and exit\n"
-            "              (refused while another process has the store open)\n",
-            progname, progname);
+            "              (refused while another process has the store open)\n"
+            "  -b dest     back the store up into the new directory dest, and exit\n"
+            "              (refused while another process has the store open)\n"
+            "  -p prev     with -b: link the sealed segment files that prev, an\n"
+            "              earlier backup of this store, has\n"
+            "  -V dir      verify the backup in dir, writing nothing; print OK or\n"
+            "              what is wrong, exit status 0 if it is good\n",
+            progname, progname, progname, progname);
     exit(2);
 }
 
@@ -85,7 +115,7 @@ int main(int argc, char *argv[]) {
     char *overrides[64];
 
     /* Parsed before stderr is redirected, so errors reach the user. */
-    while ((opt = getopt(argc, argv, "c:o:l:i:")) != -1) {
+    while ((opt = getopt(argc, argv, "c:o:l:i:b:p:V:")) != -1) {
         switch (opt) {
             case 'c':
                 settingsfile = optarg;
@@ -101,13 +131,33 @@ int main(int argc, char *argv[]) {
             case 'i':
                 importpath = optarg;
                 break;
+            case 'b':
+                backupdest = optarg;
+                break;
+            case 'p':
+                backupprev = optarg;
+                break;
+            case 'V':
+                verifydir = optarg;
+                break;
             default:
                 usage(argv[0]);
         }
     }
     if (optind != argc)
         usage(argv[0]);
+    if ((backupprev[0] && !backupdest) || (verifydir && (backupdest || importpath)) ||
+        (backupdest && importpath))
+        usage(argv[0]);
+    if (verifydir) /* (no settings: it reads only the copy) */
+        exit(backupverify(verifydir));
     settingsload(settingsfile, overrides, noverrides);
+    if (backupdest) {
+        if (transcript)
+            usage(argv[0]);
+        febelog = logfile = nulllog = fopen("/dev/null", "a");
+        backupmain();
+    }
     if (importpath) {
         if (transcript)
             usage(argv[0]);

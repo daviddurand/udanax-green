@@ -38,6 +38,7 @@
 #include "settings.h"
 #include "stats.h"
 #include "reqlog.h"
+#include "backup.h"
 #include "engine.h"
 
 INT maximumsetupsize = 0;
@@ -183,6 +184,8 @@ void diskfree(typediskloafptrdigit n) {
     if (!isinuse(n)) {
         gerror("Unallocated block in diskfree.\n");
     }
+    if (backupdefer(n)) /* a block of the checkpoint a backup is copying: freed after it */
+        return;
     setinuse(n, FALSE);
     if (n < xu.alloc.lowestfree)
         xu.alloc.lowestfree = n;
@@ -193,6 +196,41 @@ void diskfree(typediskloafptrdigit n) {
        with TODO 36b). */
     removefromhash(n);
     forgetdirtyblock(n); /* a fresh block that died before the checkpoint */
+}
+
+/* For a backup (backup.c), right after a checkpoint: a copy of the bits of
+   the blocks in use -- the checkpoint's nodes, space map and segment table
+   -- below the high-water mark (malloc()ed, *size bytes; NULL if there are
+   none), and the high-water mark. */
+unsigned char *diskinusecopy(INT *size, typediskloafptrdigit *highwater) {
+    INT n = (xu.alloc.highwater + 7) / 8;
+    unsigned char *p;
+
+    *highwater = xu.alloc.highwater;
+    *size = 0;
+    if (n == 0 || !xu.alloc.inuse)
+        return NULL;
+    if (n > xu.alloc.inusesize)
+        n = xu.alloc.inusesize;
+    if (!(p = malloc((size_t)n)))
+        gerror("diskalloc: out of memory\n");
+    memcpy(p, xu.alloc.inuse, (size_t)n);
+    *size = n;
+    return p;
+}
+
+/*
+ * diskreadonly(fd) -- after readcheckpoint(fd): read the space map and the
+ * segment table the slot names, writing nothing and opening no segment
+ * file, so that a copy of a store can be checked where it lies (backup.c:
+ * backend -V).  Not for a store that is to be used: no request may run.
+ */
+void diskreadonly(int fd) {
+    resetinuse((INT)xu.alloc.slotread.highwater); /* at most XU_BLOCK_MAX: readcheckpoint() */
+    initincorealloctables();
+    xu.disk.enffiledes = fd;
+    spacemapread(fd, &xu.alloc.slotread);
+    segreadtable(fd, &xu.alloc.slotread);
 }
 
 /* Fixed: there was no range check, so a negative block number (e.g.

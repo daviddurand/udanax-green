@@ -294,6 +294,32 @@ struct requeststate {
     long long injectchanges; /* the armed request's changes so far */
 };
 
+/* backup.c: the backup being made, if any (backupstart()); its pin keeps
+   the blocks of the checkpoint it copies from being reused until it is
+   done (backupdefer(), from diskfree()). */
+#define BACKUPPATHMAX 1024
+struct backupstate {
+    bool active;
+    int phase; /* backup.c: the blocks, the segment files, the end */
+    char dest[BACKUPPATHMAX];
+    char partial[BACKUPPATHMAX + sizeof(".partial")];
+    char prev[BACKUPPATHMAX]; /* "" if none */
+    typecheckpointslot slot;  /* the checkpoint's slot, as on disk */
+    uint64_t sequence;
+    typediskloafptrdigit highwater;
+    unsigned char *snap; /* the blocks in use at the checkpoint: a bit each */
+    INT snapsize;        /* bytes of snap */
+    typediskloafptrdigit nextblock;
+    typeblocklist pinned; /* blocks of the checkpoint freed since: freed at the end */
+    typesegfilerange *files, *prevfiles;
+    int64_t nfiles, nprevfiles, nextfile;
+    int64_t fileoff; /* the bytes of files[nextfile] copied so far */
+    int srcfd, dstfd, enffd;
+    INT blocks;                            /* blocks copied */
+    int64_t linked, cloned, copied, bytes; /* files linked, cloned, copied; bytes copied */
+    long long ops;                         /* I/O operations so far (test.backup_fault) */
+};
+
 struct xuengine {
     struct crumstate crum;
     struct enfstate enf;
@@ -310,6 +336,7 @@ struct xuengine {
     struct logstate log;
     struct taskstate task;
     struct requeststate request;
+    struct backupstate backup;
 };
 
 extern struct xuengine xu; /* entexit.c */

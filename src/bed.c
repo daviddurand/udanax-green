@@ -19,6 +19,7 @@
 #include <sys/resource.h>
 #include "xanadu.h"
 #include "settings.h"
+#include "backup.h"
 #include "requests.h"
 #include "connection.h"
 #include "reqlog.h"
@@ -33,12 +34,14 @@ bool isxumain = FALSE;
  * it between requests (handlesignals()): SIGINT starts a clean stop (the
  * requests in progress finish, then the daemon stops), a second SIGINT or
  * SIGTERM stops it at once (between requests), SIGHUP checkpoints, SIGTSTP
- * checkpoints and then suspends it.
+ * checkpoints and then suspends it, SIGUSR1 starts a backup into
+ * backup.directory (backup.c), copied in steps between rounds of requests.
  */
 static volatile sig_atomic_t intsignals = 0; /* SIGINTs received, up to 2 */
 static volatile sig_atomic_t termsignal = 0;
 static volatile sig_atomic_t hupsignal = 0;
 static volatile sig_atomic_t tstpsignal = 0;
+static volatile sig_atomic_t usr1signal = 0;
 static int signalpipe[2] = {-1, -1}; /* read end, write end; both non-blocking */
 static bool draining = FALSE;        /* a clean stop is under way (SIGINT) */
 
@@ -70,6 +73,8 @@ static void onsignal(int sig) {
         hupsignal = 1;
     else if (sig == SIGTSTP)
         tstpsignal = 1;
+    else if (sig == SIGUSR1)
+        usr1signal = 1;
     else if (sig == SIGINT)
         intsignals = intsignals < 2 ? intsignals + 1 : 2;
     else
@@ -115,6 +120,7 @@ static void opensignalpipe(void) {
 _Noreturn static void stopnow(void) {
     int i;
 
+    backupabandon("the server is stopping");
     reqlogcheckpointnow();
     for (i = 0; i < nconnections; i++)
         connwrite(connections[i]);
@@ -150,6 +156,17 @@ static void handlesignals(void) {
         hupsignal = 0;
         fprintf(stderr, "SIGHUP: checkpointing\n");
         reqlogcheckpointnow();
+    }
+    if (usr1signal) {
+        char err[512];
+
+        usr1signal = 0;
+        if (!backupdirectory[0])
+            fprintf(stderr, "SIGUSR1: no backup.directory: ignored\n");
+        else if (backuprunning())
+            fprintf(stderr, "SIGUSR1: a backup is being made: ignored\n");
+        else if (!backupstartin(backupdirectory, err, sizeof(err)))
+            fprintf(stderr, "SIGUSR1: no backup: %s\n", err);
     }
     if (tstpsignal) {
         tstpsignal = 0;
@@ -302,6 +319,7 @@ int main(int argc, char *argv[]) {
     catchsignal(SIGTERM);
     catchsignal(SIGHUP);
     catchsignal(SIGTSTP);
+    catchsignal(SIGUSR1);
     raisefdlimit();
 
     /* Fixed: the daemon wrote an edit log, ln<month>.<day>.<hour>:<minute>,
@@ -351,7 +369,7 @@ int main(int argc, char *argv[]) {
             fds[nfds].fd = draining ? -1 : listenerpollfd(i, now);
             fds[nfds++].events = POLLIN;
         }
-        timeout = -1;
+        timeout = backuprunning() ? 0 : -1; /* a backup goes on between the rounds */
         for (i = 0; i < nconnections; i++) {
             fds[nfds].fd = connections[i]->fd;
             fds[nfds++].events = connpollevents(connections[i]);
@@ -402,6 +420,10 @@ int main(int argc, char *argv[]) {
         reqlogsync();
         for (i = 0; i < nconnections; i++)
             connwrite(connections[i]);
+        /* A backup (SIGUSR1) copies a step between rounds, so that the
+           clients are served while it runs (backup.c). */
+        if (backuprunning())
+            (void)backupstep(backupstepbytes);
     }
 }
 

@@ -52,5 +52,15 @@ int segstagingopen(uint32_t connection);
 typestreamaddr segimportcommit(void);
 void segimportabandon(void);
 INT segextentroom(typestreamaddr a);
+void segpath(int64_t file, char *buf, size_t size);
+void segreadtable(int fd, const typecheckpoint *cp);
+bool segclonefile(int srcfd, const char *path);
+/* A segment file a checkpoint uses (segfileranges(), for backups). */
+typedef struct {
+    int64_t file;   /* its number: enf.seg/<16 hex digits> */
+    int64_t length; /* the bytes of it the segments use, from its start */
+    bool sealed;    /* never written again (not the active segment's) */
+} typesegfilerange;
+int64_t segfileranges(typesegfilerange **r);
 
 #endif /* XU_SEGMENT_H */

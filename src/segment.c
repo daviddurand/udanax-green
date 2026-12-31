@@ -93,7 +93,7 @@ static int64_t segrange(void) {
     return (int64_t)1 << xu.seg.segshift;
 }
 
-static void segpath(int64_t file, char *buf, size_t size) {
+void segpath(int64_t file, char *buf, size_t size) {
     snprintf(buf, size, "%s/%016llx", SEGDIR, (unsigned long long)file);
 }
 
@@ -549,17 +549,14 @@ static void removeorphans(void) {
 }
 
 /*
- * segopen(fd, cp) -- opening a store: read the segment table cp names (its
- * blocks are marked in use; diskalloc.c knows the high-water mark), cut the
- * active segment to its committed length, check that every sealed segment
- * is there, and remove the orphans.  A table or file that is not as the
- * checkpoint says means the store is damaged: stop.
+ * segreadtable(fd, cp) -- read the segment table cp names (its blocks are
+ * marked in use; diskalloc.c knows the high-water mark) and take the active
+ * segment and its committed length from cp; nothing is written, and no
+ * segment file is opened (segopen(); backup.c verifies a copy with this).
+ * A table that is not as the checkpoint says means the store is damaged:
+ * stop.
  */
-void segopen(int fd, const typecheckpoint *cp) {
-    struct stat st;
-    int64_t n;
-    int f;
-
+void segreadtable(int fd, const typecheckpoint *cp) {
     closefds();
     tableclear();
     xu.seg.dirnew = xu.seg.filesnew = FALSE;
@@ -578,6 +575,20 @@ void segopen(int fd, const typecheckpoint *cp) {
     if (xu.seg.activeseg < xu.seg.nsegs && (xu.seg.segs[xu.seg.activeseg].flags & SEGPRESENT))
         gerror("enf.enf: the active segment is in the segment table, sealed\n");
     xu.seg.committed = xu.seg.written = cp->activelength;
+}
+
+/*
+ * segopen(fd, cp) -- opening a store: read the segment table cp names
+ * (segreadtable()), cut the active segment to its committed length, check
+ * that every sealed segment is there, and remove the orphans.  A file that
+ * is not as the checkpoint says means the store is damaged: stop.
+ */
+void segopen(int fd, const typecheckpoint *cp) {
+    struct stat st;
+    int64_t n;
+    int f;
+
+    segreadtable(fd, cp);
     for (n = SEGFIRST; n < xu.seg.nsegs || n == xu.seg.activeseg; ++n) {
         if (!segexists(n))
             continue;
@@ -972,4 +983,60 @@ INT segextentroom(typestreamaddr a) {
     int64_t room = segrange() - (a & (segrange() - 1));
 
     return room > XU_INT_MAX ? XU_INT_MAX : (INT)room; /* fits: just checked */
+}
+
+/* ------------------------------------------------------------ backups */
+
+static int cmpfilerange(const void *a, const void *b) {
+    int64_t x = ((const typesegfilerange *)a)->file, y = ((const typesegfilerange *)b)->file;
+
+    return x < y ? -1 : x > y;
+}
+
+/* Clone the file srcfd as a new file path (clonebytes()): FALSE if the
+   file system cannot; for backups (backup.c). */
+bool segclonefile(int srcfd, const char *path) {
+    return clonebytes(srcfd, path);
+}
+
+/*
+ * segfileranges(&r) -- the segment files the store's segments are in, for a
+ * backup (backup.c) made right after a checkpoint, when the segments in
+ * memory are the checkpoint's: each file's number, the bytes of it the
+ * segments use (from its start: a sealed segment's offset plus its length,
+ * the largest over the segments in the file; the active segment's committed
+ * length) and whether it is sealed -- never written again (the active
+ * segment's file is not).  Files whose segments are empty are left out (a
+ * checkpoint may name a file that was never made, segopen()).  Returns the
+ * number of files, in *r (malloc()ed, in increasing order of file number;
+ * the caller frees it).
+ */
+int64_t segfileranges(typesegfilerange **r) {
+    typesegfilerange *out = NULL;
+    int64_t n = 0, cap = 0, s, i, file, end;
+
+    assert(xu.seg.committed == xu.seg.written && !xu.seg.imp.pending);
+    for (s = SEGFIRST; s < xu.seg.nsegs || s == xu.seg.activeseg; ++s) {
+        if (!segexists(s) || seglength(s) == 0)
+            continue;
+        file = segfile(s);
+        end = segoffset(s) + seglength(s);
+        for (i = 0; i < n && out[i].file != file; ++i)
+            ;
+        if (i == n) {
+            out = grow(out, &cap, n + 1, sizeof(*out));
+            out[n].file = file;
+            out[n].length = 0;
+            out[n].sealed = TRUE;
+            ++n;
+        }
+        if (end > out[i].length)
+            out[i].length = end;
+        if (s == xu.seg.activeseg)
+            out[i].sealed = FALSE;
+    }
+    if (n > 1)
+        qsort(out, (size_t)n, sizeof(*out), cmpfilerange);
+    *r = out;
+    return n;
 }

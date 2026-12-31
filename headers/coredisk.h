@@ -274,6 +274,8 @@ void diskfreeextents(void (*fn)(INT length, void *arg), void *arg);
 uint32_t enfchecksum(const void *p, size_t n);
 void storeidstring(const unsigned char *id, char *buf);
 const unsigned char *diskstoreid(void);
+unsigned char *diskinusecopy(INT *size, typediskloafptrdigit *highwater);
+void diskreadonly(int fd);
 uint32_t slotchecksum(const typecheckpointslot *slot);
 bool readfully(int fd, off_t off, void *buf, size_t n);
 bool writefully(int fd, off_t off, const void *buf, size_t n);
