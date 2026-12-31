@@ -28,7 +28,7 @@ crashes, and the daemon's stalls (partial requests, silent connections, clients 
 each data file as a job of its own, concurrently with the unit tests
 (`tests/parallel.sh`).  By hand:
 
-    build/w64-anative/protocol_test build/w64-anative tests/protocol/data/editing.txt
+    build/w64-anative-dall-call/protocol_test build/w64-anative-dall-call tests/protocol/data/editing.txt
 
 Each session runs, once per server it names, in a fresh temporary
 directory (`XU_PROTO_KEEP=1` keeps them and prints their names), with

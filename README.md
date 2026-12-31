@@ -35,7 +35,7 @@ a new machine from the prerequisites to a running local server.
     make large-linux     # the same, small tier, with gcc in the Linux container (Docker)
     make ADDRESS_BITS=32 # add -m32 (needs a platform that can link 32-bit)
     make compdb          # write compile_commands.json for clangd / clang tools
-    make DEBUG=none CHECK=none   # without debugging output and checks
+    make DEBUG=all CHECK=all     # with all debugging output and checks (as the tests)
     make DEBUG=disk,enf          # debugging output for some areas only
     make clean-config    # remove this configuration's build directory only
     make clean           # remove build/ (every configuration)
@@ -44,7 +44,9 @@ a new machine from the prerequisites to a running local server.
 Each configuration builds into its own directory,
 `build/w<WORD_BITS>-a<ADDRESS_BITS|native>/` (with `-p<PLACES>` unless
 `PLACES` is 16, `-b<BLOCKSIZE>` unless `BLOCKSIZE` is 2048, a `-san` suffix for `SANITIZE=1`, which `make sanitize` sets, `-cov` for `COVERAGE=1`, which `make coverage` sets, and `-d<DEBUG>-c<CHECK>` unless
-both are `all`), so they can coexist.
+both are `none`), so they can coexist.  A directory's objects are rebuilt
+when its compiler or flags change (`OPTFLAGS`, `CPPFLAGS`); `make -s
+build-dir` prints the configuration's directory.
 
 ### Debugging output and consistency checks
 
@@ -52,10 +54,17 @@ both are `all`), so they can coexist.
 `alloc`, `disk`, `enf`, `granf`, `spanf`, `links`, `bert`, `febe`):
 `DEBUG_<AREA>` for diagnostic output and `CHECK_<AREA>` for expensive
 consistency checks.  The Makefile's `DEBUG` and `CHECK` variables (`all`,
-`none` or a comma-separated list of areas) set them; both default to `all`
-for now.  `make check` and `make unit` always test with everything on, and
-`make check` also compiles the `DEBUG=none CHECK=none` configuration.  Cheap
-invariants use plain `assert()`.
+`none` or a comma-separated list of areas) set them; both default to
+`none`, so that a plain `make` builds a quiet, fast backend (`CHECK=enf`
+makes production-size sessions 13 to 50 times slower: `docs/tumblers.md`
+section 7).  `make check`, `make unit`, `make sanitize` and `make
+coverage` always test with everything on (`DEBUG=all CHECK=all`, in
+`build/w<WORD_BITS>-a<ADDR>-dall-call/`); `make check` also builds the
+default configuration and checks that it is the quiet one.  `make compdb`
+uses `DEBUG=all CHECK=all`, so that clangd sees the conditional code.
+Cheap invariants use plain `assert()`, on in every build (no
+`-DNDEBUG`); the optimization level is `-O1 -g` (`OPTFLAGS`) for every
+build.
 
 ### Test results
 

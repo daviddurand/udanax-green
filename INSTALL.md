@@ -53,11 +53,11 @@ This builds four programs in `build/w64-anative/`:
 | `xufe` | an interactive client of the protocol: starts `backend`, or connects to `backenddaemon` |
 | `xumain` | an interactive front end for a terminal that runs the engine itself (prompts for each request) |
 
-The default build has all its debugging output and consistency checks
-on (`backenderror` gets a running commentary, and some checks are
-expensive).  For a server you can build without them:
+The default build has no debugging output and none of the expensive
+consistency checks (cheap `assert()`s stay on).  The tests build with
+everything on, into a directory of its own; to build it yourself:
 
-    make DEBUG=none CHECK=none        # into build/w64-anative-dnone-cnone/
+    make DEBUG=all CHECK=all          # into build/w64-anative-dall-call/
 
 Each configuration builds into its own directory under `build/`, so
 both can be kept.  `README.md` lists the other options (`WORD_BITS=32`
@@ -70,10 +70,12 @@ the build directory, or copy them where you like.
 
     make check
 
-builds everything and runs the smoke, unit and protocol tests (about
-15 seconds on a recent laptop).  It ends with a line such as
+builds everything with debugging output and checks on and runs the
+smoke, unit and protocol tests (about 15 seconds on a recent laptop); it
+also builds the default build.  It ends with lines such as
 
-    RESULT (build/w64-anative): PASS -- every test passed, no bugs detected
+    PASS: the default build is the quiet one (build/w64-anative)
+    RESULT (build/w64-anative-dall-call): PASS -- every test passed, no bugs detected
 
 Known, unfixed bugs are listed in `docs/KNOWN_BUGS.md`; those that a test
 can show are tests marked `xfail`, and while any are present plain `make

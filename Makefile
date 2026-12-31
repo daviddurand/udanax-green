@@ -30,22 +30,25 @@
 #                        build/w<WORD>-a<ADDR>-cov/); see 'coverage'
 #   DEBUG=all|none|AREA,...
 #                        debugging output (DEBUG_<AREA> in headers/debug.h);
-#                        default all.  Areas: tumbler alloc disk enf granf
+#                        default none.  Areas: tumbler alloc disk enf granf
 #                        spanf links bert febe.
 #   CHECK=all|none|AREA,...
 #                        expensive consistency checks (CHECK_<AREA>), same
-#                        areas; default all.  Cheap assert()s are always on
+#                        areas; default none.  Cheap assert()s are always on
 #                        unless CPPFLAGS has -DNDEBUG.
-#                        'check' and 'unit' always test with DEBUG=all
-#                        CHECK=all ('check' also compiles DEBUG=none
-#                        CHECK=none, so the quiet build keeps compiling).
+#                        'check', 'unit', 'sanitize' and 'coverage' always
+#                        test with DEBUG=all CHECK=all ('check' also
+#                        compiles the default build and checks that it is
+#                        the quiet one); 'compdb' defaults to DEBUG=all
+#                        CHECK=all, so that clangd sees the #if DEBUG_ and
+#                        CHECK_ code.
 #   KNOWN_BUGS_OK=1      let 'unit'/'check' succeed when the only test
 #                        failures are expected ones (xfail cases: known,
 #                        not yet fixed bugs).  Without it any failing case
 #                        fails the target: success means "no bugs detected".
 #
 # Each configuration builds into its own directory, build/w<WORD>-a<ADDR>/
-# (plus -san, and -d<DEBUG>-c<CHECK> unless both are 'all'), so different
+# (plus -san, and -d<DEBUG>-c<CHECK> unless both are 'none'), so different
 # configurations can coexist.
 #
 # Targets:
@@ -54,7 +57,8 @@
 #                  protocol tests (tests/protocol/)
 #   unit           build and run the data-driven unit tests (tests/unit/)
 #   check-all      check, WORD_BITS=32 check, sanitize and analyze (both
-#                  word sizes, and DEBUG=none CHECK=none) at once (their
+#                  word sizes with DEBUG=all CHECK=all, and the default
+#                  build) at once (their
 #                  output in turn); KNOWN_BUGS_OK is passed through.
 #                  The tests of each check also run concurrently
 #                  (tests/parallel.sh; XU_JOBS=1 runs them one at a time).
@@ -87,7 +91,10 @@
 #                  the container's file system); needs Docker.
 #   compdb         write compile_commands.json (the flags of every source
 #                  and unit-test file, for clangd and other clang tools);
-#                  needs clang.  Honours WORD_BITS etc.; default 64-bit words.
+#                  needs clang.  Honours WORD_BITS etc.; default 64-bit words
+#                  and DEBUG=all CHECK=all.
+#   build-dir      print this configuration's build directory (for scripts:
+#                  tools/bench.py)
 #   known-bugs     regenerate docs/KNOWN_BUGS.md from the REVIEW(c17) notes
 #   operations     regenerate docs/operations.md's table and examples
 #                  (fails if a note is not classified; see tools/known_bugs.py)
@@ -101,7 +108,8 @@
 #   distclean      'clean', plus compile_commands.json and clangd's .cache/
 #
 # Examples:
-#   make
+#   make                              (quiet: no debugging output or checks)
+#   make DEBUG=all CHECK=all          (everything on, as the tests build)
 #   make WORD_BITS=32                 (the small build)
 #   make check KNOWN_BUGS_OK=1
 #   make sanitize
@@ -179,8 +187,14 @@ COV_FLAGS := -fprofile-instr-generate -fcoverage-mapping -D_exit=xucov_exit
 endif
 
 # DEBUG / CHECK: 'all', 'none' or a comma- or space-separated list of areas.
+# The default build is quiet; compile_commands.json has everything on, so
+# that clangd sees the conditional code.
+ifneq ($(filter compdb,$(MAKECMDGOALS)),)
 DEBUG ?= all
 CHECK ?= all
+endif
+DEBUG ?= none
+CHECK ?= none
 AREAS := tumbler alloc disk enf granf spanf links bert febe
 comma := ,
 empty :=
@@ -192,7 +206,7 @@ switch_flags = $(if $(filter all,$(2)),-D$(1)_ALL=1,$(if $(filter none,$(2)),-D$
                -D$(1)_ALL=0 $(foreach a,$(call areas_of,$(2)),-D$(1)_$(call upper,$(a))=1)))
 $(foreach v,DEBUG CHECK,$(if $(filter-out all none $(AREAS),$(call areas_of,$($(v)))),\
     $(error $(v) must be all, none or a list of: $(AREAS))))
-ifeq ($(call areas_of,$(DEBUG) $(CHECK)),all)
+ifeq ($(call areas_of,$(DEBUG) $(CHECK)),none)
 DBG_TAG :=
 else
 DBG_TAG := -d$(subst $(space),+,$(call areas_of,$(DEBUG)))-c$(subst $(space),+,$(call areas_of,$(CHECK)))
@@ -235,6 +249,18 @@ CPPFLAGS += -I$(INC_DIR) -DXU_WORD_BITS=$(WORD_BITS) -DXU_TUMBLER_PLACES=$(PLACE
 CFLAGS   += $(CSTD) -fno-common $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS) $(SAN_FLAGS) $(COV_FLAGS)
 LDFLAGS  += $(ARCH_FLAGS) $(SAN_FLAGS) $(if $(COVERAGE),-fprofile-instr-generate)
 DEPFLAGS  = -MMD -MP
+
+# The compiler and flags a build directory's objects were built with, in
+# FLAGS_FILE.  Make does not see a change of flags, so when the Makefile is
+# read, the objects of a directory built with other flags -- OPTFLAGS,
+# CPPFLAGS, or flags from before a default changed -- are removed, and
+# rebuilt.  (Not by a dependency on FLAGS_FILE: GNU Make 3.81, macOS's,
+# compares time stamps to the second, and missed objects built in the
+# second the file changed.)
+FLAGS_FILE  := $(OBJ_DIR)/flags
+BUILD_FLAGS := $(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS)
+$(shell if [ -d '$(OBJ_DIR)' ] && ! echo '$(BUILD_FLAGS)' | cmp -s - '$(FLAGS_FILE)'; then \
+    rm -f '$(OBJ_DIR)'/*.o '$(OBJ_DIR)'/*/*.o && echo '$(BUILD_FLAGS)' >'$(FLAGS_FILE)'; fi)
 
 # ---------------------------------------------------------------------------
 # Sources
@@ -284,7 +310,7 @@ PROTO_OBJS    := $(PROTO_OBJ_DIR)/protocol_test.o $(call obj,febeclient.c) \
 # Rules
 # ---------------------------------------------------------------------------
 
-.PHONY: all check check-all unit sanitize analyze coverage covreport check-linux check32 check-be large large-linux compdb known-bugs operations tutorial format clean-config clean distclean
+.PHONY: all check check-all unit sanitize analyze coverage covreport build-dir build-flags check-linux check32 check-be large large-linux compdb known-bugs operations tutorial format clean-config clean distclean
 .DELETE_ON_ERROR:
 
 all: $(PROGRAMS)
@@ -304,7 +330,11 @@ $(BUILD_DIR)/xufe: $(call obj,xufe.c febeclient.c requestinfo.c)
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
 
-$(OBJ_DIR) $(UNIT_OBJ_DIR) $(PROTO_OBJ_DIR):
+$(OBJ_DIR):
+	mkdir -p $@
+	@echo '$(BUILD_FLAGS)' >$(FLAGS_FILE)
+
+$(UNIT_OBJ_DIR) $(PROTO_OBJ_DIR): | $(OBJ_DIR)
 	mkdir -p $@
 
 $(BUILD_DIR)/%_test: $(UNIT_OBJ_DIR)/%_test.o $(UNIT_LIB_OBJS) $(FEBE_OBJS) $(ENGINE_OBJS)
@@ -401,7 +431,7 @@ VERDICT = case $$status in \
 # Tests always run with every debugging switch and check on; with other
 # DEBUG / CHECK settings 'unit' and 'check' re-run make with DEBUG=all
 # CHECK=all.
-ifeq ($(DBG_TAG),)
+ifeq ($(call areas_of,$(DEBUG) $(CHECK)),all)
 unit: $(UNIT_PROGS)
 	@$(RUN_UNIT); $(VERDICT)
 
@@ -415,7 +445,7 @@ check: EXTRA_JOBS = echo "./tests/smoke.sh $(BUILD_DIR) || exit 2"; \
 	    echo "./tests/xufe/run.sh $(BUILD_DIR) '$$f' || exit 2"; \
 	done;
 check: all $(UNIT_PROGS) $(PROTO_PROG)
-	@$(MAKE) --no-print-directory -s DEBUG=none CHECK=none all
+	@$(CHECK_DEFAULT_BUILD)
 	@$(CHECK_OPERATIONS); \
 	$(RUN_UNIT); \
 	if [ $$ops -ne 0 ]; then status=2; fi; \
@@ -424,6 +454,31 @@ else
 unit check:
 	@$(MAKE) --no-print-directory DEBUG=all CHECK=all $@
 endif
+
+# The default build: what a plain 'make' builds with this configuration's
+# other settings (WORD_BITS, ADDRESS_BITS, PLACES, BLOCKSIZE, SANITIZE, CC),
+# with the DEBUG and CHECK of the command line and the environment cleared.
+# 'check' compiles it, so that it keeps compiling, and checks that it is the
+# quiet build: no debugging output or checks, the directory without a
+# -d<DEBUG>-c<CHECK> tag.
+DEFAULT_MAKE = env -u DEBUG -u CHECK MAKEOVERRIDES= MAKEFLAGS= \
+	$(MAKE) --no-print-directory -s -j$(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4) \
+	CC='$(CC)' WORD_BITS=$(WORD_BITS) ADDRESS_BITS=$(ADDRESS_BITS) PLACES=$(PLACES) \
+	BLOCKSIZE=$(BLOCKSIZE) SANITIZE=$(SANITIZE)
+QUIET_DIR = build/w$(WORD_BITS)-a$(ADDR_TAG)$(PLACES_TAG)$(BLOCK_TAG)$(SAN_TAG)
+CHECK_DEFAULT_BUILD = $(DEFAULT_MAKE) all || exit 2; \
+	got="$$($(DEFAULT_MAKE) build-dir) $$($(DEFAULT_MAKE) build-flags)"; \
+	if [ "$$got" = "$(QUIET_DIR) -DDEBUG_ALL=0 -DCHECK_ALL=0" ]; then \
+	    echo "PASS: the default build is the quiet one ($(QUIET_DIR))"; \
+	else \
+	    echo "FAIL: the default build is not the quiet one: $$got"; exit 2; \
+	fi
+
+build-dir:
+	@echo '$(BUILD_DIR)'
+
+build-flags:
+	@echo '$(strip $(DBG_FLAGS))'
 
 # The smoke and unit tests built with AddressSanitizer and
 # UndefinedBehaviorSanitizer, in their own build directory.
@@ -451,31 +506,32 @@ analyze:
 
 # The local configurations of "before committing code" (CLAUDE.md) at once:
 # check, WORD_BITS=32 check and sanitize, each in its own build directory,
-# and the static analyzer with both word sizes and with DEBUG=none
-# CHECK=none; their output printed in turn.  KNOWN_BUGS_OK is passed
-# through.
+# and the static analyzer with both word sizes with DEBUG=all CHECK=all and
+# with the default (quiet) build; their output printed in turn.
+# KNOWN_BUGS_OK is passed through.
 check-all:
 	@printf '%s\n' \
 	    "$(MAKE) --no-print-directory check KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
 	    "$(MAKE) --no-print-directory WORD_BITS=32 check KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
 	    "$(MAKE) --no-print-directory sanitize KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
+	    "$(MAKE) --no-print-directory DEBUG=all CHECK=all analyze" \
+	    "$(MAKE) --no-print-directory WORD_BITS=32 DEBUG=all CHECK=all analyze" \
 	    "$(MAKE) --no-print-directory analyze" \
-	    "$(MAKE) --no-print-directory WORD_BITS=32 analyze" \
-	    "$(MAKE) --no-print-directory DEBUG=none CHECK=none analyze" \
 	| sh tests/parallel.sh
 
 # Source coverage of the unit tests: every driver on its data files, the
-# engine reruns included (RUN_UNIT), built with COVERAGE=1; the report
+# engine reruns included (RUN_UNIT), built with COVERAGE=1 and, as the
+# tests are, DEBUG=all CHECK=all; the report
 # covers src/.  Children that abort (the 'abort' cases) write no counts.
 # The merged profile stays in the build directory, for line-by-line views:
-#   xcrun llvm-cov show build/w64-anative-cov/engine_test \
-#       -instr-profile=build/w64-anative-cov/coverage.profdata src/ndcuts.c
+#   xcrun llvm-cov show build/w64-anative-cov-dall-call/engine_test \
+#       -instr-profile=build/w64-anative-cov-dall-call/coverage.profdata src/ndcuts.c
 LLVM_PROFDATA ?= $(if $(shell command -v llvm-profdata 2>/dev/null),llvm-profdata,xcrun llvm-profdata)
 LLVM_COV      ?= $(if $(shell command -v llvm-cov 2>/dev/null),llvm-cov,xcrun llvm-cov)
 COV_DIR        = $(BUILD_DIR)/profiles
 
 coverage:
-	@$(MAKE) --no-print-directory COVERAGE=1 covreport
+	@$(MAKE) --no-print-directory COVERAGE=1 DEBUG=all CHECK=all covreport
 
 # The previous run's raw profiles are emptied, not removed: the runtime
 # merges into an empty file as into a new one.

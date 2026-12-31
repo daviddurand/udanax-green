@@ -43,3 +43,38 @@ Real bugs found, noted, then fixed at the user's request:
 
 After: no diagnostics with either compiler, either word size, with or
 without debugging output and checks; no analyzer findings.
+
+## Debugging off by default (TODO 13, 2026-12-31)
+
+Before: `DEBUG ?= all` and `CHECK ?= all`, so a plain `make` built with
+every debugging switch and consistency check on, into
+`build/w<W>-a<A>/`, and the quiet build went to
+`build/w<W>-a<A>-dnone-cnone/` (`tools/bench.py` and `tools/large.py`
+always measured that one); `make check` compiled it with `DEBUG=none
+CHECK=none`, and `check-all` analyzed the default and `DEBUG=none
+CHECK=none`.  INSTALL.md advised building a server with `DEBUG=none
+CHECK=none`.  The default became `none` for both, the tests' build moved
+to `-dall-call`, and `make check` checks that the default build is the
+quiet one.  Under `DEBUG_FEBE` the daemon printed only "accepted
+connection from N"; no operator-visible message is lost.
+
+Optimization was measured before keeping `-O1 -g` (commit d44cb41,
+`tools/bench.py run --sizes medium,long --budgets 64 --blocks 2048`,
+clang, macOS on Apple silicon; CPU seconds, two runs each):
+
+| Session | `-O1 -g` | `-O2 -g` | `-O2 -g -fno-strict-aliasing` |
+|---|---|---|---|
+| medium load | 1.87 / 1.87 | 1.84 / 1.83 | 1.89 / 1.83 |
+| medium edit | 0.79 / 0.76 | 0.76 / 0.77 | 0.77 / 0.78 |
+| medium read-hot | 0.43 / 0.43 | 0.41 / 0.41 | 0.41 / 0.42 |
+| medium read-cold | 0.43 / 0.45 | 0.42 / 0.42 | 0.44 / 0.42 |
+| medium links | 0.10 / 0.10 | 0.10 / 0.10 | 0.10 / 0.10 |
+| long (8,000 inserts) | 1.28 / 1.28 | 1.33 / 1.35 | 1.36 / 1.36 |
+
+-O2 gained nothing measurable (and the long session was about 5%
+slower), while it would bring gcc's strict aliasing, more gcc flow
+warnings and harder debugging; `assert()`s stay on (no `-DNDEBUG`).
+
+Also: a build directory's objects are rebuilt when its compiler or flags
+change (before, an `OPTFLAGS` change, or the new default, silently reused
+the old objects).

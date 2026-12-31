@@ -748,7 +748,7 @@ of 40 characters at random places, each retrieved.  Every reply is
 checked.
 
 **The current figures** (2026-12-29, commit 5218df7; macOS on Apple
-silicon, APFS; the ordinary build, `DEBUG=none CHECK=none`, 2 KB blocks,
+silicon, APFS; the ordinary build (the default, `DEBUG=none CHECK=none`, `-O1 -g`), 2 KB blocks,
 low-water mark 98, the request log's default triggers; `tools/bench.py run
 --sizes small,medium,long --budgets 3,64,128 --blocks 2048`, and with
 `--word-bits 32 --budgets 3,64` for the small build).  With 128 MB, the

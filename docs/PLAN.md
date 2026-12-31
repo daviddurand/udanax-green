@@ -8,11 +8,7 @@ changes how storage is allocated or laid out, re-run the production-size
 benchmarks, replace the figures in `docs/storage.md` section 2.11 (the old
 ones go to `docs/history/storage.md`) and revisit the default sizes.
 
-Resources and debugging (scheduled 2026-12-31):
-
-1. Turn debugging off by default (TODO 13)
-
 Large data (scheduled 2026-12-27; design in `docs/design/large-data.md`):
 
-2. Backup and copying a live store (TODO 48)
-3. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
+1. Backup and copying a live store (TODO 48)
+2. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)

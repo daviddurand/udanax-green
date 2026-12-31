@@ -10,8 +10,9 @@
  *                  (asserttumbler() for tumblers, headers/common.h).
  *
  * Each switch is 0 or 1; any not defined on the command line takes the value
- * of DEBUG_ALL or CHECK_ALL (default 0 here; the Makefile turns everything on
- * by default -- see its DEBUG and CHECK variables).  Use them as
+ * of DEBUG_ALL or CHECK_ALL (default 0, as in the Makefile's default build;
+ * the tests turn everything on -- see its DEBUG and CHECK variables).  Use
+ * them as
  *
  *     #if DEBUG_DISK
  *         dumphexstuff(loafp);

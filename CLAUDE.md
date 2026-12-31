@@ -63,7 +63,8 @@ carries the ground rules below (they apply to the sub-agent too).
 - Before committing code: `make check KNOWN_BUGS_OK=1` and
   `make WORD_BITS=32 check KNOWN_BUGS_OK=1` (the small build); for memory-related changes also
   `make sanitize KNOWN_BUGS_OK=1` -- or all three at once, with the static
-  analyzer (`make analyze`, both word sizes and `DEBUG=none CHECK=none`),
+  analyzer (`make analyze`, both word sizes with `DEBUG=all CHECK=all`, and
+  the default build),
   with `make check-all KNOWN_BUGS_OK=1`; for portability, protocol or disk-format
   changes also `make check-linux KNOWN_BUGS_OK=1` (gcc on Linux in Docker,
   native architecture, about as fast as a local check).
@@ -121,8 +122,10 @@ carries the ground rules below (they apply to the sub-agent too).
   same apart from output.
 - Fatal errors keep their detailed message unconditionally; state dumps
   before them go under `DEBUG_<AREA>`.
-- Tests always run with everything on; `make check` also compiles
-  `DEBUG=none CHECK=none`.
+- The default build is quiet (`DEBUG=none CHECK=none`); tests always run
+  with everything on (`DEBUG=all CHECK=all`, in `build/...-dall-call/`),
+  and `make check` also builds the default build and checks that it is
+  the quiet one.
 
 ## Navigating and changing code
 
