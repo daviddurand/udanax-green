@@ -47,6 +47,24 @@ else
     echo "$out" | sed 's/^/    /'
 fi
 
+# --- xumain: SOURCEUNIXCOMMAND (21) stores a command's output ------------------
+# A new document holding the command's output, read from a pipe (its file's
+# name was never set: the request read, and removed, a garbage-named file),
+# then its vspan (14) and the text (5); a long command (once an overflow).
+mkdir "$TMP/xumain-unix" && cd "$TMP/xumain-unix" || exit 1
+long="printf 'one\\ntwo\\n' # $(printf '%0100d' 0)"
+out=$(printf '21\n%s\n14\n1.1.0.1.0.1\n5\ny\nn\n1.1.0.1.0.1\ny\n1.1\n0.8\nn\nn\n16\n' "$long" |
+    with_timeout 10 "$BUILD_DIR/xumain" 2>&1)
+if echo "$out" | grep -q 'new document: 1.1.0.1.0.1' && echo "$out" | grep -q 'span width: 0.8' &&
+    echo "$out" | grep -A2 'vstuff is:' | grep -q '^one$' && echo "$out" | grep -q 'Good Bye' &&
+    [ -z "$(ls -A | grep -v '^enf\.')" ]; then
+    pass "xumain stores a shell command's output as a new document (SOURCEUNIXCOMMAND)"
+else
+    fail "xumain SOURCEUNIXCOMMAND"
+    echo "$out" | sed 's/^/    /'
+fi
+cd "$TMP/xumain" || exit 1
+
 # --- xumain help: "?" and "help" list the requests, in two groups ------------
 # Neither is a request: no failure line; "hx" is not help and is refused.
 out=$(printf '?\nhelp\nhx\n16\n' | with_timeout 10 "$BUILD_DIR/xumain" 2>/dev/null)
