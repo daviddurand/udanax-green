@@ -5,7 +5,7 @@ Usage:
   tools/large.py [--tier small|medium] [--only A,B,...] [--json OUT] [--keep DIR]
                  [--work DIR]
 
-`make large` runs the medium tier (about 3 minutes on a recent laptop, about
+`make large` runs the medium tier (about 4 minutes on a recent laptop, about
 10 GiB of disk at the peak: the copies and uploads; the clones cost next to
 nothing); `make large TIER=small` the small one; `make large-linux` the small
 tier in the Linux container of `make check-linux`.
