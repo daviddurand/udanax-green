@@ -55,18 +55,6 @@ permanent: a removed note or question leaves a gap.
    side of a cut, which the fixed-point loops (`cutsons()`,
    `makecutsnd()`) then cut again.
 
-4. **Editing without cutting upper crums.**  Inserts, deletes and
-   rearranges cut the POOM down from the apex so that the edit
-   can classify the apex's sons (`newfindintersectionnd()` returns the
-   apex).  An alternative: walk down only through the crums that straddle
-   a cut and apply each section's action (shift, free, nothing) to whole
-   subtrees at every level, slicing only bottom crums; no upper crum would
-   be split, so no fragments and no recombine after inserts, and a
-   checkpoint would write only the path.  With POOMs kept apart in V
-   (`recombinepm()`) a cut passes through one crum per level, so batch
-   cutting already gets most of the benefit; but the cuts are about 40%
-   of an insert's CPU (note 2): TODO 67.
-
 5. **POOMs grouped by V only.**  `recombinepm()` merges neighbours in V,
    so a POOM's crums can overlap widely in I, and lookups in a POOM by
    I-span (`ispan2vspanset()` -> `permute()`: FOLLOWLINK and

@@ -767,9 +767,16 @@ totals, the longest reap and request, peak crum memory, the peak RSS, the
 CPU time, histograms of the runs, of the gaps between them and of the free
 stretches (`# layout`), the shape of the trees in memory (`# trees`) and the
 sizes of the tumblers their crums hold (`# tumblers`: significant digits
-by tree, field and level; `tools/tumblersizes.py` summarizes them)
+by tree, field and level; `tools/tumblersizes.py` summarizes them),
+and for each request type the work its requests did (`# work`: the
+edits' `whereoncrum()` calls, sons visited by `setwispnd()` and
+`sonsbytes()`, displacements shifted, crums split, sliced and merged)
 (`src/stats.c`; the counters are always compiled, and with no file cost a
-test per request).  Two columns, `ckpts` and `logged`, say whether the
+test per request).  The measurement build (`make MEASURE=1`;
+`tools/bench.py run --measure DIR`) adds a model of editing by descent run
+before each edit's cuts and the tumbler operations by call site, with the
+digits they handle; `tools/editwork.py` summarizes them
+(`docs/design/edit-by-descent.md`).  Its timings are not the engine's.  Two columns, `ckpts` and `logged`, say whether the
 request was checkpointed or logged, and the summary counts both;
 `tools/bench.py` reports checkpoints, syncs and wall time per changing
 request from them.  `disk.unsafe_nosync = true` skips the syncs: they

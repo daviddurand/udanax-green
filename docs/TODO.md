@@ -67,7 +67,9 @@ and 2.13).
    limit in bytes from node fit (section 7 there).  The packed form loses
    on the walks (compare and add 1.5 to 2.7 times slower) and is not a
    good in-memory form.  Do it with TODO 7 (a role tag in the same header
-   word).
+   word), after TODO 67, and size it to the operations that remain then
+   (`tools/bench.py run --measure`; `docs/design/edit-by-descent.md`
+   section 4 has the operand lengths before 67).
 10. **Settle the open questions** in `docs/tumblers.md` section 8: how an
    account's `node.0.account` separator is created (nodes and accounts are
    both allocated with depth 1); whether I-displacements can be negative;
@@ -162,8 +164,8 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     request time when every request checkpointed is in
     `docs/history/storage.md` section 7.
 
-70. **Shorter packed keys** (investigation, not scheduled; suggested
-    2026-12-31 with TODO 29): how much of a node is the sons' tumblers,
+70. **Shorter keys** (scheduled 2026-12-31, after TODO 67 and 9;
+    suggested 2026-12-31 with TODO 29): how much of a node is the sons' tumblers,
     and could they be packed shorter?  Every son stores its dsp and wid
     in full in each dimension (length, exponent and every digit as a
     humber, `tumblerfixedtoptr()`), and a POOM bottom crum also its home
@@ -187,27 +189,40 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     4 to 10, and homedoc, 6 to 7), and a quarter of all tumblers are zero
     (each packed in 3 bytes, `nstories(0)` being 1).  Shorter keys do not
     follow from TODO 9: the in-memory form should not be the packed one.
+    Measured 2026-12-31 (`docs/design/edit-by-descent.md` section 4): the
+    tumbler operations of the I-side walks -- the granfilade's
+    `whereoncrum()` and `intervalcmp()` (retrieving text, allocating
+    addresses), `dspadd()`, the spanfilade's insertion -- handle 6 to 9
+    digits each, 50 to 73% of them a prefix both operands share, because
+    they build each son's absolute address and compare it with an
+    absolute target; the edits' own operations in V are short (1.4 to 1.9
+    digits).  So the CPU side of this item comes first and needs no format
+    change: subtract a node's offset from the target once per node and
+    compare the sons' relative values (*estimate*: 50 to 70% of the digits
+    those walks handle), and a prefix shared by a node's sons in the
+    in-memory form TODO 9 chooses; the packed form after, where the node
+    histogram says it pays.
 
 ## Enfilade algorithms
 
-67. **Cheaper edits than cutting** (not scheduled; decided 2026-12-31):
-    the cuts dominate the profiles.  In the long session with 30,000
-    inserts (64 MB, no syncs; profiled with macOS's `sample` on 2026-12-31
-    after the per-son walks were made cheaper, `docs/NOTES.md` note 2) the
-    inserts' cuts (`makegappm()` -> `makecutsnd()`) are 48% of the CPU at 2
-    KB and 51% at 4 KB: `setwispupwards()` after each cut 25 / 28%,
-    `whereoncrum()` on every son 16 / 17%, `cutcrumnd()` 12 / 11%; and
-    `recombinepm()` 15 / 17%.  All grow with the fan-out, and they are why
-    4 KB blocks cost 40 to 60% more CPU in the edits than 2 KB.  Either
-    edit by descent (`docs/NOTES.md` note 4: walk down only through the
-    crums that straddle a cut and apply each section's action -- shift,
-    free, nothing -- to whole subtrees, slicing only bottom crums, so that
-    no upper crum is split and an insert leaves nothing to recombine), or
-    keep the cuts and make them cheaper: one `setwispupwards()` per crum
-    after all its cuts, and a 2D crum's sons kept in V order (by V
-    displacement, which recombinepm() already sorts by), so that a cut or
-    a search stops at the first son past it instead of testing every son
-    against the knives.  Measure the two against each other first.
+67. **Editing by descent** (scheduled 2026-12-31; measured and designed
+    in `docs/design/edit-by-descent.md`): edit a POOM by walking down only
+    through the crums a knife passes through and applying each section's
+    action -- shift, free, move -- to whole subtrees, slicing only bottom
+    crums, instead of cutting from the apex (`makecutsnd()`: every son of
+    each node tested against the knives, every upper crum on the way split,
+    the wisps above refitted after each cut, and recombine merging the
+    pieces again).  Measured: descent would touch 12 to 20 times fewer
+    sons per edit (inserts, copies, rearranges and deletes alike), 25 to 40
+    times fewer with a 2D crum's sons kept in V order (a binary search per
+    knife instead of classifying every son), and grow far more slowly with
+    the block size; no node had a knife passing through more than one son
+    (a POOM's levels are disjoint in V).  Inserts first, then deletes,
+    then rearranges; wisps refitted once per level, incrementally where
+    possible; the sons kept in V order.  The cuts are 48 to 51% of an
+    insert's CPU and recombine 15 to 17% at 2 and 4 KB blocks
+    (`docs/NOTES.md` note 2), and they are why 4 KB costs 40 to 60% more
+    CPU in the edits than 2 KB.
 
 ## Editing semantics
 
