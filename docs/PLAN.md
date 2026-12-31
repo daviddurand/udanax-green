@@ -10,4 +10,4 @@ ones go to `docs/history/storage.md`) and revisit the default sizes.
 
 Large data (scheduled 2026-12-27; design in `docs/design/large-data.md`):
 
-2. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
+1. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
