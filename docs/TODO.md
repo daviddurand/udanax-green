@@ -87,7 +87,9 @@ place, a new protocol was considered and not chosen) is built:
 
 54. **Authentication** (not scheduled; when there are remote users): a
    login that proves the account, e.g. challenge-response with a
-   per-account secret, in the protocol 2 handshake.
+   per-account secret, in the protocol 2 handshake.  The daemon has
+   none: the `REVIEW(c17)` note in `src/socketbe.c`
+   (`docs/KNOWN_BUGS.md`).
 ## Large data (`docs/design/large-data.md`)
 
 Decided 2026-12-27 (`docs/design/large-data.md` section 2): 64-bit humbers; all
@@ -167,7 +169,14 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     drive.  With content outside the trees `enf.enf` holds only trees and
     is much smaller (1.2 MB instead of 21.2 after the medium load,
     `docs/storage.md` 2.11), so the cost in file size matters less:
-    re-measure.
+    re-measure.  Checkpoints are rare too since the request log (TODO 4):
+    one every 10,000 changing requests or when modified crums fill the
+    budget, each writing every node changed since the one before (100 to
+    850 blocks in the benchmarks), so what contiguous runs (and one
+    `pwritev()` per checkpoint) would save is the length of a
+    checkpoint's pause, not time per request; the writes' share of the
+    request time when every request checkpointed is in
+    `docs/history/storage.md` section 7.
 65. **The server's node address, set once** (scheduled 2026-12-31; asked for
     2026-12-30 with `INSTALL.md`, whose section 4.2 refers to it): every
     new store makes the default account 1.1.0.1 (`defaultaccount`,
@@ -186,6 +195,26 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     node when reopened and after a replay of the request log; another node
     for an existing store is refused; the protocol tests' default login
     (`tests/protocol/README.md`, `open`).
+
+## Enfilade algorithms
+
+67. **Cheaper edits than cutting** (not scheduled; decided 2026-12-31):
+    the cuts show in profiles.  In the long session at 4 KB blocks (8,000
+    inserts of 40 characters at random places in one document, each
+    retrieved; 64 MB, no syncs; 1.4 s of CPU; profiled with macOS's
+    `sample` on 2026-12-31 at a99956a) about 40% of the CPU is the
+    inserts' cuts (`makegappm()` -> `makecutsnd()`: the fixed-point loops
+    of `cutsons()` and `makecutsbackuptohere()`, a third of it
+    `setwispupwards()` after each cut) and about 25% `recombinepm()` (half
+    of that `sonsbytes()` of the sons it compares); the checkpoints, the
+    log and the retrievals are under 10% together.  Either edit by descent
+    (`docs/NOTES.md` note 4: walk down only through the crums that
+    straddle a cut and apply each section's action -- shift, free, nothing
+    -- to whole subtrees, slicing only bottom crums, so that no upper crum
+    is split and an insert leaves nothing to recombine), or keep the cuts
+    and make them cheaper (one `setwispupwards()` per crum after all its
+    cuts; a node's size computed once, note 2).  Profile again first, at 2
+    KB blocks too.
 
 ## Editing semantics
 
@@ -229,3 +258,12 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     tested (`retrieve-restricted-by-homedoc` in `engine.txt`) but used by
     no request (`docs/NOTES.md` note 18).  INSERT's own text would get
     the document itself.
+68. **FOLLOWLINK's result sorted and merged per document** (not
+    scheduled; decided 2026-12-31), as RETRIEVEENDSETS's is: one V-spec
+    per document, in the order the documents first appear, its V-spans
+    sorted and merged (`addtospanset()`).  `linksporglset2specset()`
+    (`src/sporgl.c`) makes consecutive pieces of one document one V-spec,
+    but a document whose pieces are not consecutive appears more than
+    once, and its V-spans are in I order.  A change of behaviour:
+    `docs/algorithms.md` 5.8 and the expected values in
+    `tests/unit/data/engine-links.txt` change with it.
