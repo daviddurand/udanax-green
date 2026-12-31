@@ -605,6 +605,14 @@ static bool fileholds(const char *path, const char *text) {
 /* A port nobody listens on now: the kernel's choice for port 0.  (Another
    program may take it before the daemon binds it; then the daemon fails to
    start and the next is tried.) */
+/* REVIEW(c17): the port is free on IPv4 only.  A session that checks a
+   refusal over ::1 (access.txt default-refuses-ipv6-loopback, at the port
+   of its own daemon on 127.0.0.1) fails when another program listens on
+   that port over IPv6 -- such as the daemon of a bind-ipv6 session in a
+   test run going on at the same time (make check-all runs builds side by
+   side).  It was seen once, in the 1 KB build ("refused -> the connection
+   was accepted"), and not again in five reruns.  A port free on both
+   (bind the IPv6 wildcard too, or check ::1) would close it. */
 static int freeport(void) {
     struct sockaddr_in sa;
     socklen_t len = sizeof(sa);

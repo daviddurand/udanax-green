@@ -31,9 +31,17 @@ typedef union header HEADER;
 /* credel.c: crum memory in use (bytes: the slabs, and texts outside them) */
 size_t crummemoryinuse(void);
 /* credel.c: the next crums (up to crums of crumbytes each, and extra bytes
-   of text) are read together, into one slab, until slabclose(). */
+   of what they own: apex records and inline nodes, each slabextraunit())
+   are read together, into one slab, until slabclose(). */
 void slabopen(INT crums, size_t crumbytes, size_t extra);
 void slabclose(void);
+/* credel.c: the bytes n bytes a crum owns take in a slab's extra room */
+size_t slabextraunit(size_t n);
 size_t crumsize(INT height, INT enftype);
+/* credel.c, for the tests: father's sons fill their slab exactly (1), not
+   (0), or are not as read from disk or not in a slab (-1) */
+int slabfitsnode(struct structcuc *father);
+/* credel.c: crums are read into slabs (not with AddressSanitizer) */
+bool slabsinuse(void);
 
 #endif /* XU_ALLOC_H */

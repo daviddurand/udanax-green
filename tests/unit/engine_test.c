@@ -156,6 +156,77 @@ static bool op_slabspill(char **in, char **out) {
     return TRUE;
 }
 
+/* What leafslabs counts: granfilade leaves that fill their slab exactly,
+   those of them without orgl crums, and the inline POOM nodes in them. */
+typedef struct {
+    INT leaves, textleaves, inlinenodes;
+} typeleafslabs;
+
+/* The granfilade leaves in memory under ptr (nodes of height 1 whose sons
+   are in memory, as read from disk): each must fill its slab exactly
+   (slabfitsnode(), credel.c). */
+static bool leafslabsfit(typecuc *ptr, typeleafslabs *n) {
+    typecorecrum *son;
+    typeapexrecord *apex;
+    INT orgls = 0, inlinenodes = 0;
+    int fits;
+
+    if (ptr->height == 1) {
+        if ((fits = slabfitsnode(ptr)) == 0) {
+            tl_fail("a granfilade leaf of %" XU_PRId " sons does not fill its slab exactly",
+                    ptr->numberofsons);
+            return FALSE;
+        }
+        if (fits < 0)
+            return TRUE;
+        for (son = ptr->leftson; son; son = son->rightbro) {
+            if (((typecbc *)son)->cinfo.infotype != GRANORGL)
+                continue;
+            ++orgls;
+            apex = ((typecbc *)son)->cinfo.granstuff.orglstuff.apex;
+            inlinenodes += apex && apex->inlinenode;
+        }
+        ++n->leaves;
+        n->textleaves += orgls == 0;
+        n->inlinenodes += inlinenodes;
+        return TRUE;
+    }
+    for (son = ptr->leftson; son; son = son->rightbro)
+        if (!leafslabsfit((typecuc *)son, n))
+            return FALSE;
+    return TRUE;
+}
+
+/* leafslabs LEAVES TEXTLEAVES INLINE: every granfilade leaf in memory as
+   read from disk fills its slab exactly -- its crums, the apex records of
+   its orgl crums and their inline POOM nodes, no more -- and there are at
+   least LEAVES of them, at least TEXTLEAVES with no orgl crum (so no room
+   besides the crums), holding at least INLINE inline nodes.  (Built with
+   AddressSanitizer there are no slabs: nothing to check.) */
+static bool op_leafslabs(char **in, char **out) {
+    (void)out;
+    typeleafslabs n = {0, 0, 0};
+    INT leaves, textleaves, inlinenodes;
+
+    if (!engineup) {
+        tl_fail("leafslabs before init");
+        return FALSE;
+    }
+    if (!tl_parse_int(in[0], &leaves) || !tl_parse_int(in[1], &textleaves) ||
+        !tl_parse_int(in[2], &inlinenodes))
+        return FALSE;
+    if (!leafslabsfit((typecuc *)xu.enf.granf, &n))
+        return FALSE;
+    if (slabsinuse() &&
+        (n.leaves < leaves || n.textleaves < textleaves || n.inlinenodes < inlinenodes)) {
+        tl_fail("%" XU_PRId " granfilade leaves as read, %" XU_PRId " of text, %" XU_PRId
+                " inline nodes in them",
+                n.leaves, n.textleaves, n.inlinenodes);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 /* ---------------- dumps ---------------- */
 
 /* dumpinfo() of a GRANTEXT crum whose extent is STREAMADDR and LEN bytes
@@ -2095,6 +2166,7 @@ static const tl_op ops[] = {
     {"xufail", 2, 1, op_xufail, FALSE},
     {"checkpoints", 1, 0, op_checkpoints, FALSE},
     {"crummemory", 1, 0, op_crummemory, FALSE},
+    {"leafslabs", 3, 0, op_leafslabs, FALSE},
     {"height", 2, 0, op_height, FALSE},
     {"writeinrequest", 0, 0, op_writeinrequest, FALSE},
     {"retrievend", 3, 1, op_retrievend, FALSE},

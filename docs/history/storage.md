@@ -1834,3 +1834,95 @@ replayed inserts write their bytes again where they were, an import's
 are taken where it put them (`segreattach()`, which checks that the
 replay put the segments in the same state), and what is left beyond --
 appends and files of requests never answered -- goes then.
+
+## 17. A granfilade leaf's slab sized for what its sons own (2026-12-31)
+
+**Before**: from slabs (TODO 36b) until then, `varunpackloaf()` gave a
+granfilade leaf's slab room besides its crums for an apex record per son
+(`slabextra()`), and at least a block -- room once for a text crum's
+text, shorter than the block, or an orgl crum's record.  Since TODO 43 a
+text crum owns nothing (an extent), so a leaf of text extents left all of
+it unused (about 12 KB for 20 extents, as much again as its crums,
+counted against `memory.crum_budget`), and in a leaf of orgl crums the
+records used up the room, so each inline POOM node (TODO 41) got an
+allocation of its own.  A bug fixed when the user asked (it was PLAN's
+first line).
+
+**Decided with the user**: a first pass over the packed leaf
+(`leafextra()`) adds up its orgl crums' records and inline nodes before
+the slab is allocated -- rather than slabs of crums only with each record
+and node on its own, or a bound from the node's length.  The test bound
+is a `crummemory` figure per word size, which holds with AddressSanitizer
+too (every crum on its own, no slab room left over), and a `leafslabs`
+step checks that every leaf in memory fills its slab exactly.
+
+**Measured** (2 KB, master b7e5959 against the fix, back to back): no
+change in CPU.  With 64 MB the peak crum memory of the medium edit,
+read-hot, read-cold and links fell by 1.1 to 1.2 MB (31.4 to 30.3, 12.0
+to 10.8, 12.7 to 11.5, 24.0 to 22.8); the load and the long session, which
+read no nodes from disk at 64 MB, did not change.  With 3 MB
+the same budget holds more nodes, so the modified crums fill it later:
+the medium edit checkpointed 215 times instead of 266, and in between the
+reaper freed more of the unmodified nodes -- 9,950 block reads instead of
+8,209, a peak of 4.3 MB instead of 3.4 (the peak comes just before a
+checkpoint for memory); the medium load 51 checkpoints instead of 61 and
+1,478 block reads instead of 1,656.
+
+The figures of `docs/storage.md` 2.11 until then:
+
+**The figures** (2026-12-31, commit 54b5112; macOS on Apple
+silicon, APFS; the ordinary build (the default, `DEBUG=none CHECK=none`,
+`-O1 -g`), low-water mark 98, the request log's default triggers;
+`tools/bench.py run --sizes small,medium,long --budgets 3,64 --blocks
+1024,2048,4096,8192`; the 2 KB long session at 3 MB run again, its first
+run having had one reap of 32 ms).  With 128 MB, the default budget,
+every figure is that of 64 MB: nothing is reaped.  "ckpts" is the number
+of checkpoints in the session, the one at its end included;
+"writes/ckpt" the blocks they wrote, divided among them.  At 2 KB, the
+default block size:
+
+| workload | budget | requests | ckpts | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB | segments MB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| medium load | 64 MB | 35,201 | 5 | 1.9 | 0 | 0.12 | 0 | 153 | 22.3 | 32.8 | 1.6 | 16.4 |
+| medium edit | 64 MB | 11,294 | 1 | 0.8 | 0 | 0.22 | 450 | 853 | 31.4 | 42.7 | 2.9 | 16.6 |
+| medium read-hot | 64 MB | 21,626 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 12.0 | 17.2 | 1.6 | 16.4 |
+| medium read-cold | 64 MB | 22,001 | 0 | 0.4 | 0 | 0.03 | 331 | -- | 12.7 | 18.1 | 1.6 | 16.4 |
+| medium links | 64 MB | 6,121 | 0 | 0.1 | 0 | 0.04 | 566 | -- | 24.0 | 31.0 | 1.6 | 16.4 |
+| long | 64 MB | 16,003 | 3 | 1.5 | 0 | 0.30 | 0 | 111 | 12.7 | 19.3 | 0.7 | 0.3 |
+| medium load | 3 MB | 35,201 | 61 | 1.9 | 1,825 (2.2 ms) | 0.13 | 1,656 | 85 | 4.1 | 22.4 | 1.4 | 16.4 |
+| medium edit | 3 MB | 11,294 | 266 | 1.0 | 4,702 (1.6 ms) | 0.90 | 8,209 | 73 | 3.4 | 15.6 | 2.3 | 16.6 |
+| medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 4,583 (0.0 ms) | 0.03 | 4,614 | -- | 3.1 | 10.5 | 1.4 | 16.4 |
+| long | 3 MB | 16,003 | 74 | 1.5 | 5,062 (1.6 ms) | 0.34 | 86,239 | 131 | 5.2 | 22.7 | 3.5 | 0.3 |
+
+**At each block size** (the same runs):
+
+| | 1 KB | 2 KB | 4 KB | 8 KB |
+|---|---|---|---|---|
+| medium load, CPU s (64 MB) | 1.5 | 1.9 | 2.0 | 2.8 |
+| medium edit, CPU s / p99 ms (64 MB) | 0.7 / 0.18 | 0.8 / 0.22 | 1.3 / 0.41 | 1.8 / 0.88 |
+| long, CPU s (64 MB / 3 MB) | 0.8 / 0.9 | 1.5 / 1.5 | 1.5 / 2.2 | 2.4 / 2.4 |
+| medium edit, 3 MB: checkpoints, block reads | 163, 31,074 | 266, 8,209 | 469, 4,081 | 799, 113 |
+| medium read-cold, block reads (3 MB / 64 MB) | 10,074 / 727 | 4,614 / 331 | 157 / 157 | 77 / 77 |
+| medium edit, 64 MB: blocks written by its checkpoint | 1,949 | 853 | 407 | 206 |
+| `enf.enf` after the medium edits, MB (64 MB) | 3.3 | 2.9 | 2.8 | 2.9 |
+| peak RSS, medium edit, MB (64 MB / 3 MB) | 43.0 / 13.1 | 42.7 / 15.6 | 41.8 / 15.6 | 42.5 / 23.0 |
+| medium edit, 3 MB: 4 KB pages / KB written per checkpoint | 134.8 / 169 | 69.3 / 148 | 38.9 / 156 | 22.3 / 179 |
+| tree heights after the medium edits: granfilade / spanfilade / tallest POOM (64 MB) | 3 / 4 / 3 | 3 / 3 / 2 | 2 / 3 / 2 | 2 / 2 / 2 |
+
+The block size sets the fan-out: wider nodes make shallower trees, fewer
+blocks to read and write (each larger), and more CPU per edit.  1 KB
+takes the least CPU and 8 KB the most, because several walks over all
+the sons of a node, on each node along the path of an edit, grow with
+the fan-out faster than the trees get shallower (TODO 69).  With 3 MB,
+larger blocks check memory more often (a node read brings more crums)
+and read far fewer blocks; with 64 MB the reads come from the operating
+system's cache and cost little.  `enf.enf` is about the same size at
+every block size.  2 KB stays the default: 4 KB, one block per page of
+most file systems and SSDs, costs 30 to 60% more CPU in the edits until
+the walks of TODO 69 are cheaper.
+The small build (`WORD_BITS=32`, 2 KB blocks; 2026-12-29, commit
+5218df7), where it differs: peak crums with 64 MB
+13.6 MB (medium load), 19.1 (edit), 7.3 (read-hot), 7.7 (read-cold), 14.5
+(links), 7.6 (long); with 3 MB checkpoints 32 (medium load), 126 (edit),
+37 (long), and block reads 7,637 (medium edit), 3,473 (read-cold), 36,107
+(long).

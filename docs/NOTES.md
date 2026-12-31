@@ -97,8 +97,7 @@ permanent: a removed note or question leaves a gap.
    (measured after TODO 36b: 12.5 MB instead of 13 for the long session,
    and more block reads) was not kept.  At the default budget nothing is
    reaped and the RSS is 1.3 to 1.5 times crum memory.
-   Only small budgets are affected.  (A granfilade leaf's slab is also
-   larger than it needs: the `REVIEW(c17)` note in `src/corediskin.c`.)
+   Only small budgets are affected.
 
 ## From TODO 40 (links and version comparison), 2026-12-26
 

@@ -45,25 +45,44 @@ void initkluge(typecuc **granfptr, typecuc **spanfptr) {
     freecrum((typecorecrum *)tempcbc);
 }
 
-/* The room a granfilade leaf of nsons sons may need besides the crums:
-   their text, which is shorter than the block, or their apex records.  (An
-   inline POOM node, TODO 41, that finds no room left gets its own
-   allocation, crumapexsetinline().) */
-/* REVIEW(c17): since TODO 43 a text crum holds no bytes (an extent into
-   the segments), so only orgl crums need room here, but every leaf of
-   nsons sons still gets room for nsons apex records (about 620 bytes
-   each with WORD_BITS=64), and at least a block.  A leaf of text extents
-   uses none of it: a granfilade leaf of 20 extents takes about 12 KB of
-   crum memory it never uses, as much again as its crums, counted against
-   memory.crum_budget, so fewer nodes stay cached.  And in a leaf of orgl
-   crums the records take the room, so each inline POOM node (TODO 41)
-   gets its own allocation.  Sizing the slab after parsing the node (its
-   orgl crums' records and inline nodes) would fit it to what the leaf
-   holds. */
-static size_t slabextra(INT nsons) {
-    size_t records = (size_t)nsons * (sizeof(typeapexrecord) + sizeof(max_align_t));
+/* The room in its slab a granfilade leaf needs besides its crums: the
+   apex records of its orgl crums and their inline POOM nodes (TODO 41);
+   text crums own nothing (TODO 43: an extent into the segments).  A pass
+   over the nsons sons packed at r (r itself is not advanced), reading only
+   their lengths; what it reads is checked as varunpackloaf() checks it, so
+   a corrupt node fails here, before anything is allocated. */
+/* Fixed: the room was nsons apex records (about 620 bytes each with
+   WORD_BITS=64), and at least a block, whatever the sons were: a leaf of
+   20 text extents took about 12 KB of crum memory it never used, as much
+   again as its crums, counted against memory.crum_budget, so fewer nodes
+   stayed cached; and in a leaf of orgl crums the records took the room, so
+   each inline POOM node got its own allocation. */
+static size_t leafextra(typepackreader r, INT nsons) {
+    size_t extra = 0;
+    typeapexrecord apex;
+    tumbler t;
+    INT i, infotype;
 
-    return records > NUMBYTESINLOAF ? records : NUMBYTESINLOAF;
+    while (nsons--) {
+        for (i = 0; i < 2 * widsize(GRAN); ++i) /* its dsp and wid (hgetwiddsp()) */
+            packedtumbler(&r, &t, i < widsize(GRAN) ? "node (dsp)" : "node (wid)");
+        infotype = packedhumber(&r, "node (infotype)");
+        if (infotype == GRANTEXT) {
+            (void)packedhumber64(&r, "node (stream address)");
+            (void)packedhumber(&r, "node (text length)");
+        }
+        else if (infotype == GRANORGL) {
+            apex.enftype = POOM;
+            hgetapex(&r, &apex);
+            extra += slabextraunit(sizeof(typeapexrecord));
+            if (apex.inlinebytes)
+                extra += slabextraunit(apex.inlinebytes);
+        }
+        else if (infotype != GRANNULL) {
+            packedcorrupt("node (infotype)", "out of range");
+        }
+    }
+    return extra;
 }
 
 /* Read father's sons from the node at node, which ends before end: in its
@@ -115,11 +134,11 @@ static void varunpackloaf(char *node, const char *end, typecuc *father) {
     /* No node that fits a block has more sons (diskformat.h). */
     if (numberofsonstoread > MAXSONSINLOAF)
         packedcorrupt("node (son count)", "more sons than a block can hold");
-    /* The sons in one slab (credel.c), with room for their text, which is
-       shorter than the block.  slabopen() is where memory.crum_max can stop
-       the read (xu_fail()), before father has changed. */
+    /* The sons in one slab (credel.c), with room for what they own.
+       slabopen() is where memory.crum_max can stop the read (xu_fail()),
+       before father has changed. */
     slabopen(numberofsonstoread, crumsize(height, enftype),
-             height == 0 && enftype == GRAN ? slabextra(numberofsonstoread) : 0);
+             height == 0 && enftype == GRAN ? leafextra(r, numberofsonstoread) : 0);
     father->numberofsons = 0;
     while (numberofsonstoread--) {
         ptr = (typecuc *)createcrum(height, enftype);
