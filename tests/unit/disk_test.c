@@ -475,6 +475,33 @@ static bool parse_owner(const char *s, typeblockowner *o) {
 }
 
 /* The owner of the nodes put stores from now on. */
+/* storeid: both slots name the same store id, not all zero, and it is the
+   one in memory (TODO 48). */
+static bool op_storeid(char **in, char **out) {
+    (void)in;
+    (void)out;
+    unsigned char id[2][STOREIDBYTES], zero[STOREIDBYTES] = {0};
+    int fd = open("enf.enf", O_RDONLY), i;
+    bool ok = fd >= 0;
+
+    for (i = 0; i < 2 && ok; ++i)
+        ok = pread(fd, id[i], STOREIDBYTES,
+                   (off_t)i * NUMBYTESINLOAF + (off_t)offsetof(typecheckpointslot, storeid)) ==
+             STOREIDBYTES;
+    if (fd >= 0)
+        close(fd);
+    if (!ok) {
+        tl_fail("cannot read the slots' store ids");
+        return FALSE;
+    }
+    if (memcmp(id[0], id[1], STOREIDBYTES) != 0 || !memcmp(id[0], zero, STOREIDBYTES) ||
+        memcmp(id[0], diskstoreid(), STOREIDBYTES) != 0) {
+        tl_fail("the slots' store ids differ, are zero, or are not the one in memory");
+        return FALSE;
+    }
+    return TRUE;
+}
+
 static bool op_owner(char **in, char **out) {
     (void)out;
     return parse_owner(in[0], &curowner);
@@ -652,6 +679,7 @@ static const tl_op ops[] = {
     {"readat", 1, 0, op_readat, FALSE},
     {"truncate", 2, 0, op_truncate, FALSE},
     {"bytes", 3, 0, op_bytes, FALSE},
+    {"storeid", 0, 0, op_storeid, FALSE},
     {"owner", 1, 0, op_owner, FALSE},
     {"blockowner", 1, 2, op_blockowner, FALSE},
     {"checkpoint", 0, 0, op_checkpoint, FALSE},

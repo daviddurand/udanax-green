@@ -115,11 +115,11 @@ little-endian machines, but not between builds with another block size,
 number of tumbler places or word size: the ordinary build may store values
 the small one cannot read, so the slot records the digit width.
 
-`enf.enf` (format 11) starts with two checkpoint slots (blocks 0 and 1);
+`enf.enf` (format 12) starts with two checkpoint slots (blocks 0 and 1);
 each records the apexes of the granfilade and spanfilade, the root of
 the space map (which blocks are in use) and of the segment table, the
-active segment's committed length and the last logged request it
-includes, and carries a sequence number and
+active segment's committed length, the last logged request it
+includes and the store's random id, and carries a sequence number and
 checksum, and opening the file uses the newer valid one.  Every other
 block holds one node of an enfilade (the sons of one crum), a page of
 the space map or of the segment table; a small document's or link's POOM
@@ -128,7 +128,8 @@ takes no block, being kept in its entry in the granfilade.  The content
 segment files in the directory `enf.seg/` beside it, appended to as text
 is inserted; a granfilade text crum holds where its bytes are (an
 extent).  `enf.enf`, `enf.seg/` and `enf.log` are one store: copy or
-move them together.  Every request that changes something is made
+move them together, while no program has it open (a store in use is
+backed up with SIGUSR1 or `backend -b`).  Every request that changes something is made
 durable before its reply is sent, by appending it -- the request as the
 client sent it, with the account and base address it ran with -- to the
 request log, `enf.log`, and syncing that (one `fsync()`; on macOS
@@ -219,8 +220,10 @@ as each client reads them.  It syncs the request log once per round of
 requests (group commit), so many clients share each sync.  SIGINT stops it cleanly (the requests in
 progress are finished, new ones refused, then a checkpoint); a second
 SIGINT, or SIGTERM, stops it at once, between requests, with a
-checkpoint; SIGHUP checkpoints and carries on, and SIGTSTP (^Z)
-checkpoints before it suspends.  A bug met by a request (an internal
+checkpoint; SIGHUP checkpoints and carries on, SIGTSTP (^Z)
+checkpoints before it suspends, and SIGUSR1 makes a backup while it
+serves its clients (`backup.directory`; `backend -b` backs up a store
+not in use and `backend -V` verifies a backup: `docs/storage.md` 2.14).  A bug met by a request (an internal
 error) does not end the session: `backend` and the daemon answer the
 request with code 7, discard what they have in memory and open the store
 again, keeping the connections (`docs/protocol.md` section 3).  IMPORT (39) and IMPORTDOCUMENT (40) take a whole file, named in
@@ -279,6 +282,10 @@ TOML.  The file uses a subset of TOML:
     [upload]
     max = 68_719_476_736        # the largest UPLOAD body, bytes (0: uploads refused)
 
+    [backup]
+    directory = ""              # where SIGUSR1 makes backups ("": SIGUSR1 ignored)
+    step_bytes = 8_388_608      # bytes a backup copies between rounds of requests
+
     [daemon]
     port = 55146
     bind = "127.0.0.1"          # the TCP address: this machine only ("": no TCP)
@@ -316,7 +323,9 @@ engine tests again with 4.  `test.inline_bytes` is for tests too:
 it lowers the size up to which a POOM is kept in its granfilade entry
 instead of a block (1: never).  `test.import_copy` and `test.import_fault`
 make imports copy rather than clone, and fail as on an unreadable file or
-a full disk (`docs/storage.md` 2.1).
+a full disk (`docs/storage.md` 2.1).  `test.backup_copy`, `test.backup_fault` and
+`test.backup_write_limit` make a backup copy rather than clone, fail as
+on a full disk, or crash after so many writes (`docs/storage.md` 2.14).
 
 ## Layout
 

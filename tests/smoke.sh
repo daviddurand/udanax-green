@@ -198,6 +198,44 @@ else
     fail "backend -i (status $st1: $out1; status $st2: $out2; status $st3: $out3; got: $(printf '%s' "$out" | od -c | head -3))"
 fi
 
+# --- backend -b DEST [-p PREV], -V DIR: back up a store and verify the copy (TODO 48) --
+# A store with a document of 40 bytes (a file of its own: a sealed segment, 16-byte
+# segments), backed up; a second document, backed up with the first as PREV: the
+# sealed segment files it has are linked (two links); both copies verify and a backend started in the second reads
+# the text back.  A backup of a store in use, into an existing directory, and
+# of a directory that is no backup are refused (status 1).
+mkdir "$TMP/backup" && cd "$TMP/backup" || exit 1
+printf 'abcdefghijklmnopqrstuvwxyz0123456789ABCD' >f1.txt
+printf 'EFGHIJKLMNOPQRSTUVWX' >f2.txt
+"$BUILD_DIR/backend" -o test.segment_shift=4 -i f1.txt >/dev/null 2>&1
+out1=$("$BUILD_DIR/backend" -b b1 2>&1)
+st1=$?
+"$BUILD_DIR/backend" -o test.segment_shift=4 -i f2.txt >/dev/null 2>&1
+out2=$("$BUILD_DIR/backend" -b b2 -p b1 2>&1)
+st2=$?
+v1=$("$BUILD_DIR/backend" -V b1 2>&1)
+sv1=$?
+v2=$("$BUILD_DIR/backend" -V b2 2>&1)
+sv2=$?
+out3=$("$BUILD_DIR/backend" -b b2 2>&1)
+st3=$?
+out4=$("$BUILD_DIR/backend" -V nosuch 2>&1)
+st4=$?
+links=$(ls -l b2/enf.seg | awk 'NR > 1 && $2 == 2' | wc -l | tr -d ' ')
+out=$(cd b2 && printf '\nP2~%s%s' "$(fr 35~0.1.1.0.1.0.2~1~1~)" "$(fr 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.20~)" |
+    with_timeout 10 "$BUILD_DIR/backend" 2>/dev/null)
+if [ $st1 -eq 0 ] && [ $st2 -eq 0 ] && echo "$out1" | grep -q 'backup b1 done:' &&
+    echo "$out2" | grep -q 'backup b2 done:.* [1-9][0-9]* linked' && [ "$links" -ge 1 ] &&
+    [ $sv1 -eq 0 ] && echo "$v1" | grep -q '^backup b1: OK: ' &&
+    [ $sv2 -eq 0 ] && echo "$v2" | grep -q '^backup b2: OK: ' &&
+    [ $st3 -eq 1 ] && echo "$out3" | grep -q 'exists' &&
+    [ $st4 -eq 1 ] && echo "$out4" | grep -q '^backup nosuch: BAD: ' &&
+    [ "$out" = "$(printf '\nP2~%s%s' "$(fr 35~0.1.1.0.1.0.2~)" "$(fr '5~1~t20~EFGHIJKLMNOPQRSTUVWX')")" ]; then
+    pass "backend -b makes a backup, -p links the previous one's sealed segments, -V verifies it"
+else
+    fail "backend -b/-V (b1 $st1: $out1; b2 $st2: $out2; V1 $sv1: $v1; V2 $sv2: $v2; again $st3: $out3; V nosuch $st4: $out4; links $links; got: $(printf '%s' "$out" | od -c | head -3))"
+fi
+
 # --- one process per store: enf.enf is locked while it is open ---------------
 # A backend holds the store (its input, a FIFO, kept open); a second
 # process on it -- here backend -i -- is refused with a message and status

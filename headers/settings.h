@@ -81,6 +81,11 @@ extern long long logrecordmax;          /* log.record_max: longer requests are c
 extern int restartmax;    /* restart.max: restarts after internal errors within restart.window */
 extern int restartwindow; /* restart.window: seconds */
 #define RESTARTMAXMAX 100
+#define BACKUPDIRECTORYMAX 1024
+extern char backupdirectory[BACKUPDIRECTORYMAX]; /* backup.directory: "" = SIGUSR1 ignored */
+extern long long backupstepbytes;                /* backup.step_bytes: bytes per step */
+extern bool testbackupcopy;                      /* test.backup_copy: never clone */
+extern long long testbackupfault;                /* test.backup_fault: fail the Nth operation */
 extern long long testinternalerror;   /* test.internal_error: which request (xuerror.c) */
 extern long long testinternalerrorat; /* test.internal_error_at: where in it */
 extern int testsegmentshift;          /* test.segment_shift: log2 of a new store's segment size */

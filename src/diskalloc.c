@@ -38,6 +38,7 @@
 #include "settings.h"
 #include "stats.h"
 #include "reqlog.h"
+#include "backup.h"
 #include "engine.h"
 
 INT maximumsetupsize = 0;
@@ -183,6 +184,8 @@ void diskfree(typediskloafptrdigit n) {
     if (!isinuse(n)) {
         gerror("Unallocated block in diskfree.\n");
     }
+    if (backupdefer(n)) /* a block of the checkpoint a backup is copying: freed after it */
+        return;
     setinuse(n, FALSE);
     if (n < xu.alloc.lowestfree)
         xu.alloc.lowestfree = n;
@@ -195,6 +198,41 @@ void diskfree(typediskloafptrdigit n) {
     forgetdirtyblock(n); /* a fresh block that died before the checkpoint */
 }
 
+/* For a backup (backup.c), right after a checkpoint: a copy of the bits of
+   the blocks in use -- the checkpoint's nodes, space map and segment table
+   -- below the high-water mark (malloc()ed, *size bytes; NULL if there are
+   none), and the high-water mark. */
+unsigned char *diskinusecopy(INT *size, typediskloafptrdigit *highwater) {
+    INT n = (xu.alloc.highwater + 7) / 8;
+    unsigned char *p;
+
+    *highwater = xu.alloc.highwater;
+    *size = 0;
+    if (n == 0 || !xu.alloc.inuse)
+        return NULL;
+    if (n > xu.alloc.inusesize)
+        n = xu.alloc.inusesize;
+    if (!(p = malloc((size_t)n)))
+        gerror("diskalloc: out of memory\n");
+    memcpy(p, xu.alloc.inuse, (size_t)n);
+    *size = n;
+    return p;
+}
+
+/*
+ * diskreadonly(fd) -- after readcheckpoint(fd): read the space map and the
+ * segment table the slot names, writing nothing and opening no segment
+ * file, so that a copy of a store can be checked where it lies (backup.c:
+ * backend -V).  Not for a store that is to be used: no request may run.
+ */
+void diskreadonly(int fd) {
+    resetinuse((INT)xu.alloc.slotread.highwater); /* at most XU_BLOCK_MAX: readcheckpoint() */
+    initincorealloctables();
+    xu.disk.enffiledes = fd;
+    spacemapread(fd, &xu.alloc.slotread);
+    segreadtable(fd, &xu.alloc.slotread);
+}
+
 /* Fixed: there was no range check, so a negative block number (e.g.
    DISKPTRNULL) or one past the bitmap from a corrupt disk pointer read
    outside the bitmap.  Such numbers are never good blocks. */
@@ -202,8 +240,57 @@ bool goodblock(typediskloafptrdigit diskptr) {
     return isinuse(diskptr);
 }
 
+/*
+ * A new store's id: 16 random bytes from /dev/urandom, recorded in every
+ * slot.  It tells one store's backups from another's (backup.c: a sealed
+ * segment file is shared with an earlier backup only of the same store).
+ */
+static void newstoreid(unsigned char *id) {
+    int fd = open("/dev/urandom", O_RDONLY);
+
+    if (fd < 0 || read(fd, id, STOREIDBYTES) != STOREIDBYTES) { /* (all at once from urandom) */
+        perror("/dev/urandom");
+        gerror("cannot choose an id for the new store\n");
+    }
+    close(fd);
+}
+
+/*
+ * After opening: if the checkpoint is a backup's copy (SLOTBACKUPCOPY,
+ * backup.c) -- a store restored from a backup -- give the store a new id
+ * and checkpoint at once.  From here on its history differs from the
+ * original's, whose later backups have the same segment file numbers with
+ * other bytes in them; with the old id, a backup of the restored store
+ * would hard-link such a file (backup.c links a sealed file an earlier
+ * backup of the same store has, by number and length).
+ */
+void diskrestored(int fd) {
+    char id[2 * STOREIDBYTES + 1];
+
+    if (!(xu.alloc.slotread.flags & SLOTBACKUPCOPY))
+        return;
+    newstoreid(xu.alloc.storeid);
+    storeidstring(xu.alloc.storeid, id);
+    fprintf(stderr, "enf.enf is a copy of a backup (checkpoint %llu): the store's new id is %s\n",
+            (unsigned long long)xu.alloc.checkpointsequence, id);
+    writecheckpoint(fd);
+}
+
+/* The store's id, as 32 hex digits and a NUL in buf. */
+void storeidstring(const unsigned char *id, char *buf) {
+    int i;
+
+    for (i = 0; i < STOREIDBYTES; ++i)
+        snprintf(buf + 2 * i, 3, "%02x", id[i]);
+}
+
+const unsigned char *diskstoreid(void) {
+    return xu.alloc.storeid;
+}
+
 /* A new enf.enf: no block in use. */
 void initheader(void) {
+    newstoreid(xu.alloc.storeid);
     resetinuse(FIRSTDATABLOCK);
     initincorealloctables();
     spacemapnew();
@@ -272,6 +359,8 @@ static void slotpack(const typecheckpoint *cp, size_t rootbytes, typecheckpoints
     diskput16(slot->tablelevel, cp->tablelevel);
     diskputi64(slot->tableroot, cp->tableroot);
     diskput64(slot->lastrequest, cp->lastrequest);
+    memcpy(slot->storeid, cp->storeid, STOREIDBYTES);
+    diskput32(slot->flags, cp->flags);
     diskput32(slot->checksum, slotchecksum(slot));
 }
 
@@ -294,6 +383,8 @@ static bool readslot(int fd, int which, typecheckpointslot *slot, typecheckpoint
     cp->tablelevel = diskget16(slot->tablelevel);
     cp->tableroot = diskgeti64(slot->tableroot);
     cp->lastrequest = diskget64(slot->lastrequest);
+    memcpy(cp->storeid, slot->storeid, STOREIDBYTES);
+    cp->flags = diskget32(slot->flags);
     cp->highwater = diskgeti64(slot->highwater);
     cp->maproot = diskgeti64(slot->maproot);
     cp->maplevel = diskget32(slot->maplevel);
@@ -381,6 +472,7 @@ bool readcheckpoint(int fd) {
          (use->maproot < FIRSTDATABLOCK || use->maproot >= use->highwater)))
         gerror("enf.enf: bad checkpoint slot\n");
     xu.alloc.checkpointsequence = use->sequence;
+    memcpy(xu.alloc.storeid, use->storeid, STOREIDBYTES);
     reqlogsetlast(use->lastrequest);
     {
         char *p = (char *)slot[which].roots, *end = p + diskget16(slot[which].rootbytes);
@@ -495,6 +587,7 @@ void writecheckpoint(int fd) {
     cp.places = NPLACES;
     cp.digitbits = XU_WORD_BITS;
     cp.lastrequest = reqloglast();
+    memcpy(cp.storeid, xu.alloc.storeid, STOREIDBYTES);
     segcheckpoint(&cp);
     cp.highwater = xu.alloc.highwater;
     slotpack(&cp, rootbytes, &slot);

@@ -253,6 +253,7 @@ nothing that a client was told had been done.
 * A second Ctrl-C, or `kill PID` (SIGTERM), stops it at once (between
   requests), also with a checkpoint.
 * `kill -HUP PID` makes it checkpoint and carry on.
+* `kill -USR1 PID` makes a backup (section 4.7).
 
 A server that stopped without a checkpoint (a crash, SIGKILL, a power
 cut) loses nothing either: the next program started on the store
@@ -261,13 +262,52 @@ It can listen on its port again at once.
 
 ### 4.7 Backups
 
-There is no backup tool yet (`docs/TODO.md` item 48).  Stop the server,
-then copy `enf.enf`, `enf.seg/` and `enf.log` together:
+A running server makes a backup when it gets SIGUSR1, if the setting
+`backup.directory` names where backups go (relative: to the store
+directory):
 
-    cp -Rp ~/xanadu-store ~/xanadu-store.backup
+    # in xanadu.toml
+    [backup]
+    directory = "/backups/xanadu"
 
-A copy taken while a server is running may be inconsistent.  To restore,
-put the three back in a directory and start the server there.  A store
-can be moved between machines, including between big- and little-endian
-ones, but only between builds with the same `WORD_BITS`, `PLACES` and
-`BLOCKSIZE` (a store made by another build is refused).
+    kill -USR1 PID
+
+The backup is a new directory there, named by the time (UTC) and the
+checkpoint, e.g. `20261231T163002Z-3`; `backenderror` says when it starts
+and when it is done (or why it failed).  The server goes on serving its
+clients while it copies.  The backup is the store as it was at the
+start: every request answered before then, nothing after.  Each backup
+is a complete store, but the content files it shares with the previous
+backup of the store in the directory are hard links, not copies, so a backup
+taken every hour costs little more than what changed (on APFS, btrfs or
+XFS the rest is cloned, which costs little too).  Old backups are never
+deleted: remove them yourself, oldest first or any of them -- each one
+stands alone.  A directory ending in `.partial` is a backup that did not
+finish (a crash, a full disk); it is never a usable backup, and the next
+backup removes it.  A store no program has open is backed up with
+
+    $B/backend -b /backups/xanadu/before-upgrade            # into a new directory
+    $B/backend -b /backups/xanadu/b2 -p /backups/xanadu/b1  # linking what b1 has
+
+(run in the store directory).  To check a backup, without changing it:
+
+    $ $B/backend -V /backups/xanadu/20261231T163002Z-3
+    backup /backups/xanadu/20261231T163002Z-3: OK: store 6cfa...1646, checkpoint 3, ...
+
+To restore, stop the server, move the store directory aside, copy the
+backup into a new store directory, and start the server there.  Do not
+copy a backup over a store: an `enf.log` left there belongs to the old
+store, and would be replayed on top of the backup.
+
+    mv ~/xanadu-store ~/xanadu-store.old
+    mkdir ~/xanadu-store && cp -Rp /backups/xanadu/20261231T163002Z-3/. ~/xanadu-store/
+    cp -p ~/xanadu-store.old/xanadu.toml ~/xanadu-store/   # the settings, if any
+
+The restored store gets a new id at its first start (`backenderror`
+says so), so its first backup is a full one, never sharing files with
+the backups of the store it replaced.  Copy, rather than start the
+server in the backup directory itself, so that the backup stays as it
+was (a backup that a server has opened no longer verifies).  A store (or a backup) can be moved
+between machines, including between big- and little-endian ones, but
+only between builds with the same `WORD_BITS`, `PLACES` and `BLOCKSIZE`
+(a store made by another build is refused).

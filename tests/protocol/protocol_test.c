@@ -154,16 +154,18 @@ typedef struct {
 } opinfo;
 
 static const opinfo ops[] = {
-    {"open", 0, 1, true},    {"connect", 0, 0, true},     {"handshake", 0, 0, true},
-    {"send", 1, 1, true},    {"expect", 1, 1, true},      {"req", 2, 2, true},
-    {"raw", 1, 1, true},     {"read", 1, 1, true},        {"silent", 1, 1, true},
-    {"eof", 0, 0, true},     {"close", 0, 0, true},       {"exit", 0, 1, true},
-    {"pause", 1, 1, false},  {"kill", 0, 0, false},       {"restart", 0, 1, false},
-    {"alive", 0, 0, false},  {"filesize", 2, 2, false},   {"errlog", 1, MAXTOK, false},
-    {"signal", 1, 1, false}, {"exited", 0, 1, false},     {"suspended", 0, 0, false},
-    {"step", 1, 1, false},   {"probe", 1, 1, false},      {"refused", 0, 0, true},
-    {"stats", 2, 2, false},  {"via", 1, 2, false},        {"startfails", 1, MAXTOK, false},
-    {"listen", 1, 1, false}, {"socketfile", 2, 2, false},
+    {"open", 0, 1, true},      {"connect", 0, 0, true},        {"handshake", 0, 0, true},
+    {"send", 1, 1, true},      {"expect", 1, 1, true},         {"req", 2, 2, true},
+    {"raw", 1, 1, true},       {"read", 1, 1, true},           {"silent", 1, 1, true},
+    {"eof", 0, 0, true},       {"close", 0, 0, true},          {"exit", 0, 1, true},
+    {"pause", 1, 1, false},    {"kill", 0, 0, false},          {"restart", 0, 1, false},
+    {"alive", 0, 0, false},    {"filesize", 2, 2, false},      {"errlog", 1, MAXTOK, false},
+    {"signal", 1, 1, false},   {"exited", 0, 1, false},        {"suspended", 0, 0, false},
+    {"step", 1, 1, false},     {"probe", 1, 1, false},         {"refused", 0, 0, true},
+    {"stats", 2, 2, false},    {"via", 1, 2, false},           {"startfails", 1, MAXTOK, false},
+    {"listen", 1, 1, false},   {"socketfile", 2, 2, false},    {"verify", 1, 2, false},
+    {"cd", 1, 1, false},       {"noerrlog", 1, MAXTOK, false}, {"backups", 2, 2, false},
+    {"partials", 2, 2, false}, {"mkfile", 1, 1, false},        {"copy", 2, 2, false},
 };
 
 static const opinfo *findop(const char *name) {
@@ -900,6 +902,109 @@ static bool sizeholds(run *r, const char *file, const char *spec) {
     return false;
 }
 
+/* --- backups (src/backup.c) ------------------------------------------------ */
+
+static int comparenames(const void *a, const void *b) {
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+/* The entries of DIR that are complete backups (WANTPARTIAL false) or
+   partial copies (name ends in .partial), sorted by name, up to MAX of them
+   (malloc()ed names in NAMES); how many there are. */
+static int listbackups(const char *dir, bool wantpartial, char **names, int max) {
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    int n = 0;
+
+    if (!d)
+        return 0;
+    while ((e = readdir(d)) != NULL && n < max) {
+        size_t len = strlen(e->d_name);
+        bool partial = len > 8 && !strcmp(e->d_name + len - 8, ".partial");
+
+        if (e->d_name[0] == '.' || partial != wantpartial)
+            continue;
+        if (!(names[n] = strdup(e->d_name)))
+            exit(2);
+        ++n;
+    }
+    closedir(d);
+    qsort(names, (size_t)n, sizeof(names[0]), comparenames);
+    return n;
+}
+
+/* SPEC is a directory, or DIR@N: the Nth (1 is the oldest) complete backup
+   in DIR.  The path in OUT; false (with the reason in the run) if there is
+   none. */
+static bool backuppath(run *r, const char *spec, char *out, size_t size) {
+    char dir[PATH_MAX], *names[64], *hash;
+    int n, i, nth;
+
+    snprintf(dir, sizeof(dir), "%s", spec);
+    if (!(hash = strchr(dir, '@'))) {
+        snprintf(out, size, "%s", spec);
+        return true;
+    }
+    *hash = '\0';
+    nth = atoi(hash + 1);
+    n = listbackups(dir, false, names, 64);
+    if (nth < 1 || nth > n)
+        failmsg(r, "%s has %d backups, not %d", dir, n, nth);
+    else
+        snprintf(out, size, "%s/%s", dir, names[nth - 1]);
+    for (i = 0; i < n; ++i)
+        free(names[i]);
+    return nth >= 1 && nth <= n;
+}
+
+/* verify SPEC [bad]: backend -V on the backup; it must say OK (exit 0), or
+   with "bad" BAD (exit 1). */
+static bool verifybackup(run *r, const step *s) {
+    char path[PATH_MAX], out[1024];
+    int pfd[2], status;
+    ssize_t got, n = 0;
+    pid_t pid;
+    bool wantbad = s->nargs > 1 && !strcmp(s->arg[1], "bad");
+
+    if (s->nargs > 1 && !wantbad) {
+        failmsg(r, "verify: unknown argument %s", s->arg[1]);
+        return false;
+    }
+    if (!backuppath(r, s->arg[0], path, sizeof(path)))
+        return false;
+    if (pipe(pfd) < 0 || (pid = fork()) < 0) {
+        failmsg(r, "verify: %s", strerror(errno));
+        return false;
+    }
+    if (pid == 0) {
+        char prog[PATH_MAX];
+
+        snprintf(prog, sizeof(prog), "%s/backend", builddir);
+        close(pfd[0]);
+        dup2(pfd[1], 1);
+        execl(prog, prog, "-V", path, (char *)NULL);
+        _exit(127);
+    }
+    close(pfd[1]);
+    while ((got = read(pfd[0], out + n, sizeof(out) - 1 - (size_t)n)) > 0 &&
+           n + got < (ssize_t)sizeof(out) - 1)
+        n += got;
+    if (got > 0)
+        n += got;
+    out[n] = '\0';
+    close(pfd[0]);
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+        ;
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != (wantbad ? 1 : 0) ||
+        !strstr(out, wantbad ? ": BAD: " : ": OK: ")) {
+        failmsg(r, "backend -V %s: %s %d, output \"%.300s\"", path,
+                WIFEXITED(status) ? "exit status" : "signal",
+                WIFEXITED(status) ? WEXITSTATUS(status) : WTERMSIG(status), out);
+        return false;
+    }
+    return true;
+}
+
 static bool runstep(run *r, const step *s) {
     int cl = s->client, rc;
     febeconn *c = cl >= 0 ? &r->conn[cl] : NULL;
@@ -1227,6 +1332,94 @@ static bool runstep(run *r, const step *s) {
         if ((cmp == '=' && got == want) || (cmp == '>' && got > want) || (cmp == '<' && got < want))
             return true;
         failmsg(r, "%s is %lld", s->arg[0], got);
+        return false;
+    }
+    if (!strcmp(op, "verify"))
+        return verifybackup(r, s);
+    if (!strcmp(op, "cd")) {
+        /* the later steps (and the daemon started by restart) work in
+           DIR: a copy of the store, or a directory of backups */
+        char path[PATH_MAX];
+
+        if (!backuppath(r, s->arg[0], path, sizeof(path)))
+            return false;
+        if (chdir(path) < 0) {
+            failmsg(r, "cd %s: %s", path, strerror(errno));
+            return false;
+        }
+        return true;
+    }
+    if (!strcmp(op, "copy")) {
+        /* copy SPEC DST: the backup (or directory) as a new directory DST,
+           so that a daemon can run on it and the backup stay as it was */
+        char path[PATH_MAX];
+        int status;
+        pid_t pid;
+
+        if (!backuppath(r, s->arg[0], path, sizeof(path)))
+            return false;
+        if ((pid = fork()) < 0) {
+            failmsg(r, "fork: %s", strerror(errno));
+            return false;
+        }
+        if (pid == 0) {
+            execlp("cp", "cp", "-R", path, s->arg[1], (char *)NULL);
+            _exit(127);
+        }
+        while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+            ;
+        if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+            failmsg(r, "cp -R %s %s failed", path, s->arg[1]);
+            return false;
+        }
+        return true;
+    }
+    if (!strcmp(op, "backups") || !strcmp(op, "partials")) {
+        /* DIR holds N complete backups / partial copies */
+        char *names[64];
+        int i, n = listbackups(s->arg[0], !strcmp(op, "partials"), names, 64);
+
+        for (i = 0; i < n; ++i)
+            free(names[i]);
+        if (n == atoi(s->arg[1]))
+            return true;
+        failmsg(r, "%s has %d %s", s->arg[0], n, op);
+        return false;
+    }
+    if (!strcmp(op, "mkfile")) {
+        /* a small file, its directories made as need be */
+        char path[PATH_MAX], *slash;
+        int fd;
+
+        snprintf(path, sizeof(path), "%s", s->arg[0]);
+        for (slash = strchr(path + 1, '/'); slash; slash = strchr(slash + 1, '/')) {
+            *slash = '\0';
+            if (mkdir(path, 0777) < 0 && errno != EEXIST) {
+                failmsg(r, "mkdir %s: %s", path, strerror(errno));
+                return false;
+            }
+            *slash = '/';
+        }
+        if ((fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666)) < 0 ||
+            write(fd, "junk\n", 5) != 5 || close(fd) < 0) {
+            failmsg(r, "%s: %s", path, strerror(errno));
+            return false;
+        }
+        return true;
+    }
+    if (!strcmp(op, "noerrlog")) {
+        /* backenderror does not (yet) contain TEXT */
+        char text[512] = "";
+        int i;
+
+        for (i = 0; i < s->nargs; ++i) {
+            if (i)
+                strncat(text, " ", sizeof(text) - strlen(text) - 1);
+            strncat(text, s->arg[i], sizeof(text) - strlen(text) - 1);
+        }
+        if (!fileholds("backenderror", text))
+            return true;
+        failmsg(r, "backenderror says \"%s\"", text);
         return false;
     }
     if (!strcmp(op, "errlog")) {
@@ -1783,7 +1976,10 @@ static void checktokens(void) {
                 !strcmp(steps[i].op, "exited") || !strcmp(steps[i].op, "open") ||
                 !strcmp(steps[i].op, "exit") || !strcmp(steps[i].op, "via") ||
                 !strcmp(steps[i].op, "startfails") || !strcmp(steps[i].op, "listen") ||
-                !strcmp(steps[i].op, "socketfile"))
+                !strcmp(steps[i].op, "socketfile") || !strcmp(steps[i].op, "verify") ||
+                !strcmp(steps[i].op, "cd") || !strcmp(steps[i].op, "noerrlog") ||
+                !strcmp(steps[i].op, "backups") || !strcmp(steps[i].op, "partials") ||
+                !strcmp(steps[i].op, "mkfile") || !strcmp(steps[i].op, "copy"))
                 continue;
             if (!decode(steps[i].arg[a], &b, err, sizeof(err)))
                 dataerror(steps[i].line, "%s", err);

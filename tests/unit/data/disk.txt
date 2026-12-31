@@ -83,6 +83,8 @@
 #   truncate BLOCKS BYTES   cut enf.enf to BLOCKS blocks and BYTES bytes
 #   bytes B OFFSET HEX      enf.enf holds the bytes HEX (two hex digits
 #                           each, in file order) at byte OFFSET of block B
+#   storeid                 both slots hold the same store id, not zero,
+#                           the one in memory (TODO 48)
 #   checkpoint              writecheckpoint(): the fresh blocks become
 #                           committed, the dead committed blocks are freed
 #   kill NAME               spacekillblock(): NAME's node is dead (a fresh
@@ -402,7 +404,8 @@ end
 # fan-out 2, the bytes of the roots, the digit width, the active segment
 # and its committed length (64 bits each) and the segments' shift (TODO 43),
 # then (from byte 72) the table's level and root and the last logged
-# request (TODO 4), each request included: 0 in a new file.  A leaf (block 10,
+# request (TODO 4), each request included: 0 in a new file; from byte 88
+# the store id (16 random bytes, TODO 48).  A leaf (block 10,
 # leaf 1: blocks 2 and 3): level 0, first block 2 (64 bits), bits 0 and 1.
 # An index block at level 1 (block 14, blocks 0 to 3): leaf 0 lists nothing
 # (DISKPTRNULL, -1), leaf 1 is block 10 (64 bits each).  The root (19):
@@ -410,7 +413,7 @@ end
 scenario map-byte-order
     mapgeometry 2 2
     open new
-    bytes 1 0 585547310b000000              # slot 1 of a new file: format 11, sequence 1
+    bytes 1 0 585547310c000000              # slot 1 of a new file: format 12, sequence 1
     bytes 1 8 0100000000000000
     bytes 1 32 ffffffffffffffff00000000    # no map yet: root DISKPTRNULL, level 0
     w64 bytes 1 50 4000                     # 64-bit digits
@@ -426,7 +429,7 @@ scenario map-byte-order
     put G 600 8
     put H 600 9
     checkpoint
-    bytes 0 0 585547310b0000000200000000000000
+    bytes 0 0 585547310c0000000200000000000000
     p16 bytes 0 20 10000000
     bytes 0 24 140000000000000013000000000000000300000002000200
     bytes 10 4 00000000020000000000000003                         # leaf: level, first, bits
@@ -435,6 +438,7 @@ scenario map-byte-order
     reopen existing
     maplevel 3
     get H
+    storeid                                 # kept by every checkpoint and the reopening
 end
 
 # A checkpoint that changes nothing writes no map block, and the map stays.

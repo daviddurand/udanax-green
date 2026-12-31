@@ -257,7 +257,9 @@ bool initenffile(void) {
         xu.disk.enffileopen = TRUE;
         xu.disk.enffileread = TRUE;
         readcheckpoint(fd);
-        return (readallocinfo(fd));
+        readallocinfo(fd);
+        diskrestored(fd); /* a copy of a backup: a store of its own from now on */
+        return (TRUE);
     }
     errno = 0;
     if ((fd = open("enf.enf", O_RDWR | O_CREAT | O_EXCL, 0666)) == -1) {
