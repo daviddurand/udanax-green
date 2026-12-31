@@ -170,19 +170,71 @@ typecorecrum *findrightmostson(typecuc *ptr) {
  * The fan-out is by bytes (docs/storage.md 2.4, TODO 36a): a crum may have
  * as many sons as fit in one loaf.  sonsbytes() is the packed size of a
  * crum's sons (packedsonsize(), corediskout.c, each disk pointer counted at
- * its longest), computed when asked rather than kept up to date: a son's
- * size changes wherever its tumblers do, which is in many places.  The
- * balancing code splits and merges by it, and before a checkpoint writes a
- * crum, fitsubtree() (split.c) splits any modified crum that has grown too
- * big without gaining a son, so every loaf fits.
+ * its longest), computed when asked and, for a 2D crum, kept until it may
+ * have changed (below).  The balancing code splits and merges by it, and
+ * before a checkpoint writes a crum, fitsubtree() (split.c) splits any
+ * modified crum that has grown too big without gaining a son, so every
+ * loaf fits.
  */
-INT sonsbytes(typecuc *father) {
-    typecorecrum *son;
+static INT countsonsbytes(typecorecrum *son) {
     INT bytes = 0;
 
-    for (son = findleftson(father); son; son = son->rightbro)
+    for (; son; son = son->rightbro)
         bytes += packedsonsize(son, FALSE);
     return (bytes);
+}
+
+/*
+ * A 2D crum keeps its sonsbytes() (TODO 69): the balancing asks for it
+ * many times per edit -- recombinepm() for every changed pair of
+ * brothers, toomanysons() after each insert and cut, roomforson() for
+ * every nephew taken over -- and each answer was a walk over all the sons,
+ * packing four or five tumblers each.  A son's size changes only with its
+ * tumblers, and every change to a son is recorded in its father's node,
+ * so it marks the father modified (ivemodified(), which forgets the kept
+ * size of every crum it marks); a son added or removed (adopt(),
+ * disownnomodify()) also forgets it.  The size counts each disk pointer
+ * at sonptrbytes(), which grows with the file: a size kept with another
+ * value is recomputed.  The granfilade keeps nothing: an orgl crum's size
+ * depends on its POOM.  Before a crum is written, fitsubtree() (split.c)
+ * recomputes its size (sonsbytesnow()), so what is written never depends
+ * on a kept size; CHECK_ENF compares every kept size used with a
+ * recomputation.
+ */
+INT sonsbytes(typecuc *father) {
+    typecorecrum *son = findleftson(father); /* reads the sons in if need be */
+
+    if (father->cenftype == GRAN)
+        return (countsonsbytes(son));
+    if (father->keptsonsbytes >= 0 && father->keptptrbytes == sonptrbytes()) {
+#if CHECK_ENF
+        if (countsonsbytes(son) != father->keptsonsbytes) {
+#if DEBUG_ENF
+            dump((typecorecrum *)father);
+#endif
+            gerror("sonsbytes: the kept size of the sons is stale (a change without "
+                   "ivemodified())\n");
+        }
+#endif
+        return (father->keptsonsbytes);
+    }
+    father->keptsonsbytes = countsonsbytes(son);
+    father->keptptrbytes = sonptrbytes();
+    return (father->keptsonsbytes);
+}
+
+/* sonsbytes() computed afresh (and kept), for the decisions on what is
+   written (fitsubtree()). */
+INT sonsbytesnow(typecuc *father) {
+    sonschanged(father);
+    return (sonsbytes(father));
+}
+
+/* father's sons, or what they take, may have changed: forget its kept
+   sonsbytes(). */
+void sonschanged(typecuc *father) {
+    if (father->height > 0)
+        father->keptsonsbytes = -1;
 }
 
 /* Fixed (TODO 36a): these compared the number of sons with MAXUCINLOAF (6),
@@ -323,6 +375,7 @@ void disownnomodify(typecorecrum *crumptr) {
     }
     right = findrightbro(crumptr);
     father->numberofsons -= 1;
+    sonschanged(father);
     if (crumhasnode(crumptr))
         --father->busysons; /* the reaper's count (credel.c) */
 
@@ -427,6 +480,7 @@ void adopt(typecorecrum *new, INT relative, typecorecrum *old) {
     }
 
     ++father->numberofsons;
+    sonschanged(father);
     /* The reaper's counts (credel.c). */
     if (crumhasnode(new))
         ++father->busysons;
@@ -535,6 +589,7 @@ void ivemodified(typecorecrum *ptr) {
              return;*//* this optimization commented out because createcrum sets flag TRUE to fix this makesure that all created crums get ivemodified then change createcrum then fix here*/
             ptr->modified = TRUE;
             ptr->changedin = xu.genf.requeststamp;
+            sonschanged((typecuc *)ptr); /* (only an upper crum keeps a size) */
         }
         fatherflag = ptr->isleftmost;
         ptr = ptr->leftbroorfather;

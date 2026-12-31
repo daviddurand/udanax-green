@@ -921,6 +921,8 @@ typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allo
         ((typecuc *)ptr)->nodenext = ((typecuc *)ptr)->nodeprev = NULL;
         ((typecuc *)ptr)->busysons = 0;
         ((typecuc *)ptr)->referenced = TRUE;
+        ((typecuc *)ptr)->keptsonsbytes = -1;
+        ((typecuc *)ptr)->keptptrbytes = 0;
     }
     else {
         if (enftype == GRAN) {

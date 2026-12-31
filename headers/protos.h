@@ -274,6 +274,8 @@ typecorecrum *findrightmostbro(typecorecrum *leftbro);
 typecorecrum *findleftson(typecuc *ptr);
 typecorecrum *findrightmostson(typecuc *ptr);
 INT sonsbytes(typecuc *father);
+INT sonsbytesnow(typecuc *father);
+void sonschanged(typecuc *father);
 bool toomanysons(typecuc *ptr);
 bool roomforson(typecuc *father, typecorecrum *son, INT limit);
 bool mergefits(INT bytes, INT nsons);
