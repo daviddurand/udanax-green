@@ -10,6 +10,7 @@
 
 #include "xanadu.h"
 #include "enf.h"
+#include "stats.h"
 
 /* use with SPAN and POOM */
 /* Fixed: when the deletion covered every son of the father (always the
@@ -31,6 +32,9 @@ void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index) 
     tumbleradd(origin, width, &knives.blades[1]);
     knives.nblades = 2;
     knives.dimension = index;
+#if XU_MEASURE
+    measureedit(fullcrumptr, &knives);
+#endif
     makecutsnd(fullcrumptr, &knives);
     newfindintersectionnd(fullcrumptr, &father, &foffset);
     prologuend((typecorecrum *)father, &foffset, &fgrasp, (typedsp *)NULL);
@@ -48,6 +52,7 @@ void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index) 
                 break;
             case 2:
                 tumblersub(&ptr->cdsp.dsas[index], width, &ptr->cdsp.dsas[index]);
+                ++xustats.work[W_SHIFT];
                 /* This will get set to modified in setwisp */
                 break;
             default:
@@ -98,6 +103,9 @@ void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index) {
         fprintf(stderr, "\n");
     }
 #endif
+#if XU_MEASURE
+    measureedit(fullcrumptr, &knives);
+#endif
     makecutsnd(fullcrumptr, &knives);
     newfindintersectionnd(fullcrumptr, &father, &foffset);
     prologuend((typecorecrum *)father, &foffset, &fgrasp, (typedsp *)NULL);
@@ -125,6 +133,7 @@ void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index) {
             case 2:
             case 3: /* 3 only moves in 4 cuts */
                 tumbleradd(&ptr->cdsp.dsas[index], &diff[i], &ptr->cdsp.dsas[index]);
+                ++xustats.work[W_SHIFT];
 #if DEBUG_ENF
                 if (debug) {
                     fprintf(stderr, "rearrange:     moved to ");

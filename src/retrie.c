@@ -11,6 +11,7 @@
 
 #include "xanadu.h"
 #include "enf.h"
+#include "stats.h"
 
 typecrumcontext *retrievecrums(typecuc *fullcrumptr, tumbler *address) {
     typedsp offset;
@@ -369,6 +370,7 @@ INT whereoncrum(/*speed up by subsuming intervalcmp*/
     tumbler left, right;
     INT cmp;
 
+    ++xustats.work[W_WHERE];
     switch (ptr->cenftype) {
         case GRAN:
             tumbleradd(&offset->dsas[WIDTH], &ptr->cwid.dsas[WIDTH], &right);

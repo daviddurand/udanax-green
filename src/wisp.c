@@ -149,6 +149,7 @@ bool setwispnd(typecuc *father) {
         return (FALSE);
         ;
     }
+    ++xustats.work[W_WISPFIT];
 
     /* remember original so can tell if changed */
     if ((ptr = findleftson(father)) == NULL) {
@@ -177,7 +178,7 @@ bool setwispnd(typecuc *father) {
     /*  for change in the father */
     clear(&newwid, sizeof(newwid));
     for (ptr = findleftson(father); ptr; ptr = getrightbro(ptr)) {
-        ++xustats.wispsteps;
+        ++xustats.work[W_WISPSTEP];
         if (!lockiszerop) {
             /* Fixed (TODO 39): this marked each son modified, which makes
                a checkpoint rewrite the son's own sons (reading them in

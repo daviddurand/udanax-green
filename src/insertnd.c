@@ -8,6 +8,7 @@
  */
 
 #include "crum.h"
+#include "stats.h"
 
 /* use with SPAN and POOM */
 
@@ -79,6 +80,9 @@ void makegappm(typecuc *fullcrumptr, typewid *origin, typewid *width) {
     findaddressofsecondcutforinsert(&origin->dsas[V], &knives.blades[1]);
     knives.nblades = /*1*/ 2;
     knives.dimension = V;
+#if XU_MEASURE
+    measureedit(fullcrumptr, &knives);
+#endif
     makecutsnd(fullcrumptr, &knives);
     newfindintersectionnd(fullcrumptr, &father, &foffset);
     prologuend((typecorecrum *)father, &foffset, &fgrasp, (typedsp *)NULL);
@@ -96,6 +100,7 @@ void makegappm(typecuc *fullcrumptr, typewid *origin, typewid *width) {
                 break;
             case 1: /*9-17-87 fix */
                 tumbleradd(&ptr->cdsp.dsas[V], &width->dsas[V], &ptr->cdsp.dsas[V]);
+                ++xustats.work[W_SHIFT];
                 /* Fixed (TODO 39): this was ivemodified(ptr), which makes the
                    checkpoint rewrite ptr's own sons (reading them in first if
                    they are not in memory) for every son after the insertion

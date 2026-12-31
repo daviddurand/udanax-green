@@ -9,6 +9,7 @@
 /* split.d - routines to split overfull loaves */
 
 #include "crum.h"
+#include "stats.h"
 
 /*
  * Splitting is by bytes (TODO 36a; docs/algorithms.md 3.2): a crum has too
@@ -86,6 +87,7 @@ void splitcrumtofit(typecuc *crum) {
 
 /* splits an individual crum */
 void splitcrum(typecuc *father) {
+    ++xustats.work[W_SPLIT];
     switch (father->cenftype) {
         case GRAN:
             splitcrumseq(father);

@@ -13,6 +13,7 @@
 #include "crum.h"
 #include "settings.h"
 #include "engine.h"
+#include "stats.h"
 
 bool is2dcrum(typecorecrum *ptr) {
     return (ptr->cenftype != GRAN);
@@ -179,7 +180,8 @@ typecorecrum *findrightmostson(typecuc *ptr) {
 static INT countsonsbytes(typecorecrum *son) {
     INT bytes = 0;
 
-    for (; son; son = son->rightbro)
+    ++xustats.work[W_SIZEWALK];
+    for (; son; son = son->rightbro, ++xustats.work[W_SIZESTEP])
         bytes += packedsonsize(son, FALSE);
     return (bytes);
 }

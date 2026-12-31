@@ -6,7 +6,9 @@
  * license.html.  If this file is absent, a copy can be found at
  * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
  */
+#include <assert.h>
 #include "crum.h"
+#include "stats.h"
 
 void makecutsnd(typecuc *fullcrumptr, typeknives *knives) {
     typewid offset;
@@ -156,6 +158,7 @@ void cutcrumnd(typecuc *ptr, typewid *offset, typeknives *knives, INT i) {
 
     if (isfullcrum((typecorecrum *)ptr) || ptr->height == 0)
         gerror("cutcrumnd: not an upper crum below the apex\n");
+    ++xustats.work[W_CUTSPLIT];
     prologuend((typecorecrum *)ptr, offset, &cut.grasp, (typedsp *)NULL);
     cut.blade = &knives->blades[i];
     cut.dimension = knives->dimension;
@@ -321,6 +324,8 @@ void slicecbcpm(typecorecrum *ptr, typewid *offset, typecorecrum *new, tumbler *
     tumbler localcut;
     typewid newwid;
     INT enftype, i;
+
+    ++xustats.work[W_SLICE];
     /*fprintf(stderr,"entering slicecbcpm \n");*/
     enftype = ptr->cenftype;
 
@@ -446,3 +451,84 @@ void slicecbcpm(typecorecrum *ptr, typewid *offset, typecorecrum *new, tumbler *
  adopt(new,RIGHTBRO,ptr);
  }
  */
+
+/* The measurement build's model of editing by descent (TODO 67), run on
+   the knives of an edit before its cuts (measureedit()): from the apex
+   down, only through the crums a knife passes through, each node's sons
+   classified against the knives -- a son a knife passes through is
+   descended into (a bottom one would be sliced), any other is in a
+   section between knives and would be shifted, freed or moved whole.  It
+   counts the nodes visited, the sons classified (and what a binary search
+   per knife would cost with the sons in V order), the sons in the first
+   section and in later ones, the slices, the nodes where a knife passes
+   through more than one son (a POOM's levels are meant to be disjoint in
+   V), and the nodes whose sons are not in memory (not modelled).  It
+   changes nothing, and its own work is not counted. */
+static INT ceillog2(INT n) {
+    INT k = 0;
+
+    while (((INT)1 << k) < n)
+        ++k;
+    return (k);
+}
+
+static void modelnode(typecuc *father, typewid *offset, typeknives *knives) {
+    typewid grasp;
+    typecorecrum *son;
+    INT i, n = 0, where, section, through, straddlers[MAXCUTS] = {0};
+
+    if (!father->leftson) {
+        ++xustats.work[W_MUNREAD];
+        return;
+    }
+    ++xustats.work[W_MNODES];
+    assert(knives->nblades <= MAXCUTS);
+    prologuend((typecorecrum *)father, offset, &grasp, (typedsp *)NULL);
+    for (son = father->leftson; son; son = son->rightbro) {
+        ++n;
+        through = section = 0;
+        for (i = 0; i < knives->nblades; ++i) {
+            where = whereoncrum(son, &grasp, &knives->blades[i], knives->dimension);
+            if (where == THRUME) {
+                ++through;
+                ++straddlers[i];
+            }
+            else if (where <= ONMYLEFTBORDER) {
+                ++section; /* the knife is at or before the son's start */
+            }
+        }
+        if (through) {
+            if (son->height > 0)
+                modelnode((typecuc *)son, &grasp, knives);
+            else
+                xustats.work[W_MSLICES] += (uint64_t)through;
+        }
+        else if (section == 1) {
+            ++xustats.work[W_MSECT1];
+        }
+        else if (section > 1) {
+            ++xustats.work[W_MSECT2];
+        }
+    }
+    xustats.work[W_MSONS] += (uint64_t)n;
+    xustats.work[W_MLOG2] += (uint64_t)(knives->nblades * ceillog2(n));
+    for (i = 0; i < knives->nblades; ++i) {
+        if (straddlers[i] > 1) {
+            ++xustats.work[W_MOVERLAP];
+            break;
+        }
+    }
+}
+
+void measureedit(typecuc *fullcrumptr, typeknives *knives) {
+    typewid offset;
+    uint64_t where = xustats.work[W_WHERE];
+
+    measurepause(TRUE);
+    ++xustats.work[W_MEDITS];
+    clear(&offset, sizeof(offset));
+    if (fullcrumptr->height > 0)
+        modelnode(fullcrumptr, &offset, knives);
+    xustats.work[W_WHERE] = where; /* the model's are not the edit's */
+    measurepause(FALSE);
+}

@@ -8,6 +8,7 @@
  */
 #include "crum.h"
 #include "engine.h"
+#include "stats.h"
 
 long noishouldbother = 0;
 long notakenephewnd = 0;
@@ -88,6 +89,7 @@ void takeovernephewsseq(typecorecrum *me) {
         disown((typecorecrum *)ptr);
         adopt((typecorecrum *)ptr, RIGHTMOSTSON, me);
         ivemodified((typecorecrum *)ptr);
+        ++xustats.work[W_NEPHEW];
     }
     setwispupwards((typecuc *)(getrightbro(me)), 0);
     setwispupwards((typecuc *)me, 1);
@@ -96,6 +98,7 @@ void takeovernephewsseq(typecorecrum *me) {
 void eatbrossubtreeseq(typecuc *me) {
     typecuc *bro;
 
+    ++xustats.work[W_MERGE];
     bro = (typecuc *)getrightbro(me);
     getleftson(bro)->leftbroorfather = getrightmostbro(getleftson(me));
     getrightmostbro(getleftson(me))->rightbro = bro->leftson;
@@ -319,6 +322,7 @@ void eatbrossubtreend(typecuc *me, typecuc *bro) {
     typecuc *oldfather;
 
     ++noeatbrosnd;
+    ++xustats.work[W_MERGE];
     reserve((typecorecrum *)bro);
     clear(&offset, sizeof(offset));
     /*fprintf(stderr,"in eatbrossubtreend calling makeroom onleftnd \n");*/
@@ -354,6 +358,7 @@ void takenephewnd(typecuc *me, typecuc *nephew) {
     typedsp grasp, offset;
 
     ++notakenephewnd;
+    ++xustats.work[W_NEPHEW];
     bro = (typecuc *)getfather((typecorecrum *)nephew);
     disown((typecorecrum *)nephew);
     dspadd(&bro->cdsp, &nephew->cdsp, &nephew->cdsp, bro->cenftype);

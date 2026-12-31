@@ -425,6 +425,7 @@ void initincorealloctables(void);
 INT fdhash(typediskloafptrdigit diskblocknumber);
 
 /* ndcuts.c */
+void measureedit(typecuc *fullcrumptr, typeknives *knives);
 void makecutsnd(typecuc *fullcrumptr, typeknives *knives);
 void makecutsdownnd(typecuc *fullcrumptr, typewid *offset, typeknives *knives);
 void makecutsbackuptohere(typecuc *ptr, typewid *offset, typeknives *knives);

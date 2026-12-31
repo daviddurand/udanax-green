@@ -59,7 +59,13 @@
  * dimension) and home (a 2D bottom crum's homedoc) tumblers with N
  * significant digits (nstories(); 0 for the zero tumbler) in the bottom or upper crums of the
  * granfilade, the POOMs and the spanfilade, and how many of their
- * significant digits need more than 31 bits (TODO 71).
+ * significant digits need more than 31 bits (TODO 71); then a line
+ * "# work req=R requests=N ..." for each request type that ran, the work
+ * of its requests in all (xustats.work[], headers/stats.h: what the edits'
+ * cuts and balancing did, and in the measurement build a model of editing
+ * by descent and the tumbler operations; TODO 67), and in the measurement
+ * build "# tumblerops" and a line "# tumblerop" per operation and call
+ * site (statsops(); tools/editwork.py summarizes them).
  */
 /* ru_maxrss (getrusage()) is a Darwin extension there, hidden by the
    Makefile's _XOPEN_SOURCE unless _DARWIN_C_SOURCE is set. */
@@ -196,6 +202,150 @@ static INT writtenruns(INT *span) {
 
 /* Session totals. */
 static uint64_t nrequests, totrun, totckpt, totreap, maxreap, maxrequest;
+
+/* The work of the edits (xustats.work[], stats.h), summed per request
+   type: "# work" lines at exit. */
+static const char *const worknames[NWORK] = {
+    "where",    "cutsplit", "slice",     "split",    "merge",   "nephew", "wispfit", "wispstep",
+    "sizewalk", "sizestep", "shift",     "m_edits",  "m_nodes", "m_sons", "m_log2",  "m_sect1",
+    "m_sect2",  "m_slices", "m_overlap", "m_unread", "t_cmp",   "t_add",  "t_sub"};
+static uint64_t workbyrequest[NREQUESTS][NWORK], requestsbytype[NREQUESTS];
+
+/* The tumbler operations of the measurement build (XU_MEASURE): for each
+   operation and call site -- the return addresses into the caller and
+   the caller's caller -- the calls, and histograms of the digits the
+   operation handles and of those of them that are the same in both
+   operands ("shared": a prefix common to both, which an operation on
+   the differences alone would not touch).  Statistics, not engine state. */
+#define OPSITES 8192
+typedef struct {
+    int op; /* 0 compare, 1 add, 2 subtract; -1: unused */
+    uintptr_t ra0, ra1;
+    uint64_t calls;
+    uint64_t digits[NPLACES + 1], shared[NPLACES + 1];
+} opsite;
+static opsite *opsites;
+static uint64_t opsitesfull; /* calls not recorded: the table was full */
+static bool measurepaused;
+
+/* measuretumblerop(op, a, b) -- record an operation on a and b, called at
+   the start of tumblercmp(), tumbleradd() and tumblersub() in the
+   measurement build.  The call site is found through the frame pointers
+   (the build keeps them): this function's frame, then the operation's,
+   then its caller's.  Its own work is not counted. */
+void measuretumblerop(int op, tumbler *a, tumbler *b) {
+    void **fp = __builtin_frame_address(0), **opfp, **callerfp;
+    uintptr_t ra0, ra1;
+    size_t h, i;
+    INT digits, shared, temp;
+    opsite *s = NULL;
+
+    if (measurepaused)
+        return;
+    ++xustats.work[W_TCMP + op];
+    if (!opsites && !(opsites = calloc(OPSITES, sizeof(*opsites))))
+        return;
+    opfp = fp ? (void **)fp[0] : NULL;
+    callerfp = opfp ? (void **)opfp[0] : NULL;
+    ra0 = opfp ? (uintptr_t)opfp[1] : 0;
+    ra1 = callerfp ? (uintptr_t)callerfp[1] : 0;
+    /* the digits handled and those shared: for a compare or a
+       subtraction, the significant digits of the longer operand, and the
+       leading ones that agree (only at the same level and sign); for an
+       addition, the digits of the answer, of which a's above d's level are
+       a's, copied unchanged */
+    shared = 0;
+    if (op == 1) {
+        if (iszerotumbler(a) || iszerotumbler(b))
+            digits = iszerotumbler(a) ? b->ndigits : a->ndigits;
+        else if (a->exp < b->exp)
+            digits = b->ndigits;
+        else {
+            temp = a->exp - b->exp;
+            digits = temp + b->ndigits;
+            shared = temp;
+        }
+    }
+    else {
+        digits = a->ndigits > b->ndigits ? a->ndigits : b->ndigits;
+        if (a->exp == b->exp && a->sign == b->sign)
+            for (; shared < a->ndigits && shared < b->ndigits &&
+                   a->mantissa[shared] == b->mantissa[shared];
+                 ++shared)
+                ;
+    }
+    if (digits > NPLACES)
+        digits = NPLACES;
+    if (shared > digits)
+        shared = digits;
+    h = (size_t)((ra0 * 31u + ra1) * 7u + (uintptr_t)op) % OPSITES;
+    for (i = 0; i < OPSITES; ++i, h = (h + 1) % OPSITES) {
+        s = &opsites[h];
+        if (s->calls == 0) {
+            s->op = op;
+            s->ra0 = ra0;
+            s->ra1 = ra1;
+            break;
+        }
+        if (s->op == op && s->ra0 == ra0 && s->ra1 == ra1)
+            break;
+    }
+    if (i == OPSITES || !s) {
+        ++opsitesfull;
+        return;
+    }
+    ++s->calls;
+    ++s->digits[digits];
+    ++s->shared[shared];
+}
+
+/* measurepause(on) -- stop (or resume) recording, around the model of
+   measureedit(), whose own operations are not the engine's. */
+void measurepause(bool on) {
+    measurepaused = on;
+}
+
+static void statsops(void) {
+    static const char *const opnames[] = {"cmp", "add", "sub"};
+    size_t i;
+    INT k;
+
+    if (!opsites)
+        return;
+    /* the anchor's address now, to relate the return addresses to the
+       binary (tools/editwork.py, with nm and atos) */
+    fprintf(statsfp, "# tumblerops anchor=0x%llx full=%llu\n",
+            (unsigned long long)(uintptr_t)&statsrequestend, (unsigned long long)opsitesfull);
+    for (i = 0; i < OPSITES; ++i) {
+        opsite *s = &opsites[i];
+
+        if (!s->calls)
+            continue;
+        fprintf(
+            statsfp, "# tumblerop op=%s ra0=0x%llx ra1=0x%llx calls=%llu digits=", opnames[s->op],
+            (unsigned long long)s->ra0, (unsigned long long)s->ra1, (unsigned long long)s->calls);
+        for (k = 0; k <= NPLACES; ++k)
+            fprintf(statsfp, "%s%llu", k ? "," : "", (unsigned long long)s->digits[k]);
+        fprintf(statsfp, " shared=");
+        for (k = 0; k <= NPLACES; ++k)
+            fprintf(statsfp, "%s%llu", k ? "," : "", (unsigned long long)s->shared[k]);
+        fprintf(statsfp, "\n");
+    }
+}
+
+static void statswork(void) {
+    INT r, w;
+
+    for (r = 0; r < NREQUESTS; ++r) {
+        if (!requestsbytype[r])
+            continue;
+        fprintf(statsfp, "# work req=%lld requests=%llu", (long long)r,
+                (unsigned long long)requestsbytype[r]);
+        for (w = 0; w < NWORK; ++w)
+            fprintf(statsfp, " %s=%llu", worknames[w], (unsigned long long)workbyrequest[r][w]);
+        fprintf(statsfp, "\n");
+    }
+}
 static size_t maxcrum;
 
 static uint64_t nowus(void) {
@@ -337,6 +487,8 @@ static void statssummary(void) {
     }
     statstrees();
     statstumblers();
+    statswork();
+    statsops();
     fclose(statsfp);
     statsfp = NULL;
 }
@@ -396,6 +548,13 @@ void statsrequestend(INT request) {
 
     if (!statsfp)
         return;
+    if (request >= 0 && request < NREQUESTS) {
+        INT w;
+
+        ++requestsbytype[request];
+        for (w = 0; w < NWORK; ++w)
+            workbyrequest[request][w] += xustats.work[w] - c0.work[w];
+    }
     t1 = nowus();
     reap = t1 - tckpt;
     peak = crummemorypeak();

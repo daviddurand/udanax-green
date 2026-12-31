@@ -57,6 +57,12 @@ Options for run:
   --places 16                 digits in a tumbler (the Makefile's PLACES,
                               11 to 32), kept with the results with the
                               word width: TODO 71 compares the widths
+  --measure DIR               run the measurement build (make MEASURE=1: the
+                              work of the edits and the tumbler operations
+                              by call site, TODO 67) and copy each session's
+                              stats file to DIR, with the backend's path;
+                              tools/editwork.py summarizes them.  Its
+                              timings are not the engine's.
   --profile DIR               profile each session with macOS sample(1)
                               (every millisecond) into
                               DIR/SIZE-BLOCK-BUDGET-PHASE-wW-pP.txt;
@@ -350,9 +356,9 @@ def timing_build(tree, *settings):
                         % (s.get("WORD_BITS", 64), "" if block == 2048 else "-b%d" % block))
 
 
-def backend_for(block, word_bits, places=16):
+def backend_for(block, word_bits, places=16, measure=False):
     return os.path.join(timing_build(ROOT, "WORD_BITS=%d" % word_bits, "BLOCKSIZE=%d" % block,
-                                     "PLACES=%d" % places),
+                                     "PLACES=%d" % places, *(["MEASURE=1"] if measure else [])),
                         "backend")
 
 
@@ -535,7 +541,7 @@ def run_suite(a):
     work = tempfile.mkdtemp(prefix="xubench.")
     try:
         for block in a.blocks:
-            backend = backend_for(block, a.word_bits, a.places)
+            backend = backend_for(block, a.word_bits, a.places, bool(a.measure))
             for budget_mb in a.budgets:
                 budget = budget_mb * 1000000
                 for size in a.sizes:
@@ -568,6 +574,12 @@ def run_suite(a):
                         if phase == "load":
                             shutil.rmtree(base, ignore_errors=True)
                             shutil.copytree(d, base)
+                        if a.measure:
+                            os.makedirs(a.measure, exist_ok=True)
+                            m = os.path.join(a.measure, "%s-%d-%dMB-%s" % (size, block, budget_mb, phase))
+                            shutil.copyfile(os.path.join(d, "stats.tsv"), m + ".tsv")
+                            with open(m + ".backend", "w") as f:
+                                f.write(backend + "\n")
                         if a.keep:
                             k = os.path.join(a.keep, "%s-%d-%dMB-%s" % (size, block, budget_mb, phase))
                             shutil.rmtree(k, ignore_errors=True)
@@ -576,12 +588,14 @@ def run_suite(a):
                         s.update(size=size, block=block, budget_mb=budget_mb, phase=phase,
                                  word_bits=a.word_bits, places=a.places,
                                  sync=a.sync, seed=a.seed, settings=" ".join(a.set),
+                                 measure=bool(a.measure),
                                  long_n=a.long_n if size == "long" else None)
                         results = [x for x in results if not (
                             x["size"] == size and x["block"] == block and x["budget_mb"] == budget_mb
                             and x["phase"] == phase and x["sync"] == a.sync
                             and x.get("word_bits", 64) == a.word_bits
                             and x.get("places", 16) == a.places
+                            and x.get("measure", False) == bool(a.measure)
                             and x.get("settings", "") == " ".join(a.set))]
                         results.append(s)
                         with open(a.out, "w") as f:
@@ -1070,6 +1084,7 @@ def main():
     ap.add_argument("--places", type=int, default=16,
                     help="digits in a tumbler (the Makefile's PLACES, 11 to 32)")
     ap.add_argument("--profile")
+    ap.add_argument("--measure")
     ap.add_argument("--long-n", type=int, default=8000)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--sync", action="store_true")

@@ -133,6 +133,13 @@ typedef uint64_t xu_uint;
 /* Tumbler places: XU_TUMBLER_PLACES (default 16).                    */
 /* ------------------------------------------------------------------ */
 
+/* The measurement build (make MEASURE=1; TODO 67): records the tumbler
+   operations by call site and models editing by descent at each edit
+   (headers/stats.h).  Never in a production or test build. */
+#ifndef XU_MEASURE
+#define XU_MEASURE 0
+#endif
+
 #ifndef XU_TUMBLER_PLACES
 #define XU_TUMBLER_PLACES 16
 #endif
