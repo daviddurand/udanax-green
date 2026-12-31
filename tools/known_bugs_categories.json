@@ -86,7 +86,6 @@
   "the length-of-length thresholds disagree between the encoder and decod": "Logic errors",
   "bert open-state is keyed by the player index (connection = user) and i": "Server robustness / security",
   "this gerror() aborts the whole process, and it is reachable from clien": "Server robustness / security",
-  "'file' is never initialized (the sprintf that named it was commented o": "Server robustness / security",
   "refusing is only the safe minimum: a crum whose sons do not fit in one": "Error handling / crash consistency",
   "crash-consistency: when an existing file is opened the header is not r": "Error handling / crash consistency",
   "a short read of the ~50 KB header is accepted; the rest of diskheader ": "Error handling / crash consistency",
