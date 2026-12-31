@@ -394,7 +394,7 @@ typerequest dorequest(typetask *taskptr);
 void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *info);
 
 /* insertnd.c */
-void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid *width,
+bool insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid *width,
               type2dbottomcruminfo *infoptr, INT index);
 void makegappm(typecuc *fullcrumptr, typewid *origin, typewid *width);
 void findaddressofsecondcutforinsert(tumbler *position, tumbler *secondcut);
