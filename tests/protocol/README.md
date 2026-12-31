@@ -20,6 +20,7 @@ crashes, and the daemon's stalls (partial requests, silent connections, clients 
 | `data/signals.txt` | the daemon's signals: SIGINT drains (idle connections closed, requests in progress finished, then checkpoint and exit; a second SIGINT, or SIGTERM, stops at once and drops half-sent requests), SIGHUP checkpoints, SIGTSTP checkpoints and suspends it; a client that leaves without QUIT |
 | `data/uploads.txt` | streamed uploads (UPLOAD, UPLOADDOCUMENT): small and segment-sized bodies, a body over MAXREQUESTSIZE, the log replayed after one, other clients served while a body arrives, a client or the server ending in the middle of one, the failures, pipelining |
 | `data/group-commit.txt` | the daemon's group commit: a round of requests from several clients appended to the log and synced once, replies written after the sync; one request per connection per round; replies in order; a crash between the appends and the sync (no reply sent, the requests replayed); a checkpoint inside a round |
+| `data/access.txt` | who can reach the daemon: the default loopback bind and the refusal of other addresses, `daemon.bind` 0.0.0.0 and ::1, the Unix-domain socket (alone, with TCP, its mode, a stale socket file removed, a file or a live socket in its place refused at start), the login of an account that does not exist.  What another user could do is not tested (that needs a second user or machine) |
 | `data/recover.txt` | kill and recover: the server killed at every point of a scripted session, restarted, and the state checked |
 
 `make check` builds `protocol_test` into the build directory and runs
@@ -49,8 +50,10 @@ blanks.
 SERVERS is `backend`, `daemon` or `both` (the session runs once against
 each).  OPTIONs: `timeout=S`, the time limit of every read and write, in
 seconds (default 10; only a failing step waits that long); `fds=N`, the
-daemon inherits N open descriptors, so that its own are above N; and
-settings, `KEY=VALUE`, passed to the server as `-o KEY=VALUE`
+daemon inherits N open descriptors, so that its own are above N;
+`nostart`, the daemon is not started with the session (`restart` or
+`startfails` starts it); `needs=ipv6`, the session is reported SKIP (not
+FAIL) on a machine that cannot bind `::1`; and settings, `KEY=VALUE`, passed to the server as `-o KEY=VALUE`
 (`log.checkpoint_idle=1`).
 
 A CLIENT is a capital letter, `A` to `Z` (default `A`): a connection to
@@ -73,6 +76,11 @@ a session for both servers has one client at a time).  The steps:
 | `close` | close the connection (and wait for its backend to exit) |
 | `exit [STATUS]` | close the connection; its backend must exit with STATUS (default 0) |
 | `kill` | SIGKILL the servers: the daemon, or every backend of the session |
+| `via tcp [ADDR]` | (daemon) how the later `open`, `connect` and `refused` steps reach the daemon: TCP to ADDR, a numeric IPv4 or IPv6 address (default `127.0.0.1`, also at the start of each session), or `external`, a non-loopback IPv4 address of this machine (found with `getifaddrs()`; with none, the rest of the session is SKIPped) |
+| `via socket` | (daemon) the same, over the Unix-domain socket named by the session's `daemon.socket=` setting (relative to the session's directory) |
+| `startfails TEXT...` | start the daemon (not running) with the session's settings: it must exit by itself with status 1 within the step's time limit, without saying "accepting connections", and `backenderror` must contain TEXT (the words joined by blanks) |
+| `listen PATH` | the driver itself listens on a Unix-domain socket at PATH, until the session ends: another program that listens on it |
+| `socketfile PATH MODE` | PATH is a socket with permission bits MODE (octal, `0600`); `-` instead of MODE: PATH does not exist.  Polled up to the step's time limit |
 | `restart [sameport]` | start the daemon again unless it is running, on a new port (or on its port again); nothing for `backend`, whose next client starts one |
 | `alive` | the daemon (or client A's backend) is still running |
 | `signal SIG` | send SIG (`INT`, `TERM`, `HUP`, `TSTP`, `CONT`, ...) to the daemon, or to client A's backend |

@@ -762,18 +762,21 @@ scenario copy-ispan-widths
     checktrees
 end
 
-# Creating a document needs its account: a user logged in (XACCOUNT) as an
-# account that does not exist cannot create documents until
-# CREATENODE_OR_ACCOUNT has made it, and a version of a document that does
-# not exist fails.  Neither changes anything.  (The document got the
-# account's own address, 1.1.0.5, and the version the missing document's.)
+# Creating a document needs its account, and so does logging in to it: an
+# XACCOUNT of an account that does not exist fails (code 4) and leaves the
+# session's account as it was; once CREATENODE_OR_ACCOUNT has made it, the
+# login succeeds and documents go in it.  A version of a document that does
+# not exist fails.  None of these changes anything.  (The document got the
+# account's own address, 1.1.0.5, and the version the missing document's;
+# the login was accepted until TODO 53.)
 scenario documents-need-their-account
     init
     febe 13~0.1.1.0.1.0.7~ ?4~
     febe 11~ 11~0.1.1.0.1.0.1~
-    febe 34~0.1.1.0.5~ 34~
-    febe 11~ ?4~
+    febe 34~0.1.1.0.5~ ?4~
+    febe 11~ 11~0.1.1.0.1.0.2~
     febe 38~0.1.1.0.5~ 38~0.1.1.0.5~
+    febe 34~0.1.1.0.5~ 34~
     febe 11~ 11~0.1.1.0.5.0.1~
     febe 13~0.1.1.0.5.0.1~ 13~0.1.1.0.5.0.1.1~
 end

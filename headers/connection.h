@@ -51,10 +51,14 @@ extern typeconnection **connections; /* the open ones, nconnections of them */
 extern int nconnections;
 
 /* socketbe.c */
-void openlistener(void);
-void closelistener(void);
-int listenerpollfd(time_t now);
-void acceptconnections(void);
+/* The listening sockets: TCP (daemon.bind, daemon.port) and the
+   Unix-domain socket (daemon.socket), each in use or not. */
+#define NLISTENERS 2
+void openlisteners(void);
+void closelisteners(void);
+int listenerpollfd(int which, time_t now);
+bool acceptpausedat(time_t now);
+void acceptconnections(int which);
 void connread(typeconnection *c);
 void connparse(typeconnection *c);
 void connwrite(typeconnection *c);

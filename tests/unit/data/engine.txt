@@ -210,6 +210,34 @@ scenario settings-checked
     badset memory.crum_low_water=101
     set memory.crum_low_water=100
 end
+
+# The daemon's access settings (TODO 53), checked together: an address must
+# be numeric, the daemon must listen somewhere, a socket path must fit
+# sun_path (104 bytes on macOS, 108 on Linux: 120 is too long for both) and
+# the mode be octal up to 0777.  badset leaves a value that settingsset()
+# accepted and only settingscheck() refused, so each set below is valid;
+# the defaults are restored at the end.
+scenario daemon-access-settings
+    badset daemon.bind=localhost
+    badset daemon.bind=1.2.3.4.5
+    set daemon.bind=::1
+    set daemon.bind=0.0.0.0
+    badset daemon.bind=            # no TCP and no socket: nowhere to listen
+    set daemon.bind=127.0.0.1
+    badset daemon.socket=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+    set daemon.socket=xu.sock
+    set daemon.bind=                # a socket alone is enough
+    badset daemon.socket_mode=0800
+    set daemon.socket_mode=0660
+    badset daemon.socket_mode=1777
+    set daemon.socket_mode=0777
+    badset daemon.socket_mode=rw
+    set daemon.socket_mode=0600
+    badset daemon.socket_mode=
+    set daemon.socket_mode=0600
+    set daemon.bind=127.0.0.1
+    set daemon.socket=
+end
 # Crum sizes are size_t: with 64-bit addresses the budget can exceed 4 GB
 # (up to a sanity bound of 1 TB); with 32-bit addresses 2 GB is the limit.
 scenario large-crum-settings

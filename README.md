@@ -144,9 +144,9 @@ exist.  One process at a time has a store open: `enf.enf` is locked
 | Program         | Main         | Front end                         | Talks over          |
 |-----------------|--------------|-----------------------------------|---------------------|
 | `backend`       | `be.c`       | `get1fe.c get2fe.c putfe.c` (FEBE)| stdin / stdout      |
-| `backenddaemon` | `bed.c`, `socketbe.c` | FEBE                     | TCP (port 55146, or `daemon.port`, see Configuration) |
+| `backenddaemon` | `bed.c`, `socketbe.c` | FEBE                     | TCP on 127.0.0.1 port 55146 (`daemon.bind`, `daemon.port`), and a Unix-domain socket (`daemon.socket`); see Configuration |
 | `xumain`        | `xumain.c`   | `get1.c get2.c put.c` (human-readable) | terminal       |
-| `xufe`          | `xufe.c`     | a FEBE client (`febeclient.c`)    | starts `backend` on pipes, or TCP to `backenddaemon` |
+| `xufe`          | `xufe.c`     | a FEBE client (`febeclient.c`)    | starts `backend` on pipes, or connects to `backenddaemon` (TCP or its socket) |
 
 `backend [-l LOGFILE]` and `backenddaemon [-l LOGFILE]`: `-l`
 appends a transcript of the protocol traffic to LOGFILE (`fe:` sections are
@@ -162,8 +162,8 @@ what each does.  The end of its input is a QUIT.
 
 `xufe` is an interactive client of the protocol, for trying requests by
 hand and exploring a store: run in a store's directory it starts
-`backend` there (`xufe -p PORT` connects to `backenddaemon` instead and
-logs in); type a request by its mnemonic and its arguments in a
+`backend` there (`xufe -p PORT`, or `-s SOCKET`, connects to
+`backenddaemon` instead and logs in); type a request by its mnemonic and its arguments in a
 human notation (`ins +.0.1 1.1 "hello"`, `rv +.0.1:1.1+0.5`), or just
 the request to be asked for each argument, and it shows the framed
 request and reply and the reply decoded.  `help` lists the requests,
@@ -198,8 +198,10 @@ code 1.  Text is 8-bit clean (any bytes, counted); the rest of the
 syntax is ASCII, and a number above `XU_INT_MAX` is bad input (code 1).
 In `backenddaemon` a connection's first request after the handshake is
 its login, an XACCOUNT (`34~0.1.1.0.1~`, answered `34~`); anything else,
-or an account that is refused, gets a failure reply and the connection is
-closed.  The daemon is one thread, a `poll()` loop that serves many
+or an account that is refused or does not exist, gets a failure reply and
+the connection is closed.  There is no authentication: the daemon listens
+on the loopback interface by default, and optionally on a Unix-domain
+socket whose permissions say who may connect.  The daemon is one thread, a `poll()` loop that serves many
 clients at once (`daemon.max_clients`) without any of them holding up the
 others: a request runs once it has arrived whole, and replies are written
 as each client reads them.  It syncs the request log once per round of
@@ -260,6 +262,9 @@ TOML.  The file uses a subset of TOML:
 
     [daemon]
     port = 55146
+    bind = "127.0.0.1"          # the TCP address: this machine only ("": no TCP)
+    socket = ""                 # a Unix-domain socket to listen on too ("": none)
+    socket_mode = "0600"        # its permissions: who may connect
     max_clients = 256           # connections served at once
     login_timeout = 30          # seconds for a new connection's handshake and login (0: none)
 

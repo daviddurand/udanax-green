@@ -199,12 +199,7 @@ is to fix each (line numbers as in `docs/KNOWN_BUGS.md` on that date):
 
 | Note | Fixed by |
 |---|---|
-| `socketbe.c:276` (all interfaces, trusted account) | narrowed by TODO 53; closed by TODO 54 (not scheduled) |
-
-Not in any step: the xumain-only note `xumain.c:94`
-(`sourceunixcommand()`'s uninitialized file name; the request is off in
-safe mode, which every front end uses), since xumain is a debugging tool
-and not part of the protocol.
+| `socketbe.c:444` (no authentication: a trusted account) | TODO 54 (not scheduled) |
 
 ## Open questions
 

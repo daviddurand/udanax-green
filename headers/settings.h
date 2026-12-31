@@ -39,6 +39,10 @@ bool settingsset(const char *assignment, char *errbuf, size_t errsize);
 /* Check the settings against each other (after all of them are read). */
 bool settingscheck(char *errbuf, size_t errsize);
 
+/* daemon.socket_mode's text (octal, at most 0777) -> *mode; FALSE if it is
+   not one. */
+bool parsesocketmode(const char *text, int *mode);
+
 /* Print every setting with its value and description (TOML). */
 void settingsprint(FILE *f);
 
@@ -55,7 +59,13 @@ extern int crumlowwater;       /* memory.crum_low_water: percent of the budget t
 extern int portname;           /* daemon.port */
 extern int daemonmaxclients;   /* daemon.max_clients */
 extern int daemonlogintimeout; /* daemon.login_timeout: seconds, 0 = none */
-extern bool unsafenosync;      /* disk.unsafe_nosync: skip the syncs (benchmarks only) */
+#define DAEMONBINDMAX 64
+extern char daemonbind[DAEMONBINDMAX]; /* daemon.bind: numeric address; "" = no TCP */
+#define DAEMONSOCKETMAX 1024
+extern char daemonsocket[DAEMONSOCKETMAX]; /* daemon.socket: Unix socket path; "" = none */
+#define DAEMONSOCKETMODEMAX 8
+extern char daemonsocketmode[DAEMONSOCKETMODEMAX]; /* daemon.socket_mode: octal */
+extern bool unsafenosync; /* disk.unsafe_nosync: skip the syncs (benchmarks only) */
 #define STATSFILENAMEMAX 1024
 extern char statsfilename[STATSFILENAMEMAX]; /* stats.file: "" = no stats (stats.c) */
 #define IMPORTDIRECTORYMAX 1024

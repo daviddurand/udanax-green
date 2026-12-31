@@ -90,13 +90,6 @@ section 2; threads and a process per client were considered: the engine's
 global state serializes requests anyway, and one process owns `enf.enf`);
 what is planned for it is in `docs/design/protocol-2.md`.
 
-53. **Daemon access**: listen on the loopback interface by
-   default (`daemon.bind`), and optionally on a Unix-domain socket
-   (`daemon.socket`) whose permissions say who may connect.  Narrows the
-   `socketbe.c` note on `INADDR_ANY` and the trusted account (that note
-   stays until item 54).  Tests: the protocol tests' client
-   (`src/febeclient.c`) over the Unix socket;
-   the settings.
 54. **Authentication** (not scheduled; when there are remote users): a
    login that proves the account, e.g. challenge-response with a
    per-account secret, in the protocol 2 handshake.

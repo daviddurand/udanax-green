@@ -13,6 +13,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/wait.h>
 #include "xanadu.h"
 #include "settings.h"
 #include "requests.h"
@@ -73,15 +74,17 @@ void setmaximumsetupsize(typetask *taskptr) {
         maximumsetupsize = atoi(buff);
 }
 
+/* SOURCEUNIXCOMMAND (xumain only): run a shell command and store its
+   output as a new document, a line or so per append. */
 void sourceunixcommand(typetask *taskptr) {
-    char unixcommand[132];
-    char file[64];
+    char unixcommand[132], answer[32];
     typeisa docisa;
     typetext *textsetptr;
-    FILE *infile;
+    FILE *infile, *output;
     INT count, lines, bugger;
-    INT status;
+    int status;
 
+    xu_readphase(); /* until the new document (createorglgr()) */
     count = 0;
     lines = 0;
     bugger = debug;
@@ -93,20 +96,21 @@ void sourceunixcommand(typetask *taskptr) {
         return;
     if (strlen(unixcommand) > 0 && unixcommand[strlen(unixcommand) - 1] == '\n')
         unixcommand[strlen(unixcommand) - 1] = '\0';
-    /* REVIEW(c17): 'file' is never initialized (the sprintf that named it
-       was commented out), so garbage is appended to the shell command,
-       then fopen()ed and unlink()ed below.  Also, a command of up to 131
-       chars plus " >" plus file overflows unixcommand[132]. */
-    strcat(unixcommand, " >");
-    strcat(unixcommand, file);
-    if (status = system(unixcommand)) {
-        fprintf(stderr, "Exit status = %" XU_PRId "\n", status);
-        perror("Xanadu(system call 0)");
-    }
+    /* Fixed: the output went to a file whose name, 'file', was never set
+       (the sprintf that named it was commented out): " >" and whatever was
+       in that array were appended to the command, the result run with
+       system(), then the same garbage name fopen()ed -- the request ended
+       in gerror() ("Awful badness"), or read and unlink()ed whatever file
+       the garbage named -- and a command near 131 characters overflowed
+       unixcommand[132] when they were appended.  The command's output is
+       read from a pipe (popen()): no file, nothing appended. */
+    fflush(NULL); /* (the command's output must not reorder ours) */
+    if ((output = popen(unixcommand, "r")) == NULL)
+        xu_fail(XU_ELIMIT, "cannot run the command: %s", strerror(errno));
     if (debug) {
         prompt(taskptr, "lines until debug : ");
         /* Fixed: atoi(NULL) crashed if fgets() hit EOF. */
-        count = fgets(unixcommand, 132, taskptr->inp) ? atoi(unixcommand) : 0;
+        count = fgets(answer, (int)sizeof(answer), taskptr->inp) ? atoi(answer) : 0;
         if (count)
             debug = 0;
     }
@@ -115,11 +119,7 @@ void sourceunixcommand(typetask *taskptr) {
     putcreatenewdocument(taskptr, &docisa);
 
     infile = taskptr->inp;
-    if (!(taskptr->inp = fopen(file, "r"))) {
-        perror("xanadu");
-        fprintf(stderr, "Couldn't open %s\n", file);
-        gerror("Awful badness in sourceunixfile.\n");
-    }
+    taskptr->inp = output;
     while ((textsetptr = (typetext *)taskalloc(taskptr, sizeof(typetext))) &&
            (getmuchtext(taskptr, textsetptr) || (textsetptr->length > 0))) {
         if (debug)
@@ -133,9 +133,14 @@ void sourceunixcommand(typetask *taskptr) {
         if (count && --count == 0)
             debug = bugger;
     }
-    fclose(taskptr->inp);
-    unlink(file);
     taskptr->inp = infile;
+    status = pclose(output);
+    if (status < 0)
+        perror("pclose");
+    else if (WIFSIGNALED(status))
+        fprintf(stderr, "the command ended by signal %d\n", WTERMSIG(status));
+    else if (WEXITSTATUS(status) != 0)
+        fprintf(stderr, "the command's exit status: %d\n", WEXITSTATUS(status));
 }
 
 bool getmuchtext(

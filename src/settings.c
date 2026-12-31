@@ -19,6 +19,10 @@
 #include "settings.h"
 #include "reqlog.h"
 #include "port.h"
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 
 size_t crumbudget = 128000000; /* docs/storage.md 2.11 */
 long long crummaxbytes = 0;
@@ -26,6 +30,9 @@ int crumlowwater = 98;
 int portname = PORT;
 int daemonmaxclients = 256;
 int daemonlogintimeout = 30;
+char daemonbind[DAEMONBINDMAX] = "127.0.0.1";
+char daemonsocket[DAEMONSOCKETMAX];
+char daemonsocketmode[DAEMONSOCKETMODEMAX] = "0600";
 bool unsafenosync = FALSE;
 char statsfilename[STATSFILENAMEMAX];
 int testmaxsons = 0;
@@ -89,7 +96,13 @@ static const setting settings[] = {
     {"log.record_max", S_INT, &logrecordmax, sizeof(logrecordmax), 0, LLONG_MAX,
      "a changing request longer than this many bytes is checkpointed instead of logged, so that its text is not written twice"},
     {"daemon.port", S_INT, &portname, sizeof(portname), 1, 65535,
-     "TCP port backenddaemon listens on"},
+     "TCP port backenddaemon listens on (at daemon.bind)"},
+    {"daemon.bind", S_STRING, daemonbind, sizeof(daemonbind), 0, 0,
+     "the numeric IPv4 or IPv6 address backenddaemon listens on, with daemon.port: 127.0.0.1 or ::1 for this machine only, 0.0.0.0 or :: for every interface (there is no authentication: anyone who can reach it can act as any account); empty: no TCP"},
+    {"daemon.socket", S_STRING, daemonsocket, sizeof(daemonsocket), 0, 0,
+     "the path of a Unix-domain socket backenddaemon also listens on (relative: to the store directory), with the permissions of daemon.socket_mode; empty: none"},
+    {"daemon.socket_mode", S_STRING, daemonsocketmode, sizeof(daemonsocketmode), 0, 0,
+     "the permissions of daemon.socket, in octal: who may connect (write permission); \"0600\" the daemon's user only, \"0660\" its group too"},
     {"daemon.max_clients", S_INT, &daemonmaxclients, sizeof(daemonmaxclients), 1, 65535,
      "most client connections backenddaemon serves at once; one more is accepted and closed at once"},
     {"daemon.login_timeout", S_INT, &daemonlogintimeout, sizeof(daemonlogintimeout), 0, 86400,
@@ -318,13 +331,42 @@ bool settingsreadfile(const char *path, char *errbuf, size_t errsize) {
     return TRUE;
 }
 
+/* daemon.socket_mode: octal digits, at most 0777. */
+bool parsesocketmode(const char *text, int *mode) {
+    int m = 0;
+    const char *p;
+
+    for (p = text; *p >= '0' && *p <= '7' && m <= 0777; ++p)
+        m = m * 8 + (*p - '0');
+    if (p == text || *p || m > 0777)
+        return FALSE;
+    *mode = m;
+    return TRUE;
+}
+
 bool settingscheck(char *errbuf, size_t errsize) {
+    unsigned char addr[sizeof(struct in6_addr)];
+    int mode;
+
     if (testmaxsons > 0 && testmaxsons < 3)
         return fail(errbuf, errsize, "test.max_sons (%d) must be 0 or at least 3", testmaxsons);
     if (crummaxbytes && (unsigned long long)crummaxbytes < (unsigned long long)crumbudget)
         return fail(errbuf, errsize,
                     "memory.crum_max (%lld) is smaller than memory.crum_budget (%lld)",
                     crummaxbytes, (long long)crumbudget);
+    if (daemonbind[0] && inet_pton(AF_INET, daemonbind, addr) != 1 &&
+        inet_pton(AF_INET6, daemonbind, addr) != 1)
+        return fail(errbuf, errsize, "daemon.bind (\"%s\") is not a numeric IPv4 or IPv6 address",
+                    daemonbind);
+    if (!daemonbind[0] && !daemonsocket[0])
+        return fail(errbuf, errsize,
+                    "daemon.bind and daemon.socket are both empty: the daemon would not listen");
+    if (strlen(daemonsocket) >= sizeof(((struct sockaddr_un *)0)->sun_path))
+        return fail(errbuf, errsize, "daemon.socket is too long for a socket address (%zu bytes)",
+                    sizeof(((struct sockaddr_un *)0)->sun_path) - 1);
+    if (!parsesocketmode(daemonsocketmode, &mode))
+        return fail(errbuf, errsize, "daemon.socket_mode (\"%s\") is not an octal mode up to 0777",
+                    daemonsocketmode);
     return TRUE;
 }
 

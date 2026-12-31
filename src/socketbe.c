@@ -17,10 +17,14 @@
 #include <errno.h>
 #include <sys/types.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
 #include <netinet/in.h>
+#include <arpa/inet.h>
 #include <string.h>
 
-/* portname, daemonmaxclients, daemonlogintimeout are settings (settings.c) */
+/* portname, daemonbind, daemonsocket, daemonsocketmode, daemonmaxclients,
+   daemonlogintimeout are settings (settings.c) */
 
 /* The open connections, in no particular order (dropleaving() fills a gap
    with the last one: the pointer moves, the connection does not); room for
@@ -28,7 +32,13 @@
 typeconnection **connections;
 int nconnections = 0;
 
-static int main_socket = -1;
+/* The listening sockets (-1: not listening): TCP, the Unix-domain socket. */
+static int listeners[NLISTENERS] = {-1, -1};
+enum { TCPLISTENER, UNIXLISTENER };
+/* The Unix-domain socket's file as the daemon made it, so that it removes
+   that file only, not one another daemon has put there since. */
+static struct stat socketfile;
+static bool socketmade = FALSE;
 static time_t acceptpaused = 0; /* out of descriptors: no accept() before this */
 static uint32_t lastid = 0;     /* the id of the last connection accepted */
 
@@ -283,17 +293,15 @@ long connsexpire(time_t now) {
     return next;
 }
 
-/* Accept the connections waiting on the listening socket, each with its
-   handshake still to come (connparse()). */
-void acceptconnections(void) {
+/* Accept the connections waiting on a listening socket (TCPLISTENER or
+   UNIXLISTENER), each with its handshake still to come (connparse()). */
+void acceptconnections(int which) {
     int s;
     typeconnection *c;
-    struct sockaddr_in from;
-    socklen_t fromlen;
 
+    assert(which >= 0 && which < NLISTENERS);
     for (;;) {
-        fromlen = sizeof(from);
-        if ((s = accept(main_socket, (struct sockaddr *)&from, &fromlen)) < 0) {
+        if ((s = accept(listeners[which], NULL, NULL)) < 0) {
             if (errno == EMFILE || errno == ENFILE) {
                 /* the connection waits in the backlog meanwhile */
                 fprintf(stderr, "accept: out of descriptors: not accepting for 1 s\n");
@@ -364,42 +372,83 @@ void dropallconnections(void) {
     dropleaving();
 }
 
-/* The listening socket's descriptor for poll(), or -1 when the daemon is
-   not accepting (stopping, or out of descriptors until acceptpaused). */
-int listenerpollfd(time_t now) {
-    return now < acceptpaused ? -1 : main_socket;
+/* A listening socket's descriptor for poll(), or -1 when the daemon is
+   not listening there, or not accepting (stopping, or out of descriptors
+   until acceptpaused). */
+int listenerpollfd(int which, time_t now) {
+    assert(which >= 0 && which < NLISTENERS);
+    return now < acceptpaused ? -1 : listeners[which];
 }
 
-/* Stop listening (the daemon is stopping): new connections are refused. */
-void closelistener(void) {
-    if (main_socket >= 0)
-        close(main_socket);
-    main_socket = -1;
+/* Whether accepting is paused at now (out of descriptors). */
+bool acceptpausedat(time_t now) {
+    return now < acceptpaused;
 }
 
-void openlistener(void) /* Open the main socket. */
-{
-    int s;
-    struct sockaddr_in sockaddr;
+/* Stop listening (the daemon is stopping): new connections are refused,
+   and the Unix-domain socket's file is removed -- if it is still the one
+   the daemon made. */
+void closelisteners(void) {
+    struct stat st;
+    int i;
 
-    if ((connections = calloc((size_t)daemonmaxclients, sizeof(*connections))) == NULL) {
-        fprintf(stderr, "no memory for %d connections\n", daemonmaxclients);
+    for (i = 0; i < NLISTENERS; i++) {
+        if (listeners[i] >= 0)
+            close(listeners[i]);
+        listeners[i] = -1;
+    }
+    if (socketmade && lstat(daemonsocket, &st) == 0 && st.st_dev == socketfile.st_dev &&
+        st.st_ino == socketfile.st_ino && unlink(daemonsocket) < 0)
+        fprintf(stderr, "removing the socket %s: %s\n", daemonsocket, strerror(errno));
+    socketmade = FALSE;
+}
+
+/* Make a new socket listen, non-blocking, or exit. */
+static void startlistening(int s, const char *what) {
+    if (listen(s, SOMAXCONN) < 0) {
+        fprintf(stderr, "listen() on %s: %s\n", what, strerror(errno));
         exit(1);
     }
-    if ((s = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
+    if (!setnonblocking(s)) {
+        perror("fcntl(O_NONBLOCK)");
+        exit(1);
+    }
+}
+
+/* Listen on TCP at daemon.bind (a numeric IPv4 or IPv6 address, checked by
+   settingscheck()), port daemon.port. */
+static int opentcp(void) {
+    struct sockaddr_storage sa;
+    struct sockaddr_in *sin = (struct sockaddr_in *)&sa;
+    struct sockaddr_in6 *sin6 = (struct sockaddr_in6 *)&sa;
+    socklen_t salen;
+    int s;
+
+    memset(&sa, 0, sizeof(sa));
+    if (inet_pton(AF_INET, daemonbind, &sin->sin_addr) == 1) {
+        sin->sin_family = AF_INET;
+        sin->sin_port = htons((uint16_t)portname); /* 1 .. 65535 (settings.c) */
+        salen = sizeof(*sin);
+    }
+    else if (inet_pton(AF_INET6, daemonbind, &sin6->sin6_addr) == 1) {
+        sin6->sin6_family = AF_INET6;
+        sin6->sin6_port = htons((uint16_t)portname);
+        salen = sizeof(*sin6);
+    }
+    else
+        gerror("daemon.bind is not a numeric address\n"); /* (settingscheck()) */
+    if ((s = socket(sa.ss_family, SOCK_STREAM, 0)) < 0) {
         perror("socket()");
         exit(1);
     }
-    /* REVIEW(c17): the daemon listens on every interface (INADDR_ANY) and
-       has no authentication: the account a client names in its login (its
-       first request, XACCOUNT) is taken as is, so anyone who can reach
-       the port can act as any account -- open, edit and create documents
-       in it. */
-    sockaddr.sin_family = AF_INET;
-    sockaddr.sin_port = htons((uint16_t)portname); /* 1 .. 65535 (settings.c) */
-    sockaddr.sin_addr.s_addr = /*inetaddr*/ INADDR_ANY;
-
-    fprintf(stderr, "calling bind s = %d \n", s);
+    /* REVIEW(c17): the daemon has no authentication: the account a client
+       names in its login (its first request, XACCOUNT) is taken as is, so
+       anyone who can reach the daemon can act as any account -- open, edit
+       and create documents in it.  By default it listens on the loopback
+       interface only (daemon.bind), so that is anyone with an account on
+       this machine; with daemon.bind = "0.0.0.0" or "::", anyone who can
+       reach the port.  (The Unix-domain socket, daemon.socket, is limited
+       by its permissions, daemon.socket_mode.)  Authentication is TODO 54. */
 
     /* Fixed (TODO 63): no SO_REUSEADDR: the daemon closes its
        connections first (QUIT, a refused login, its exit or a crash), which
@@ -412,20 +461,100 @@ void openlistener(void) /* Open the main socket. */
         perror("setsockopt(SO_REUSEADDR)");
         exit(1);
     }
-    if (bind(s, (const struct sockaddr *)&sockaddr, sizeof(sockaddr)) < 0) {
-        perror("bind()");
+    /* "::" is IPv6 only, whatever the system's default; "0.0.0.0" is IPv4 */
+    if (sa.ss_family == AF_INET6 &&
+        setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, &(int){1}, sizeof(int)) < 0) {
+        perror("setsockopt(IPV6_V6ONLY)");
         exit(1);
     }
-    if (listen(s, SOMAXCONN) < 0) {
-        perror("listen()");
+    if (bind(s, (const struct sockaddr *)&sa, salen) < 0) {
+        perror("bind()"); /* (the protocol tests look for "bind()": the port was taken) */
         exit(1);
     }
-    if (!setnonblocking(s)) {
-        perror("fcntl(O_NONBLOCK)");
+    startlistening(s, "TCP");
+    fprintf(stderr, "listening on %s port %d\n", daemonbind, portname);
+    return s;
+}
+
+/* Listen on the Unix-domain socket daemon.socket (its length checked by
+   settingscheck()), with the permissions of daemon.socket_mode.  A socket
+   file left there by a daemon that did not stop cleanly is removed; one a
+   program still listens on, or a file that is not a socket, is left, and
+   the daemon exits. */
+static int openunix(void) {
+    struct sockaddr_un sa;
+    struct stat st;
+    mode_t oldmask;
+    int s, mode = 0;
+
+    if (!parsesocketmode(daemonsocketmode, &mode))
+        gerror("daemon.socket_mode is not a mode\n"); /* (settingscheck()) */
+    memset(&sa, 0, sizeof(sa));
+    sa.sun_family = AF_UNIX;
+    assert(strlen(daemonsocket) < sizeof(sa.sun_path)); /* settingscheck() */
+    strcpy(sa.sun_path, daemonsocket);
+    if ((s = socket(AF_UNIX, SOCK_STREAM, 0)) < 0) {
+        perror("socket(AF_UNIX)");
         exit(1);
     }
+    if (lstat(daemonsocket, &st) == 0) {
+        int probe;
+
+        if (!S_ISSOCK(st.st_mode)) {
+            fprintf(stderr, "daemon.socket %s exists and is not a socket\n", daemonsocket);
+            exit(1);
+        }
+        if ((probe = socket(AF_UNIX, SOCK_STREAM, 0)) < 0) {
+            perror("socket(AF_UNIX)");
+            exit(1);
+        }
+        if (connect(probe, (const struct sockaddr *)&sa, sizeof(sa)) == 0) {
+            fprintf(stderr, "daemon.socket %s: another program listens on it\n", daemonsocket);
+            exit(1);
+        }
+        close(probe);
+        fprintf(stderr, "removing the stale socket %s\n", daemonsocket);
+        if (unlink(daemonsocket) < 0 && errno != ENOENT) {
+            fprintf(stderr, "removing the socket %s: %s\n", daemonsocket, strerror(errno));
+            exit(1);
+        }
+    }
+    /* made with the mode asked for (no moment with a looser one), then set
+       exactly, whatever the umask */
+    oldmask = umask((mode_t)(0777 & ~mode)); /* mode <= 0777: parsesocketmode() */
+    if (bind(s, (const struct sockaddr *)&sa, sizeof(sa)) < 0) {
+        fprintf(stderr, "binding the socket %s: %s\n", daemonsocket, strerror(errno));
+        exit(1);
+    }
+    umask(oldmask);
+    if (lstat(daemonsocket, &socketfile) < 0) {
+        fprintf(stderr, "the socket %s: %s\n", daemonsocket, strerror(errno));
+        exit(1);
+    }
+    socketmade = TRUE;
+    if (chmod(daemonsocket, (mode_t)mode) < 0) {
+        fprintf(stderr, "setting the mode of the socket %s: %s\n", daemonsocket, strerror(errno));
+        closelisteners();
+        exit(1);
+    }
+    startlistening(s, daemonsocket);
+    fprintf(stderr, "listening on socket %s (mode %04o)\n", daemonsocket, mode);
+    return s;
+}
+
+/* Open the listening sockets: TCP unless daemon.bind is empty, the
+   Unix-domain socket if daemon.socket is set (at least one: settingscheck()). */
+void openlisteners(void) {
+    if ((connections = calloc((size_t)daemonmaxclients, sizeof(*connections))) == NULL) {
+        fprintf(stderr, "no memory for %d connections\n", daemonmaxclients);
+        exit(1);
+    }
+    if (daemonbind[0])
+        listeners[TCPLISTENER] = opentcp();
+    if (daemonsocket[0])
+        listeners[UNIXLISTENER] = openunix();
+    assert(listeners[TCPLISTENER] >= 0 || listeners[UNIXLISTENER] >= 0);
     /* clients may connect from here on (the protocol tests wait for this) */
-    fprintf(stderr, "listening on port %d\n", portname);
+    fprintf(stderr, "accepting connections\n");
     fflush(stderr);
-    main_socket = s;
 }

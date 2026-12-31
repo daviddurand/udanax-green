@@ -21,13 +21,16 @@ system; on Debian it is `libedit-dev`).
 
     xufe [-q] [-r] [-t SECONDS] [-b BACKEND] [-- BACKEND-OPTIONS...]
     xufe [-q] [-r] [-t SECONDS] -p PORT [-h HOST] [-a ACCOUNT]
+    xufe [-q] [-r] [-t SECONDS] -s SOCKET [-a ACCOUNT]
 
 The first form starts BACKEND (by default the `backend` in xufe's own
 directory, `build/.../backend`) on pipes, in the current directory, which
 holds the store (`enf.enf`, made there if absent): the options after `--`
 are BACKEND's (`-- -o import.directory=/tmp/in`).  The second connects to
-`backenddaemon` on HOST (numeric IPv4, default 127.0.0.1) and PORT and
-logs in as ACCOUNT (default 1.1.0.1).  `-q` hides the framed bytes;
+`backenddaemon` on HOST (a numeric IPv4 or IPv6 address, default
+127.0.0.1) and PORT, the third to its Unix-domain socket SOCKET (a path,
+`daemon.socket`); both log in as ACCOUNT (default 1.1.0.1), which must
+exist.  `-q` hides the framed bytes;
 `-r` shows texts and frames with no escapes at all; `-t` is the time
 limit of each reply (60 seconds).  The end of the input
 (Ctrl-D) closes the connection (the backend checkpoints and exits); QUIT

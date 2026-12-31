@@ -345,3 +345,22 @@ changes in `docs/design/protocol-2.md`.
   request in a round aborts the process (the round's earlier records,
   appended and unsynced, are replayed or lost, their replies never sent);
   the benchmark a `concurrent` mode of `tools/bench.py`.
+* **The daemon on every interface** (2026-12-30, TODO 53).  The daemon
+  listened on TCP on every interface (`INADDR_ANY`), IPv4 only, at
+  `daemon.port`, and its clients connected over numeric IPv4; with no
+  authentication, anyone who could reach the port could act as any
+  account.  A login (XACCOUNT) of an account that did not exist was
+  accepted, and the session's later requests failed (a new document:
+  "not found: no such account").  The design (then
+  `docs/design/protocol-2.md` section 6): listen on the loopback
+  interface by default (`daemon.bind`), and optionally on a Unix-domain
+  socket (`daemon.socket`) whose permissions say who may connect;
+  authentication later (TODO 54).  Decided with the user while building
+  it: the two listeners independent, either turned off (an empty
+  `daemon.bind`) but not both; numeric IPv4 or IPv6 addresses only, no
+  host names (one address, one listener), an IPv6 one IPv6 only; the
+  socket's permissions a setting, `daemon.socket_mode` (`"0600"`), rather
+  than the umask, with no check of the peer's credentials; a stale socket
+  file removed at start, the file removed at a clean stop; a login of an
+  account that does not exist refused (code 4), in `backend` too;
+  `xufe -s SOCKET`.
