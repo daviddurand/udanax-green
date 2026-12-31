@@ -18,7 +18,8 @@ of REARRANGE.  `gen_engine_versions.py` has a model of its own: every
 document's text as atoms with their I-addresses, from which it checks
 the text after each INSERT, DELETEVSPAN, REARRANGE, COPY and
 CREATENEWVERSION, `retrieve()` of the POOM (positions to I-addresses and
-back), and SHOWRELATIONOF2VERSIONS.  Each script writes the file in place, or to the `.txt`
+back), and SHOWRELATIONOF2VERSIONS (of whole documents, and of specsets
+of several documents and V-spans).  Each script writes the file in place, or to the `.txt`
 path given as its last argument.  Run from anywhere:
 
     python3 tools/testgen/gen_engine_crash.py
