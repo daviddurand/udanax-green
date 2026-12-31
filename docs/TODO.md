@@ -129,28 +129,6 @@ into Xanadu's directory, never referenced in place (all built: items 42,
 
 ## Storage management
 
-29. **Block size per file** (scheduled 2026-12-31), chosen when `enf.enf` is made (a compile-time
-    setting like `PLACES`, recorded in the header and checked at open; a
-    runtime value would need the arrays sized by `NUMBYTESINLOAF` to go).
-    Larger blocks suit SSDs, which care more about write size than
-    locality, and raise the largest node.  With content out of the trees
-    (`docs/storage.md` 2.12) the block size bounds no text and matters only
-    for the fan-out and the longest tumblers; `enf.enf` is a twelfth of its
-    size with the text, so re-measure.
-    Testing: small blocks stress the disk code as a small crum budget
-    stresses the reaper (more block boundaries, frees and crash points;
-    deeper trees and more splits), so `make check` should also run a
-    small-block build and a large-block one.  `make BLOCKSIZE=N` builds
-    them (own build directory).  Checked 2026-12-30: only 2 KB (the
-    default) passes.  512 bytes no longer compiles: since item 42's 9-byte
-    humbers an orgl crum with its POOM inline needs 410 bytes and a node
-    holds 342 (the static assertion in `headers/diskformat.h`), in both
-    builds.  At 1 KB, `disk.txt`'s `many-leaves-survive-reopen` (its
-    `mapgeometry 63 253` is the 2 KB space map) aborts, 27 cases; at 4 KB,
-    the `crum_max` bound of an `engine.txt` scenario (retrievals fail with
-    code 3) and the segment table's level in three `engine-disk.txt`
-    cases.  These look like bounds tied to 2 KB blocks rather than bugs;
-    make them follow `BLOCKSIZE`, and decide the smallest block size.
 37. **Allocate each checkpoint's fresh blocks contiguously.**
     `diskalloc()` takes the lowest free blocks, so a checkpoint's blocks
     are scattered over the file (1.1 to 1.9 blocks per run at every block

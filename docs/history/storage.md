@@ -43,6 +43,7 @@ sections of this file.
 | | the request log: a changing request logged and synced instead of checkpointed; checkpoints every 10,000 requests, 64 MiB of log, 5 idle seconds, at exit, for memory; the slot records the last logged request (TODO 4; section 13) | 11 |
 | 2026-12-31 | backups of a live store: a random store id in the slot; `backend -b`, `-V`, SIGUSR1 (TODO 48; section 14) | 12 |
 | 2026-12-31 | the store's node in the slot, chosen when the store is made (`store.node`, TODO 65; `docs/history/protocol.md`) | 13 |
+| 2026-12-31 | block sizes 1, 2, 4 and 8 KB, every test passing at each; `make check-all` at 1 and 8 KB (TODO 29; section 15) | 13 |
 
 ## 2. Earlier forms of today's mechanisms
 
@@ -1737,4 +1738,59 @@ added: "a tool or a request to make one".  What is built is described in
    `-10` sorted before `-9` within one second).  Checksums of the linked
    files were the alternative (a read of every new sealed file per
    backup).
+
+## 15. Block size per file (TODO 29, 2026-12-31)
+
+The block size was already a compile-time setting (`make BLOCKSIZE=N`,
+its own build directory), recorded in the checkpoint slot and checked at
+open; only 2 KB passed the tests.  Surveyed on 2026-12-31 (`make check`
+at each size):
+
+* **512 bytes** did not compile: an orgl crum with its POOM inline (two
+  packed tumblers of up to 162 bytes, a byte and a quarter of the node)
+  needs 410 bytes, and a node holds 342.  Without the inline POOM it
+  needs 325, so 512 would have worked only with an inline budget of
+  about 17 bytes.  Decided with the user: 1 KB is the smallest.
+* **16 KB and more** did not compile: a space-map leaf would span more
+  blocks than the slot's 16-bit geometry fields hold.  Decided with the
+  user: 8 KB is the largest (no format change).
+* **At 1, 4 and 8 KB** only test bounds tied to 2 KB failed: two
+  `disk.txt` scenarios used the 2 KB space map's largest fanout (253;
+  126 at 1 KB); the `crum_max` scenario of `engine.txt` fitted its trees
+  in a few wide nodes at 8 KB, where the small retrieval needed as much
+  memory as the whole (now nodes of at most 16 sons); the segment-table
+  scenario of `engine-disk.txt` needed more than 63 records for two
+  leaves (255 at 8 KB); a `ptrbytesfor` case used 2^50, one past
+  `XU_BLOCK_MAX` at 8 KB; the daemon's backup sessions used
+  `backup.step_bytes=2048`, below its minimum of one block at 4 and 8 KB
+  (decided with the user: the tests use 8192, the setting is unchanged).
+  No bug in the code.
+* `make check-all` runs `make check` at 1 and 8 KB too (decided with the
+  user).
+* `tools/bench.py` had parsed every session as incomplete since TODO 65
+  (the handshake answer carries the default account); fixed on the way.
+
+The figures of `docs/storage.md` 2.11 until then (2 KB blocks only):
+
+**The current figures** (2026-12-29, commit 5218df7; macOS on Apple
+silicon, APFS; the ordinary build (the default, `DEBUG=none CHECK=none`, `-O1 -g`), 2 KB blocks,
+low-water mark 98, the request log's default triggers; `tools/bench.py run
+--sizes small,medium,long --budgets 3,64,128 --blocks 2048`, and with
+`--word-bits 32 --budgets 3,64` for the small build).  With 128 MB, the
+default budget, every figure is that of 64 MB: nothing is reaped.
+"ckpts" is the number of checkpoints in the session, the one at its end
+included; "writes/ckpt" the blocks they wrote, divided among them.
+
+| workload | budget | requests | ckpts | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB | segments MB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| medium load | 64 MB | 35,201 | 5 | 1.7 | 0 | 0.11 | 0 | 153 | 22.3 | 32.7 | 1.6 | 16.4 |
+| medium edit | 64 MB | 11,294 | 1 | 0.8 | 0 | 0.20 | 450 | 854 | 31.4 | 42.3 | 2.9 | 16.6 |
+| medium read-hot | 64 MB | 21,626 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 12.0 | 17.0 | 1.6 | 16.4 |
+| medium read-cold | 64 MB | 22,001 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 12.7 | 18.0 | 1.6 | 16.4 |
+| medium links | 64 MB | 6,121 | 0 | 0.1 | 0 | 0.04 | 566 | -- | 24.0 | 31.0 | 1.6 | 16.4 |
+| long | 64 MB | 16,003 | 3 | 1.3 | 0 | 0.23 | 0 | 111 | 12.7 | 19.3 | 0.7 | 0.3 |
+| medium load | 3 MB | 35,201 | 61 | 1.8 | 1,825 (1.9 ms) | 0.11 | 1,656 | 85 | 4.1 | 17.4 | 1.4 | 16.4 |
+| medium edit | 3 MB | 11,294 | 266 | 0.9 | 4,714 (1.2 ms) | 0.81 | 8,217 | 73 | 3.4 | 13.4 | 2.3 | 16.6 |
+| medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 4,583 (0.0 ms) | 0.03 | 4,614 | -- | 3.1 | 9.7 | 1.4 | 16.4 |
+| long | 3 MB | 16,003 | 74 | 1.4 | 5,062 (1.1 ms) | 0.29 | 86,239 | 131 | 5.2 | 18.6 | 3.5 | 0.3 |
 

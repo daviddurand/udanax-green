@@ -43,7 +43,8 @@ one struct, `xu` (`headers/engine.h`), with a part per source file
   its height, wid, dsp and the block of its sons -- or, for a small POOM,
   its sons' node itself, **inline**.  An apex has no block of its own.
 * **Block** -- the unit of I/O and allocation in `enf.enf`,
-  `XU_BLOCKSIZE` bytes (2048; `headers/diskformat.h`).
+  `XU_BLOCKSIZE` bytes (1, 2, 4 or 8 KB, default 2 KB;
+  `headers/diskformat.h`).
 * **Disk pointer** (`typediskloafptr`) -- a block number
   (`typediskloafptrdigit`, at most `XU_BLOCK_MAX`: 2^31 - 1 in the small
   build, 2^63 divided by the block size in the ordinary one).
@@ -100,7 +101,21 @@ file can never be opened by a build that would misread it:
 `XU_TUMBLER_PLACES` (digits per tumbler), `WORD_BITS` and `ADDRESS_BITS`
 (`headers/config.h`, the Makefile).  The block size, the number of
 tumbler places and the digit width are recorded in every checkpoint slot
-and checked when the file is opened.
+and checked when the file is opened: a store made with another is
+refused (the backend stops, naming both configurations).
+
+**Block sizes.**  1, 2, 4 and 8 KB (default 2 KB; a static assertion in
+`headers/diskformat.h`).  The block size sets the largest node, so the
+fan-out of the trees and how many records a space-map or segment-table
+block holds; it bounds no text (section 2.12).  Below 1 KB an orgl crum
+with its POOM inline (two packed tumblers of up to 162 bytes each, a
+byte, and a quarter of the node) does not fit a node: 410 bytes against
+342 at 512.
+Above 8 KB a space-map leaf spans more blocks than the slot's 16-bit
+geometry fields hold (section 2.3).  Every test passes at each size;
+`make check-all` runs `make check` at 1 KB and 8 KB as well as at the
+default: small blocks stress the disk code (more block boundaries,
+deeper trees, more splits), large ones the wide nodes.
 
 **The ordinary and the small build.**  `WORD_BITS=64` (the default) makes
 `INT` and tumbler digits 64 bits: digits, widths, counts and block numbers
@@ -730,8 +745,8 @@ build, such as a worktree of the previous commit), in well under a
 minute.  `tools/bench.py relation` times SHOWRELATIONOF2VERSIONS of
 fragmented versions of N pieces (`--pieces 1000,4000,16000`;
 `--backend PATH` or `--build-dir TREE` as for `concurrent`).  The docstring of the script describes the workloads in full.  Re-run them after each change to allocation or layout,
-and replace the table below; the series of earlier results is in
-`docs/history/storage.md` section 7.
+and replace the tables below; the series of earlier results is in
+`docs/history/storage.md` sections 7, 13.2 and 15.
 
 **Instrumentation.**  Two run-time settings, both off by default:
 `stats.file = "PATH"` makes `dorequest()` write one line per request --
@@ -769,29 +784,58 @@ each version with its original).  `long` is one document and 8,000 inserts
 of 40 characters at random places, each retrieved.  Every reply is
 checked.
 
-**The current figures** (2026-12-29, commit 5218df7; macOS on Apple
-silicon, APFS; the ordinary build (the default, `DEBUG=none CHECK=none`, `-O1 -g`), 2 KB blocks,
-low-water mark 98, the request log's default triggers; `tools/bench.py run
---sizes small,medium,long --budgets 3,64,128 --blocks 2048`, and with
-`--word-bits 32 --budgets 3,64` for the small build).  With 128 MB, the
-default budget, every figure is that of 64 MB: nothing is reaped.
-"ckpts" is the number of checkpoints in the session, the one at its end
-included; "writes/ckpt" the blocks they wrote, divided among them.
+**The current figures** (2026-12-31, commit 54b5112; macOS on Apple
+silicon, APFS; the ordinary build (the default, `DEBUG=none CHECK=none`,
+`-O1 -g`), low-water mark 98, the request log's default triggers;
+`tools/bench.py run --sizes small,medium,long --budgets 3,64 --blocks
+1024,2048,4096,8192`; the 2 KB long session at 3 MB run again, its first
+run having had one reap of 32 ms).  With 128 MB, the default budget,
+every figure is that of 64 MB: nothing is reaped.  "ckpts" is the number
+of checkpoints in the session, the one at its end included;
+"writes/ckpt" the blocks they wrote, divided among them.  At 2 KB, the
+default block size:
 
 | workload | budget | requests | ckpts | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB | segments MB |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| medium load | 64 MB | 35,201 | 5 | 1.7 | 0 | 0.11 | 0 | 153 | 22.3 | 32.7 | 1.6 | 16.4 |
-| medium edit | 64 MB | 11,294 | 1 | 0.8 | 0 | 0.20 | 450 | 854 | 31.4 | 42.3 | 2.9 | 16.6 |
-| medium read-hot | 64 MB | 21,626 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 12.0 | 17.0 | 1.6 | 16.4 |
-| medium read-cold | 64 MB | 22,001 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 12.7 | 18.0 | 1.6 | 16.4 |
+| medium load | 64 MB | 35,201 | 5 | 1.9 | 0 | 0.12 | 0 | 153 | 22.3 | 32.8 | 1.6 | 16.4 |
+| medium edit | 64 MB | 11,294 | 1 | 0.8 | 0 | 0.22 | 450 | 853 | 31.4 | 42.7 | 2.9 | 16.6 |
+| medium read-hot | 64 MB | 21,626 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 12.0 | 17.2 | 1.6 | 16.4 |
+| medium read-cold | 64 MB | 22,001 | 0 | 0.4 | 0 | 0.03 | 331 | -- | 12.7 | 18.1 | 1.6 | 16.4 |
 | medium links | 64 MB | 6,121 | 0 | 0.1 | 0 | 0.04 | 566 | -- | 24.0 | 31.0 | 1.6 | 16.4 |
-| long | 64 MB | 16,003 | 3 | 1.3 | 0 | 0.23 | 0 | 111 | 12.7 | 19.3 | 0.7 | 0.3 |
-| medium load | 3 MB | 35,201 | 61 | 1.8 | 1,825 (1.9 ms) | 0.11 | 1,656 | 85 | 4.1 | 17.4 | 1.4 | 16.4 |
-| medium edit | 3 MB | 11,294 | 266 | 0.9 | 4,714 (1.2 ms) | 0.81 | 8,217 | 73 | 3.4 | 13.4 | 2.3 | 16.6 |
-| medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 4,583 (0.0 ms) | 0.03 | 4,614 | -- | 3.1 | 9.7 | 1.4 | 16.4 |
-| long | 3 MB | 16,003 | 74 | 1.4 | 5,062 (1.1 ms) | 0.29 | 86,239 | 131 | 5.2 | 18.6 | 3.5 | 0.3 |
+| long | 64 MB | 16,003 | 3 | 1.5 | 0 | 0.30 | 0 | 111 | 12.7 | 19.3 | 0.7 | 0.3 |
+| medium load | 3 MB | 35,201 | 61 | 1.9 | 1,825 (2.2 ms) | 0.13 | 1,656 | 85 | 4.1 | 22.4 | 1.4 | 16.4 |
+| medium edit | 3 MB | 11,294 | 266 | 1.0 | 4,702 (1.6 ms) | 0.90 | 8,209 | 73 | 3.4 | 15.6 | 2.3 | 16.6 |
+| medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 4,583 (0.0 ms) | 0.03 | 4,614 | -- | 3.1 | 10.5 | 1.4 | 16.4 |
+| long | 3 MB | 16,003 | 74 | 1.5 | 5,062 (1.6 ms) | 0.34 | 86,239 | 131 | 5.2 | 22.7 | 3.5 | 0.3 |
 
-The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
+**At each block size** (the same runs):
+
+| | 1 KB | 2 KB | 4 KB | 8 KB |
+|---|---|---|---|---|
+| medium load, CPU s (64 MB) | 1.5 | 1.9 | 2.0 | 2.8 |
+| medium edit, CPU s / p99 ms (64 MB) | 0.7 / 0.18 | 0.8 / 0.22 | 1.3 / 0.41 | 1.8 / 0.88 |
+| long, CPU s (64 MB / 3 MB) | 0.8 / 0.9 | 1.5 / 1.5 | 1.5 / 2.2 | 2.4 / 2.4 |
+| medium edit, 3 MB: checkpoints, block reads | 163, 31,074 | 266, 8,209 | 469, 4,081 | 799, 113 |
+| medium read-cold, block reads (3 MB / 64 MB) | 10,074 / 727 | 4,614 / 331 | 157 / 157 | 77 / 77 |
+| medium edit, 64 MB: blocks written by its checkpoint | 1,949 | 853 | 407 | 206 |
+| `enf.enf` after the medium edits, MB (64 MB) | 3.3 | 2.9 | 2.8 | 2.9 |
+| peak RSS, medium edit, MB (64 MB / 3 MB) | 43.0 / 13.1 | 42.7 / 15.6 | 41.8 / 15.6 | 42.5 / 23.0 |
+| medium edit, 3 MB: 4 KB pages / KB written per checkpoint | 134.8 / 169 | 69.3 / 148 | 38.9 / 156 | 22.3 / 179 |
+| tree heights after the medium edits: granfilade / spanfilade / tallest POOM (64 MB) | 3 / 4 / 3 | 3 / 3 / 2 | 2 / 3 / 2 | 2 / 2 / 2 |
+
+The block size sets the fan-out: wider nodes make shallower trees, fewer
+blocks to read and write (each larger), and more CPU per edit.  1 KB
+takes the least CPU and 8 KB the most, because several walks over all
+the sons of a node, on each node along the path of an edit, grow with
+the fan-out faster than the trees get shallower (TODO 69).  With 3 MB,
+larger blocks check memory more often (a node read brings more crums)
+and read far fewer blocks; with 64 MB the reads come from the operating
+system's cache and cost little.  `enf.enf` is about the same size at
+every block size.  2 KB stays the default: 4 KB, one block per page of
+most file systems and SSDs, costs 30 to 60% more CPU in the edits until
+the walks of TODO 69 are cheaper.
+The small build (`WORD_BITS=32`, 2 KB blocks; 2026-12-29, commit
+5218df7), where it differs: peak crums with 64 MB
 13.6 MB (medium load), 19.1 (edit), 7.3 (read-hot), 7.7 (read-cold), 14.5
 (links), 7.6 (long); with 3 MB checkpoints 32 (medium load), 126 (edit),
 37 (long), and block reads 7,637 (medium edit), 3,473 (read-cold), 36,107
@@ -838,8 +882,8 @@ The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
   blocks -- instead of 4 to 6 per request.  With 3 MB the memory trigger
   checkpoints whenever modified crums fill the budget: every 40 to 220
   requests.
-* **CPU**: the medium load and edit take 1.7 and 0.8 s instead of 3.3 and
-  1.5, the long session 1.3 s instead of 2.0 (no checkpoint per request;
+* **CPU**: the medium load and edit take 1.9 and 0.8 s instead of 3.3 and
+  1.5, the long session 1.5 s instead of 2.0 (no checkpoint per request;
   recombine looks only at what the request changed, `crumchanged()`,
   although crums stay modified until a checkpoint).
 * **The content is in the segments**: 16.4 MB of text after the medium
@@ -854,7 +898,7 @@ The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
   ordinary build, 7 to 19 MB in the small one, the same as with a
   checkpoint per request -- modified crums are as large as written ones --
   so nothing is reaped at 64 MB; with 3 MB every workload reaps, at most
-  1.9 ms at a time (a reap now often follows a checkpoint for memory, which
+  2.2 ms at a time (a reap now often follows a checkpoint for memory, which
   makes many nodes reapable at once).  The long session is one document
   whose POOM of 16,000 pieces is all its memory: with 3 MB it reads its
   POOM back again and again (86,239 blocks; 36,107 in the small build), and
@@ -866,7 +910,7 @@ The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
 * **The trees**: the granfilade and spanfilade are 3 levels high; the
   long session's POOM is 3 levels high, the medium documents' POOMs 1 to 3
   (most inline in their orgl crums).
-* **Peak RSS with a 3 MB budget** is 10 to 26 MB, several times crum
+* **Peak RSS with a 3 MB budget** is 10 to 23 MB at 2 KB, several times crum
   memory: slabs of many sizes, freed and read back as the reaper churns,
   fragment the heap (`docs/NOTES.md` note 8).
 
