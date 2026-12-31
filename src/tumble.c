@@ -21,6 +21,10 @@
  * "Same space" means both I or both V.  The kind validators below
  * (isvalidiaddress() ...) and the debug assertions built on them check
  * these expectations (docs/tumblers.md section 7).
+ *
+ * Every function here takes tumblers whose digit count (ndigits) is that
+ * of their digits and returns them so (headers/common.h; docs/tumblers.md
+ * section 1); code that writes digits itself calls tumblersetdigits().
  */
 
 #include <assert.h>
@@ -186,7 +190,8 @@ INT intervalcmp(tumbler *left, tumbler *right, tumbler *address) {
 /*
  * tumblerwellformed(t, verbose) -- structural validity, any kind.
  * Normalized (mantissa[0] != 0 unless zero), exp <= 0, no negative zero, no
- * digit that is negative as an INT.  Says nothing about the kind; the kind
+ * digit that is negative as an INT, and the digit count that of the digits
+ * (TODO 69).  Says nothing about the kind; the kind
  * validators (isvalidiaddress() and the others, below) build on this.
  */
 static bool tumblerwellformed(tumbler *ptr, bool verbose) {
