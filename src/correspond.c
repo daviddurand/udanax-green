@@ -9,7 +9,9 @@
 
 /* Routines for comparing versions --- lower level */
 
+#include <assert.h>
 #include "xanadu.h"
+#include "stats.h"
 
 /* spanintersection(a, b, c): c = the part of span a that is in span b
    (spans of one kind, as tumblers); FALSE, c zero, if they do not overlap. */
@@ -76,54 +78,150 @@ struct versionpiece {
     typespan v, i;
 };
 
+/* An item of a specset while its V-specs are grouped by document: a V-span
+   of the V-spec number `order`, or (span NULL) the V-spec itself, so that a
+   document asked about with no V-span of any width is still required. */
+struct specentry {
+    typeisa *doc;
+    typespan *span;
+    INT order;
+};
+
+static int comparespecentries(const void *a, const void *b) {
+    const struct specentry *p = a, *q = b;
+    INT cmp;
+
+    if ((cmp = tumblercmp(p->doc, q->doc)) != EQUAL)
+        return (cmp == LESS ? -1 : 1);
+    if (!p->span != !q->span) /* the V-spec markers first */
+        return (p->span ? 1 : -1);
+    if (p->span && (cmp = tumblercmp(&p->span->stream, &q->span->stream)) != EQUAL)
+        return (cmp == LESS ? -1 : 1);
+    return ((p->order > q->order) - (p->order < q->order));
+}
+
+/* A document of a specset and the V-spans asked about in it, merged. */
+struct specdoc {
+    typeisa *doc;
+    typespanset vspans;
+    INT first; /* the number of its first V-spec in the specset */
+};
+
+static int comparespecdocs(const void *a, const void *b) {
+    const struct specdoc *p = a, *q = b;
+
+    return ((p->first > q->first) - (p->first < q->first));
+}
+
 /* The pieces of the content of `specset`, a list of V-specs; I-span items
    are ignored (there is no V-position to report for them).  The V-spans
-   asked about in each document are merged first, so that content asked
-   about twice is one piece.  A document that is not open for reading, or
-   does not exist, fails the request (requireorgl()). */
-static bool versionpieces(typetask *taskptr, typespecset specset, struct versionpiece **listptr) {
+   asked about in each document are merged first (where they overlap or
+   touch), so that content asked about twice is one piece: all of them are
+   sorted by document and V-position and merged in one pass.  A document
+   that is not open for reading, or does not exist, fails the request
+   (requireorgl()); the documents are required in the order of their first
+   V-spec.  *countptr is the number of pieces. */
+static bool versionpieces(typetask *taskptr, typespecset specset, struct versionpiece **listptr,
+                          INT *countptr) {
     typeorgl orgl;
-    typevspec *docs = NULL, *doc, **docptr;
-    typespan *vs, vone;
+    typespecset s;
+    typevspec *vspec;
+    typespan *vs, *a, vone;
+    typespanset *tail;
     typecontext *context, *c;
     struct versionpiece *piece;
+    struct specentry *entries;
+    struct specdoc *docs;
+    tumbler aend, bend;
+    INT nentries, ndocs, nvspecs, e, d;
 
     *listptr = NULL;
-    for (; specset; specset = (typespecset)((typeitemheader *)specset)->next) {
-        if (((typeitemheader *)specset)->itemid != VSPECID)
+    *countptr = 0;
+    nentries = 0;
+    for (s = specset; s; s = (typespecset)((typeitemheader *)s)->next) {
+        if (((typeitemheader *)s)->itemid != VSPECID)
             continue;
-        for (docptr = &docs; *docptr; docptr = &(*docptr)->next) {
-            if (tumblereq(&(*docptr)->docisa, &((typevspec *)specset)->docisa))
-                break;
-        }
-        if (!*docptr) {
-            *docptr = (typevspec *)taskalloc(taskptr, sizeof(typevspec));
-            (*docptr)->itemid = VSPECID;
-            (*docptr)->next = NULL;
-            movetumbler(&((typevspec *)specset)->docisa, &(*docptr)->docisa);
-            (*docptr)->vspanset = NULL;
-        }
-        for (vs = ((typevspec *)specset)->vspanset; vs; vs = vs->next) {
+        ++nentries;
+        for (vs = ((typevspec *)s)->vspanset; vs; vs = vs->next) {
             if (!iszerotumbler(&vs->width))
-                addtospanset(taskptr, &(*docptr)->vspanset, vs, VSPANID);
+                ++nentries;
         }
     }
-    for (doc = docs; doc; doc = doc->next) {
-        orgl = requireorgl(taskptr, &doc->docisa, READBERT, "document");
-        for (vs = doc->vspanset; vs; vs = vs->next) {
+    if (nentries == 0)
+        return (TRUE);
+    entries = (struct specentry *)taskalloc(taskptr, nentries * (INT)sizeof(struct specentry));
+    e = 0;
+    nvspecs = 0;
+    for (s = specset; s; s = (typespecset)((typeitemheader *)s)->next) {
+        if (((typeitemheader *)s)->itemid != VSPECID)
+            continue;
+        vspec = (typevspec *)s;
+        entries[e].doc = &vspec->docisa;
+        entries[e].span = NULL;
+        entries[e++].order = nvspecs;
+        for (vs = vspec->vspanset; vs; vs = vs->next) {
+            if (iszerotumbler(&vs->width))
+                continue;
+            entries[e].doc = &vspec->docisa;
+            entries[e].span = vs;
+            entries[e++].order = nvspecs;
+        }
+        ++nvspecs;
+    }
+    assert(e == nentries);
+    qsort(entries, (size_t)nentries, sizeof(struct specentry), comparespecentries);
+    /* Each document's entries now begin with its V-spec markers (the first
+       of them the lowest numbered), then its V-spans by V-position, which
+       are merged as addtospanset() would. */
+    docs = (struct specdoc *)taskalloc(taskptr, nvspecs * (INT)sizeof(struct specdoc));
+    ndocs = 0;
+    a = NULL;
+    tail = NULL;
+    for (e = 0; e < nentries; ++e) {
+        if (ndocs == 0 || !tumblereq(docs[ndocs - 1].doc, entries[e].doc)) {
+            assert(!entries[e].span);
+            docs[ndocs].doc = entries[e].doc;
+            docs[ndocs].vspans = NULL;
+            docs[ndocs].first = entries[e].order;
+            tail = &docs[ndocs++].vspans;
+            a = NULL;
+        }
+        if (!entries[e].span)
+            continue;
+        if (a) {
+            tumbleradd(&a->stream, &a->width, &aend);
+            if (tumblercmp(&entries[e].span->stream, &aend) != GREATER) {
+                tumbleradd(&entries[e].span->stream, &entries[e].span->width, &bend);
+                tumblermax(&aend, &bend, &aend);
+                tumblersub(&aend, &a->stream, &a->width);
+                continue;
+            }
+        }
+        a = (typespan *)taskalloc(taskptr, sizeof(typespan));
+        *a = *entries[e].span;
+        a->itemid = VSPANID;
+        a->next = NULL;
+        *tail = a;
+        tail = &a->next;
+    }
+    qsort(docs, (size_t)ndocs, sizeof(struct specdoc), comparespecdocs);
+    for (d = 0; d < ndocs; ++d) {
+        orgl = requireorgl(taskptr, docs[d].doc, READBERT, "document");
+        for (vs = docs[d].vspans; vs; vs = vs->next) {
             vone = *vs;
             vone.next = NULL;
             context =
                 retrieverestricted((typecuc *)orgl, &vone, V, (typespan *)NULL, I, (typeisa *)NULL);
             for (c = context; c; c = c->nextcontext) {
                 piece = (struct versionpiece *)taskalloc(taskptr, sizeof(struct versionpiece));
-                piece->doc = &doc->docisa;
+                piece->doc = docs[d].doc;
                 context2span(c, &vone, V, &piece->v, V);
                 context2span(c, &vone, V, &piece->i, I);
                 if (iszerotumbler(&piece->v.width) || iszerotumbler(&piece->i.width))
                     continue;
                 piece->next = *listptr;
                 *listptr = piece;
+                ++*countptr;
             }
             contextfree(context);
         }
@@ -132,12 +230,15 @@ static bool versionpieces(typetask *taskptr, typespecset specset, struct version
 }
 
 /* A pair before merging: doc1 start1 and doc2 start2 are the same content,
-   width long. */
+   width long.  `merged`: it continues another pair, and has been added to
+   it. */
 struct rawpair {
     typeisa *doc1, *doc2;
     tumbler start1, start2, width;
+    bool merged;
 };
 
+/* The order of the answer: by the second position, then the first. */
 static int comparerawpairs(const void *a, const void *b) {
     const struct rawpair *p = a, *q = b;
     INT cmp;
@@ -149,6 +250,45 @@ static int comparerawpairs(const void *a, const void *b) {
         (cmp = tumblercmp((tumbler *)&p->width, (tumbler *)&q->width)) != EQUAL)
         return (cmp == LESS ? -1 : 1);
     return (0);
+}
+
+/* The order of the table of starts: by the documents, then the first
+   position, then the second. */
+static int comparestarts(typeisa *doc1, typeisa *doc2, tumbler *start1, tumbler *start2,
+                         const struct rawpair *q) {
+    INT cmp;
+
+    if ((cmp = tumblercmp(doc1, q->doc1)) != EQUAL || (cmp = tumblercmp(doc2, q->doc2)) != EQUAL ||
+        (cmp = tumblercmp(start1, (tumbler *)&q->start1)) != EQUAL ||
+        (cmp = tumblercmp(start2, (tumbler *)&q->start2)) != EQUAL)
+        return (cmp == LESS ? -1 : 1);
+    return (0);
+}
+
+static int comparerawpairstarts(const void *a, const void *b) {
+    struct rawpair *p = *(struct rawpair *const *)a;
+
+    return (comparestarts(p->doc1, p->doc2, &p->start1, &p->start2, *(struct rawpair *const *)b));
+}
+
+/* The pair in starts[0 .. n-1] (sorted by comparerawpairstarts()) that
+   starts at start1 in doc1 and start2 in doc2, or NULL. */
+static struct rawpair *findstart(struct rawpair **starts, INT n, typeisa *doc1, typeisa *doc2,
+                                 tumbler *start1, tumbler *start2) {
+    INT lo = 0, hi = n, mid;
+    int cmp;
+
+    while (lo < hi) {
+        mid = lo + (hi - lo) / 2;
+        cmp = comparestarts(doc1, doc2, start1, start2, starts[mid]);
+        if (cmp == 0)
+            return (starts[mid]);
+        if (cmp < 0)
+            hi = mid;
+        else
+            lo = mid + 1;
+    }
+    return (NULL);
 }
 
 /* The common part of two pieces, if any, as a raw pair. */
@@ -169,7 +309,62 @@ static bool pairofpieces(struct versionpiece *p1, struct versionpiece *p2, struc
     tumblerincrement(&p2->v.stream, 0, off2, &pair->start2);
     tumblerincrement(&pair->start1, 0, n, &end);
     tumblersub(&end, &pair->start1, &pair->width);
+    pair->merged = FALSE;
     return (TRUE);
+}
+
+/* A piece in the sweep: which specset it is of (0 or 1) and the end of its
+   I-span. */
+struct sweepitem {
+    struct versionpiece *piece;
+    tumbler iend;
+    INT side;
+};
+
+static int comparesweepitems(const void *a, const void *b) {
+    const struct sweepitem *p = a, *q = b;
+    INT cmp;
+
+    cmp = tumblercmp(&p->piece->i.stream, &q->piece->i.stream);
+    return (cmp == EQUAL ? 0 : cmp == LESS ? -1 : 1);
+}
+
+/* Sweep the pieces of both specsets (items[0 .. n-1], sorted by I-start)
+   and give every pair of pieces, one of each, whose I-spans overlap.  Each
+   specset has a list of the pieces met so far that may still overlap a
+   later one (active[side], room for all its pieces); a piece is paired with
+   the active pieces of the other side whose I-span reaches past its start
+   (they start at or before it, so they overlap it), and the others are
+   dropped from that list: no later piece starts before their end.  So every
+   piece examined either gives a pair or is dropped, once.  Fills pairs[]
+   unless it is NULL; returns the number of pairs. */
+static INT sweeppieces(struct sweepitem *items, INT n, struct sweepitem **active[2],
+                       struct rawpair *pairs) {
+    INT nactive[2] = {0, 0}, k = 0, x, j, kept, other;
+    struct sweepitem *it, *y;
+    struct rawpair pair;
+    bool common;
+
+    for (x = 0; x < n; ++x) {
+        it = &items[x];
+        other = 1 - it->side;
+        kept = 0;
+        for (j = 0; j < nactive[other]; ++j) {
+            y = active[other][j];
+            ++xustats.relationsteps;
+            if (tumblercmp(&y->iend, &it->piece->i.stream) != GREATER)
+                continue; /* ends at or before it: dropped */
+            active[other][kept++] = y;
+            common = it->side == 0 ? pairofpieces(it->piece, y->piece, pairs ? &pairs[k] : &pair)
+                                   : pairofpieces(y->piece, it->piece, pairs ? &pairs[k] : &pair);
+            assert(common); /* they overlap */
+            if (common)
+                ++k;
+        }
+        nactive[other] = kept;
+        active[it->side][nactive[it->side]++] = it;
+    }
+    return (k);
 }
 
 /* SHOWRELATIONOF2VERSIONS: every piece of content common to the two
@@ -188,60 +383,80 @@ static bool pairofpieces(struct versionpiece *p1, struct versionpiece *p2, struc
      V-spans, which intersectspansets() aborted on;
    - an I-span item was read as a V-spec, its stream as the document, and an
      unknown "document" aborted the backend.
-   Now each specset is cut into pieces (POOM crums within the V-spans asked
-   about) and every pair of pieces with common I-addresses gives a pair. */
+   Each specset is cut into pieces (POOM crums within the V-spans asked
+   about); the pieces of both are sorted by I-start and swept together
+   (sweeppieces()), so that only pieces with common I-addresses meet, each
+   such pair giving a raw pair.  The raw pairs are sorted into the order of
+   the answer, and each one that continues another in both documents (starts
+   where it ends) is added to it, found in a table of the starts (sorted,
+   searched by halving).  Each position in doc1 and in doc2 is in one piece
+   of each specset, so a pair of positions is in at most one raw pair: no
+   two raw pairs start (or end) at the same place, and a pair continues at
+   most one other.  A continuation starts later in doc2, so it comes after
+   the pair it continues: each pair not merged into an earlier one begins a
+   pair of the answer, which takes in its continuations one after another.
+   O(P log P + K log K) for P pieces and K raw pairs (it compared every
+   piece with every other and merged by scanning all earlier pairs:
+   docs/history/algorithms.md). */
 bool showrelationof2specsets(typetask *taskptr, typespecset version1, typespecset version2,
                              typespanpairset *relation) {
-    struct versionpiece *pieces1, *pieces2, *p1, *p2;
-    struct rawpair *pairs, pair;
+    struct versionpiece *pieces1, *pieces2, *p;
+    struct sweepitem *items, **active[2];
+    struct rawpair *pairs, **starts, *next, merged;
     tumbler end1, end2;
     typespanpairset *tail;
-    INT n, m, k, j;
+    INT n1, n2, n, k, j;
 
     *relation = NULL;
-    if (!versionpieces(taskptr, version1, &pieces1) || !versionpieces(taskptr, version2, &pieces2))
+    if (!versionpieces(taskptr, version1, &pieces1, &n1) ||
+        !versionpieces(taskptr, version2, &pieces2, &n2))
         return (FALSE);
-    n = 0;
-    for (p1 = pieces1; p1; p1 = p1->next) {
-        for (p2 = pieces2; p2; p2 = p2->next) {
-            if (pairofpieces(p1, p2, &pair))
-                ++n;
-        }
-    }
-    if (n == 0)
+    if (n1 == 0 || n2 == 0)
         return (TRUE);
-    pairs = (struct rawpair *)taskalloc(taskptr, n * (INT)sizeof(struct rawpair));
-    k = 0;
-    for (p1 = pieces1; p1; p1 = p1->next) {
-        for (p2 = pieces2; p2; p2 = p2->next) {
-            if (pairofpieces(p1, p2, &pairs[k]))
-                ++k;
-        }
+    n = n1 + n2;
+    items = (struct sweepitem *)taskalloc(taskptr, n * (INT)sizeof(struct sweepitem));
+    active[0] = (struct sweepitem **)taskalloc(taskptr, n1 * (INT)sizeof(struct sweepitem *));
+    active[1] = (struct sweepitem **)taskalloc(taskptr, n2 * (INT)sizeof(struct sweepitem *));
+    j = 0;
+    for (p = pieces1; p; p = p->next, ++j) {
+        items[j].piece = p;
+        items[j].side = 0;
+        tumbleradd(&p->i.stream, &p->i.width, &items[j].iend);
     }
-    qsort(pairs, (size_t)n, sizeof(struct rawpair), comparerawpairs);
-    /* Merge each pair into an earlier one that it continues in both
-       documents (not only the one just before: in sorted order, the
-       continuation of a pair may come after others). */
-    m = 0;
-    for (k = 0; k < n; ++k) {
-        for (j = 0; j < m; ++j) {
-            if (tumblereq(pairs[j].doc1, pairs[k].doc1) &&
-                tumblereq(pairs[j].doc2, pairs[k].doc2)) {
-                tumbleradd(&pairs[j].start1, &pairs[j].width, &end1);
-                tumbleradd(&pairs[j].start2, &pairs[j].width, &end2);
-                if (tumblereq(&end1, &pairs[k].start1) && tumblereq(&end2, &pairs[k].start2))
-                    break;
-            }
-        }
-        if (j < m)
-            tumbleradd(&pairs[j].width, &pairs[k].width, &pairs[j].width);
-        else
-            pairs[m++] = pairs[k];
+    for (p = pieces2; p; p = p->next, ++j) {
+        items[j].piece = p;
+        items[j].side = 1;
+        tumbleradd(&p->i.stream, &p->i.width, &items[j].iend);
     }
+    assert(j == n);
+    qsort(items, (size_t)n, sizeof(struct sweepitem), comparesweepitems);
+    if ((k = sweeppieces(items, n, active, NULL)) == 0)
+        return (TRUE);
+    pairs = (struct rawpair *)taskalloc(taskptr, k * (INT)sizeof(struct rawpair));
+    j = sweeppieces(items, n, active, pairs);
+    assert(j == k);
+    qsort(pairs, (size_t)k, sizeof(struct rawpair), comparerawpairs);
+    starts = (struct rawpair **)taskalloc(taskptr, k * (INT)sizeof(struct rawpair *));
+    for (j = 0; j < k; ++j)
+        starts[j] = &pairs[j];
+    qsort(starts, (size_t)k, sizeof(struct rawpair *), comparerawpairstarts);
     tail = relation;
-    for (k = 0; k < m; ++k) {
-        *tail = makespanpair(taskptr, pairs[k].doc1, &pairs[k].start1, pairs[k].doc2,
-                             &pairs[k].start2, &pairs[k].width);
+    for (j = 0; j < k; ++j) {
+        if (pairs[j].merged)
+            continue;
+        merged = pairs[j];
+        for (;;) {
+            tumbleradd(&merged.start1, &merged.width, &end1);
+            tumbleradd(&merged.start2, &merged.width, &end2);
+            ++xustats.relationsteps;
+            if (!(next = findstart(starts, k, merged.doc1, merged.doc2, &end1, &end2)))
+                break;
+            assert(!next->merged && next > &pairs[j]);
+            next->merged = TRUE;
+            tumbleradd(&merged.width, &next->width, &merged.width);
+        }
+        *tail = makespanpair(taskptr, merged.doc1, &merged.start1, merged.doc2, &merged.start2,
+                             &merged.width);
         (*tail)->nextspanpair = NULL;
         tail = &(*tail)->nextspanpair;
     }
