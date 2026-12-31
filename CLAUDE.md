@@ -99,8 +99,13 @@ carries the ground rules below (they apply to the sub-agent too).
   invariants, corrupt `enf.enf`) use `gerror()`.  Both never return.
 - A request handler that has been checked marks its phases:
   `xu_readphase()` at the start, `xu_changephase()` just before its first
-  change.  Only read-phase failures reach the dispatcher; everything else
-  aborts.  Mark a read phase only where nothing persistent has changed.
+  change.  Only read-phase failures reach the dispatcher as ordinary
+  failures; any other failure is an internal error: in a request of
+  `backend` or the daemon it restarts the engine in-process (code 7 to
+  the client, `docs/protocol.md` section 3), elsewhere it aborts.  Never
+  rely on a restart to recover from a bug: it is a safety net, and a
+  restart is a bug to fix.  Mark a read phase only where nothing
+  persistent has changed.
 
 ## Debugging output and checks
 
@@ -137,6 +142,15 @@ carries the ground rules below (they apply to the sub-agent too).
   unavailable.  This applies to subagents too: a brief for any agent that
   reads code must require the LSP tool and say how to load it, with no
   "if available" escape.
+- **Engine state lives in `xu`.**  Every mutable engine global or static
+  -- anything a restart of the engine must reset -- is a field of `struct
+  xuengine xu` (`headers/engine.h`), in the part of the module that owns
+  it, with its comment and its initial value (`src/entexit.c`).  A module
+  touches only its own part; the exceptions are listed at the part.
+  Settings and test hooks, constant tables, front-end and connection
+  state and statistics are not engine state.  Never add a static or
+  global for engine state, and make sure `enginerestart()`
+  (`src/entexit.c`) resets what you add.
 - For structured edits across many files use Coccinelle (`spatch`, semantic
   patches); for single sites, ordinary edits.  clang-tidy and clang-query are
   not installed (no Homebrew LLVM by choice); use clangd and Coccinelle.
