@@ -743,68 +743,63 @@ static tdigit digitsum(tdigit x, tdigit y) {
  * that does not fit, is xu_fail(XU_EOVERFLOW).
  */
 void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
-    register INT i, j;
-    INT temp;
-    register tdigit *ansmant;
-    register tdigit *bmant, *amant;
-    tumbler answer;
+    INT temp, n, oldn, bn, i;
+    short exp;
+    tdigit sum;
 
-    i = j = 0;
-    amant = aptr->mantissa;
-    bmant = bptr->mantissa;
-    answer.sign = 0;
-    ansmant = answer.mantissa;
     /* Fixed: none of the branches bounded the exponent difference "temp" by
        NPLACES, so with |aptr->exp - bptr->exp| >= NPLACES (exp is a short and
        can be e.g. -rightshift from tumblerincrement) the copy loops indexed
-       amant/bmant/ansmant past mantissa[NPLACES-1] (out-of-bounds reads and a
-       stack overflow of "answer").  Now: if b's first digit lies beyond the
-       last place of a, b is dropped (the result is a), just as b's trailing
-       digits that do not fit are dropped below; if b is at a higher level
-       than a, the result is b (the old loop copied b's digits 0..temp, then
-       the rest of b). */
+       past mantissa[NPLACES-1] (out-of-bounds reads and a stack overflow of
+       the answer).  Now: if b's first digit lies beyond the last place of a,
+       it is an overflow, as are b's trailing digits that do not fit below;
+       if b is at a higher level than a, the result is b. */
     /* Fixed: a result that needs more than NPLACES digits (b's first digit
        at or beyond a's last place, or b's lower digits running past it) was
        silently cut to NPLACES digits, so different results could compare
        equal, and a digit sum beyond the largest tdigit wrapped around.  Both
        are now xu_fail(XU_EOVERFLOW).  (This also covers prefixtumbler(),
        which is built on tumbleradd().) */
-    if (aptr->exp == bptr->exp) {
-        answer.exp = aptr->exp;
-        ansmant[0] = digitsum(amant[0], bmant[0]);
-        i = j = 1;
+    /* The answer is written in place, and only the digits there are are
+       moved (TODO 69): it was built in a local tumbler, all NPLACES digits,
+       and then copied whole to c, a third of the time of absadd().  Every
+       check is made before c is written, so a failure leaves it as it was;
+       c may alias a or b. */
+    if (aptr->exp < bptr->exp) {
+        if (cptr != bptr)
+            movetumbler(bptr, cptr);
+        cptr->sign = 0;
+        return;
     }
-    else if (aptr->exp > bptr->exp) {
-        answer.exp = aptr->exp;
-        temp = aptr->exp - bptr->exp;
-        if (temp >= NPLACES)
-            /* failure: any request */
-            xu_fail(XU_EOVERFLOW, "tumbler overflow: a displacement that starts beyond %d digits",
-                    NPLACES);
-        for (i = NPLACES - temp; i < NPLACES; ++i) {
-            if (bmant[i] != 0)
-                /* failure: any request */
-                xu_fail(XU_EOVERFLOW, "tumbler overflow: a sum of more than %d digits", NPLACES);
-        }
-        i = 0;
-        while (i < temp) {
-            ansmant[j++] = amant[i++];
-        }
-        ansmant[j++] = digitsum(amant[i++], bmant[0]);
-        i = 1;
+    temp = aptr->exp - bptr->exp; /* b's first digit adds to a's digit temp */
+    bn = bptr->ndigits;           /* at least 1: b is not zero */
+    if (temp >= NPLACES)
+        /* failure: any request */
+        xu_fail(XU_EOVERFLOW, "tumbler overflow: a displacement that starts beyond %d digits",
+                NPLACES);
+    if (temp + bn > NPLACES)
+        /* failure: any request */
+        xu_fail(XU_EOVERFLOW, "tumbler overflow: a sum of more than %d digits", NPLACES);
+    sum = digitsum(aptr->mantissa[temp], bptr->mantissa[0]);
+    exp = aptr->exp;
+    n = temp + bn; /* b's last digit is the answer's last (the sum is not 0) */
+    oldn = cptr == aptr || cptr == bptr ? cptr->ndigits : NPLACES; /* c's digits to clear */
+    /* a's digits above temp, the sum, b's digits after its first; b's are
+       moved first, back to front, as they are under a's when c is b.  Loops,
+       not memmove() and friends: a call costs more than the digit or two
+       there usually are. */
+    for (i = bn - 1; i >= 1; --i)
+        cptr->mantissa[temp + i] = bptr->mantissa[i];
+    cptr->mantissa[temp] = sum;
+    if (cptr != aptr) {
+        for (i = 0; i < temp; ++i)
+            cptr->mantissa[i] = aptr->mantissa[i];
     }
-    else {
-        answer.exp = bptr->exp;
-    }
-
-    while (j <= NPLACES - 1) {
-        ansmant[j++] = bmant[i++];
-    }
-    /* b's last digit, or the sum at b's first digit (not 0: b is not zero),
-       is the answer's last */
-    answer.ndigits = (unsigned char)(j - i + bptr->ndigits); /* at most NPLACES: checked */
-    movetumbler(&answer, cptr);
-    return;
+    for (i = n; i < oldn; ++i)
+        cptr->mantissa[i] = 0;
+    cptr->ndigits = (unsigned char)n; /* at most NPLACES: checked */
+    cptr->exp = exp;
+    cptr->sign = 0;
 }
 
 /*
