@@ -70,6 +70,7 @@
 #include "crum.h"
 #include "coredisk.h"
 #include "stats.h"
+#include "engine.h"
 
 xustatcounters xustats;
 
@@ -210,7 +211,7 @@ static void statstrees(void) {
     typecorecrum *ptr;
     int e, up;
 
-    if ((ptr = allcrums)) {
+    if ((ptr = xu.crum.allcrums)) {
         do {
             if (ptr->height > 0 && ((typecuc *)ptr)->leftson && ptr->cenftype >= GRAN &&
                 ptr->cenftype <= SPAN) {
@@ -222,11 +223,11 @@ static void statstrees(void) {
                 poomheight = ptr->height;
             ptr = ptr->nextcrum;
         }
-        while (ptr != allcrums);
+        while (ptr != xu.crum.allcrums);
     }
     fprintf(statsfp, "# trees gran_height=%d span_height=%d poom_height_max=%" XU_PRId,
-            granf ? ((typecuc *)granf)->height : 0, spanf ? ((typecuc *)spanf)->height : 0,
-            poomheight);
+            xu.enf.granf ? ((typecuc *)xu.enf.granf)->height : 0,
+            xu.enf.spanf ? ((typecuc *)xu.enf.spanf)->height : 0, poomheight);
     for (e = GRAN; e <= SPAN; ++e)
         for (up = 0; up < 2; ++up)
             fprintf(statsfp, " %s_%s_nodes=%lld %s_%s_sons=%lld", names[e], up ? "upper" : "leaf",
@@ -254,7 +255,7 @@ static void statssummary(void) {
             " user_s=%.3f sys_s=%.3f\n",
             (unsigned long long)nrequests, (unsigned long long)totrun, (unsigned long long)totckpt,
             (unsigned long long)totreap, (unsigned long long)maxreap,
-            (unsigned long long)maxrequest, (long long)nolread, (long long)nolwrote,
+            (unsigned long long)maxrequest, (long long)xu.disk.nolread, (long long)xu.disk.nolwrote,
             (unsigned long long)xustats.syncs, (unsigned long long)xustats.reapvisits,
             (unsigned long long)xustats.reaps, (unsigned long long)xustats.checkpoints,
             (unsigned long long)xustats.logged, (unsigned long long)xustats.logsyncs, maxcrum, rss,
@@ -307,8 +308,8 @@ void statsrequeststart(void) {
     if (!statsenabled())
         return;
     crummemoryresetpeak();
-    reads0 = nolread;
-    writes0 = nolwrote;
+    reads0 = xu.disk.nolread;
+    writes0 = xu.disk.nolwrote;
     c0 = xustats;
     nwritten = 0;
     t0 = tran = tckpt = nowus();
@@ -357,7 +358,7 @@ void statsrequestend(INT request) {
             "\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\t%lld\t%llu\t%llu\n",
             (unsigned long long)nrequests, (long long)request, (unsigned long long)(tran - t0),
             (unsigned long long)(tckpt - tran), (unsigned long long)reap,
-            (long long)(nolread - reads0), (long long)(nolwrote - writes0),
+            (long long)(xu.disk.nolread - reads0), (long long)(xu.disk.nolwrote - writes0),
             (unsigned long long)(xustats.syncs - c0.syncs),
             (unsigned long long)(xustats.reapvisits - c0.reapvisits),
             (unsigned long long)(xustats.reaps - c0.reaps), peak, crummemoryinuse(),

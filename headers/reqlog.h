@@ -19,8 +19,7 @@
 /* The record's flags. */
 #define LOGOPENVERSION 1 /* an OPEN that made a new version (doopen()) */
 
-extern bool reqlogreplaying; /* replaying the log: no bert (bert.c) */
-extern INT logwritelimit;    /* crash injection for tests, as segwritelimit */
+extern INT logwritelimit; /* crash injection for tests, as segwritelimit */
 
 /* The slot (diskalloc.c): the last request a checkpoint includes. */
 void reqlogsetlast(uint64_t seq);

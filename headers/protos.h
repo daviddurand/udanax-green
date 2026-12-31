@@ -282,13 +282,8 @@ void disownnomodify(typecorecrum *crumptr);
 void adopt(typecorecrum *new, INT relative, typecorecrum *old);
 INT transfersons(typecuc *from, typecuc *to, bool (*moveit)(typecorecrum *, void *), void *arg);
 void ivemodified(typecorecrum *ptr);
-extern uint64_t enfmodifications; /* calls of ivemodified(): xu_requestchanged() */
-/* The request being run, by number (xu_markrequeststart()); a crum created
-   or changed by it (createcrum(), ivemodified()) records it in changedin,
-   and recombine looks only at those: modified means "changed since the
-   last checkpoint", which may be many requests ago (the request log). */
-extern uint32_t requeststamp;
-#define crumchanged(ptr) (((typecorecrum *)(ptr))->changedin == requeststamp)
+/* A crum changed by the running request (xu.genf.requeststamp, engine.h). */
+#define crumchanged(ptr) (((typecorecrum *)(ptr))->changedin == xu.genf.requeststamp)
 _Noreturn void qerror(char *message);
 
 /* get1.c -- xumain front end; alternates define the same functions */

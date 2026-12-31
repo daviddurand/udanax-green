@@ -14,6 +14,7 @@
 #include "coredisk.h"
 #include "settings.h"
 #include "reqlog.h"
+#include "engine.h"
 static void uniqueoutloaf(typecuc *father);
 static INT packnode(typecuc *father, typeuberrawdiskloaf *block);
 static INT packsons(typecuc *father, char *scratch);
@@ -22,9 +23,6 @@ static void orglwritepart2(typetask *taskptr, typecbc *orglcbcptr);
 static void indiskexit(void);
 static void writeapex(typecuc *apex, typeapexrecord *record);
 static void keepwriteorgl(typecbc *orglcbcptr);
-
-typegranf granf;
-typespanf spanf;
 
 void diskexit(void) {
     indiskexit();
@@ -49,8 +47,8 @@ void diskflush(void) {
 #if CHECK_DISK
     checktreesondisk();
 #endif
-    writecheckpoint(enffiledes);
-    initkluge((typecuc **)&granf, (typecuc **)&spanf);
+    writecheckpoint(xu.disk.enffiledes);
+    initkluge((typecuc **)&xu.enf.granf, (typecuc **)&xu.enf.spanf);
 }
 
 /* Write entire granfilade and spanfilade to disk and flag as unmodified in core */
@@ -77,19 +75,19 @@ void writeenfilades(void) {
     temporgl.modified = TRUE;
     temporgl.cinfo.infotype = GRANORGL;
     temporgl.cinfo.granstuff.orglstuff.orglincore = TRUE;
-    temporgl.cinfo.granstuff.orglstuff.apex = &granfroot;
-    temporgl.cinfo.granstuff.orglstuff.orglptr = (typecuc *)granf;
-    ((typecuc *)granf)->leftbroorfather = (typecorecrum *)&temporgl;
+    temporgl.cinfo.granstuff.orglstuff.apex = &xu.alloc.granfroot;
+    temporgl.cinfo.granstuff.orglstuff.orglptr = (typecuc *)xu.enf.granf;
+    ((typecuc *)xu.enf.granf)->leftbroorfather = (typecorecrum *)&temporgl;
     orglwrite(&temporgl);
 
     temporgl.modified = TRUE;
     temporgl.cinfo.granstuff.orglstuff.orglincore = TRUE;
-    temporgl.cinfo.granstuff.orglstuff.apex = &spanfroot;
-    temporgl.cinfo.granstuff.orglstuff.orglptr = (typecuc *)spanf;
-    ((typecuc *)spanf)->leftbroorfather = (typecorecrum *)&temporgl;
+    temporgl.cinfo.granstuff.orglstuff.apex = &xu.alloc.spanfroot;
+    temporgl.cinfo.granstuff.orglstuff.orglptr = (typecuc *)xu.enf.spanf;
+    ((typecuc *)xu.enf.spanf)->leftbroorfather = (typecorecrum *)&temporgl;
     orglwrite(&temporgl);
-    granf = NULL;
-    spanf = NULL;
+    xu.enf.granf = NULL;
+    xu.enf.spanf = NULL;
 }
 
 #define hputinloaf(hp, lp, tp)                                                                     \
@@ -564,16 +562,17 @@ static void keepwriteroot(typecuc *apex, typeapexrecord *root) {
 /* Something in the granfilade or the spanfilade (a POOM included) has
    changed since the last checkpoint. */
 bool enfiladesmodified(void) {
-    return (granf && ((typecuc *)granf)->modified) || (spanf && ((typecuc *)spanf)->modified);
+    return (xu.enf.granf && ((typecuc *)xu.enf.granf)->modified) ||
+           (xu.enf.spanf && ((typecuc *)xu.enf.spanf)->modified);
 }
 
 /* Every crum in memory is unmodified (after a checkpoint). */
 void checknothingmodified(void) {
     typecorecrum *ptr;
 
-    if (!allcrums)
+    if (!xu.crum.allcrums)
         return;
-    ptr = allcrums;
+    ptr = xu.crum.allcrums;
     do {
         if (ptr->modified) {
 #if DEBUG_DISK
@@ -583,7 +582,7 @@ void checknothingmodified(void) {
         }
         ptr = ptr->nextcrum;
     }
-    while (ptr != allcrums);
+    while (ptr != xu.crum.allcrums);
 }
 
 /* The trees on disk, complete after everything is written: every block
@@ -604,13 +603,13 @@ void checktreesondisk(void) {
 /* A checkpoint that keeps the crums in memory: write what has changed,
    then commit it (writecheckpoint()). */
 void checkpointenfilades(void) {
-    keepwriteroot((typecuc *)granf, &granfroot);
-    keepwriteroot((typecuc *)spanf, &spanfroot);
+    keepwriteroot((typecuc *)xu.enf.granf, &xu.alloc.granfroot);
+    keepwriteroot((typecuc *)xu.enf.spanf, &xu.alloc.spanfroot);
 #if CHECK_DISK
     checknothingmodified();
     checktreesondisk();
 #endif
-    writecheckpoint(enffiledes);
+    writecheckpoint(xu.disk.enffiledes);
 }
 
 /* Fixed: data loss under memory pressure (memory.crum_budget = 16 KB):

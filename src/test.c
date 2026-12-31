@@ -20,6 +20,7 @@
 #include "xanadu.h"
 #include "enf.h"
 #include "coredisk.h"
+#include "engine.h"
 
 void foo(char *msg) {
     if (debug)
@@ -255,7 +256,7 @@ void assertsubtreeisok(typecorecrum *ptr) {
         assertpointsareok(ptr, &zero);
     }
     assertwidsarepositive(ptr);
-    if (!reservnumber) {
+    if (!xu.crum.reservnumber) {
         if (ptr->reserved) {
             dump(ptr);
             gerror("incorrect reserved in assertsubtreeisok");
@@ -593,10 +594,10 @@ void examine(typetask *taskptr) {
     fprintf(stderr, "\n");
     switch (c) {
         case 'i':
-            showistream((typecuc *)granf);
+            showistream((typecuc *)xu.enf.granf);
             break;
         case 's':
-            showspanf((typecuc *)spanf);
+            showspanf((typecuc *)xu.enf.spanf);
             break;
 
         case 'o':
@@ -613,7 +614,8 @@ void showorgl(typetask *taskptr) {
     typeisa orglisa;
 
     prompt(taskptr, "orgl isa => ");
-    if (!(gettumbler(taskptr, &orglisa) && findorgl(taskptr, granf, &orglisa, &orgl, READBERT))) {
+    if (!(gettumbler(taskptr, &orglisa) &&
+          findorgl(taskptr, xu.enf.granf, &orglisa, &orgl, READBERT))) {
         fprintf(taskptr->errp, "\nnot found\n");
     }
     else {
@@ -677,11 +679,11 @@ void showspanfcrum(typecorecrum *crumptr, typedsp *offsetptr, INT enfheight) {
 void dumpgranfwids(typetask *taskptr) {
     tumbler subtreewid;
 
-    showgranwids((typecorecrum *)granf, 0, &subtreewid);
-    if (!tumblereq(&subtreewid, &((typecorecrum *)granf)->cwid.dsas[WIDTH])) {
+    showgranwids((typecorecrum *)xu.enf.granf, 0, &subtreewid);
+    if (!tumblereq(&subtreewid, &((typecorecrum *)xu.enf.granf)->cwid.dsas[WIDTH])) {
         fprintf(stderr, "Granfilade fullcrum wid and widded enfilade don\'t match.\n");
         fprintf(stderr, "gran fullcrum wid ");
-        puttumbler(stderr, &((typecorecrum *)granf)->cwid.dsas[WIDTH]);
+        puttumbler(stderr, &((typecorecrum *)xu.enf.granf)->cwid.dsas[WIDTH]);
         fprintf(stderr, "\nreturned wid from subtree ");
         puttumbler(stderr, &subtreewid);
         fprintf(stderr, "\nHit \"<return>\" to continue, \"a<return>\" to abort ");
@@ -825,7 +827,7 @@ void dumpisagr(tumbler *offsetptr) {
 }
 
 typecorecrum *checkenftypes(typecuc *father) {
-    if (allcrums == NULL)
+    if (xu.crum.allcrums == NULL)
         fprintf(stderr, "allcrums tests null");
     return ((typecorecrum *)father);
     /*        if (!father) {
@@ -857,7 +859,7 @@ typecorecrum *checkenftypes(typecuc *father) {
 }
 
 typecorecrum *checkthebleedingcrum(typecorecrum *crumptr) {
-    if (allcrums == NULL)
+    if (xu.crum.allcrums == NULL)
         fprintf(stderr, "allcrums tests null");
     return (crumptr);
     /*        if(!crumptr){
@@ -1013,8 +1015,8 @@ void dumptext(typetext *textptr) {
 
 void ioinfo(typetask *taskptr) {
     (void)taskptr;
-    fprintf(stderr, "Total reads = %" XU_PRId ",  total writes = %" XU_PRId "\n", nolread,
-            nolwrote); /* Fixed: printed 'nowread', which was never incremented */
+    fprintf(stderr, "Total reads = %" XU_PRId ",  total writes = %" XU_PRId "\n", xu.disk.nolread,
+            xu.disk.nolwrote); /* Fixed: printed 'nowread', which was never incremented */
     return;
 }
 
@@ -1031,10 +1033,10 @@ void showenfilades(typetask *taskptr) {
             showorgl(taskptr);
             break;
         case 'g':
-            showsubtree((typecorecrum *)granf);
+            showsubtree((typecorecrum *)xu.enf.granf);
             break;
         case 's':
-            showsubtree((typecorecrum *)spanf);
+            showsubtree((typecorecrum *)xu.enf.spanf);
             break;
         default:
             break;

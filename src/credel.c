@@ -13,14 +13,7 @@
 #include "enf.h"
 #include "alloc.h"
 #include "stats.h"
-
-typecorecrum *allcrums; /* every crum in memory: circular, through nextcrum / prevcrum */
-INT ingrimreaper = FALSE;
-static INT crumnumber = 0;
-static typecuc *candidates; /* the reaper's clock hand (see grimlyreap()); NULL if none */
-static INT ncandidates;
-
-INT reservnumber = 0;
+#include "engine.h"
 
 void *eallocwithtag(unsigned nbytes, tagtype tag) {
     char *ret;
@@ -82,21 +75,16 @@ typedef union slab {
     ALIGN x;
 } typeslab;
 
-static size_t crumbytesinuse;
-static size_t crumbytespeak; /* the most since crummemoryresetpeak() */
-static typeslab *openslab;   /* slabopen(): where crums come from now */
-static bool nodeloading;     /* between slabopen() and slabclose() */
-
 size_t crummemoryinuse(void) {
-    return crumbytesinuse;
+    return xu.crum.crumbytesinuse;
 }
 
 size_t crummemorypeak(void) {
-    return crumbytespeak;
+    return xu.crum.crumbytespeak;
 }
 
 void crummemoryresetpeak(void) {
-    crumbytespeak = crumbytesinuse;
+    xu.crum.crumbytespeak = xu.crum.crumbytesinuse;
 }
 
 static size_t alignup(size_t n) {
@@ -111,7 +99,7 @@ static size_t slabunit(size_t nbytes) {
 
 /* Fail if n more bytes of crum memory would pass memory.crum_max. */
 static void crumlimit(size_t n) {
-    if (crummaxbytes > 0 && crumbytesinuse + n > (size_t)crummaxbytes)
+    if (crummaxbytes > 0 && xu.crum.crumbytesinuse + n > (size_t)crummaxbytes)
         /* failure: any request */
         xu_fail(XU_ELIMIT, "limit exceeded: crum memory (memory.crum_max, %lld bytes)",
                 crummaxbytes);
@@ -120,11 +108,11 @@ static void crumlimit(size_t n) {
 /* Count n more bytes of crum memory (fail beyond memory.crum_max, except
    while a node is read: slabopen() checked the limit for all of it). */
 static void crumaccount(size_t n) {
-    if (!nodeloading)
+    if (!xu.crum.nodeloading)
         crumlimit(n);
-    crumbytesinuse += n;
-    if (crumbytesinuse > crumbytespeak)
-        crumbytespeak = crumbytesinuse;
+    xu.crum.crumbytesinuse += n;
+    if (xu.crum.crumbytesinuse > xu.crum.crumbytespeak)
+        xu.crum.crumbytespeak = xu.crum.crumbytesinuse;
 }
 
 static typeslab *slabnew(size_t bytes) {
@@ -144,7 +132,7 @@ static typeslab *slabnew(size_t bytes) {
 }
 
 static void slabfree(typeslab *slab) {
-    crumbytesinuse -= slab->s.bytes;
+    xu.crum.crumbytesinuse -= slab->s.bytes;
     free(slab);
 }
 
@@ -153,10 +141,10 @@ static void slabfree(typeslab *slab) {
 static void *slabtake(size_t n) {
     char *p;
 
-    if (!openslab || openslab->s.crumsend - openslab->s.used < n)
+    if (!xu.crum.openslab || xu.crum.openslab->s.crumsend - xu.crum.openslab->s.used < n)
         return NULL;
-    p = (char *)openslab + openslab->s.used;
-    openslab->s.used += (uint32_t)n;
+    p = (char *)xu.crum.openslab + xu.crum.openslab->s.used;
+    xu.crum.openslab->s.used += (uint32_t)n;
     return p;
 }
 
@@ -170,10 +158,11 @@ static void *slabtakeextra(void *ptr, size_t n) {
     char *p;
 
     n = (n + sizeof(ALIGN) - 1) / sizeof(ALIGN) * sizeof(ALIGN);
-    if (!openslab || crumslab(ptr) != openslab || openslab->s.bytes - openslab->s.extra < n)
+    if (!xu.crum.openslab || crumslab(ptr) != xu.crum.openslab ||
+        xu.crum.openslab->s.bytes - xu.crum.openslab->s.extra < n)
         return NULL;
-    p = (char *)openslab + openslab->s.extra;
-    openslab->s.extra += (uint32_t)n;
+    p = (char *)xu.crum.openslab + xu.crum.openslab->s.extra;
+    xu.crum.openslab->s.extra += (uint32_t)n;
     return p;
 }
 
@@ -200,23 +189,23 @@ static void *slabtakeextra(void *ptr, size_t n) {
 void slabopen(INT crums, size_t crumbytes, size_t extra) {
     size_t bytes;
 
-    if (openslab || nodeloading)
+    if (xu.crum.openslab || xu.crum.nodeloading)
         gerror("slabopen: a slab is open already\n");
     bytes = crums > 0 ? (size_t)crums * slabunit(crumbytes) + alignup(extra) : 0;
     crumlimit(sizeof(typeslab) + bytes);
-    nodeloading = TRUE;
+    xu.crum.nodeloading = TRUE;
     if (XU_ASAN || crums <= 0)
         return;
-    openslab = slabnew(bytes);
-    openslab->s.crumsend = openslab->s.extra =
+    xu.crum.openslab = slabnew(bytes);
+    xu.crum.openslab->s.crumsend = xu.crum.openslab->s.extra =
         (uint32_t)(sizeof(typeslab) + (size_t)crums * slabunit(crumbytes));
 }
 
 void slabclose(void) {
-    if (openslab && openslab->s.live == 0)
-        slabfree(openslab); /* nothing came from it */
-    openslab = NULL;
-    nodeloading = FALSE;
+    if (xu.crum.openslab && xu.crum.openslab->s.live == 0)
+        slabfree(xu.crum.openslab); /* nothing came from it */
+    xu.crum.openslab = NULL;
+    xu.crum.nodeloading = FALSE;
 }
 
 /* The HEADER of the crum at ptr (a pointer ealloc() returned): it comes
@@ -242,8 +231,8 @@ void *ealloc(/* with tag*/
        checkpoint, when reaping only frees.  (This reaped -- writing crums
        out -- whenever memory.crum_budget was exceeded.) */
     if ((h = slabtake(unit))) {
-        h->s.slab = openslab;
-        ++openslab->s.live;
+        h->s.slab = xu.crum.openslab;
+        ++xu.crum.openslab->s.live;
     }
     else {
         /* a crum on its own: no slab, just its HEADER (slab NULL, and the
@@ -266,10 +255,10 @@ void efree(/* with tag */
     if (*(ptr - TAGSLOTSIZE) == CBCTAG || *(ptr - TAGSLOTSIZE) == CUCTAG) {
         h = crumheader(ptr);
         if (!(slab = h->s.slab)) { /* a crum on its own */
-            crumbytesinuse -= h->s.size;
+            xu.crum.crumbytesinuse -= h->s.size;
             free(h);
         }
-        else if (--slab->s.live == 0 && slab != openslab) {
+        else if (--slab->s.live == 0 && slab != xu.crum.openslab) {
             slabfree(slab);
         }
     }
@@ -321,7 +310,7 @@ static void crumapexinlinerelease(typecbc *ptr) {
     if (!a)
         return;
     if (a->inlinenode && !inslab(ptr, a->inlinenode)) {
-        crumbytesinuse -= a->inlinebytes;
+        xu.crum.crumbytesinuse -= a->inlinebytes;
         free(a->inlinenode);
     }
     a->inlinenode = NULL;
@@ -354,16 +343,16 @@ static void crumapexrelease(typecbc *ptr) {
 
     crumapexinlinerelease(ptr);
     if (o->apex && !inslab(ptr, o->apex)) {
-        crumbytesinuse -= alignup(sizeof(typeapexrecord));
+        xu.crum.crumbytesinuse -= alignup(sizeof(typeapexrecord));
         free(o->apex);
     }
     o->apex = NULL;
 }
 
 void initgrimreaper(void) {
-    allcrums = NULL;
-    candidates = NULL;
-    ncandidates = 0;
+    xu.crum.allcrums = NULL;
+    xu.crum.candidates = NULL;
+    xu.crum.ncandidates = 0;
 }
 
 /*
@@ -410,16 +399,16 @@ static bool iscandidate(typecuc *ptr) {
 
 static void nodeunlink(typecuc *ptr) {
     if (ptr->nodenext == ptr) {
-        candidates = NULL;
+        xu.crum.candidates = NULL;
     }
     else {
-        if (candidates == ptr)
-            candidates = ptr->nodenext;
+        if (xu.crum.candidates == ptr)
+            xu.crum.candidates = ptr->nodenext;
         ptr->nodenext->nodeprev = ptr->nodeprev;
         ptr->nodeprev->nodenext = ptr->nodenext;
     }
     ptr->nodenext = ptr->nodeprev = NULL;
-    --ncandidates;
+    --xu.crum.ncandidates;
 }
 
 /* Put ptr's node on the candidate list (just behind the hand) or take it
@@ -428,16 +417,16 @@ void nodeupdate(typecuc *ptr) {
     bool want = iscandidate(ptr);
 
     if (want && !ptr->nodenext) {
-        if (candidates) {
-            ptr->nodenext = candidates;
-            ptr->nodeprev = candidates->nodeprev;
-            candidates->nodeprev->nodenext = ptr;
-            candidates->nodeprev = ptr;
+        if (xu.crum.candidates) {
+            ptr->nodenext = xu.crum.candidates;
+            ptr->nodeprev = xu.crum.candidates->nodeprev;
+            xu.crum.candidates->nodeprev->nodenext = ptr;
+            xu.crum.candidates->nodeprev = ptr;
         }
         else {
-            candidates = ptr->nodenext = ptr->nodeprev = ptr;
+            xu.crum.candidates = ptr->nodenext = ptr->nodeprev = ptr;
         }
-        ++ncandidates;
+        ++xu.crum.ncandidates;
     }
     else if (!want && ptr->nodenext) {
         nodeunlink(ptr);
@@ -486,7 +475,7 @@ static bool isreapable(typecuc *ptr) {
         return FALSE;
     if (ispoomapex(ptr) && !ptr->leftbroorfather)
         return FALSE; /* a new orgl not yet in the granfilade */
-    if (reservnumber == 0)
+    if (xu.crum.reservnumber == 0)
         return TRUE;
     /* Nothing in an enfilade whose apex is reserved (an orgl a request is
        using, pinorgl()), nor an orgl whose granfilade crum is reserved (by a
@@ -530,12 +519,12 @@ bool grimlyreap(void) {
        (it was tested after its post-increment) and was decremented only on
        the successful path, so it grew forever.  The reaper is never
        re-entered, and that is asserted. */
-    assert(!ingrimreaper);
-    ingrimreaper = TRUE;
+    assert(!xu.crum.ingrimreaper);
+    xu.crum.ingrimreaper = TRUE;
     /* Two laps: the first may only clear reference bits. */
-    for (visits = 0; candidates && visits <= 2 * ncandidates; ++visits) {
-        ptr = candidates;
-        candidates = ptr->nodenext; /* ptr is now just behind the hand */
+    for (visits = 0; xu.crum.candidates && visits <= 2 * xu.crum.ncandidates; ++visits) {
+        ptr = xu.crum.candidates;
+        xu.crum.candidates = ptr->nodenext; /* ptr is now just behind the hand */
         ++xustats.reapvisits;
         if (ptr->referenced) {
             ptr->referenced = FALSE;
@@ -545,10 +534,10 @@ bool grimlyreap(void) {
             continue;
         ++xustats.reaps;
         reap(ptr);
-        ingrimreaper = FALSE;
+        xu.crum.ingrimreaper = FALSE;
         return (TRUE);
     }
-    ingrimreaper = FALSE;
+    xu.crum.ingrimreaper = FALSE;
     return (FALSE); /* nothing can be reaped now */
 }
 
@@ -560,18 +549,18 @@ bool grimlyreap(void) {
  * aborts (diskwritesforbidden).
  */
 void reaptobudget(void) {
-    bool forbidden = diskwritesforbidden;
+    bool forbidden = xu.disk.diskwritesforbidden;
     size_t lowwater = crumbudget / 100 * (size_t)crumlowwater;
 
 #if CHECK_ALLOC
     checkreapernodes();
 #endif
-    if (!crumbudget || crumbytesinuse <= crumbudget)
+    if (!crumbudget || xu.crum.crumbytesinuse <= crumbudget)
         return;
-    diskwritesforbidden = TRUE;
-    while (crumbytesinuse > lowwater && grimlyreap())
+    xu.disk.diskwritesforbidden = TRUE;
+    while (xu.crum.crumbytesinuse > lowwater && grimlyreap())
         ;
-    diskwritesforbidden = forbidden;
+    xu.disk.diskwritesforbidden = forbidden;
 #if CHECK_ALLOC
     checkreapernodes();
 #endif
@@ -584,8 +573,8 @@ void checkreapernodes(void) {
     typecuc *n;
     INT busy, sons, expected = 0, listed = 0;
 
-    if (allcrums) {
-        ptr = allcrums;
+    if (xu.crum.allcrums) {
+        ptr = xu.crum.allcrums;
         do {
             if (ptr->height > 0) {
                 n = (typecuc *)ptr;
@@ -614,31 +603,31 @@ void checkreapernodes(void) {
             }
             ptr = ptr->nextcrum;
         }
-        while (ptr != allcrums);
+        while (ptr != xu.crum.allcrums);
     }
-    if ((n = candidates)) {
+    if ((n = xu.crum.candidates)) {
         do {
             if (n->nodenext->nodeprev != n || n->height <= 0)
                 gerror("checkreapernodes: the candidate list is broken\n");
             ++listed;
             n = n->nodenext;
         }
-        while (n != candidates && listed <= expected);
+        while (n != xu.crum.candidates && listed <= expected);
     }
-    if (listed != expected || ncandidates != expected)
+    if (listed != expected || xu.crum.ncandidates != expected)
         gerror("checkreapernodes: the candidate list has the wrong length\n");
 }
 
 /* Release a reserve()d crum (unreserve()). */
 void unreservecrum(typecorecrum *ptr) {
     if (ptr->reserved) {
-        if (!reservnumber) {
+        if (!xu.crum.reservnumber) {
 #if DEBUG_ALLOC
             dump(ptr);
 #endif
             gerror("There shouldn't be any more reserved.\n");
         }
-        --reservnumber;
+        --xu.crum.reservnumber;
     }
     ptr->reserved = FALSE;
 }
@@ -649,7 +638,7 @@ void reserve(typecorecrum *ptr) {
     foopointer("reserve\n", ptr);
 #endif
     if (!ptr->reserved) {
-        ++reservnumber;
+        ++xu.crum.reservnumber;
     }
     else {
         gerror("reserve already reserved \n");
@@ -664,9 +653,9 @@ INT unreserveall(void) {
     typecorecrum *ptr;
     INT n = 0;
 
-    if (reservnumber == 0 || !allcrums)
+    if (xu.crum.reservnumber == 0 || !xu.crum.allcrums)
         return 0;
-    ptr = allcrums;
+    ptr = xu.crum.allcrums;
     do {
         if (ptr->reserved) {
             ptr->reserved = FALSE;
@@ -674,8 +663,8 @@ INT unreserveall(void) {
         }
         ptr = ptr->nextcrum;
     }
-    while (ptr != allcrums);
-    reservnumber = 0;
+    while (ptr != xu.crum.allcrums);
+    xu.crum.reservnumber = 0;
     return n;
 }
 
@@ -685,7 +674,7 @@ void testforreservedness(char *msg) {
     INT numreserved = 0;
     bool first;
 
-    for (ptr = allcrums, first = TRUE; ptr && (first ? TRUE : ptr != allcrums);
+    for (ptr = xu.crum.allcrums, first = TRUE; ptr && (first ? TRUE : ptr != xu.crum.allcrums);
          ptr = ptr->nextcrum, first = FALSE)
         if (ptr->reserved) {
             ++numreserved;
@@ -698,13 +687,13 @@ void testforreservedness(char *msg) {
         fprintf(stderr,
                 "numreserved = %s:  There are %" XU_PRId
                 " reserved crums. (reservnumber = %" XU_PRId ")\n",
-                msg, numreserved, reservnumber);
+                msg, numreserved, xu.crum.reservnumber);
 #endif
         gerror("This isn't supposed to be the case.\n");
     }
-    if (reservnumber) {
+    if (xu.crum.reservnumber) {
 #if DEBUG_ALLOC
-        fprintf(stderr, "reservnumber = %" XU_PRId "\n", reservnumber);
+        fprintf(stderr, "reservnumber = %" XU_PRId "\n", xu.crum.reservnumber);
 #endif
         gerror("reservnumber is incorrect.\n");
     }
@@ -734,18 +723,18 @@ void freecrum(typecorecrum *ptr) {
         gerror("freecrum called with RESERVED crum.\n");
     if (ptr->height > 0 && ((typecuc *)ptr)->nodenext)
         nodeunlink((typecuc *)ptr);
-    if (allcrums == ptr) {
-        allcrums = allcrums->nextcrum;
+    if (xu.crum.allcrums == ptr) {
+        xu.crum.allcrums = xu.crum.allcrums->nextcrum;
     }
-    if (allcrums == ptr) {
-        allcrums = NULL;
+    if (xu.crum.allcrums == ptr) {
+        xu.crum.allcrums = NULL;
     }
     ptr->nextcrum->prevcrum = ptr->prevcrum;
     ptr->prevcrum->nextcrum = ptr->nextcrum;
     if (ptr->height == 0 && ptr->cenftype == GRAN &&
         ((typecbc *)ptr)->cinfo.infotype == GRANORGL) /* and its apex record */
         crumapexrelease((typecbc *)ptr);
-    --crumnumber;
+    --xu.crum.crumnumber;
     efree((char *)ptr);
 }
 
@@ -809,14 +798,14 @@ typecorecrum *createcrum(INT crumheight, INT enftype) {
     typecorecrum *ptr;
 
     ptr = createcruminternal(crumheight, enftype, (typecorecrum *)NULL);
-    if (allcrums) {
-        ptr->nextcrum = allcrums;
-        ptr->prevcrum = allcrums->prevcrum;
-        allcrums->prevcrum->nextcrum = ptr;
-        allcrums->prevcrum = ptr;
+    if (xu.crum.allcrums) {
+        ptr->nextcrum = xu.crum.allcrums;
+        ptr->prevcrum = xu.crum.allcrums->prevcrum;
+        xu.crum.allcrums->prevcrum->nextcrum = ptr;
+        xu.crum.allcrums->prevcrum = ptr;
     }
     else {
-        allcrums = ptr->nextcrum = ptr->prevcrum = ptr;
+        xu.crum.allcrums = ptr->nextcrum = ptr->prevcrum = ptr;
     }
     return (ptr);
 }
@@ -855,7 +844,7 @@ typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allo
     ptr->isapex = FALSE;
     ptr->cenftype = (unsigned char)enftype; /* GRAN, SPAN or POOM */
     ptr->modified = TRUE /*FALSE*/;
-    ptr->changedin = requeststamp;
+    ptr->changedin = xu.genf.requeststamp;
     ptr->isleftmost = FALSE;
     ptr->reserved = FALSE;
     ptr->leftbroorfather = NULL;
@@ -879,6 +868,6 @@ typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allo
             clear(&((type2dcbc *)ptr)->c2dinfo, sizeof(((type2dcbc *)ptr)->c2dinfo));
         }
     }
-    ++crumnumber;
+    ++xu.crum.crumnumber;
     return (ptr);
 }

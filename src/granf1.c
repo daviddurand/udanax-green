@@ -8,6 +8,7 @@
 */
 /* granf1.d - Xanadu granfilade calls */
 #include "xanadu.h"
+#include "engine.h"
 
 int backenddaemon = 0;
 
@@ -63,7 +64,7 @@ typeorgl requireorgl(typetask *taskptr, typeisa *isaptr, int type, const char *w
     if (checkforopen(isaptr, type, taskptr->connection) <= 0 && !isxumain)
         xu_fail(XU_EDENIED, "not permitted: %s %s not open%s", what, tumblerstring(isaptr),
                 type == WRITEBERT ? " for writing" : "");
-    if ((orgl = fetchorglgr(granf, isaptr)) == NULL)
+    if ((orgl = fetchorglgr(xu.enf.granf, isaptr)) == NULL)
         xu_fail(XU_ENOTFOUND, "not found: no such %s %s", what, tumblerstring(isaptr));
     pinorgl(taskptr, (typecorecrum *)orgl); /* as in findorgl() */
     return (orgl);

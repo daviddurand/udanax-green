@@ -8,18 +8,7 @@
 #include "stats.h"
 #include "alloc.h"
 #include "reqlog.h"
-
-/* The request being run by xu_runrequest(), if any.  The backend is single
-   threaded and runs one request at a time. */
-static jmp_buf *requestjmp; /* NULL: no request */
-static bool inreadphase;
-static bool changing; /* the request has entered its change phase */
-static char failmessage[256];
-static xu_status failcode;
-static xu_status refusal;             /* xu_refuse()'s code, XU_OK if none */
-static typetask *runningtask;         /* the task of the request being run */
-static uint64_t modificationsatstart; /* enfmodifications then */
-static bool modifiedatstart;          /* enfiladesmodified() then */
+#include "engine.h"
 
 static const char *const statusnames[] = {
     [XU_OK] = "ok",
@@ -38,62 +27,62 @@ const char *xu_statusname(xu_status code) {
 }
 
 const char *xu_failmessage(void) {
-    return failmessage;
+    return xu.request.failmessage;
 }
 
 _Noreturn void xu_fail(xu_status code, const char *fmt, ...) {
     va_list ap;
 
     va_start(ap, fmt);
-    vsnprintf(failmessage, sizeof(failmessage), fmt, ap);
+    vsnprintf(xu.request.failmessage, sizeof(xu.request.failmessage), fmt, ap);
     va_end(ap);
     if (code == XU_OK)
         code = XU_EINPUT;
-    if (requestjmp && inreadphase) {
-        failcode = code;
-        longjmp(*requestjmp, 1);
+    if (xu.request.requestjmp && xu.request.inreadphase) {
+        xu.request.failcode = code;
+        longjmp(*xu.request.requestjmp, 1);
     }
     fprintf(stderr, "Error (%s%s): %s\n", xu_statusname(code),
-            requestjmp ? ", while changing state" : "", failmessage);
+            xu.request.requestjmp ? ", while changing state" : "", xu.request.failmessage);
     abort();
 }
 
 void xu_refuse(xu_status code, const char *fmt, ...) {
     va_list ap;
 
-    if (refusal != XU_OK)
+    if (xu.request.refusal != XU_OK)
         return; /* the first refusal counts */
     va_start(ap, fmt);
-    vsnprintf(failmessage, sizeof(failmessage), fmt, ap);
+    vsnprintf(xu.request.failmessage, sizeof(xu.request.failmessage), fmt, ap);
     va_end(ap);
-    refusal = code == XU_OK ? XU_EINPUT : code;
+    xu.request.refusal = code == XU_OK ? XU_EINPUT : code;
 }
 
 xu_status xu_refusal(void) {
-    return refusal;
+    return xu.request.refusal;
 }
 
 void xu_clearfailure(void) {
-    failmessage[0] = '\0';
-    failcode = XU_OK;
-    refusal = XU_OK;
+    xu.request.failmessage[0] = '\0';
+    xu.request.failcode = XU_OK;
+    xu.request.refusal = XU_OK;
 }
 
 void xu_readphase(void) {
-    inreadphase = requestjmp != NULL && !changing;
+    xu.request.inreadphase = xu.request.requestjmp != NULL && !xu.request.changing;
 }
 
 bool xu_changephase(void) {
-    inreadphase = FALSE;
-    changing = requestjmp != NULL;
+    xu.request.inreadphase = FALSE;
+    xu.request.changing = xu.request.requestjmp != NULL;
     return TRUE;
 }
 
 void xu_markrequeststart(void) {
-    if (++requeststamp == 0) /* (0 is for crums read from disk) */
-        requeststamp = 1;
-    modificationsatstart = enfmodifications;
-    modifiedatstart = enfiladesmodified();
+    if (++xu.genf.requeststamp == 0) /* (0 is for crums read from disk) */
+        xu.genf.requeststamp = 1;
+    xu.request.modificationsatstart = xu.genf.enfmodifications;
+    xu.request.modifiedatstart = enfiladesmodified();
 }
 
 /* A change goes through ivemodified(), which counts it; the apexes'
@@ -103,16 +92,18 @@ bool xu_requestchanged(void) {
        and the flags agree (a change that did not reach the granfilade or
        the spanfilade, or a count of something that is not a change, would
        break replay, which logs by the count). */
-    assert(modifiedatstart || (enfmodifications != modificationsatstart) == enfiladesmodified());
-    return (enfmodifications != modificationsatstart || (!modifiedatstart && enfiladesmodified()));
+    assert(xu.request.modifiedatstart ||
+           (xu.genf.enfmodifications != xu.request.modificationsatstart) == enfiladesmodified());
+    return (xu.genf.enfmodifications != xu.request.modificationsatstart ||
+            (!xu.request.modifiedatstart && enfiladesmodified()));
 }
 
 void xu_resetrequest(void) {
-    requestjmp = NULL;
-    runningtask = NULL;
-    diskwritesforbidden = FALSE;
-    inreadphase = FALSE;
-    changing = FALSE;
+    xu.request.requestjmp = NULL;
+    xu.request.runningtask = NULL;
+    xu.disk.diskwritesforbidden = FALSE;
+    xu.request.inreadphase = FALSE;
+    xu.request.changing = FALSE;
 }
 
 xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr) {
@@ -120,14 +111,14 @@ xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr) {
 
     if (setjmp(here)) { /* xu_fail() in the read phase */
         xu_resetrequest();
-        return failcode;
+        return xu.request.failcode;
     }
     xu_markrequeststart();
-    requestjmp = &here;
-    runningtask = taskptr;
-    diskwritesforbidden = TRUE; /* the checkpoint comes after (dorequest()) */
-    inreadphase = FALSE;        /* every request starts in the change phase */
-    changing = FALSE;
+    xu.request.requestjmp = &here;
+    xu.request.runningtask = taskptr;
+    xu.disk.diskwritesforbidden = TRUE; /* the checkpoint comes after (dorequest()) */
+    xu.request.inreadphase = FALSE;     /* every request starts in the change phase */
+    xu.request.changing = FALSE;
     fn(taskptr);
     xu_resetrequest();
     return XU_OK;
@@ -137,9 +128,9 @@ xu_status xu_runrequest(void (*fn)(typetask *), typetask *taskptr) {
    account: the connection's in the daemon, the replayed record's in replay,
    reqlog.c).  Only a request asks (checkforopen(), docreatenewversion()). */
 bool isthisusersdocument(tumbler *tp) {
-    if (!runningtask)
+    if (!xu.request.runningtask)
         gerror("isthisusersdocument() outside a request\n");
-    return (tumbleraccounteq(tp, &runningtask->account));
+    return (tumbleraccounteq(tp, &xu.request.runningtask->account));
 }
 
 /*

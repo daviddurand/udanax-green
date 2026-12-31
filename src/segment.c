@@ -55,6 +55,7 @@
 #include "segment.h"
 #include "settings.h"
 #include "stats.h"
+#include "engine.h"
 
 /* A segment table record on disk (little-endian, as every fixed-width field
    of enf.enf): */
@@ -66,53 +67,11 @@
 #define SEGRECFLAGS 24  /* u32: SEGPRESENT, SEGSEALED */
 #define SEGPRESENT 1u
 #define SEGSEALED 2u
-#define SEGTABLEMAXLEVELS 64
 
-typedef struct {
+typedef struct segment {
     int64_t file, offset, length;
     uint32_t flags;
 } typesegment;
-
-static int segshift = SEGSHIFT; /* this store's: log2 of a segment's range */
-static typesegment *segs;       /* segs[n]: sealed segment n, if SEGPRESENT */
-static int64_t nsegs;           /* segs[0 .. nsegs - 1] */
-static int64_t segcap;
-static int64_t activeseg; /* the active segment's number */
-static int64_t committed; /* its committed length (the last checkpoint's) */
-static int64_t written;   /* its length: committed plus the appends since */
-static bool dirnew;       /* enf.seg made since the last checkpoint */
-static bool filesnew;     /* a segment file made since: sync the directory */
-
-/* The table's blocks: tablenodes[k][i] holds node i of level k (covering the
-   segments from i * tablespan(k)), or DISKPTRNULL; dirty: the leaves to
-   rewrite at the next checkpoint. */
-static typediskloafptrdigit *tablenodes[SEGTABLEMAXLEVELS];
-static int64_t ntablenodes[SEGTABLEMAXLEVELS];
-static int tablelevel;
-static int64_t *dirtyleaves;
-static int64_t ndirty, dirtycap;
-static typediskloafptrdigit *oldtableblocks; /* replaced: freed once the checkpoint is durable */
-static int64_t noldtable, oldtablecap;
-
-/* Open segment files: a small cache, the active one among them; dirty:
-   written since the last checkpoint's sync. */
-#define SEGFDS 8
-static struct {
-    int64_t file;
-    int fd; /* -1: none (fdsready) */
-    bool dirty;
-} segfds[SEGFDS];
-static int nextfd;
-static bool fdsready;
-
-/* The import between segimport() and segimportcommit() or
-   segimportabandon(), if pending. */
-static struct {
-    bool pending;
-    bool own;       /* in segments of its own (else appended to the active one) */
-    int64_t first;  /* own: its first segment, whose number names its file */
-    int64_t length; /* its bytes */
-} imp;
 
 /*
  * Crash injection for the segment files (as diskwritehook() for enf.enf,
@@ -131,7 +90,7 @@ static void segwritehook(void) {
 }
 
 static int64_t segrange(void) {
-    return (int64_t)1 << segshift;
+    return (int64_t)1 << xu.seg.segshift;
 }
 
 static void segpath(int64_t file, char *buf, size_t size) {
@@ -164,26 +123,26 @@ static void *grow(void *p, int64_t *cap, int64_t need, size_t size) {
 
 /* Sync the file in cache slot i if it has unsynced appends. */
 static void syncfd(int i) {
-    if (segfds[i].fd < 0 || !segfds[i].dirty)
+    if (xu.seg.segfds[i].fd < 0 || !xu.seg.segfds[i].dirty)
         return;
-    segfds[i].dirty = FALSE;
+    xu.seg.segfds[i].dirty = FALSE;
     segwritehook();   /* (a crash point even without the syncs, for the tests) */
     if (unsafenosync) /* benchmarks only (settings.c) */
         return;
     ++xustats.syncs;
-    if (fsync(segfds[i].fd) != 0)
-        segfail("cannot sync", segfds[i].file);
+    if (fsync(xu.seg.segfds[i].fd) != 0)
+        segfail("cannot sync", xu.seg.segfds[i].file);
 }
 
 /* Close cache slot i (its appends synced first: a checkpoint may count on
    them). */
 static void closefd(int i) {
-    if (!fdsready || segfds[i].fd < 0)
+    if (!xu.seg.fdsready || xu.seg.segfds[i].fd < 0)
         return;
     syncfd(i);
-    if (close(segfds[i].fd) != 0)
+    if (close(xu.seg.segfds[i].fd) != 0)
         perror("close segment");
-    segfds[i].fd = -1;
+    xu.seg.segfds[i].fd = -1;
 }
 
 static void closefds(void) {
@@ -191,10 +150,10 @@ static void closefds(void) {
 
     for (i = 0; i < SEGFDS; ++i) {
         closefd(i);
-        segfds[i].fd = -1;
-        segfds[i].dirty = FALSE;
+        xu.seg.segfds[i].fd = -1;
+        xu.seg.segfds[i].dirty = FALSE;
     }
-    fdsready = TRUE;
+    xu.seg.fdsready = TRUE;
 }
 
 /* The cache slot of segment file `file', opened (and made, with the
@@ -204,12 +163,12 @@ static int segslot(int64_t file, bool create) {
     int i, fd;
 
     for (i = 0; i < SEGFDS; ++i)
-        if (segfds[i].fd >= 0 && segfds[i].file == file)
+        if (xu.seg.segfds[i].fd >= 0 && xu.seg.segfds[i].file == file)
             return i;
     segpath(file, path, sizeof(path));
     errno = 0;
     if (create && mkdir(SEGDIR, 0777) == 0)
-        dirnew = TRUE;
+        xu.seg.dirnew = TRUE;
     else if (create && errno != EEXIST)
         segfail("cannot make the directory", file);
     errno = 0;
@@ -219,13 +178,13 @@ static int segslot(int64_t file, bool create) {
         segfail("cannot open", file);
     }
     if (create)
-        filesnew = TRUE; /* (or left by a crash: syncing its name is harmless) */
-    i = nextfd;
-    nextfd = (nextfd + 1) % SEGFDS;
+        xu.seg.filesnew = TRUE; /* (or left by a crash: syncing its name is harmless) */
+    i = xu.seg.nextfd;
+    xu.seg.nextfd = (xu.seg.nextfd + 1) % SEGFDS;
     closefd(i);
-    segfds[i].file = file;
-    segfds[i].fd = fd;
-    segfds[i].dirty = FALSE;
+    xu.seg.segfds[i].file = file;
+    xu.seg.segfds[i].fd = fd;
+    xu.seg.segfds[i].dirty = FALSE;
     return i;
 }
 
@@ -233,7 +192,7 @@ static int segslot(int64_t file, bool create) {
 static int segfd(int64_t file, bool create) {
     int i = segslot(file, create);
 
-    return i < 0 ? -1 : segfds[i].fd;
+    return i < 0 ? -1 : xu.seg.segfds[i].fd;
 }
 
 /* ------------------------------------------------------------ the table */
@@ -241,53 +200,55 @@ static int segfd(int64_t file, bool create) {
 static void marksegdirty(int64_t n) {
     int64_t leaf = n / SEGPERLEAF;
 
-    dirtyleaves = grow(dirtyleaves, &dirtycap, ndirty + 1, sizeof(*dirtyleaves));
-    dirtyleaves[ndirty++] = leaf;
+    xu.seg.dirtyleaves =
+        grow(xu.seg.dirtyleaves, &xu.seg.dirtycap, xu.seg.ndirty + 1, sizeof(*xu.seg.dirtyleaves));
+    xu.seg.dirtyleaves[xu.seg.ndirty++] = leaf;
 }
 
 /* Seal the active segment: it goes into the table, with its length, and
    segment n, in a file of its own, is the active one. */
 static void sealsegment(int64_t n) {
-    int64_t s = activeseg;
+    int64_t s = xu.seg.activeseg;
 
-    segs = grow(segs, &segcap, s + 1, sizeof(*segs));
-    while (nsegs <= s)
-        memset(&segs[nsegs++], 0, sizeof(*segs));
-    segs[s].file = s;
-    segs[s].offset = 0;
-    segs[s].length = written;
-    segs[s].flags = SEGPRESENT | SEGSEALED;
+    xu.seg.segs = grow(xu.seg.segs, &xu.seg.segcap, s + 1, sizeof(*xu.seg.segs));
+    while (xu.seg.nsegs <= s)
+        memset(&xu.seg.segs[xu.seg.nsegs++], 0, sizeof(*xu.seg.segs));
+    xu.seg.segs[s].file = s;
+    xu.seg.segs[s].offset = 0;
+    xu.seg.segs[s].length = xu.seg.written;
+    xu.seg.segs[s].flags = SEGPRESENT | SEGSEALED;
     marksegdirty(s);
-    activeseg = n;
-    committed = written = 0;
+    xu.seg.activeseg = n;
+    xu.seg.committed = xu.seg.written = 0;
 }
 
 /* Segment s's file, the offset of its first byte there and its length; s
    is the active segment or in the table. */
 static int64_t segfile(int64_t s) {
-    return s == activeseg ? s : segs[s].file;
+    return s == xu.seg.activeseg ? s : xu.seg.segs[s].file;
 }
 static int64_t segoffset(int64_t s) {
-    return s == activeseg ? 0 : segs[s].offset;
+    return s == xu.seg.activeseg ? 0 : xu.seg.segs[s].offset;
 }
 static int64_t seglength(int64_t s) {
-    return s == activeseg ? written : segs[s].length;
+    return s == xu.seg.activeseg ? xu.seg.written : xu.seg.segs[s].length;
 }
 static bool segexists(int64_t s) {
-    return s == activeseg || (s >= SEGFIRST && s < nsegs && (segs[s].flags & SEGPRESENT));
+    return s == xu.seg.activeseg ||
+           (s >= SEGFIRST && s < xu.seg.nsegs && (xu.seg.segs[s].flags & SEGPRESENT));
 }
 
 static void tableclear(void) {
     int k;
 
     for (k = 0; k < SEGTABLEMAXLEVELS; ++k) {
-        free(tablenodes[k]);
-        tablenodes[k] = NULL;
-        ntablenodes[k] = 0;
+        free(xu.seg.tablenodes[k]);
+        xu.seg.tablenodes[k] = NULL;
+        xu.seg.ntablenodes[k] = 0;
     }
-    tablelevel = 0;
-    ndirty = noldtable = 0;
-    nsegs = 0;
+    xu.seg.tablelevel = 0;
+    xu.seg.ndirty = xu.seg.noldtable = 0;
+    xu.seg.nsegs = 0;
 }
 
 /* The segments a node of level k covers (more than the possible segments
@@ -301,18 +262,18 @@ static int64_t tablespan(int k) {
 }
 
 static typediskloafptrdigit tablenodeget(int k, int64_t i) {
-    return i < ntablenodes[k] ? tablenodes[k][i] : DISKPTRNULL;
+    return i < xu.seg.ntablenodes[k] ? xu.seg.tablenodes[k][i] : DISKPTRNULL;
 }
 
 static void tablenodeset(int k, int64_t i, typediskloafptrdigit block) {
-    int64_t cap = ntablenodes[k], old = ntablenodes[k];
+    int64_t cap = xu.seg.ntablenodes[k], old = xu.seg.ntablenodes[k];
 
-    if (i >= ntablenodes[k]) {
-        tablenodes[k] = grow(tablenodes[k], &cap, i + 1, sizeof(**tablenodes));
-        for (ntablenodes[k] = cap; old < cap; ++old)
-            tablenodes[k][old] = DISKPTRNULL;
+    if (i >= xu.seg.ntablenodes[k]) {
+        xu.seg.tablenodes[k] = grow(xu.seg.tablenodes[k], &cap, i + 1, sizeof(**xu.seg.tablenodes));
+        for (xu.seg.ntablenodes[k] = cap; old < cap; ++old)
+            xu.seg.tablenodes[k][old] = DISKPTRNULL;
     }
-    tablenodes[k][i] = block;
+    xu.seg.tablenodes[k][i] = block;
 }
 
 /* Fill mb as node i of level k; FALSE if it would hold nothing. */
@@ -325,15 +286,15 @@ static bool tablepack(typespacemapblock *mb, int k, int64_t i) {
     diskput32(mb->level, (uint32_t)k);
     diskputi64(mb->first, first);
     if (k == 0) {
-        for (j = 0; j < SEGPERLEAF && (n = first + j) < nsegs; ++j) {
+        for (j = 0; j < SEGPERLEAF && (n = first + j) < xu.seg.nsegs; ++j) {
             unsigned char *r = mb->data + SEGRECORDBYTES * j;
 
-            if (!(segs[n].flags & SEGPRESENT))
+            if (!(xu.seg.segs[n].flags & SEGPRESENT))
                 continue;
-            diskputi64(r + SEGRECFILE, segs[n].file);
-            diskputi64(r + SEGRECOFFSET, segs[n].offset);
-            diskputi64(r + SEGRECLENGTH, segs[n].length);
-            diskput32(r + SEGRECFLAGS, segs[n].flags);
+            diskputi64(r + SEGRECFILE, xu.seg.segs[n].file);
+            diskputi64(r + SEGRECOFFSET, xu.seg.segs[n].offset);
+            diskputi64(r + SEGRECLENGTH, xu.seg.segs[n].length);
+            diskput32(r + SEGRECFLAGS, xu.seg.segs[n].flags);
             any = TRUE;
         }
     }
@@ -369,8 +330,9 @@ static void tablewritenode(int fd, int k, int64_t i) {
         }
     }
     if (old != DISKPTRNULL) {
-        oldtableblocks = grow(oldtableblocks, &oldtablecap, noldtable + 1, sizeof(*oldtableblocks));
-        oldtableblocks[noldtable++] = old;
+        xu.seg.oldtableblocks = grow(xu.seg.oldtableblocks, &xu.seg.oldtablecap,
+                                     xu.seg.noldtable + 1, sizeof(*xu.seg.oldtableblocks));
+        xu.seg.oldtableblocks[xu.seg.noldtable++] = old;
     }
     tablenodeset(k, i, block);
 }
@@ -388,32 +350,34 @@ static int cmpint64(const void *a, const void *b) {
  * above the old root when a segment is past its range.
  */
 void segtablewrite(int fd, typecheckpoint *cp) {
-    int64_t i, m, n = ndirty;
-    int k, level = tablelevel;
+    int64_t i, m, n = xu.seg.ndirty;
+    int k, level = xu.seg.tablelevel;
 
-    while (tablespan(level) < nsegs)
+    while (tablespan(level) < xu.seg.nsegs)
         ++level;
     if (level >= SEGTABLEMAXLEVELS)
         gerror("segtablewrite: the segment table is too deep\n");
-    qsort(dirtyleaves, (size_t)n, sizeof(*dirtyleaves), cmpint64);
-    dirtyleaves = grow(dirtyleaves, &dirtycap, n + SEGTABLEMAXLEVELS + 1, sizeof(*dirtyleaves));
+    qsort(xu.seg.dirtyleaves, (size_t)n, sizeof(*xu.seg.dirtyleaves), cmpint64);
+    xu.seg.dirtyleaves = grow(xu.seg.dirtyleaves, &xu.seg.dirtycap, n + SEGTABLEMAXLEVELS + 1,
+                              sizeof(*xu.seg.dirtyleaves));
     for (k = 0; k <= level && n > 0; ++k) {
         for (i = 0, m = 0; i < n; ++i)
-            if (m == 0 || dirtyleaves[m - 1] != dirtyleaves[i])
-                dirtyleaves[m++] = dirtyleaves[i];
+            if (m == 0 || xu.seg.dirtyleaves[m - 1] != xu.seg.dirtyleaves[i])
+                xu.seg.dirtyleaves[m++] = xu.seg.dirtyleaves[i];
         n = m;
-        if (k > tablelevel && dirtyleaves[0] != 0) { /* a new level: its node 0 too */
-            memmove(dirtyleaves + 1, dirtyleaves, (size_t)n * sizeof(*dirtyleaves));
-            dirtyleaves[0] = 0;
+        if (k > xu.seg.tablelevel && xu.seg.dirtyleaves[0] != 0) { /* a new level: its node 0 too */
+            memmove(xu.seg.dirtyleaves + 1, xu.seg.dirtyleaves,
+                    (size_t)n * sizeof(*xu.seg.dirtyleaves));
+            xu.seg.dirtyleaves[0] = 0;
             ++n;
         }
         for (i = 0; i < n; ++i) {
-            tablewritenode(fd, k, dirtyleaves[i]);
-            dirtyleaves[i] /= SPACEMAXFANOUT; /* its father */
+            tablewritenode(fd, k, xu.seg.dirtyleaves[i]);
+            xu.seg.dirtyleaves[i] /= SPACEMAXFANOUT; /* its father */
         }
     }
-    ndirty = 0;
-    tablelevel = level;
+    xu.seg.ndirty = 0;
+    xu.seg.tablelevel = level;
     cp->tableroot = tablenodeget(level, 0);
     cp->tablelevel = (uint16_t)level;
 }
@@ -422,9 +386,9 @@ void segtablewrite(int fd, typecheckpoint *cp) {
 void segtablecheckpointed(void) {
     int64_t i;
 
-    for (i = 0; i < noldtable; ++i)
-        diskfree(oldtableblocks[i]);
-    noldtable = 0;
+    for (i = 0; i < xu.seg.noldtable; ++i)
+        diskfree(xu.seg.oldtableblocks[i]);
+    xu.seg.noldtable = 0;
 }
 
 static void tabledamaged(typediskloafptrdigit block, const char *what) {
@@ -463,17 +427,17 @@ static void tableread(int fd, int k, int64_t i, typediskloafptrdigit block) {
         if (!(flags & SEGPRESENT))
             continue;
         n = first + j;
-        if (n < SEGFIRST || n > INT64_MAX >> segshift || (flags & ~(SEGPRESENT | SEGSEALED)))
+        if (n < SEGFIRST || n > INT64_MAX >> xu.seg.segshift || (flags & ~(SEGPRESENT | SEGSEALED)))
             tabledamaged(block, "a record out of range");
-        segs = grow(segs, &segcap, n + 1, sizeof(*segs));
-        while (nsegs <= n)
-            memset(&segs[nsegs++], 0, sizeof(*segs));
-        segs[n].file = diskgeti64(r + SEGRECFILE);
-        segs[n].offset = diskgeti64(r + SEGRECOFFSET);
-        segs[n].length = diskgeti64(r + SEGRECLENGTH);
-        segs[n].flags = flags;
-        if (segs[n].file < SEGFIRST || segs[n].offset < 0 || segs[n].length < 0 ||
-            segs[n].length > segrange())
+        xu.seg.segs = grow(xu.seg.segs, &xu.seg.segcap, n + 1, sizeof(*xu.seg.segs));
+        while (xu.seg.nsegs <= n)
+            memset(&xu.seg.segs[xu.seg.nsegs++], 0, sizeof(*xu.seg.segs));
+        xu.seg.segs[n].file = diskgeti64(r + SEGRECFILE);
+        xu.seg.segs[n].offset = diskgeti64(r + SEGRECOFFSET);
+        xu.seg.segs[n].length = diskgeti64(r + SEGRECLENGTH);
+        xu.seg.segs[n].flags = flags;
+        if (xu.seg.segs[n].file < SEGFIRST || xu.seg.segs[n].offset < 0 ||
+            xu.seg.segs[n].length < 0 || xu.seg.segs[n].length > segrange())
             tabledamaged(block, "a record out of range");
     }
 }
@@ -484,9 +448,9 @@ void checksegtable(int fd) {
     int64_t i;
     typespacemapblock mb, want;
 
-    for (k = 0; k <= tablelevel; ++k) {
-        for (i = 0; i < ntablenodes[k]; ++i) {
-            typediskloafptrdigit block = tablenodes[k][i];
+    for (k = 0; k <= xu.seg.tablelevel; ++k) {
+        for (i = 0; i < xu.seg.ntablenodes[k]; ++i) {
+            typediskloafptrdigit block = xu.seg.tablenodes[k][i];
 
             if (block == DISKPTRNULL)
                 continue;
@@ -508,10 +472,10 @@ void checksegtable(int fd) {
 void segnewstore(void) {
     closefds();
     tableclear();
-    segshift = testsegmentshift;
-    dirnew = filesnew = FALSE;
-    activeseg = SEGFIRST;
-    committed = written = 0;
+    xu.seg.segshift = testsegmentshift;
+    xu.seg.dirnew = xu.seg.filesnew = FALSE;
+    xu.seg.activeseg = SEGFIRST;
+    xu.seg.committed = xu.seg.written = 0;
 }
 
 /* Remove the segment files the table does not name: made by a request that
@@ -526,9 +490,9 @@ void segstagingpath(uint32_t connection, char *buf, size_t size) {
 static void makesegdir(void) {
     errno = 0;
     if (mkdir(SEGDIR, 0777) == 0)
-        dirnew = TRUE;
+        xu.seg.dirnew = TRUE;
     else if (errno != EEXIST)
-        segfail("cannot make the directory", activeseg);
+        segfail("cannot make the directory", xu.seg.activeseg);
 }
 
 /* Open a new staging file for an upload (segstagingpath()): its descriptor,
@@ -566,9 +530,10 @@ static void removeorphans(void) {
         file = strtoull(e->d_name, &end, 16);
         if (*end || errno)
             continue;
-        named = (unsigned long long)activeseg == file;
-        for (n = SEGFIRST; n < nsegs && !named; ++n)
-            named = (segs[n].flags & SEGPRESENT) && (unsigned long long)segs[n].file == file;
+        named = (unsigned long long)xu.seg.activeseg == file;
+        for (n = SEGFIRST; n < xu.seg.nsegs && !named; ++n)
+            named = (xu.seg.segs[n].flags & SEGPRESENT) &&
+                    (unsigned long long)xu.seg.segs[n].file == file;
         if (named)
             continue;
         snprintf(path, sizeof(path), "%s/%s", SEGDIR, e->d_name);
@@ -595,23 +560,23 @@ void segopen(int fd, const typecheckpoint *cp) {
 
     closefds();
     tableclear();
-    dirnew = filesnew = FALSE;
+    xu.seg.dirnew = xu.seg.filesnew = FALSE;
     if (cp->segshift < 4 || cp->segshift > 40 || cp->tablelevel >= SEGTABLEMAXLEVELS ||
         cp->activesegment < SEGFIRST || cp->activelength < 0 ||
         cp->activelength > ((int64_t)1 << cp->segshift))
         gerror("enf.enf: bad checkpoint slot (segments)\n");
-    segshift = cp->segshift;
-    tablelevel = cp->tablelevel;
+    xu.seg.segshift = cp->segshift;
+    xu.seg.tablelevel = cp->tablelevel;
     if (cp->tableroot != DISKPTRNULL) {
         if (cp->tableroot < FIRSTDATABLOCK || cp->tableroot >= cp->highwater)
             gerror("enf.enf: bad checkpoint slot (segment table)\n");
-        tableread(fd, tablelevel, 0, (typediskloafptrdigit)cp->tableroot); /* < highwater */
+        tableread(fd, xu.seg.tablelevel, 0, (typediskloafptrdigit)cp->tableroot); /* < highwater */
     }
-    activeseg = cp->activesegment;
-    if (activeseg < nsegs && (segs[activeseg].flags & SEGPRESENT))
+    xu.seg.activeseg = cp->activesegment;
+    if (xu.seg.activeseg < xu.seg.nsegs && (xu.seg.segs[xu.seg.activeseg].flags & SEGPRESENT))
         gerror("enf.enf: the active segment is in the segment table, sealed\n");
-    committed = written = cp->activelength;
-    for (n = SEGFIRST; n < nsegs || n == activeseg; ++n) {
+    xu.seg.committed = xu.seg.written = cp->activelength;
+    for (n = SEGFIRST; n < xu.seg.nsegs || n == xu.seg.activeseg; ++n) {
         if (!segexists(n))
             continue;
         if ((f = segfd(segfile(n), FALSE)) < 0) {
@@ -623,8 +588,8 @@ void segopen(int fd, const typecheckpoint *cp) {
             segfail("cannot stat", segfile(n));
         if (st.st_size < segoffset(n) + seglength(n))
             segfail("shorter than the checkpoint says", segfile(n));
-        if (n == activeseg && st.st_size > committed &&
-            ftruncate(f, (off_t)committed) != 0) /* the appends that did not commit */
+        if (n == xu.seg.activeseg && st.st_size > xu.seg.committed &&
+            ftruncate(f, (off_t)xu.seg.committed) != 0) /* the appends that did not commit */
             segfail("cannot cut the bytes past its committed length", segfile(n));
     }
     removeorphans();
@@ -636,7 +601,7 @@ void segclose(void) {
 
 /* The bytes the active segment can still take (at most XU_INT_MAX). */
 INT segroom(void) {
-    int64_t room = segrange() - written;
+    int64_t room = segrange() - xu.seg.written;
 
     return room > XU_INT_MAX ? XU_INT_MAX : (INT)room; /* fits: just checked */
 }
@@ -646,7 +611,7 @@ INT segroom(void) {
 bool segcanappend(INT n) {
     int64_t more = n <= segroom() ? 0 : (n - segroom() + segrange() - 1) / segrange();
 
-    return activeseg <= (INT64_MAX >> segshift) - more;
+    return xu.seg.activeseg <= (INT64_MAX >> xu.seg.segshift) - more;
 }
 
 /*
@@ -662,25 +627,25 @@ typestreamaddr segappend(const char *bytes, INT n, INT *len) {
     if (n <= 0)
         gerror("segappend: nothing to append\n");
     if (segroom() == 0) { /* seal it; the next one is active */
-        if (activeseg >= INT64_MAX >> segshift)
+        if (xu.seg.activeseg >= INT64_MAX >> xu.seg.segshift)
             gerror("segappend: no segment numbers left\n");
-        sealsegment(activeseg + 1);
+        sealsegment(xu.seg.activeseg + 1);
     }
     *len = min(n, segroom());
-    i = segslot(activeseg, TRUE); /* the active segment's file: its number */
-    segfds[i].dirty = TRUE;
+    i = segslot(xu.seg.activeseg, TRUE); /* the active segment's file: its number */
+    xu.seg.segfds[i].dirty = TRUE;
     segwritehook();
-    if (!writefully(segfds[i].fd, (off_t)written, bytes, (size_t)*len))
-        segfail("cannot write", activeseg);
-    a = activeseg * segrange() + written;
-    written += *len;
+    if (!writefully(xu.seg.segfds[i].fd, (off_t)xu.seg.written, bytes, (size_t)*len))
+        segfail("cannot write", xu.seg.activeseg);
+    a = xu.seg.activeseg * segrange() + xu.seg.written;
+    xu.seg.written += *len;
     return a;
 }
 
 /* The n bytes at stream address a lie in one segment's bytes (an extent
    read from enf.enf must name only such bytes). */
 bool segextentvalid(typestreamaddr a, INT n) {
-    int64_t s = a >> segshift;
+    int64_t s = a >> xu.seg.segshift;
 
     return a >= 0 && n >= 0 && segexists(s) && (a & (segrange() - 1)) <= seglength(s) - n;
 }
@@ -696,17 +661,17 @@ bool segcontinues(typestreamaddr end, typestreamaddr start) {
 int64_t segsealedcount(void) {
     int64_t n, count = 0;
 
-    for (n = SEGFIRST; n < nsegs; ++n)
-        count += (segs[n].flags & SEGSEALED) != 0;
+    for (n = SEGFIRST; n < xu.seg.nsegs; ++n)
+        count += (xu.seg.segs[n].flags & SEGSEALED) != 0;
     return count;
 }
 int segtablelevel(void) {
-    return tablelevel;
+    return xu.seg.tablelevel;
 }
 
 /* Read the n bytes at stream address a into buf. */
 void segread(typestreamaddr a, char *buf, INT n) {
-    int64_t s = a >> segshift;
+    int64_t s = a >> xu.seg.segshift;
     int f;
 
     if (!segextentvalid(a, n))
@@ -746,9 +711,9 @@ void segsync(void) {
 
     for (i = 0; i < SEGFDS; ++i)
         syncfd(i); /* (a file evicted from the cache was synced then) */
-    if (filesnew)
+    if (xu.seg.filesnew)
         syncdir(SEGDIR);
-    if (dirnew)
+    if (xu.seg.dirnew)
         syncdir(".");
 }
 
@@ -756,12 +721,12 @@ void segsync(void) {
    root and level are segtablewrite()'s); from now on the appends are
    committed (once the slot is durable). */
 void segcheckpoint(typecheckpoint *cp) {
-    assert(!imp.pending); /* committed or abandoned in its request */
-    cp->segshift = (uint16_t)segshift;
-    cp->activesegment = activeseg;
-    cp->activelength = written;
-    committed = written;
-    dirnew = filesnew = FALSE;
+    assert(!xu.seg.imp.pending); /* committed or abandoned in its request */
+    cp->segshift = (uint16_t)xu.seg.segshift;
+    cp->activesegment = xu.seg.activeseg;
+    cp->activelength = xu.seg.written;
+    xu.seg.committed = xu.seg.written;
+    xu.seg.dirnew = xu.seg.filesnew = FALSE;
 }
 
 /* ------------------------------------------------------------ imports */
@@ -849,14 +814,14 @@ static void dropimportfile(void) {
     int i;
 
     for (i = 0; i < SEGFDS; ++i) {
-        if (segfds[i].fd >= 0 && segfds[i].file == imp.first) {
-            segfds[i].dirty = FALSE;
+        if (xu.seg.segfds[i].fd >= 0 && xu.seg.segfds[i].file == xu.seg.imp.first) {
+            xu.seg.segfds[i].dirty = FALSE;
             closefd(i);
         }
     }
-    segpath(imp.first, path, sizeof(path));
+    segpath(xu.seg.imp.first, path, sizeof(path));
     if (unlink(path) != 0 && errno != ENOENT)
-        segfail("cannot remove an abandoned import", imp.first);
+        segfail("cannot remove an abandoned import", xu.seg.imp.first);
 }
 
 /*
@@ -881,29 +846,29 @@ segimportstatus segimport(int srcfd, const char *staged, int64_t *length, int *e
     struct stat st;
     int i, fd;
 
-    assert(!imp.pending && n > 0);
+    assert(!xu.seg.imp.pending && n > 0);
     *err = 0;
-    if (n < importappendmax && n <= segrange() - written) {
-        i = segslot(activeseg, TRUE);
-        segfds[i].dirty = TRUE;
+    if (n < importappendmax && n <= segrange() - xu.seg.written) {
+        i = segslot(xu.seg.activeseg, TRUE);
+        xu.seg.segfds[i].dirty = TRUE;
         segwritehook(); /* as an append */
-        if ((got = copybytes(srcfd, segfds[i].fd, written, n, &readfail)) <= 0) {
+        if ((got = copybytes(srcfd, xu.seg.segfds[i].fd, xu.seg.written, n, &readfail)) <= 0) {
             *err = errno;
-            if (ftruncate(segfds[i].fd, (off_t)written) != 0)
-                segfail("cannot cut an abandoned import off", activeseg);
+            if (ftruncate(xu.seg.segfds[i].fd, (off_t)xu.seg.written) != 0)
+                segfail("cannot cut an abandoned import off", xu.seg.activeseg);
             return got == 0 ? SEGIMPORTEMPTY : readfail ? SEGIMPORTREAD : SEGIMPORTWRITE;
         }
-        imp.own = FALSE;
+        xu.seg.imp.own = FALSE;
     }
     else {
         k = (n - 1) / segrange() + 1;
-        if (activeseg > (INT64_MAX >> segshift) - k - 1)
+        if (xu.seg.activeseg > (INT64_MAX >> xu.seg.segshift) - k - 1)
             return SEGIMPORTNONUMBERS;
-        imp.first = activeseg + 1;
-        segpath(imp.first, path, sizeof(path));
+        xu.seg.imp.first = xu.seg.activeseg + 1;
+        segpath(xu.seg.imp.first, path, sizeof(path));
         makesegdir();
         if (unlink(path) != 0 && errno != ENOENT) /* (an orphan: no checkpoint names it) */
-            segfail("cannot remove", imp.first);
+            segfail("cannot remove", xu.seg.imp.first);
         segwritehook(); /* the clone, copy or rename */
         if (staged) {   /* an upload's staging file becomes the segment file */
             if (rename(staged, path) != 0) {
@@ -923,17 +888,17 @@ segimportstatus segimport(int srcfd, const char *staged, int64_t *length, int *e
             if (close(fd) != 0)
                 perror("close segment");
         }
-        filesnew = TRUE;
-        i = segslot(imp.first, FALSE);
+        xu.seg.filesnew = TRUE;
+        i = segslot(xu.seg.imp.first, FALSE);
         if (i < 0)
-            segfail("missing, just made", imp.first);
-        segfds[i].dirty = TRUE;
+            segfail("missing, just made", xu.seg.imp.first);
+        xu.seg.segfds[i].dirty = TRUE;
         if (copy)
-            got = copybytes(srcfd, segfds[i].fd, 0, n, &readfail);
-        else if (fstat(segfds[i].fd, &st) != 0)
-            segfail("cannot stat", imp.first);
-        else if ((size = (int64_t)st.st_size) > n && ftruncate(segfds[i].fd, (off_t)n) != 0)
-            segfail("cannot cut a clone to the file's length", imp.first);
+            got = copybytes(srcfd, xu.seg.segfds[i].fd, 0, n, &readfail);
+        else if (fstat(xu.seg.segfds[i].fd, &st) != 0)
+            segfail("cannot stat", xu.seg.imp.first);
+        else if ((size = (int64_t)st.st_size) > n && ftruncate(xu.seg.segfds[i].fd, (off_t)n) != 0)
+            segfail("cannot cut a clone to the file's length", xu.seg.imp.first);
         else
             got = min(size, n);
         if (got <= 0) {
@@ -941,10 +906,10 @@ segimportstatus segimport(int srcfd, const char *staged, int64_t *length, int *e
             dropimportfile();
             return got == 0 ? SEGIMPORTEMPTY : readfail ? SEGIMPORTREAD : SEGIMPORTWRITE;
         }
-        imp.own = TRUE;
+        xu.seg.imp.own = TRUE;
     }
-    imp.length = got;
-    imp.pending = TRUE;
+    xu.seg.imp.length = got;
+    xu.seg.imp.pending = TRUE;
     *length = got;
     return SEGIMPORTED;
 }
@@ -958,27 +923,27 @@ typestreamaddr segimportcommit(void) {
     typestreamaddr a;
     int64_t k, i, s;
 
-    assert(imp.pending);
-    imp.pending = FALSE;
-    if (!imp.own) {
-        a = activeseg * segrange() + written;
-        written += imp.length;
+    assert(xu.seg.imp.pending);
+    xu.seg.imp.pending = FALSE;
+    if (!xu.seg.imp.own) {
+        a = xu.seg.activeseg * segrange() + xu.seg.written;
+        xu.seg.written += xu.seg.imp.length;
         return a;
     }
-    k = (imp.length - 1) / segrange() + 1;
-    sealsegment(imp.first + k);
-    segs = grow(segs, &segcap, imp.first + k, sizeof(*segs));
-    while (nsegs < imp.first + k)
-        memset(&segs[nsegs++], 0, sizeof(*segs));
+    k = (xu.seg.imp.length - 1) / segrange() + 1;
+    sealsegment(xu.seg.imp.first + k);
+    xu.seg.segs = grow(xu.seg.segs, &xu.seg.segcap, xu.seg.imp.first + k, sizeof(*xu.seg.segs));
+    while (xu.seg.nsegs < xu.seg.imp.first + k)
+        memset(&xu.seg.segs[xu.seg.nsegs++], 0, sizeof(*xu.seg.segs));
     for (i = 0; i < k; ++i) {
-        s = imp.first + i;
-        segs[s].file = imp.first;
-        segs[s].offset = i * segrange();
-        segs[s].length = min(segrange(), imp.length - i * segrange());
-        segs[s].flags = SEGPRESENT | SEGSEALED;
+        s = xu.seg.imp.first + i;
+        xu.seg.segs[s].file = xu.seg.imp.first;
+        xu.seg.segs[s].offset = i * segrange();
+        xu.seg.segs[s].length = min(segrange(), xu.seg.imp.length - i * segrange());
+        xu.seg.segs[s].flags = SEGPRESENT | SEGSEALED;
         marksegdirty(s);
     }
-    return imp.first * segrange();
+    return xu.seg.imp.first * segrange();
 }
 
 /* The request failed after segimport(): its bytes are cut off the active
@@ -986,16 +951,16 @@ typestreamaddr segimportcommit(void) {
 void segimportabandon(void) {
     int i;
 
-    if (!imp.pending)
+    if (!xu.seg.imp.pending)
         return;
-    imp.pending = FALSE;
-    if (imp.own) {
+    xu.seg.imp.pending = FALSE;
+    if (xu.seg.imp.own) {
         dropimportfile();
         return;
     }
-    i = segslot(activeseg, TRUE);
-    if (ftruncate(segfds[i].fd, (off_t)written) != 0)
-        segfail("cannot cut an abandoned import off", activeseg);
+    i = segslot(xu.seg.activeseg, TRUE);
+    if (ftruncate(xu.seg.segfds[i].fd, (off_t)xu.seg.written) != 0)
+        segfail("cannot cut an abandoned import off", xu.seg.activeseg);
 }
 
 /* The bytes from stream address a to the end of its segment's range (at

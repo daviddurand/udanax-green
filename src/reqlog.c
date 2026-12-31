@@ -40,6 +40,7 @@
 #include "settings.h"
 #include "alloc.h"
 #include "stats.h"
+#include "engine.h"
 
 #define LOGFILE "enf.log"
 #define LOGMAGIC 0x474c5558u /* "XULG" */
@@ -49,22 +50,7 @@
 #define RECFIXED 18  /* length, sequence, connection, flags, hasbase */
 #define RECTRAILER 8 /* the checksum */
 
-bool reqlogreplaying;
 INT logwritelimit = -1;
-
-static int logfd = -1;
-static uint64_t lastseq;      /* the last record written or replayed (or the slot's) */
-static uint64_t checkpointed; /* the last one the last checkpoint includes */
-static off_t logend;          /* where the next record goes */
-static int64_t lastlogged;    /* when the last record was appended (nowms()) */
-static bool forcecheckpoint;  /* the running request is checkpointed, not logged */
-static bool defersync;        /* group commit: reqlogsync() syncs the appends */
-static bool unsynced;         /* records appended since the last sync or checkpoint */
-static int flags;             /* the running request's record flags */
-static int replayflags;       /* the flags of the record being replayed */
-/* What the running request runs with (reqlogbegin()). */
-static tumbler beginaccount, beginbase;
-static bool beginhasbase;
 
 static uint64_t fnv64(const unsigned char *p, size_t n) {
     uint64_t h = 0xcbf29ce484222325u;
@@ -94,59 +80,59 @@ static _Noreturn void logfail(const char *what) {
 /* ------------------------------------------------------------ slot */
 
 void reqlogsetlast(uint64_t seq) {
-    lastseq = checkpointed = seq;
+    xu.log.lastseq = xu.log.checkpointed = seq;
 }
 
 uint64_t reqloglast(void) {
-    return (lastseq);
+    return (xu.log.lastseq);
 }
 
 /* A checkpoint is durable (writecheckpoint()): it includes every record,
    so the log is cut back to its header -- not while replaying, whose
    records are still to be read (reqlogopen() cuts it at the end). */
 void reqlogcheckpointed(void) {
-    checkpointed = lastseq;
-    if (logfd < 0 || reqlogreplaying || logend == LOGHEADERBYTES)
+    xu.log.checkpointed = xu.log.lastseq;
+    if (xu.log.logfd < 0 || xu.log.reqlogreplaying || xu.log.logend == LOGHEADERBYTES)
         return;
-    if (ftruncate(logfd, LOGHEADERBYTES) != 0)
+    if (ftruncate(xu.log.logfd, LOGHEADERBYTES) != 0)
         logfail("cannot cut it after a checkpoint");
-    logend = LOGHEADERBYTES;
-    unsynced = FALSE; /* the checkpoint includes them */
+    xu.log.logend = LOGHEADERBYTES;
+    xu.log.unsynced = FALSE; /* the checkpoint includes them */
 }
 
 /* Group commit (the daemon): reqlogcommit() appends without syncing, and
    the caller syncs once for a round of requests (reqlogsync()) before it
    sends their replies. */
 void reqlogdefersync(void) {
-    defersync = TRUE;
+    xu.log.defersync = TRUE;
 }
 
 /* Make the records appended since the last sync durable (group commit):
    then the replies of the requests they record may be sent. */
 void reqlogsync(void) {
-    if (!unsynced)
+    if (!xu.log.unsynced)
         return;
     loghook();
-    syncfile(logfd);
+    syncfile(xu.log.logfd);
     loghook();
-    unsynced = FALSE;
+    xu.log.unsynced = FALSE;
     ++xustats.logsyncs;
 }
 
 /* Closing the store (closediskfile()): what is logged stays for the next
    opening to replay. */
 void reqlogclose(void) {
-    if (logfd >= 0 && close(logfd) != 0)
+    if (xu.log.logfd >= 0 && close(xu.log.logfd) != 0)
         logfail("cannot close it");
-    logfd = -1;
+    xu.log.logfd = -1;
 }
 
 bool reqlogpending(void) {
-    return (lastseq != checkpointed);
+    return (xu.log.lastseq != xu.log.checkpointed);
 }
 
 uint64_t reqlogpendingcount(void) {
-    return (lastseq - checkpointed);
+    return (xu.log.lastseq - xu.log.checkpointed);
 }
 
 /* Milliseconds on a clock that only goes forward (not the time of day,
@@ -161,29 +147,29 @@ static int64_t nowms(void) {
 
 /* For the tests: as if the last record had been appended seconds earlier. */
 void reqlogpretendidle(long seconds) {
-    lastlogged -= (int64_t)seconds * 1000;
+    xu.log.lastlogged -= (int64_t)seconds * 1000;
 }
 
 /* ------------------------------------------------------------ requests */
 
 void reqlogbegin(typetask *taskptr) {
-    beginaccount = taskptr->account;
-    beginbase = taskptr->base;
-    beginhasbase = taskptr->hasbase;
-    flags = 0;
-    forcecheckpoint = FALSE;
+    xu.log.beginaccount = taskptr->account;
+    xu.log.beginbase = taskptr->base;
+    xu.log.beginhasbase = taskptr->hasbase;
+    xu.log.flags = 0;
+    xu.log.forcecheckpoint = FALSE;
 }
 
 void reqlogflag(int flag) {
-    flags |= flag;
+    xu.log.flags |= flag;
 }
 
 int reqlogreplayflags(void) {
-    return (replayflags);
+    return (xu.log.replayflags);
 }
 
 void reqlogforcecheckpoint(void) {
-    forcecheckpoint = TRUE;
+    xu.log.forcecheckpoint = TRUE;
 }
 
 void reqlogcheckpointnow(void) {
@@ -197,13 +183,13 @@ static size_t putrecord(unsigned char *buf, typetask *taskptr) {
     unsigned char *p = buf + RECFIXED;
     size_t n;
 
-    diskput64(buf + 4, lastseq + 1);
+    diskput64(buf + 4, xu.log.lastseq + 1);
     diskput32(buf + 12, taskptr->connection);
-    buf[16] = (unsigned char)flags;
-    buf[17] = beginhasbase ? 1 : 0;
-    p += tumblerfixedtoptr(&beginaccount, (humber)p);
-    if (beginhasbase)
-        p += tumblerfixedtoptr(&beginbase, (humber)p);
+    buf[16] = (unsigned char)xu.log.flags;
+    buf[17] = xu.log.beginhasbase ? 1 : 0;
+    p += tumblerfixedtoptr(&xu.log.beginaccount, (humber)p);
+    if (xu.log.beginhasbase)
+        p += tumblerfixedtoptr(&xu.log.beginbase, (humber)p);
     diskput32(p, (uint32_t)taskptr->reqlen); /* <= MAXREQUESTSIZE */
     p += 4;
     memcpy(p, taskptr->reqbuf, (size_t)taskptr->reqlen);
@@ -224,48 +210,46 @@ static size_t putrecord(unsigned char *buf, typetask *taskptr) {
  * prompts, not FEBE requests), no log open (backend -i).
  */
 void reqlogcommit(typetask *taskptr) {
-    static unsigned char *buf;
-    static size_t bufsize;
     size_t need, n;
 
-    assert(!reqlogreplaying);
+    assert(!xu.log.reqlogreplaying);
     /* The record's length (putrecord()). */
-    need = RECFIXED + tumblerpackedsize(&beginaccount) +
-           (beginhasbase ? tumblerpackedsize(&beginbase) : 0) + 4 + (size_t)taskptr->reqlen +
-           RECTRAILER;
-    if (logfd < 0 || forcecheckpoint || taskptr->interactive || !taskptr->framed ||
+    need = RECFIXED + tumblerpackedsize(&xu.log.beginaccount) +
+           (xu.log.beginhasbase ? tumblerpackedsize(&xu.log.beginbase) : 0) + 4 +
+           (size_t)taskptr->reqlen + RECTRAILER;
+    if (xu.log.logfd < 0 || xu.log.forcecheckpoint || taskptr->interactive || !taskptr->framed ||
         taskptr->reqlen > logrecordmax ||
-        (long long)(lastseq - checkpointed) + 1 >= logcheckpointrequests ||
-        (long long)(logend + (off_t)need) > logcheckpointbytes) {
+        (long long)(xu.log.lastseq - xu.log.checkpointed) + 1 >= logcheckpointrequests ||
+        (long long)(xu.log.logend + (off_t)need) > logcheckpointbytes) {
         reqlogcheckpointnow();
         return;
     }
-    if (need > bufsize) {
-        unsigned char *b = realloc(buf, need);
+    if (need > xu.log.commitbufsize) {
+        unsigned char *b = realloc(xu.log.commitbuf, need);
 
         if (!b)
             gerror("no memory for a request log record\n");
-        buf = b;
-        bufsize = need;
+        xu.log.commitbuf = b;
+        xu.log.commitbufsize = need;
     }
-    assert(buf); /* need > 0, so it was allocated above if not before */
-    n = putrecord(buf, taskptr);
+    assert(xu.log.commitbuf); /* need > 0, so it was allocated above if not before */
+    n = putrecord(xu.log.commitbuf, taskptr);
     assert(n == need);
     loghook();
     if (logwritelimit == 0) { /* the next step crashes: tear the record */
-        (void)writefully(logfd, logend, buf, n / 2);
+        (void)writefully(xu.log.logfd, xu.log.logend, xu.log.commitbuf, n / 2);
         loghook();
     }
-    if (!writefully(logfd, logend, buf, n))
+    if (!writefully(xu.log.logfd, xu.log.logend, xu.log.commitbuf, n))
         logfail("cannot append a record");
     loghook();
-    logend += (off_t)n;
-    unsynced = TRUE;
-    if (!defersync)
+    xu.log.logend += (off_t)n;
+    xu.log.unsynced = TRUE;
+    if (!xu.log.defersync)
         reqlogsync(); /* (a front end with one client: one request a round) */
-    ++lastseq;
+    ++xu.log.lastseq;
     ++xustats.logged;
-    lastlogged = nowms();
+    xu.log.lastlogged = nowms();
 }
 
 void reqlogmemory(void) {
@@ -288,7 +272,7 @@ long reqlogidlems(void) {
        engine-log.txt's log-trigger-idle (4 s idle against 5) failed now
        and then on a loaded machine.  It is measured in milliseconds on
        the monotonic clock. */
-    idle = nowms() - lastlogged;
+    idle = nowms() - xu.log.lastlogged;
     if (idle >= (int64_t)logcheckpointidle * 1000)
         return (0);
     return ((long)((int64_t)logcheckpointidle * 1000 - idle)); /* < 86400000: fits */
@@ -308,9 +292,9 @@ static void putheader(void) {
     diskput32(h + 4, LOGFORMAT);
     diskput32(h + 8, ENFFORMAT);
     diskput32(h + 12, LOGPROTOCOL);
-    if (ftruncate(logfd, 0) != 0 || !writefully(logfd, 0, h, sizeof(h)))
+    if (ftruncate(xu.log.logfd, 0) != 0 || !writefully(xu.log.logfd, 0, h, sizeof(h)))
         logfail("cannot write its header");
-    logend = LOGHEADERBYTES;
+    xu.log.logend = LOGHEADERBYTES;
 }
 
 /* Read the record at off into *bufp (grown as needed); its length, or 0
@@ -319,7 +303,7 @@ static size_t readrecord(off_t off, off_t size, unsigned char **bufp, size_t *bu
     unsigned char len[4];
     size_t n;
 
-    if (size - off < RECFIXED + RECTRAILER || !readfully(logfd, off, len, 4))
+    if (size - off < RECFIXED + RECTRAILER || !readfully(xu.log.logfd, off, len, 4))
         return (0);
     n = diskget32(len);
     if (n < RECFIXED + 4 + RECTRAILER || (off_t)n > size - off)
@@ -332,7 +316,7 @@ static size_t readrecord(off_t off, off_t size, unsigned char **bufp, size_t *bu
         *bufp = b;
         *bufsize = n;
     }
-    if (!readfully(logfd, off, *bufp, n) ||
+    if (!readfully(xu.log.logfd, off, *bufp, n) ||
         diskget64(*bufp + n - RECTRAILER) != fnv64(*bufp, n - RECTRAILER))
         return (0);
     return (n);
@@ -373,7 +357,7 @@ static void replay(typetask *taskptr, unsigned char *buf, size_t n, uint64_t seq
         gerror("enf.log: a record that is not a request\n");
     }
     taskptr->reqpos = i + 1;
-    replayflags = buf[16];
+    xu.log.replayflags = buf[16];
     xu_clearfailure();
     code = xu_runrequest(requestfns[request], taskptr);
     if (code == XU_OK)
@@ -384,7 +368,7 @@ static void replay(typetask *taskptr, unsigned char *buf, size_t n, uint64_t seq
                 xu_failmessage());
         gerror("enf.log: a request that does not replay\n");
     }
-    lastseq = seq;
+    xu.log.lastseq = seq;
     tfree(taskptr);
     reaptobudget();
     reqlogmemory(); /* as dorequest() does: the same checkpoints for memory */
@@ -409,11 +393,11 @@ void reqlogopen(void) {
     typetask task;
     FILE *sink;
 
-    if ((logfd = open(LOGFILE, O_RDWR | O_CREAT, 0666)) < 0)
+    if ((xu.log.logfd = open(LOGFILE, O_RDWR | O_CREAT, 0666)) < 0)
         logfail("cannot open it");
-    if ((size = lseek(logfd, 0, SEEK_END)) < 0)
+    if ((size = lseek(xu.log.logfd, 0, SEEK_END)) < 0)
         logfail("cannot find its end");
-    if (size < LOGHEADERBYTES || !readfully(logfd, 0, h, sizeof(h))) {
+    if (size < LOGHEADERBYTES || !readfully(xu.log.logfd, 0, h, sizeof(h))) {
         putheader(); /* new, or made by a process that ended before writing its header */
         return;
     }
@@ -427,11 +411,11 @@ void reqlogopen(void) {
     task.outp = sink;
     for (off = LOGHEADERBYTES; (n = readrecord(off, size, &buf, &bufsize)) != 0; off += (off_t)n) {
         seq = diskget64(buf + 4);
-        if (seq <= lastseq)
+        if (seq <= xu.log.lastseq)
             continue; /* the last checkpoint includes it */
-        if (seq != lastseq + 1) {
+        if (seq != xu.log.lastseq + 1) {
             fprintf(stderr, "enf.log: request %llu follows %llu\n", (unsigned long long)seq,
-                    (unsigned long long)lastseq);
+                    (unsigned long long)xu.log.lastseq);
             gerror("enf.log: requests missing\n");
         }
         if (!samekind) {
@@ -448,17 +432,17 @@ void reqlogopen(void) {
                             "xumain cannot replay them: run backend on this store first\n");
             gerror("enf.log needs a replay\n");
         }
-        if (!reqlogreplaying)
+        if (!xu.log.reqlogreplaying)
             fprintf(stderr, "enf.log: replaying from request %llu\n", (unsigned long long)seq);
-        reqlogreplaying = TRUE;
+        xu.log.reqlogreplaying = TRUE;
         replay(&task, buf, n, seq);
         ++replayed;
     }
     /* A torn record ends the log: it and anything after it were never
        acknowledged (no reply before their sync). */
-    if (reqlogreplaying)
+    if (xu.log.reqlogreplaying)
         fprintf(stderr, "enf.log: %llu requests replayed\n", (unsigned long long)replayed);
-    reqlogreplaying = FALSE;
+    xu.log.reqlogreplaying = FALSE;
     free(buf);
     fclose(sink);
     tfree(&task);

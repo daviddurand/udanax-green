@@ -12,12 +12,13 @@
 
 #include "xanadu.h"
 #include "enf.h"
+#include "engine.h"
 
 bool appendpm(typetask *taskptr, typeisa *docisaptr, typetextset textset) {
     typeorgl orglptr;
     tumbler vsa;
 
-    if (!findorgl(taskptr, granf, docisaptr, &orglptr, WRITEBERT))
+    if (!findorgl(taskptr, xu.enf.granf, docisaptr, &orglptr, WRITEBERT))
         return (FALSE);
     findvsatoappend((typecorecrum *)orglptr, &vsa);
     return (doinsert(taskptr, docisaptr, &vsa, textset));

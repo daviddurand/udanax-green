@@ -38,45 +38,32 @@
 #include "settings.h"
 #include "stats.h"
 #include "reqlog.h"
+#include "engine.h"
 
-typeapexrecord granfroot = {.enftype = GRAN, .sonorigin = {DISKPTRNULL}};
-typeapexrecord spanfroot = {.enftype = SPAN, .sonorigin = {DISKPTRNULL}};
-uint64_t checkpointsequence = 0;
-
-bool maximumsetupsizehasbeenhit = FALSE;
 INT maximumsetupsize = 0;
 
-/* Blocks in use: a bit per block below highwater. */
-static unsigned char *inuse;
-static INT inusesize; /* bytes of inuse */
-static typediskloafptrdigit highwater = FIRSTDATABLOCK;
-static typediskloafptrdigit lowestfree = FIRSTDATABLOCK; /* no free block below this */
-
-/* The slot readcheckpoint() chose, for readallocinfo(). */
-static typecheckpoint slotread;
-
 static bool isinuse(INT n) {
-    return n >= FIRSTDATABLOCK && n < highwater && (inuse[n / 8] >> (n % 8)) & 1;
+    return n >= FIRSTDATABLOCK && n < xu.alloc.highwater && (xu.alloc.inuse[n / 8] >> (n % 8)) & 1;
 }
 
 static void setinuse(INT n, bool used) {
     assert(n >= 0);
-    if (!inuse || n / 8 >= inusesize) { /* no array yet: inusesize is 0 */
-        INT size = inusesize ? inusesize : 256;
+    if (!xu.alloc.inuse || n / 8 >= xu.alloc.inusesize) { /* no array yet: inusesize is 0 */
+        INT size = xu.alloc.inusesize ? xu.alloc.inusesize : 256;
         unsigned char *p;
 
         while (n / 8 >= size)
             size *= 2;
-        if (!(p = realloc(inuse, (size_t)size)))
+        if (!(p = realloc(xu.alloc.inuse, (size_t)size)))
             gerror("diskalloc: out of memory\n");
-        memset(p + inusesize, 0, (size_t)(size - inusesize));
-        inuse = p;
-        inusesize = size;
+        memset(p + xu.alloc.inusesize, 0, (size_t)(size - xu.alloc.inusesize));
+        xu.alloc.inuse = p;
+        xu.alloc.inusesize = size;
     }
     if (used)
-        inuse[n / 8] |= (unsigned char)(1u << (n % 8));
+        xu.alloc.inuse[n / 8] |= (unsigned char)(1u << (n % 8));
     else
-        inuse[n / 8] &= (unsigned char)~(1u << (n % 8));
+        xu.alloc.inuse[n / 8] &= (unsigned char)~(1u << (n % 8));
 }
 
 /*
@@ -90,9 +77,8 @@ static void setinuse(INT n, bool used) {
  * unless one request and its checkpoint allocate more blocks than the file
  * has plus 2^31 (4 TiB at 2 KB): packnode() refuses a node that does not
  * fit its block, and CHECK_DISK compares the estimates with what was
- * packed (checksonsbytes()).
+ * packed (checksonsbytes()).  It is xu.alloc.sonptrbytesnow.
  */
-static INT sonptrbytesnow = 5;
 
 /* The largest block number counted for a file whose high-water mark is
    high: twice it, plus 2^31; at least 2^32 - 1 (a five-byte humber). */
@@ -103,29 +89,30 @@ uint64_t sonptrbound(typediskloafptrdigit high) {
 }
 
 INT sonptrbytes(void) {
-    return sonptrbytesnow;
+    return xu.alloc.sonptrbytesnow;
 }
 
 static void setsonptrbytes(void) {
-    sonptrbytesnow = (INT)humber64length(sonptrbound(highwater)); /* 5 .. MAXPACKEDHUMBER */
+    xu.alloc.sonptrbytesnow =
+        (INT)humber64length(sonptrbound(xu.alloc.highwater)); /* 5 .. MAXPACKEDHUMBER */
 }
 
 /* Forget which blocks are in use; the file has blocks below highwater. */
 static void resetinuse(typediskloafptrdigit newhighwater) {
-    free(inuse);
-    inuse = NULL;
-    inusesize = 0;
-    highwater = newhighwater;
-    lowestfree = FIRSTDATABLOCK;
-    if (highwater > FIRSTDATABLOCK)
-        setinuse(highwater - 1, FALSE); /* size the bit array */
+    free(xu.alloc.inuse);
+    xu.alloc.inuse = NULL;
+    xu.alloc.inusesize = 0;
+    xu.alloc.highwater = newhighwater;
+    xu.alloc.lowestfree = FIRSTDATABLOCK;
+    if (xu.alloc.highwater > FIRSTDATABLOCK)
+        setinuse(xu.alloc.highwater - 1, FALSE); /* size the bit array */
     setsonptrbytes();
 }
 
 /* Mark block n in use (reading the space map); FALSE if it is not a
    block of the file or is already in use. */
 bool diskmarkinuse(INT n) {
-    if (n < FIRSTDATABLOCK || n >= highwater || isinuse(n))
+    if (n < FIRSTDATABLOCK || n >= xu.alloc.highwater || isinuse(n))
         return FALSE;
     setinuse(n, TRUE);
     return TRUE;
@@ -133,14 +120,14 @@ bool diskmarkinuse(INT n) {
 
 /* The high-water mark: the blocks of the file are below it. */
 typediskloafptrdigit diskhighwater(void) {
-    return highwater;
+    return xu.alloc.highwater;
 }
 
 /* The number of blocks in use (for the tests). */
 INT diskblocksinuse(void) {
     INT n, count = 0;
 
-    for (n = FIRSTDATABLOCK; n < highwater; ++n)
+    for (n = FIRSTDATABLOCK; n < xu.alloc.highwater; ++n)
         count += isinuse(n);
     return count;
 }
@@ -150,12 +137,12 @@ INT diskblocksinuse(void) {
 void diskfreeextents(void (*fn)(INT length, void *arg), void *arg) {
     INT n = FIRSTDATABLOCK, start;
 
-    while (n < highwater) {
+    while (n < xu.alloc.highwater) {
         if (isinuse(n)) {
             ++n;
             continue;
         }
-        for (start = n; n < highwater && !isinuse(n); ++n)
+        for (start = n; n < xu.alloc.highwater && !isinuse(n); ++n)
             ;
         fn(n - start, arg);
     }
@@ -171,20 +158,20 @@ typediskloafptr diskalloc(void) {
     typediskloafptr ret;
     INT n;
 
-    for (n = lowestfree; n < highwater && isinuse(n); ++n)
+    for (n = xu.alloc.lowestfree; n < xu.alloc.highwater && isinuse(n); ++n)
         ;
-    if (n == highwater) {
-        if (highwater == XU_BLOCK_MAX)
+    if (n == xu.alloc.highwater) {
+        if (xu.alloc.highwater == XU_BLOCK_MAX)
             /* failure: any request */
             xu_fail(XU_ELIMIT, "limit exceeded: enf.enf has %" XU_PRId " blocks",
                     (INT)XU_BLOCK_MAX);
-        ++highwater;
+        ++xu.alloc.highwater;
     }
     setinuse(n, TRUE);
-    lowestfree = n + 1;
+    xu.alloc.lowestfree = n + 1;
     ret.diskblocknumber = n;
     if (maximumsetupsize && ret.diskblocknumber >= maximumsetupsize) {
-        maximumsetupsizehasbeenhit = TRUE;
+        xu.alloc.maximumsetupsizehasbeenhit = TRUE;
     }
     return (ret);
 }
@@ -197,8 +184,8 @@ void diskfree(typediskloafptrdigit n) {
         gerror("Unallocated block in diskfree.\n");
     }
     setinuse(n, FALSE);
-    if (n < lowestfree)
-        lowestfree = n;
+    if (n < xu.alloc.lowestfree)
+        xu.alloc.lowestfree = n;
     /* Fixed: a freed block stayed in the block cache (so it could still be
        read, see cashedisk.c) and in the partial-allocation free tables (so
        partialdiskalloc() handed out space in it, and writing there aborted
@@ -241,11 +228,11 @@ uint32_t enfchecksum(const void *p, size_t n) {
  * corrupt or names impossible blocks means enf.enf is damaged: stop.
  */
 bool readallocinfo(int fd) {
-    resetinuse((INT)slotread.highwater); /* at most XU_BLOCK_MAX: readcheckpoint() */
+    resetinuse((INT)xu.alloc.slotread.highwater); /* at most XU_BLOCK_MAX: readcheckpoint() */
     initincorealloctables();
-    enffiledes = fd;
-    spacemapread(fd, &slotread);
-    segopen(fd, &slotread);
+    xu.disk.enffiledes = fd;
+    spacemapread(fd, &xu.alloc.slotread);
+    segopen(fd, &xu.alloc.slotread);
     return (TRUE);
 }
 
@@ -393,17 +380,17 @@ bool readcheckpoint(int fd) {
         (use->maproot != DISKPTRNULL &&
          (use->maproot < FIRSTDATABLOCK || use->maproot >= use->highwater)))
         gerror("enf.enf: bad checkpoint slot\n");
-    checkpointsequence = use->sequence;
+    xu.alloc.checkpointsequence = use->sequence;
     reqlogsetlast(use->lastrequest);
     {
         char *p = (char *)slot[which].roots, *end = p + diskget16(slot[which].rootbytes);
 
-        granfroot.enftype = GRAN;
-        spanfroot.enftype = SPAN;
-        unpackroot(&granfroot, &p, end);
-        unpackroot(&spanfroot, &p, end);
+        xu.alloc.granfroot.enftype = GRAN;
+        xu.alloc.spanfroot.enftype = SPAN;
+        unpackroot(&xu.alloc.granfroot, &p, end);
+        unpackroot(&xu.alloc.spanfroot, &p, end);
     }
-    slotread = *use;
+    xu.alloc.slotread = *use;
     return (TRUE);
 }
 
@@ -424,19 +411,19 @@ bool readcheckpoint(int fd) {
  * simply free (diskalloc() grows the file again when it reaches them).
  */
 static void trimfile(int fd) {
-    INT n = highwater;
+    INT n = xu.alloc.highwater;
 
     while (n > FIRSTDATABLOCK && !isinuse(n - 1))
         --n;
-    if (n == highwater)
+    if (n == xu.alloc.highwater)
         return;
     if (ftruncate(fd, (off_t)n * NUMBYTESINLOAF) != 0) {
         perror("ftruncate enf.enf");
         gerror("enf.enf: cannot cut its free tail\n");
     }
-    highwater = n;
-    if (lowestfree > n)
-        lowestfree = n;
+    xu.alloc.highwater = n;
+    if (xu.alloc.lowestfree > n)
+        xu.alloc.lowestfree = n;
 }
 
 /*
@@ -491,7 +478,7 @@ void writecheckpoint(int fd) {
            before anything is written, so the request is refused (an abort,
            since it has changed something) and the last checkpoint stays the
            one that opens. */
-        if (!packroot(&granfroot, &p, end) || !packroot(&spanfroot, &p, end))
+        if (!packroot(&xu.alloc.granfroot, &p, end) || !packroot(&xu.alloc.spanfroot, &p, end))
             /* failure: any request */
             xu_fail(XU_ELIMIT,
                     "limit exceeded: the apexes of the granfilade and the spanfilade do not fit a "
@@ -503,13 +490,13 @@ void writecheckpoint(int fd) {
     spacemapwrite(fd, &cp);
     segtablewrite(fd, &cp); /* the segment table's changed blocks (segment.c) */
     syncfile(fd);
-    cp.sequence = checkpointsequence + 1;
+    cp.sequence = xu.alloc.checkpointsequence + 1;
     cp.blocksize = NUMBYTESINLOAF;
     cp.places = NPLACES;
     cp.digitbits = XU_WORD_BITS;
     cp.lastrequest = reqloglast();
     segcheckpoint(&cp);
-    cp.highwater = highwater;
+    cp.highwater = xu.alloc.highwater;
     slotpack(&cp, rootbytes, &slot);
     diskwritehook((INT)(cp.sequence & 1));
     if (!writefully(fd, (off_t)(cp.sequence & 1) * NUMBYTESINLOAF, &slot, sizeof(slot))) {
@@ -518,7 +505,7 @@ void writecheckpoint(int fd) {
     }
     syncfile(fd);
     ++xustats.checkpoints;
-    checkpointsequence = cp.sequence;
+    xu.alloc.checkpointsequence = cp.sequence;
     spacecheckpointed();
     segtablecheckpointed();
     trimfile(fd);

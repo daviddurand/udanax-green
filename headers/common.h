@@ -223,7 +223,6 @@ extern long ntaskorcommand; /* defined in init.c */
 /*#define findrightbro(A) macrogetrightbro(A)*/
 #define findrightbro(A) funcfindrightbro(A)
 
-extern INT reservnumber;
 #define lengthoftumbler(x) intof((x))
 #define SIZEOFZEROHUMBER 3
 /* clear(ptr, nbytes) and movmem(source, dest, nbytes) -- note the argument

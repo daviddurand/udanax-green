@@ -21,20 +21,18 @@
 #include "segment.h"
 #include "stats.h"
 #include "reqlog.h"
+#include "engine.h"
 void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber);
 
 /* Was "extern INT errno;", which declared a separate variable instead of the
    C library's errno (and fails to link where errno is thread-local). */
 #include <errno.h>
 
-INT nolread = 0 /* number of blocks read from disk in session */;
-
 INT diskwritelimit = -1;
 int diskcrashstatus = 1;
 
 /* Called before every write to enf.enf, of block number block (crash
    injection, coredisk.h). */
-bool diskwritesforbidden = FALSE;
 void (*diskwriteobserver)(typediskloafptrdigit block) = NULL;
 
 void diskwritehook(typediskloafptrdigit block) {
@@ -42,7 +40,7 @@ void diskwritehook(typediskloafptrdigit block) {
         statsblockwritten(block); /* not the checkpoint slots */
     if (diskwriteobserver)
         diskwriteobserver(block);
-    if (diskwritesforbidden)
+    if (xu.disk.diskwritesforbidden)
         gerror("enf.enf written in the middle of a request or by the reaper\n");
     if (diskwritelimit < 0)
         return;
@@ -50,11 +48,6 @@ void diskwritehook(typediskloafptrdigit block) {
         _exit(diskcrashstatus);
     --diskwritelimit;
 }
-INT nolwrote = 0 /* same for writes */;
-
-int enffiledes;          /* enfilade file descriptor where disk stuff is */
-static bool enffileread; /* yeah another external */
-static bool enffileopen; /* initenffile() has opened enf.enf */
 
 /* Fixed: refcounts are gone (format 3; docs/storage.md), and with them
    changerefcount(), changeunterrefcount() (whose shrinking case never
@@ -106,18 +99,18 @@ void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, typediskloafptrdigit bloc
 #endif
         gerror("bad readloaf call\n");
     }
-    if (!enffileread) {
-        if (close(enffiledes) != 0) {
+    if (!xu.disk.enffileread) {
+        if (close(xu.disk.enffiledes) != 0) {
 #if DEBUG_DISK
             perror("close in readloaf");
 #endif
             gerror("close failed\n");
         }
-        if ((enffiledes = open("enf.enf", 2, 0)) == -1) {
+        if ((xu.disk.enffiledes = open("enf.enf", 2, 0)) == -1) {
             perror("open");
             gerror("open");
         }
-        enffileread = TRUE;
+        xu.disk.enffileread = TRUE;
     }
     if (!goodblock(blocknumber)) {
 #if DEBUG_DISK
@@ -130,13 +123,14 @@ void actuallyreadrawloaf(typeuberrawdiskloaf *loafptr, typediskloafptrdigit bloc
        success, leaving the tail of *loafptr uninitialized, to be cached and
        perhaps written back.  Now any read that does not fill the block is
        an error (enf.enf is damaged). */
-    if (!readfully(enffiledes, (off_t)blocknumber * NUMBYTESINLOAF, loafptr, sizeof(*loafptr))) {
+    if (!readfully(xu.disk.enffiledes, (off_t)blocknumber * NUMBYTESINLOAF, loafptr,
+                   sizeof(*loafptr))) {
         fprintf(stderr, "cannot read block %" XU_PRId " of enf.enf (%s)\n", (INT)blocknumber,
                 errno ? strerror(errno) : "past the end of the file");
         gerror("enf.enf: short read\n");
     }
     /*dumphexstuff(loafptr);*/
-    ++nolread;
+    ++xu.disk.nolread;
 }
 
 void actuallywriteloaf(typeuberrawdiskloaf *loafptr, typediskloafptrdigit diskblocknumber) {
@@ -156,13 +150,13 @@ void actuallywriteloaf(typeuberrawdiskloaf *loafptr, typediskloafptrdigit diskbl
        diverge.  Now the whole block is written or the backend stops.
        (writecheckpoint() fsyncs before the slot.) */
     diskwritehook(diskblocknumber);
-    if (!writefully(enffiledes, (off_t)diskblocknumber * NUMBYTESINLOAF, loafptr,
+    if (!writefully(xu.disk.enffiledes, (off_t)diskblocknumber * NUMBYTESINLOAF, loafptr,
                     sizeof(*loafptr))) {
         fprintf(stderr, "cannot write block %" XU_PRId " of enf.enf (%s)\n", (INT)diskblocknumber,
                 strerror(errno));
         gerror("enf.enf: write failed\n");
     }
-    ++nolwrote;
+    ++xu.disk.nolwrote;
 }
 
 /*
@@ -236,11 +230,10 @@ static void lockenffile(int fd) {
  */
 bool initenffile(void) {
     int fd;
-    static int times = 0;
 
-    if (times)
+    if (xu.disk.inits)
         qerror("too many inits\n");
-    ++times;
+    ++xu.disk.inits;
     initincorealloctables();
     /* Fixed: enf.enf was not locked, so two processes could open the same
        store (two backends, a backend and a backenddaemon, `backend -i'
@@ -254,9 +247,9 @@ bool initenffile(void) {
     fd = open("enf.enf", O_RDWR, 0);
     if (fd != -1) {
         lockenffile(fd);
-        enffiledes = fd;
-        enffileopen = TRUE;
-        enffileread = TRUE;
+        xu.disk.enffiledes = fd;
+        xu.disk.enffileopen = TRUE;
+        xu.disk.enffileread = TRUE;
         readcheckpoint(fd);
         return (readallocinfo(fd));
     }
@@ -267,12 +260,13 @@ bool initenffile(void) {
     }
     /* (another process may have opened it just now: refused, as is this one then) */
     lockenffile(fd);
-    enffiledes = fd;
-    enffileopen = TRUE;
-    enffileread = TRUE;
+    xu.disk.enffiledes = fd;
+    xu.disk.enffileopen = TRUE;
+    xu.disk.enffileread = TRUE;
     initheader();
-    granfroot.sonorigin.diskblocknumber = spanfroot.sonorigin.diskblocknumber = DISKPTRNULL;
-    checkpointsequence = 0;
+    xu.alloc.granfroot.sonorigin.diskblocknumber = xu.alloc.spanfroot.sonorigin.diskblocknumber =
+        DISKPTRNULL;
+    xu.alloc.checkpointsequence = 0;
     writecheckpoint(fd);
     return (FALSE);
 }
@@ -282,14 +276,14 @@ bool initenffile(void) {
    used to write a checkpoint here, the one at a clean exit.)  Nothing to
    do if it was never opened (the front end gone during the handshake). */
 void closediskfile(void) {
-    if (!enffileopen)
+    if (!xu.disk.enffileopen)
         return;
     if (dirtyblockcount() != 0)
         gerror("closediskfile: blocks that no checkpoint has written\n");
-    enffileopen = FALSE;
+    xu.disk.enffileopen = FALSE;
     reqlogclose();
     segclose();
-    if (close(enffiledes) != 0) {
+    if (close(xu.disk.enffiledes) != 0) {
         perror("close in closediskfile");
         gerror("close failed");
     }

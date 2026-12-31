@@ -12,6 +12,7 @@
 
 #include "crum.h"
 #include "settings.h"
+#include "engine.h"
 
 bool is2dcrum(typecorecrum *ptr) {
     return (ptr->cenftype != GRAN);
@@ -518,18 +519,12 @@ INT transfersons(typecuc *from, typecuc *to, bool (*moveit)(typecorecrum *, void
     return moved;
 }
 
-/* Counts the changes, so that a request can tell whether it changed
-   anything (xu_requestchanged()) when crums are already modified by the
-   requests before it, since the last checkpoint. */
-uint64_t enfmodifications;
-uint32_t requeststamp = 1; /* 0: crums read from disk (corediskin.c) */
-
 void ivemodified(typecorecrum *ptr) {
     bool fatherflag;
 
     if (!ptr)
         return;
-    ++enfmodifications;
+    ++xu.genf.enfmodifications;
 
     fatherflag = TRUE; /* not really, but the incoming ptr wants to get
      modified */
@@ -538,7 +533,7 @@ void ivemodified(typecorecrum *ptr) {
             /*if (ptr->modified)
              return;*//* this optimization commented out because createcrum sets flag TRUE to fix this makesure that all created crums get ivemodified then change createcrum then fix here*/
             ptr->modified = TRUE;
-            ptr->changedin = requeststamp;
+            ptr->changedin = xu.genf.requeststamp;
         }
         fatherflag = ptr->isleftmost;
         ptr = ptr->leftbroorfather;

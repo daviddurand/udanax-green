@@ -10,7 +10,8 @@
  * globals.h -- extern declarations for every global variable that is shared
  * between source files, grouped by the file that defines it.  Globals used
  * by only one file are static in that file.  (Other headers declare the
- * globals tied to their own types: common.h, coredisk.h, players.h.)
+ * globals tied to their own types: common.h, coredisk.h, players.h.)  The
+ * engine's state is not here: it is in xu (engine.h).
  *
  * Included from the bottom of xanadu.h; do not include directly.
  */
@@ -25,27 +26,7 @@ extern FILE *logfile;
 extern FILE *nulllog;
 extern FILE *febelog;
 
-/* context.c: allocation counters */
-extern INT contextnum;
-extern INT c2dontextnum;
-
-/* credel.c: crum reaper */
-extern typecorecrum *allcrums; /* every crum in memory (credel.c) */
-extern INT ingrimreaper;
-
-/* disk.c: the enf.enf file and I/O counters */
-extern int enffiledes;
-
-/* disk.c: while a request runs (xu_runrequest()) and while the reaper frees crums
-   between requests (reaptobudget()), nothing may be written to enf.enf:
-   every write belongs to the checkpoint at the end of a request
-   (docs/storage.md, TODO 2).  diskwritehook() aborts a write then. */
-extern bool diskwritesforbidden;
-extern INT nolread;
-extern INT nolwrote;
-
-/* diskalloc.c */
-extern bool maximumsetupsizehasbeenhit;
+/* diskalloc.c: xumain's SETMAXIMUMSETUPSIZE */
 extern INT maximumsetupsize;
 
 /* granf1.c: TRUE in the multi-user daemon */

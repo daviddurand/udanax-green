@@ -10,6 +10,7 @@
 
 #include <assert.h>
 #include "xanadu.h"
+#include "engine.h"
 
 bool dofinddocscontaining(typetask *taskptr, typespecset specset, typelinkset *addresssetptr) {
     typeispanset ispanset;
@@ -172,7 +173,7 @@ bool docopy(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typespecset 
             /* the meat of docopy: */
             && insertpm(taskptr, docisaptr, docorgl, vsaptr, (typesporglset)ispanset)
 
-            && insertspanf(taskptr, spanf, docisaptr, (typesporglset)ispanset, DOCISPAN) &&
+            && insertspanf(taskptr, xu.enf.spanf, docisaptr, (typesporglset)ispanset, DOCISPAN) &&
             (!CHECK_ENF || asserttreeisok((typecorecrum *)docorgl))
             /*      &&  ht stuff */);
 }
@@ -181,13 +182,14 @@ bool docopyinternal(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, type
     /*  typeisa htisa;      */ typeorgl docorgl;
 
     return (specset2ispanset(taskptr, specset, &ispanset, NOBERTREQUIRED) &&
-            findorgl(taskptr, granf, docisaptr, &docorgl, NOBERTREQUIRED) && acceptablevsa() &&
+            findorgl(taskptr, xu.enf.granf, docisaptr, &docorgl, NOBERTREQUIRED) &&
+            acceptablevsa() &&
             (!CHECK_ENF || asserttreeisok((typecorecrum *)docorgl))
 
             /* the meat of docopy: */
             && insertpm(taskptr, docisaptr, docorgl, vsaptr, (typesporglset)ispanset)
 
-            && insertspanf(taskptr, spanf, docisaptr, (typesporglset)ispanset, DOCISPAN) &&
+            && insertspanf(taskptr, xu.enf.spanf, docisaptr, (typesporglset)ispanset, DOCISPAN) &&
             (!CHECK_ENF || asserttreeisok((typecorecrum *)docorgl))
             /*      &&  ht stuff */);
 }
@@ -215,7 +217,7 @@ bool doinsert(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, typetextse
         total += t->length;
     }
     checkvroom(taskptr, docorgl, vsaptr, total); /* as in docopy(), before the text is stored */
-    return (inserttextingranf(taskptr, granf, &hint, textset, &ispanset) &&
+    return (inserttextingranf(taskptr, xu.enf.granf, &hint, textset, &ispanset) &&
             docopy(taskptr, docisaptr, vsaptr, (typespecset)ispanset)
             /* no ht stuff here, 'cause it's taken care of in */
             /*   docopy */);
@@ -243,7 +245,7 @@ bool doimport(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr, int64_t si
     checkvroom(taskptr, docorgl, vsaptr, (INT)n); /* n <= XU_INT_MAX: checked */
     importstore(&n);                              /* n can only get smaller */
     *lengthptr = (INT)n;
-    return (importtextingranf(taskptr, granf, &hint, (INT)n, &ispanset) &&
+    return (importtextingranf(taskptr, xu.enf.granf, &hint, (INT)n, &ispanset) &&
             docopy(taskptr, docisaptr, vsaptr, (typespecset)ispanset));
 }
 
@@ -266,12 +268,12 @@ bool doimportdocument(typetask *taskptr, int64_t size, typeisa *newdocisaptr, IN
     importstore(&n);
     *lengthptr = (INT)n; /* n <= XU_INT_MAX - 1: checked */
     makehint(ACCOUNT, DOCUMENT, 0, &taskptr->account, &hint);
-    if (!createorglingranf(taskptr, granf, &hint, newdocisaptr))
+    if (!createorglingranf(taskptr, xu.enf.granf, &hint, newdocisaptr))
         return (FALSE);
     makehint(DOCUMENT, ATOM, TEXTATOM, newdocisaptr, &hint);
     tumblerclear(&vsa);
     vsa.mantissa[0] = vsa.mantissa[1] = 1; /* 1.1 */
-    return (importtextingranf(taskptr, granf, &hint, (INT)n, &ispanset) &&
+    return (importtextingranf(taskptr, xu.enf.granf, &hint, (INT)n, &ispanset) &&
             docopyinternal(taskptr, newdocisaptr, &vsa, (typespecset)ispanset));
 }
 
@@ -328,15 +330,15 @@ bool docreatelink(typetask *taskptr, typeisa *docisaptr, typespecset fromspecset
     checkendroom(threesporglset, "three-set");
     (void)findnextlinkvsa(taskptr, docisaptr, &linkvsa);
     checkvroom(taskptr, docorgl, &linkvsa, 1);
-    return (createorglingranf(taskptr, granf, &hint, linkisaptr) &&
+    return (createorglingranf(taskptr, xu.enf.granf, &hint, linkisaptr) &&
             tumbler2spanset(taskptr, linkisaptr, &ispanset) &&
             docopy(taskptr, docisaptr, &linkvsa, (typespecset)ispanset) &&
-            findorgl(taskptr, granf, linkisaptr, &link, /*WRITEBERT ECH 7-1*/
+            findorgl(taskptr, xu.enf.granf, linkisaptr, &link, /*WRITEBERT ECH 7-1*/
                      NOBERTREQUIRED) &&
             setlinkvsas(&fromvsa, &tovsa, &threevsa) &&
             insertendsetsinorgl(taskptr, linkisaptr, link, &fromvsa, fromsporglset, &tovsa,
                                 tosporglset, &threevsa, threesporglset) &&
-            insertendsetsinspanf(taskptr, spanf, linkisaptr, fromsporglset, tosporglset,
+            insertendsetsinspanf(taskptr, xu.enf.spanf, linkisaptr, fromsporglset, tosporglset,
                                  threesporglset));
 }
 
@@ -352,7 +354,7 @@ bool docreatenewdocument(typetask *taskptr, typeisa *isaptr) {
     typehint hint;
 
     makehint(ACCOUNT, DOCUMENT, 0, &taskptr->account, &hint);
-    return (createorglingranf(taskptr, granf, &hint, isaptr));
+    return (createorglingranf(taskptr, xu.enf.granf, &hint, isaptr));
 }
 
 bool docreatenode_or_account(typetask *taskptr, typeisa *isaptr) {
@@ -361,7 +363,7 @@ bool docreatenode_or_account(typetask *taskptr, typeisa *isaptr) {
 
     tumblercopy(isaptr, &isa);
     makehint(NODE, NODE, 0, /*&taskptr->account*/ &isa, &hint);
-    return createorglingranf(taskptr, granf, &hint, &isa);
+    return createorglingranf(taskptr, xu.enf.granf, &hint, &isa);
 }
 
 bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputit,
@@ -386,7 +388,7 @@ bool docreatenewversion(typetask *taskptr, typeisa *isaptr, typeisa *wheretoputi
        exist failed but left a new, empty document under the requester's
        account (checkpointed).  It is looked up first. */
     docorgl = requireorgl(taskptr, isaptr, NOBERTREQUIRED, "document");
-    if (!createorglingranf(taskptr, granf, &hint, newisaptr)) {
+    if (!createorglingranf(taskptr, xu.enf.granf, &hint, newisaptr)) {
         return (FALSE);
     }
     vspanset = NULL;
@@ -433,7 +435,7 @@ bool doretrievedocvspanfoo(
     typevspan *vspanptr) { /* this routine is a kluge not yet kluged*/
     typeorgl docorgl;
 
-    return (findorgl(taskptr, granf, docisaptr, &docorgl, NOBERTREQUIRED) &&
+    return (findorgl(taskptr, xu.enf.granf, docisaptr, &docorgl, NOBERTREQUIRED) &&
             retrievedocumentpartofvspanpm(docorgl, vspanptr));
 }
 
@@ -461,14 +463,14 @@ bool doretrievev(typetask *taskptr, typespecset specset, typevstuffset *vstuffse
     typeispanset ispanset;
 
     return specset2ispanset(taskptr, specset, &ispanset, READBERT) &&
-           ispanset2vstuffset(taskptr, granf, ispanset, vstuffsetptr);
+           ispanset2vstuffset(taskptr, xu.enf.granf, ispanset, vstuffsetptr);
 }
 
 bool dofindlinksfromtothree(typetask *taskptr, typespecset fromvspecset, typespecset tovspecset,
                             typespecset threevspecset, typeispan *orglrangeptr,
                             typelinkset *linksetptr) {
 
-    return findlinksfromtothreesp(taskptr, spanf, fromvspecset, tovspecset, threevspecset,
+    return findlinksfromtothreesp(taskptr, xu.enf.spanf, fromvspecset, tovspecset, threevspecset,
                                   orglrangeptr, linksetptr);
 }
 
@@ -476,7 +478,7 @@ bool dofindnumoflinksfromtothree(typetask *taskptr, typespecset *fromvspecset,
                                  typespecset *tovspecset, typespecset *threevspecset,
                                  typeispan *orglrangeptr, INT *numptr) {
 
-    return findnumoflinksfromtothreesp(taskptr, spanf, (typespecset)fromvspecset,
+    return findnumoflinksfromtothreesp(taskptr, xu.enf.spanf, (typespecset)fromvspecset,
                                        (typespecset)tovspecset, (typespecset)threevspecset,
                                        orglrangeptr, numptr);
 }

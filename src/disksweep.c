@@ -27,10 +27,7 @@
 #include "crum.h"
 #include "coredisk.h"
 #include "segment.h"
-
-static INT nreached;
-static bool descendorgls;             /* follow orgl crums into their POOMs */
-static INT ninlinepooms, nblockpooms; /* POOM apex nodes inline / in blocks */
+#include "engine.h"
 
 /* Read the block at p; a reader of its node (after its owner), up to the
    end of the block. */
@@ -74,7 +71,7 @@ static void sweeploaf(typediskloafptr p, const typeblockowner *owner, const tumb
     typeuberrawdiskloaf block;
 
     spacereach(p, owner);
-    ++nreached;
+    ++xu.sweep.nreached;
     sweepnode(sweepblock(&block, p), owner, offset);
 }
 
@@ -123,12 +120,12 @@ static void sweepnode(typepackreader r, const typeblockowner *owner, const tumbl
                 docowner.kind = OWNERDOCUMENT;
                 docowner.doc = here;
                 if (son.diskblocknumber == DISKPTRINLINE)
-                    ++ninlinepooms;
+                    ++xu.sweep.ninlinepooms;
                 else
-                    ++nblockpooms;
-                if (descendorgls && son.diskblocknumber == DISKPTRINLINE)
+                    ++xu.sweep.nblockpooms;
+                if (xu.sweep.descendorgls && son.diskblocknumber == DISKPTRINLINE)
                     sweepnode(node, &docowner, &here);
-                else if (descendorgls)
+                else if (xu.sweep.descendorgls)
                     sweeploaf(son, &docowner, &here);
             }
             else if (info != GRANNULL) {
@@ -151,29 +148,29 @@ INT sweepdisk(INT *unreached) {
     typeblockowner owner;
     tumbler zero;
 
-    nreached = 0;
-    ninlinepooms = nblockpooms = 0;
-    descendorgls = TRUE;
+    xu.sweep.nreached = 0;
+    xu.sweep.ninlinepooms = xu.sweep.nblockpooms = 0;
+    xu.sweep.descendorgls = TRUE;
     spacesweepstart();
     tumblerclear(&zero);
     memset(&owner, 0, sizeof(owner));
-    if (granfroot.sonorigin.diskblocknumber != DISKPTRNULL) {
+    if (xu.alloc.granfroot.sonorigin.diskblocknumber != DISKPTRNULL) {
         owner.kind = OWNERGRANF;
-        sweeploaf(granfroot.sonorigin, &owner, &zero);
+        sweeploaf(xu.alloc.granfroot.sonorigin, &owner, &zero);
     }
-    if (spanfroot.sonorigin.diskblocknumber != DISKPTRNULL) {
+    if (xu.alloc.spanfroot.sonorigin.diskblocknumber != DISKPTRNULL) {
         owner.kind = OWNERSPANF;
-        sweeploaf(spanfroot.sonorigin, &owner, &zero);
+        sweeploaf(xu.alloc.spanfroot.sonorigin, &owner, &zero);
     }
     *unreached = spacesweepunreached();
-    return nreached;
+    return xu.sweep.nreached;
 }
 
 /* The POOMs the last sweepdisk() met whose apex node is inline in its
    orgl crum (TODO 41), and those whose apex node is in a block. */
 void sweeppooms(INT *inlinepooms, INT *blockpooms) {
-    *inlinepooms = ninlinepooms;
-    *blockpooms = nblockpooms;
+    *inlinepooms = xu.sweep.ninlinepooms;
+    *blockpooms = xu.sweep.nblockpooms;
 }
 
 /* ------------------------------------------------- releasing orphans */

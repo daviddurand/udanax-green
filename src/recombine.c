@@ -7,6 +7,7 @@
  * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
  */
 #include "crum.h"
+#include "engine.h"
 
 long noishouldbother = 0;
 long notakenephewnd = 0;

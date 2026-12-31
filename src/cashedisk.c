@@ -15,14 +15,9 @@
 #include <assert.h>
 #include "crum.h"
 #include "coredisk.h"
+#include "engine.h"
 /* crude random replacement hash cashe */
-#define HASHSIZE 301
 #define HASHMULT 754343 /* random prime */
-typedef struct hashfoo {
-    typediskloafptrdigit blocknumber;
-    typeuberrawdiskloaf urdloaf;
-} hashtable;
-static hashtable xhashtable[HASHSIZE];
 
 /*
  * Unwritten blocks (docs/storage.md, TODO 34): the fresh blocks written
@@ -42,12 +37,8 @@ typedef struct dirtyblock {
     typeuberrawdiskloaf urdloaf;
 } dirtyblock;
 
-#define DIRTYBUCKETS 1024
-static dirtyblock *dirtytable[DIRTYBUCKETS];
-static INT ndirtyblocks;
-
 static dirtyblock **dirtyslot(typediskloafptrdigit blocknumber) {
-    dirtyblock **pp = &dirtytable[(UINT)blocknumber % DIRTYBUCKETS];
+    dirtyblock **pp = &xu.cache.dirtytable[(UINT)blocknumber % DIRTYBUCKETS];
 
     while (*pp && (*pp)->blocknumber != blocknumber)
         pp = &(*pp)->next;
@@ -64,7 +55,7 @@ void writedirtyblock(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknum
             gerror("writedirtyblock: out of memory\n");
         (*pp)->next = NULL;
         (*pp)->blocknumber = blocknumber;
-        ++ndirtyblocks;
+        ++xu.cache.ndirtyblocks;
         removefromhash(blocknumber); /* the cached copy is stale */
     }
     (*pp)->urdloaf = *loafptr;
@@ -78,12 +69,12 @@ void forgetdirtyblock(typediskloafptrdigit blocknumber) {
         return;
     *pp = d->next;
     free(d);
-    --ndirtyblocks;
+    --xu.cache.ndirtyblocks;
 }
 
 /* The number of unwritten blocks. */
 INT dirtyblockcount(void) {
-    return ndirtyblocks;
+    return xu.cache.ndirtyblocks;
 }
 
 static int cmpdirty(const void *a, const void *b) {
@@ -98,17 +89,17 @@ void flushdirtyblocks(void) {
     dirtyblock **all, *d;
     INT i, n = 0;
 
-    if (ndirtyblocks == 0)
+    if (xu.cache.ndirtyblocks == 0)
         return;
-    if (!(all = malloc((size_t)ndirtyblocks * sizeof(*all))))
+    if (!(all = malloc((size_t)xu.cache.ndirtyblocks * sizeof(*all))))
         gerror("flushdirtyblocks: out of memory\n");
     for (i = 0; i < DIRTYBUCKETS; ++i) {
-        for (d = dirtytable[i]; d; d = d->next)
+        for (d = xu.cache.dirtytable[i]; d; d = d->next)
             all[n++] = d;
-        dirtytable[i] = NULL;
+        xu.cache.dirtytable[i] = NULL;
     }
-    assert(n == ndirtyblocks);
-    ndirtyblocks = 0;
+    assert(n == xu.cache.ndirtyblocks);
+    xu.cache.ndirtyblocks = 0;
     qsort(all, (size_t)n, sizeof(*all), cmpdirty);
     for (i = 0; i < n; ++i) {
         actuallywriteloaf(&all[i]->urdloaf, all[i]->blocknumber);
@@ -124,15 +115,15 @@ void inithash(void) {
     dirtyblock *d;
 
     for (i = 0; i < HASHSIZE; i++) {
-        xhashtable[i].blocknumber = -1;
+        xu.cache.xhashtable[i].blocknumber = -1;
     }
     for (i = 0; i < DIRTYBUCKETS; ++i) {
-        while ((d = dirtytable[i])) {
-            dirtytable[i] = d->next;
+        while ((d = xu.cache.dirtytable[i])) {
+            xu.cache.dirtytable[i] = d->next;
             free(d);
         }
     }
-    ndirtyblocks = 0;
+    xu.cache.ndirtyblocks = 0;
 }
 
 void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber) {
@@ -148,7 +139,7 @@ void actuallyreadrawloaffromhash(typeuberrawdiskloaf *loafptr, typediskloafptrdi
            actuallyreadrawloaf(), and diskfree() never invalidated the cache, so
            a freed block's stale contents were returned instead of an error.
            diskfree() now calls removefromhash(). */
-        *loafptr = xhashtable[temp].urdloaf;
+        *loafptr = xu.cache.xhashtable[temp].urdloaf;
         return;
     }
     actuallyreadrawloaf(loafptr, blocknumber);
@@ -159,7 +150,7 @@ void writethruhash(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumbe
     INT temp;
 
     if ((temp = blockisinhash(blocknumber)) >= 0) {
-        xhashtable[temp].urdloaf = *loafptr;
+        xu.cache.xhashtable[temp].urdloaf = *loafptr;
     }
     else {
         addtohash(loafptr, blocknumber);
@@ -172,8 +163,8 @@ void hashcasheclash(void) {
 void removefromhash(typediskloafptrdigit blocknumber) {
     INT temp = hash(blocknumber);
 
-    if (xhashtable[temp].blocknumber == blocknumber)
-        xhashtable[temp].blocknumber = -1;
+    if (xu.cache.xhashtable[temp].blocknumber == blocknumber)
+        xu.cache.xhashtable[temp].blocknumber = -1;
 }
 /* The cache slot holding blocknumber, or -1 if it is not cached.
    Fixed: "not cached" was 0, which is also a slot index, so a block that
@@ -181,7 +172,7 @@ void removefromhash(typediskloafptrdigit blocknumber) {
 INT blockisinhash(typediskloafptrdigit blocknumber) {
     INT temp;
     temp = hash(blocknumber);
-    if (xhashtable[temp].blocknumber == blocknumber) {
+    if (xu.cache.xhashtable[temp].blocknumber == blocknumber) {
         return temp;
     }
     else {
@@ -191,11 +182,11 @@ INT blockisinhash(typediskloafptrdigit blocknumber) {
 void addtohash(typeuberrawdiskloaf *loafptr, typediskloafptrdigit blocknumber) {
     INT temp;
     temp = hash(blocknumber);
-    if (xhashtable[temp].blocknumber != -1) {
+    if (xu.cache.xhashtable[temp].blocknumber != -1) {
         hashcasheclash();
     }
-    xhashtable[temp].blocknumber = blocknumber;
-    xhashtable[temp].urdloaf = *loafptr;
+    xu.cache.xhashtable[temp].blocknumber = blocknumber;
+    xu.cache.xhashtable[temp].urdloaf = *loafptr;
 }
 
 INT hash(typediskloafptrdigit blocknumber) {

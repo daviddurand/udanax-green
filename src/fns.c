@@ -12,6 +12,7 @@
 #include "xanadu.h"
 #include "requests.h"
 #include "reqlog.h"
+#include "engine.h"
 
 /*
  * A handler answers with its put*() function when the request succeeds.
@@ -428,7 +429,7 @@ void myopen(typetask *taskptr) {
        until CLOSE, so a client could fill bert with entries for nothing.
        An address with no orgl is now refused (code 4).  (A node or an
        account has an orgl, like a document, and can be opened.) */
-    if (fetchorglgr(granf, &t) == NULL)
+    if (fetchorglgr(xu.enf.granf, &t) == NULL)
         xu_fail(XU_ENOTFOUND, "not found: no such document %s", tumblerstring(&t));
     /* type and mode are in range (openarg()), so the casts keep them */
     if (doopen(taskptr, &t, &newt, (int)type, (int)mode, taskptr->connection))
