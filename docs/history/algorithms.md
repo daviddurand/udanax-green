@@ -76,8 +76,10 @@ cuts were batched, made it 3 levels high but took 22 s of CPU instead of
 
 Settled with the user when the bugs in links and SHOWRELATIONOF2VERSIONS
 were fixed; `docs/algorithms.md` 5.8 and 5.9 describe the result, and
-`tests/unit/data/engine-links.txt` checks it.  The decisions taken without
-the user are still open (`docs/NOTES.md` note 15).
+`tests/unit/data/engine-links.txt` checks it.  Five further decisions,
+taken without the user while fixing them and listed for review in
+`docs/NOTES.md` (note 15, open question 7), were accepted by the user on
+2026-12-31 (the second list below).
 
 - RETRIEVEENDSETS: each spanfilade hit is clipped to the I-spans asked
   about, converted to V in each *query* document that holds it, and
@@ -93,6 +95,28 @@ the user are still open (`docs/NOTES.md` note 15).
 - FOLLOWLINK of an empty end is an empty set; a link end of several spans
   is stored once per span (fixed at the user's request: it used to be
   stored with repeated pieces).
+
+Taken without the user, accepted 2026-12-31:
+
+- A link records content (I-spans), not V-positions, so FOLLOWLINK and
+  RETRIEVEENDSETS report *every* place the content has in the document
+  concerned: an end made on one copy of transcluded text comes back as
+  both copies.  Inherent in the I-based design rather than chosen:
+  reporting only the places that were linked would need links that
+  record positions.
+- RETRIEVEENDSETS: a hit found from an I-span item is reported as an
+  I-span, clipped to it; the I-spans follow the V-specs in the result.
+- SHOWRELATIONOF2VERSIONS orders its pairs by the second position
+  (document, then V-position), then the first, and merges a pair into
+  *any* earlier pair it continues in both documents, not only the one
+  just before it in that order (kept by TODO 58's sweep).
+- The expected value of `relation-with-repeated-piece`
+  (`tests/unit/data/engine-edit.txt`, via `tools/testgen/edit_extra.txt`)
+  was changed: "abc" at 1.8 and "def" at 1.11 of the version are the
+  original's "abcdef" in sequence, so they are one triple, 1.1 <-> 1.8
+  width 6.
+- FINDDOCSCONTAINING keeps the order in which the I-spans are searched
+  (not sorted).
 
 ## 4. SHOWRELATIONOF2VERSIONS by comparing every pair of pieces (until TODO 58, 2026-12-31)
 

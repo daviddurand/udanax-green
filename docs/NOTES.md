@@ -13,23 +13,27 @@ permanent: a removed note or question leaves a gap.
    `recombinend()` (`src/recombine.c`) merge only crums whose sons are in
    memory (`ishouldbother()` refuses a size of -1).  Under a small crum
    budget the brothers of a cut's fragments are often reaped, so the
-   fragments stay: the long benchmark's POOM is 4 levels high with 13 to
-   16 sons per node at 3 MB, against 3 levels and 21 to 24 at 64 MB
-   (`docs/storage.md` section 2.11).  Reading the sons in to merge would
-   cost block reads now and save nodes, reads and writes later; a policy
-   decision.  (The `fanout-fragmented-poom` scenario in
+   fragments stay: at the end of the long benchmark (`tools/bench.py run
+   --sizes long`; 2026-12-31, commit a99956a) the POOM's leaves in memory
+   have 5.7 sons on average with a 3 MB budget against 22.8 with 64 MB at
+   1 KB blocks, and 11.2 against 48.3 at 2 KB (the same heights, 4 and 3
+   levels; `docs/storage.md` section 2.11).  Reading the sons in to merge
+   would cost block reads now and save nodes, reads and writes later; a
+   policy decision.  (The `fanout-fragmented-poom` scenario in
    `tests/unit/data/engine.txt` sets a large budget because of this.)
 
-2. **What is left of the CPU at 4 KB blocks.**  The long session at 4 KB
-   (1.9 s) is now mostly the checkpoint -- packing the modified nodes
-   (`uniqueoutloaf()`) and `fitsubtree()`'s `toomanysons()` ->
-   `sonsbytes()` for every modified crum -- and `recombinepm()`'s
-   `sonsbytes()` of the modified sons, each proportional to the fan-out.
-   Computing a node's size once (e.g. checking the size while packing,
-   instead of `sonsbytes()` before) would remove one pass per modified
-   node.  Also `eatbrossubtreend()` calls `setwisp()` on every son of the
-   merged crum, which should be a no-op (moving a son does not change its
-   own sons' layout) and costs the square of the fan-out above the leaves.
+2. **Where the CPU of an insert goes.**  Checkpoints are rare (the request
+   log, TODO 4): in the long session at 4 KB blocks (64 MB, no syncs; 1.4
+   s of CPU, 2026-12-31 at a99956a, profiled with macOS's `sample`) the
+   three checkpoints are under 1% of the CPU.  About 40% is the inserts'
+   cuts (`makecutsnd()`, about a third of it `setwispupwards()` after each
+   cut) and about 25% `recombinepm()`, half of that `sonsbytes()` of the
+   sons it compares, each proportional to the fan-out; TODO 67.  Computing
+   a node's size once (kept with the node, or checked while packing
+   instead of `sonsbytes()` before) would remove most of the `sonsbytes()`
+   passes.  `eatbrossubtreend()` calls `setwisp()` on every son of the
+   merged crum (a no-op: moving a son does not change its own sons'
+   layout), but it does not show in the profile.
 
 3. **Over-full crums during a cut are relieved one son at a time.**
    `makecutsbackuptohere()` (`src/ndcuts.c`) still calls
@@ -47,8 +51,8 @@ permanent: a removed note or question leaves a gap.
    side of a cut, which the fixed-point loops (`cutsons()`,
    `makecutsnd()`) then cut again.
 
-4. **Editing without cutting upper crums (not pursued).**  Inserts,
-   deletes and rearranges cut the POOM down from the apex so that the edit
+4. **Editing without cutting upper crums.**  Inserts, deletes and
+   rearranges cut the POOM down from the apex so that the edit
    can classify the apex's sons (`newfindintersectionnd()` returns the
    apex).  An alternative: walk down only through the crums that straddle
    a cut and apply each section's action (shift, free, nothing) to whole
@@ -56,12 +60,16 @@ permanent: a removed note or question leaves a gap.
    be split, so no fragments and no recombine after inserts, and a
    checkpoint would write only the path.  With POOMs kept apart in V
    (`recombinepm()`) a cut passes through one crum per level, so batch
-   cutting already gets most of the benefit.
+   cutting already gets most of the benefit; but the cuts are about 40%
+   of an insert's CPU (note 2): TODO 67.
 
 5. **POOMs grouped by V only.**  `recombinepm()` merges neighbours in V,
-   so a POOM's crums can overlap widely in I, and lookups by I-span
-   (`ispan2vspanset()`: links, FINDDOCSCONTAINING, comparing versions)
-   may visit more crums than with the diagonal order.  The links benchmark
+   so a POOM's crums can overlap widely in I, and lookups in a POOM by
+   I-span (`ispan2vspanset()` -> `permute()`: FOLLOWLINK and
+   RETRIEVEENDSETS converting I-spans back to V) may visit more crums
+   than with the diagonal order.  (SHOWRELATIONOF2VERSIONS reads its
+   documents' POOMs by V since TODO 58, `docs/algorithms.md` 5.9, and
+   FINDDOCSCONTAINING searches only the spanfilade.)  The links benchmark
    did not change when POOMs began to be grouped by V
    (`docs/history/storage.md` section 7), but its documents are
    barely edited; a workload with heavily edited, transcluded documents
@@ -79,95 +87,24 @@ permanent: a removed note or question leaves a gap.
 
 ## From TODO 36b (one node per block), 2026-12-26
 
-7. **The checkpoint's time is its writes.**  Without the syncs, writing
-   the blocks of the checkpoints (`writecheckpoint()`: the nodes, the map
-   pages, the slot, one `pwrite()` each) takes 0.35 to 0.85 s per
-   benchmark session, 31 to 71% of the request time; packing takes 0.08 to
-   0.25 s and `fitsubtree()` 0.05 to 0.14 s.  One node per block writes
-   about half as many blocks again per checkpoint as loaves did (small
-   nodes no longer share a block).  TODO 37 (a contiguous run per
-   checkpoint) would allow one `pwritev()` per checkpoint; measured and
-   deferred (`docs/history/storage.md` section 7).
-
-8. **RSS with small budgets.**  With slabs (TODO 36b) the peak RSS of the
-   long session with a 3 MB budget is 13 MB instead of 8 (crum memory
-   itself is the same): slabs of many sizes, freed and allocated as the
-   reaper churns, fragment the heap where the per-size free queues reused
-   blocks of one size.  Rounding slab sizes to powers of two gave 12.5 MB
-   and more block reads, so it was not kept.  At the default 64 MB the
-   RSS is lower than before.  Only small budgets are affected.
-
-10. **Size-dependent test bounds.**  `engine.txt`'s tree heights and
-    blocks per checkpoint (`a-checkpoint-writes-each-block-once`,
-    `fanout-fragmented-poom`) assume 1 KB blocks and 16 tumbler places: at
-    512-byte blocks they fail before and after TODO 36b, and with 32
-    places one more block per checkpoint is written than allowed.  Either
-    per-configuration expected values (a `bN` prefix like `pN`) or bounds
-    derived from the block size would let `make check` run those builds
-    (TODO 29).
-
-## From TODO 41 (small POOMs inline), 2026-12-26
-
-11. **The root nodes in the slot.**  The mechanism that keeps a small
-    POOM's apex node in its orgl crum could keep the granfilade's and the
-    spanfilade's root nodes in the checkpoint slot when they are small,
-    saving up to two block writes per checkpoint.  The granfilade's root
-    is usually nearly full (about 45 sons at 1 KB), so the gain would be
-    mostly for small files; not done.
-
-12. **What is left of the file's overhead.**  After the medium load the
-    file is 1.31 times the text at 1 KB blocks, 1.29 at 2 KB, 1.54 at 4 KB
-    and 2.04 at 8 KB (1.57, 1.82, 2.59 and 4.14 before TODO 41;
-    `docs/history/storage.md` section 7).  What fills the rest at large blocks was not measured;
-    candidates are the granfilade's text leaves (68% full at 4 KB after
-    TODO 36b), the spanfilade's leaves and the POOMs still in blocks.  A
-    fill report by kind of node (the sweep could count bytes per kind)
-    would tell.
-
-13. **Inline nodes outside the slab.**  `varunpackloaf()` sizes a
-    granfilade leaf's slab for its text or its apex records
-    (`slabextra()`, `src/corediskin.c`), not both, so in a leaf of orgl
-    crums the records take the room and each inline node gets its own
-    allocation (`crumapexsetinline()`).  Correct and counted, but more
-    allocations; the peak RSS with a 3 MB budget varied by up to a few MB
-    between runs (heap fragmentation, note 8).  Sizing the slab after
-    parsing the node, or counting the orgl crums first, would put them in
-    the slab.
+8. **RSS with small budgets.**  With slabs (TODO 36b) the peak RSS with
+   a 3 MB crum budget is several times crum memory: 10 to 26 MB in the
+   benchmarks (`docs/storage.md` section 2.11, 2026-12-29; the long
+   session 20.7 MB at 2 KB blocks with a peak of 5.2 MB of crums,
+   2026-12-31): slabs of many sizes, freed and allocated as the reaper
+   churns, fragment the heap, where the per-size free queues before them
+   reused blocks of one size.  Rounding slab sizes to powers of two
+   (measured after TODO 36b: 12.5 MB instead of 13 for the long session,
+   and more block reads) was not kept.  At the default budget nothing is
+   reaped and the RSS is 1.3 to 1.5 times crum memory.
+   Only small budgets are affected.  (A granfilade leaf's slab is also
+   larger than it needs: the `REVIEW(c17)` note in `src/corediskin.c`.)
 
 ## From TODO 40 (links and version comparison), 2026-12-26
 
-15. **Decisions taken without the user, to review.**
-    - A link records content (I-spans), not V-positions, so FOLLOWLINK and
-      RETRIEVEENDSETS report *every* place the content has in the
-      document concerned: L3's from-end, made on the first copy of
-      "world" in D3, comes back as both copies.  Inherent in the I-based
-      design rather than chosen, but it is what the tests now expect.
-    - RETRIEVEENDSETS: a hit found from an I-span item is reported as an
-      I-span, clipped to it; the I-spans follow the V-specs in the result.
-    - SHOWRELATIONOF2VERSIONS orders its pairs by the second position
-      (document, then V-position), then the first, and merges a pair into
-      *any* earlier pair it continues in both documents (not only the one
-      just before it in that order).
-    - The expected value of `relation-with-repeated-piece`
-      (`tests/unit/data/engine-edit.txt`, via
-      `tools/testgen/edit_extra.txt`) was changed: "abc" at 1.8 and "def"
-      at 1.11 of the version are the original's "abcdef" in sequence, so
-      they are one triple, 1.1 <-> 1.8 width 6, by the file's own rule.
-    - FINDDOCSCONTAINING keeps the order in which the I-spans are
-      searched (not sorted).
-
-16. **Not done.**
-    - FOLLOWLINK's result is not sorted or merged per document as
-      RETRIEVEENDSETS's is: consecutive pieces of one document make one
-      V-spec, but a document whose pieces are not consecutive appears more
-      than once, and its V-spans are in I order.
-    - No test has a link whose address starts with a digit of 100 or more
-      (the range the old default home set left out); such addresses are
-      hard to make.
-    - Links already in an `enf.enf` whose ends were V-specs of several
-      spans keep their repeated pieces.
-    - TODO 31 (the spanfilade only grows, so FINDDOCSCONTAINING and the
-      link searches also see content that has been deleted) is unchanged.
+16. **No test has a link whose address starts with a digit of 100 or
+    more** (the range the old default home set left out); such
+    addresses are hard to make.
 
 ## From TODO 18 (engine tests), 2026-12-27
 
@@ -191,45 +128,25 @@ permanent: a removed note or question leaves a gap.
     the document is empty or emptied, so no upper crum is ever sonless
     when a search reaches it.
 
-## Protocol and server bugs: where the plan fixes them, 2026-12-27
-
-The `REVIEW(c17)` notes in the protocol, front-end and daemon code, and the
-step of the protocol/server plan (`docs/PLAN.md`, `docs/design/protocol-2.md`) that
-is to fix each (line numbers as in `docs/KNOWN_BUGS.md` on that date):
-
-| Note | Fixed by |
-|---|---|
-| `socketbe.c:444` (no authentication: a trusted account) | TODO 54 (not scheduled) |
-
 ## Open questions
 
 Decisions still to be made, raised by the notes above (questions 1 to 6
-come from the TODO 39 section, 7 and 8 from the TODO 40 section, 11 from
-the TODO 18 section).
+come from the TODO 39 section, 11 from the TODO 18 section).
 
 1. **Should recombine read reaped sons in to merge fragments?**  The
    costs and savings are in note 1.  Always, never, or only when the
-   fragment is small (say under a quarter of a loaf)?
+   fragment is small (say under a quarter of a block)?
 3. **Replace the one-son-at-a-time relief of over-full crums during a
    cut?**  Leave it (note 3), or replace it with one split by V
    (`splitcrumnd()`) followed by another pass of the cuts?
-4. **Edit by descent instead of cutting?**  Pursue it (note 4), or only
-   if the cuts show up in profiles again?
 5. **Is the V-only grouping of POOMs acceptable for I-lookups?**  Measure
-   a workload of heavily edited, transcluded documents followed by link
-   following and version comparison (note 5) before deciding whether
+   a workload of heavily edited, transcluded documents followed by
+   FOLLOWLINK and RETRIEVEENDSETS (note 5) before deciding whether
    POOMs need a different merge order.
 6. **Does the second cut of an insert need to split anything?**  Measure
    editing documents that have links (note 6); if crums holding both text
    and links keep being split and merged again, keep `recombinepm()` from
    merging across the subspace boundary.
-7. **Are the decisions of note 15 right?**  In particular: report every
-   place linked content has in a document (FOLLOWLINK, RETRIEVEENDSETS),
-   or only the places that were linked -- which the I-based link store
-   cannot tell apart today; and the order and merging of
-   SHOWRELATIONOF2VERSIONS's pairs.
-8. **Should FOLLOWLINK sort and merge its result per document**, as
-   RETRIEVEENDSETS does (note 16)?
 11. **Keep or remove the paths no request takes** (note 18): the POOM
     branch of `retrieve()`, `takenephewnd()`, the non-apex branch of
     `makecutsdownnd()`?  (The homedoc restriction stays, for TODO 57.)

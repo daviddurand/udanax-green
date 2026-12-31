@@ -851,7 +851,7 @@ The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
   (most inline in their orgl crums).
 * **Peak RSS with a 3 MB budget** is 10 to 26 MB, several times crum
   memory: slabs of many sizes, freed and read back as the reaper churns,
-  fragment the heap (`docs/NOTES.md`).
+  fragment the heap (`docs/NOTES.md` note 8).
 
 **Large-scale tests.**  `make large` (`tools/large.py`, not part of `make
 check`) runs scenarios of several gigabytes and many documents on the

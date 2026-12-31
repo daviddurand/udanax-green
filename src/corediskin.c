@@ -49,6 +49,17 @@ void initkluge(typecuc **granfptr, typecuc **spanfptr) {
    their text, which is shorter than the block, or their apex records.  (An
    inline POOM node, TODO 41, that finds no room left gets its own
    allocation, crumapexsetinline().) */
+/* REVIEW(c17): since TODO 43 a text crum holds no bytes (an extent into
+   the segments), so only orgl crums need room here, but every leaf of
+   nsons sons still gets room for nsons apex records (about 620 bytes
+   each with WORD_BITS=64), and at least a block.  A leaf of text extents
+   uses none of it: a granfilade leaf of 20 extents takes about 12 KB of
+   crum memory it never uses, as much again as its crums, counted against
+   memory.crum_budget, so fewer nodes stay cached.  And in a leaf of orgl
+   crums the records take the room, so each inline POOM node (TODO 41)
+   gets its own allocation.  Sizing the slab after parsing the node (its
+   orgl crums' records and inline nodes) would fit it to what the leaf
+   holds. */
 static size_t slabextra(INT nsons) {
     size_t records = (size_t)nsons * (sizeof(typeapexrecord) + sizeof(max_align_t));
 
