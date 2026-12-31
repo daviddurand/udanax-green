@@ -284,3 +284,22 @@ scenario relation-fragmented
     relationsteps 10~1~v~0.1.1.0.1.0.2~1~0.1.1~1.300~1~v~0.1.1.0.1.0.2.1~1~0.1.1~1.300~ 3600
     relationsteps 10~1~v~0.1.1.0.1.0.2~1~0.1.1~1.300~1~v~0.1.1.0.1.0.1~1~0.1.1~1.600~ 2404
 end
+
+# RETRIEVEDOCVSPANSET merges only pairs of adjacent spans: in this
+# document (four inserts and a link) walkorglonvpm() finds the text as
+# 1.1+0.14, 1.15+0.11 and 1.26+0.7, and cleanupvspanlist() returns the
+# first two merged and the third apart (REVIEW note in orglinks.c).  The
+# fan-out by bytes (test.max_sons=0) for every run: the narrow one gives
+# another tree, walked in another order.
+scenario vspanset-merges-only-pairs
+    set test.max_sons=0
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 11~|35~0.1.1.0.1.0.2~2~1~ 11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.2~
+    febe 0~0.1.1.0.1.0.2~0.1.1~1~t7~lRh4cx3~ 0~
+    febe 0~0.1.1.0.1.0.2~0.1.5~1~t8~eaEyyWXx~ 0~
+    febe 0~0.1.1.0.1.0.2~0.1.16~1~t7~bWzuZ9u~ 0~
+    febe 27~0.1.1.0.1.0.2~1~v~0.1.1.0.1.0.1~1~0.1.12~1.6~1~v~0.1.1.0.1.0.1~1~0.1.40~1.5~0~ 27~0.1.1.0.1.0.2.0.2.1~
+    febe 0~0.1.1.0.1.0.2~0.1.3~1~t10~hm3mm8Mee7~ 0~
+    xfail orglinks.c:230 febe 1~0.1.1.0.1.0.2~ 1~2~0.1.1~1.32~0.2.1~1.1~
+end
