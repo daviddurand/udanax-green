@@ -61,7 +61,7 @@ and 2.13).
    whether anything depends on `nstories(0)` being 1 and on
    `tumblerlength(0)`.
 71. **Would variable-length tumblers cut the CPU of wide nodes?**
-    (investigation, not scheduled; suggested by the user 2026-12-31 with
+    (investigation, scheduled 2026-12-31; suggested by the user with
     TODO 69 and 70.)  In a standard B-tree wide nodes cost little: most
     operations are one sequential scan over compact, sorted keys.  Here
     they are not: every edit walks all the sons of each node on its path
