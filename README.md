@@ -135,9 +135,11 @@ backed up with SIGUSR1 or `backend -b`).  Every request that changes something i
 durable before its reply is sent, by appending it -- the request as the
 client sent it, with the account and base address it ran with -- to the
 request log, `enf.log`, and syncing that (one `fsync()`; on macOS
-`F_FULLFSYNC`, which also makes the drive flush its cache).  A checkpoint
+`F_FULLFSYNC`, which also makes the drive flush its cache); an import or
+an upload is logged by where its bytes are in the segment files, which
+are synced first.  A checkpoint
 comes every 10,000 such requests or 64 MiB of log, after 5 idle seconds,
-at a clean exit, for an import or a request over 1 MiB, and when
+at a clean exit, for a request over 1 MiB, and when
 modified crums fill the crum budget: it writes the changed nodes and the
 changed pages of the space map to new blocks (copy-on-write), then the
 other slot, with a sync before and after; the blocks the old copies

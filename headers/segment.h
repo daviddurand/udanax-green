@@ -25,6 +25,7 @@ extern INT segwritelimit; /* crash injection (segment.c) */
 
 void segnewstore(void);
 void segopen(int fd, const typecheckpoint *cp);
+void segreplayed(void);
 void segclose(void);
 INT segroom(void);
 bool segcanappend(INT n);
@@ -51,6 +52,8 @@ void segstagingpath(uint32_t connection, char *buf, size_t size);
 int segstagingopen(uint32_t connection);
 typestreamaddr segimportcommit(void);
 void segimportabandon(void);
+void segimportsync(void);
+void segreattach(typestreamaddr a, int64_t length);
 INT segextentroom(typestreamaddr a);
 void segpath(int64_t file, char *buf, size_t size);
 void segreadtable(int fd, const typecheckpoint *cp);

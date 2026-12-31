@@ -65,8 +65,9 @@ session huge-upload daemon timeout=60
     A req 5~1~v~+.0.1~1~0.1.1~1.4~ 5~1~t4~uuuu
 end
 
-# An upload, then ordinary changes, then a kill: the upload is in the store
-# (it forced a checkpoint) and the inserts are replayed from the log.
+# An upload, then ordinary changes, then a kill: all are replayed from the
+# log -- the upload by the stream address of its bytes, which are in the
+# active segment (docs/storage.md 2.13).
 session log-replay both
     A open
     A req 11~ 11~0.1.1.0.1.0.1~
@@ -81,6 +82,38 @@ session log-replay both
     errlog requests replayed
     A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
     A req 5~1~v~+.0.1~1~0.1.1~1.18~ 5~1~t18~>>\shello\sworld\s!!!
+end
+
+# An upload is logged, not checkpointed: killed right after its reply, the
+# server replays it (with the CREATENEWDOCUMENT before it) from the log --
+# appended to the active segment, and in a segment file of its own, which
+# opening does not remove as an orphan before the replay.
+session upload-is-logged both
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A raw 15/11:41~+.0.1~0.1.1~hello\sworld
+    A expect 41~11~
+    kill
+    restart
+    A open
+    errlog enf.log: 2 requests replayed
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.11~ 5~1~t11~hello\sworld
+end
+
+session upload-own-segment-is-logged both import.append_max=1000
+    A open
+    A raw 3/4096:42~\{4090*u}abcdef
+    A expect 42~0.1.1.0.1.0.1~4096~
+    filesize enf.seg/0000000000000002 4096
+    kill
+    restart
+    A open
+    errlog enf.log: 1 requests replayed
+    filesize enf.seg/0000000000000002 4096
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.4090~1.7~ 5~1~t7~uabcdef
 end
 
 # Other clients are served while a body arrives; the upload completes when

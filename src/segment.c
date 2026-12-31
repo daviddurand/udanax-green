@@ -478,8 +478,6 @@ void segnewstore(void) {
     xu.seg.committed = xu.seg.written = 0;
 }
 
-/* Remove the segment files the table does not name: made by a request that
-   did not commit (a new segment, or an import's own). */
 /* The staging file of the upload arriving on a connection: enf.seg/upload.<id>
    (no segment file's name, which is 16 hex digits). */
 void segstagingpath(uint32_t connection, char *buf, size_t size) {
@@ -505,6 +503,9 @@ int segstagingopen(uint32_t connection) {
     return open(path, O_RDWR | O_CREAT | O_TRUNC, 0666);
 }
 
+/* Remove the segment files no segment names: made by a request that did
+   not commit (a new segment, or an import's own); and, when the process
+   first opens the store, the upload staging files a crash left. */
 static void removeorphans(void) {
     DIR *d = opendir(SEGDIR);
     struct dirent *e;
@@ -579,9 +580,10 @@ void segreadtable(int fd, const typecheckpoint *cp) {
 
 /*
  * segopen(fd, cp) -- opening a store: read the segment table cp names
- * (segreadtable()), cut the active segment to its committed length, check
- * that every sealed segment is there, and remove the orphans.  A file that
- * is not as the checkpoint says means the store is damaged: stop.
+ * (segreadtable()) and check that every segment's file holds its bytes.  A
+ * file that is not as the checkpoint says means the store is damaged: stop.
+ * What lies beyond them is cut off or removed after the replay
+ * (segreplayed()).
  */
 void segopen(int fd, const typecheckpoint *cp) {
     struct stat st;
@@ -601,9 +603,27 @@ void segopen(int fd, const typecheckpoint *cp) {
             segfail("cannot stat", segfile(n));
         if (st.st_size < segoffset(n) + seglength(n))
             segfail("shorter than the checkpoint says", segfile(n));
-        if (n == xu.seg.activeseg && st.st_size > xu.seg.committed &&
-            ftruncate(f, (off_t)xu.seg.committed) != 0) /* the appends that did not commit */
-            segfail("cannot cut the bytes past its committed length", segfile(n));
+    }
+}
+
+/*
+ * segreplayed() -- the end of opening a store, once the request log is
+ * replayed (reqlogopen()): cut the active segment to its length and remove
+ * the segment files no segment names -- the bytes of requests that were
+ * never answered.  Not before the replay: an import's bytes, which its record
+ * names by stream address (segreattach()), lie past the checkpoint's committed
+ * length or in a file no checkpoint names; an insert's replay writes its
+ * bytes again where they were.
+ */
+void segreplayed(void) {
+    struct stat st;
+    int f;
+
+    if ((f = segfd(xu.seg.activeseg, FALSE)) >= 0) {
+        if (fstat(f, &st) != 0)
+            segfail("cannot stat", xu.seg.activeseg);
+        if (st.st_size > xu.seg.written && ftruncate(f, (off_t)xu.seg.written) != 0)
+            segfail("cannot cut the bytes past its length", xu.seg.activeseg);
     }
     removeorphans();
     xu.seg.openedbefore = TRUE;
@@ -939,6 +959,7 @@ typestreamaddr segimportcommit(void) {
 
     assert(xu.seg.imp.pending);
     xu.seg.imp.pending = FALSE;
+    xu.seg.imp.file = xu.seg.imp.own ? xu.seg.imp.first : xu.seg.activeseg;
     if (!xu.seg.imp.own) {
         a = xu.seg.activeseg * segrange() + xu.seg.written;
         xu.seg.written += xu.seg.imp.length;
@@ -958,6 +979,76 @@ typestreamaddr segimportcommit(void) {
         marksegdirty(s);
     }
     return xu.seg.imp.first * segrange();
+}
+
+/*
+ * segimportsync() -- before the record of an import is appended to the
+ * request log (reqlogcommit()): make its bytes durable, with any other
+ * appends and new names since the last checkpoint -- through the drive's
+ * cache (syncfile(): F_FULLFSYNC on macOS), since the record, written next,
+ * could otherwise reach the disk before them, and a replay would find a
+ * record whose bytes are not there.
+ */
+void segimportsync(void) {
+    int i = segslot(xu.seg.imp.file, FALSE);
+
+    if (i < 0)
+        segfail("missing, though an import's bytes are in it", xu.seg.imp.file);
+    xu.seg.segfds[i].dirty = FALSE; /* synced below, through the drive's cache */
+    segsync();
+    segwritehook();
+    syncfile(xu.seg.segfds[i].fd);
+    xu.seg.dirnew = xu.seg.filesnew = FALSE; /* (their names are durable) */
+}
+
+/*
+ * segreattach(a, length) -- in a replay (reqlog.c), instead of segimport():
+ * the bytes of an import whose record names them, length bytes from stream
+ * address a, are taken as segimport() left them, for segimportcommit().
+ * They must be where the import put them -- appended to the active segment
+ * or in a file of its own after it -- and the replay must have brought the
+ * segments to the same state; a file that does not hold them means the
+ * store is damaged (they were made durable before the record was written,
+ * segimportsync()): stop.
+ */
+void segreattach(typestreamaddr a, int64_t length) {
+    struct stat st;
+    int64_t file, need;
+    int f;
+
+    assert(!xu.seg.imp.pending);
+    if (length <= 0)
+        gerror("enf.log: an import of no bytes\n");
+    if (a == xu.seg.activeseg * segrange() + xu.seg.written &&
+        length <= segrange() - xu.seg.written) {
+        xu.seg.imp.own = FALSE;
+        file = xu.seg.activeseg;
+        need = xu.seg.written + length;
+    }
+    else if (xu.seg.activeseg <= (INT64_MAX >> xu.seg.segshift) - (length - 1) / segrange() - 2 &&
+             a == (xu.seg.activeseg + 1) * segrange()) { /* (the numbers segimport() checks) */
+        xu.seg.imp.own = TRUE;
+        xu.seg.imp.first = file = xu.seg.activeseg + 1;
+        need = length;
+    }
+    else {
+        fprintf(stderr,
+                "enf.log: an import's bytes at stream address %lld, but the replay puts them at "
+                "%lld or %lld\n",
+                (long long)a, (long long)(xu.seg.activeseg * segrange() + xu.seg.written),
+                (long long)((xu.seg.activeseg + 1) * segrange()));
+        gerror("enf.log: an import that does not replay\n");
+    }
+    if ((f = segfd(file, FALSE)) < 0)
+        segfail("missing, but the request log names an import's bytes in it", file);
+    if (fstat(f, &st) != 0)
+        segfail("cannot stat", file);
+    if (st.st_size < need) {
+        errno = 0;
+        segfail("shorter than the request log says", file);
+    }
+    xu.seg.imp.length = length;
+    xu.seg.imp.pending = TRUE;
 }
 
 /* The request failed after segimport(): its bytes are cut off the active

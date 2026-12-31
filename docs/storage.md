@@ -1032,11 +1032,14 @@ on macOS the `F_FULLFSYNC` of `enf.enf` that follows flushes the drive's
 cache for both.  A file leaving the cache of open segment files (eight)
 is synced before it is closed.
 
-**Opening** (`segopen()`) reads the table, checks every segment's file
-against it (a missing or short file means the store is damaged: stop),
-cuts the active segment to its committed length -- the appends of a
-request that did not commit -- and removes the segment files no
-checkpoint names (a segment started by such a request).  An extent read
+**Opening** (`segopen()`) reads the table and checks every segment's file
+against it (a missing or short file means the store is damaged: stop).
+Once the request log is replayed (section 2.13), `segreplayed()` cuts the
+active segment to its length -- the appends of requests that were never
+answered -- and removes the segment files no segment names (a segment
+started by such a request, an import's own file); not before, since a
+logged import's bytes lie past the committed length or in a file no
+checkpoint names.  An extent read
 from a node must lie within a segment's bytes (`segextentvalid()`).
 
 **Reading**: `context2vtext()` reads an extent's bytes with `pread()`,
@@ -1074,10 +1077,14 @@ granfilade entry, one POOM entry and one spanfilade entry.  The
 checkpoint syncs the new file and `enf.seg/` as it does the appends; a
 crash before it commits leaves bytes past the active segment's committed
 length, cut off at opening, or a file no checkpoint names, removed there
-as an orphan, as is an upload's staging file.
+as an orphan, as is an upload's staging file.  An import that is logged
+rather than checkpointed (section 2.13) has its bytes synced before its
+record, and a crash after the record leaves them where the replay takes
+them.
 
 **Crash injection** (section 4): every append, clone or copy of an
-import, sync of a segment file and sync of a directory is a crash point
+import, sync of a segment file and of a directory, and the full sync of
+a logged import's bytes before its record (section 2.13), is a crash point
 (`segwritehook()`, `segwritelimit`).
 
 ### 2.13 The request log
@@ -1093,7 +1100,7 @@ include.
 per connection; each changing one is appended unsynced
 (`reqlogdefersync()`), then one sync (`reqlogsync()`) makes them all
 durable, and only then are the round's replies written.  A checkpoint
-inside a round (a trigger, an import or upload, memory) includes the
+inside a round (a trigger, memory) includes the
 records appended before it.  A crash between the appends and the sync can
 leave any of the round's records torn or missing, in any order, since
 their writes reach the disk in no set order; replay stops at the first
@@ -1103,14 +1110,16 @@ record (a round of one).  There is no commit delay: under load the
 requests that arrive while a round runs and syncs make up the next.
 
 **The file**: a header of four little-endian 32-bit fields -- the magic
-number "XULG", the log's format (1), `ENFFORMAT` and the FEBE protocol
+number "XULG", the log's format (2), `ENFFORMAT` and the FEBE protocol
 (2) -- then the records.  A record is a 32-bit length (of the whole
 record), a 64-bit sequence number, the connection (32 bits), a byte of
-flags (`LOGOPENVERSION`: an OPEN that made a version), a byte saying
-whether there is a base address; the account and, if any, the base
-address the request ran with, as packed tumblers (as in a node); a 32-bit
-length and the request's bytes as the client framed them (without the
-"LENGTH:" prefix); and an FNV-1a 64 checksum of the bytes before it.
+flags (`LOGOPENVERSION`: an OPEN that made a version; `LOGIMPORT`: an
+import), a byte saying whether there is a base address; the account and,
+if any, the base address the request ran with, as packed tumblers (as in
+a node); for an import, the 64-bit stream address and length of its
+bytes; a 32-bit length and the request's bytes as the client framed them
+(without the "LENGTH:" prefix, and without an upload's body); and an
+FNV-1a 64 checksum of the bytes before it.
 Sequence numbers go up by one per record and never restart.
 
 **What is logged**: every request that changed something and succeeded
@@ -1121,15 +1130,35 @@ an OPEN is logged only when it made a new version: its bert entry is not
 persistent.  XACCOUNT and BASE change only the session; each record
 carries the account and base its request ran with instead.
 
+**Imports and uploads** (IMPORT, IMPORTDOCUMENT, UPLOAD, UPLOADDOCUMENT)
+are logged by where their bytes are: the file or the body is not in the
+request, and may have changed or gone by a replay, but its bytes are in
+the segment files already (section 2.12), past the active segment's
+committed length or in a file of their own.  `importtextgr()` records
+their stream address and length (`reqlogimport()`), and before the record
+is written `segimportsync()` makes them durable -- the file they are in,
+any other segment file with new bytes, the names of new files and
+directories -- through the drive's cache (`F_FULLFSYNC` on macOS), since
+the record must not reach the disk before them.  An import thus costs a
+full sync of its bytes besides the log's (in the daemon, its own: group
+commit shares the log's sync, not this one).  Its replay opens no file
+and reads no body: `importopen()` and `uploadopen()` take the record's
+length, and `importstore()` re-attaches the bytes (`segreattach()`) --
+which must be where the import put them, the replay having brought the
+segments to the same state: appended at the active segment's length, or
+in the file after the active segment -- and the request goes on as it
+did, sealing segments and adding the table's records
+(`segimportcommit()`).  A record whose bytes are not there (the file
+missing or short) means the store is damaged: they were durable before
+the record was written; the backend stops (`gerror()`).
+
 **Checkpoints instead of a record**: the request is checkpointed rather
 than logged when a checkpoint is due anyway -- it is the
 `log.checkpoint_requests`th changing request since the last checkpoint
 (default 10,000), or its record would take the log past
 `log.checkpoint_bytes` (64 MiB) -- or when it must be: it is longer than
 `log.record_max` (1 MiB; its text would be written twice, into the log
-and into a segment), an IMPORT or IMPORTDOCUMENT (its file may have
-changed or gone by a replay, and its bytes, in the segments past their
-committed length, would be cut off at opening), `backend -i` or a
+and into a segment), `backend -i` or a
 request of xumain (neither is a FEBE request).  Between requests,
 `backend` and the daemon checkpoint after `log.checkpoint_idle` seconds
 (5) without a request (`reqlogidle()`), the daemon when its last client
@@ -1147,9 +1176,8 @@ makes the cut durable too, and if a crash brings old records back their
 numbers are at most the slot's, and they are skipped.
 
 **Recovery** (`reqlogopen()`, the end of `initmagicktricks()`): the
-store is opened at its last checkpoint -- with the segments' uncommitted
-appends cut off and orphan segment files removed (section 2.12) -- and
-the records after the slot's number are replayed in order, through the
+store is opened at its last checkpoint and the records after the slot's
+number are replayed in order, through the
 request handlers, in **replay mode**: no reply (the output goes to
 `/dev/null`), no checkpoint per request (only for memory, as in
 `dorequest()`), and no bert: every document counts as open
@@ -1161,10 +1189,13 @@ Each replayed request must succeed and change something; otherwise, as
 for a gap in the numbers, the backend stops (`gerror()`).  A record that
 is short or has a bad checksum ends the log: it was being appended when
 the process died, its sync had not returned, so its request was never
-answered, and it is dropped.  Then a checkpoint, and the log is cut back
-to its header.  An insert's text is appended to the segment again by
-its replay, at the same stream addresses: opening cut the active segment
-to its committed length, and the appends are deterministic.
+answered, and it is dropped.  An insert's text is written to the segment
+again by its replay, at the same stream addresses (the appends are
+deterministic), and an import's bytes are taken where they are (above).
+Then what lies beyond the segments -- the active segment past its
+length, files no segment names: the bytes of requests never answered --
+is cut off or removed (`segreplayed()`, section 2.12), a checkpoint is
+made, and the log is cut back to its header.
 
 **Determinism**: a replay must do exactly what the requests did: the
 addresses it allocates, the segments' appends, the trees' shapes may not
@@ -1190,10 +1221,9 @@ for the servers): before it, after half of the record (a torn record) and
 after the whole record; each sync has two, before and after it (section
 4).
 
-**Not built**: logging a large
-upload by stream address rather than checkpointing it (TODO 64); letting
-the reaper write modified crums to fresh blocks between checkpoints, so
-that memory never forces a checkpoint (not scheduled).
+**Not built**: letting the reaper write modified crums to fresh blocks
+between checkpoints, so that memory never forces a checkpoint (not
+scheduled).
 
 ### 2.14 Backups
 
@@ -1436,8 +1466,13 @@ the third request is there exactly when the checkpoint completed); it
 also replays every kind of changing request after a kill, twice in a
 row, replays a session into an empty store (`dropstore`: `enf.enf` and
 the segments removed, the log kept), with small segments too, checks
-the triggers (`logged N`, `idle SECONDS`), that imports are checkpointed
-and replay right after their file changed, the account and base of each
+the triggers (`logged N`, `idle SECONDS`), that imports are logged and
+replay right after their file changed or went (appended, in files of their
+own, several, by a restart in-process), that an import cut off at every
+step before its record is answered -- the syncs of its bytes, the
+record's append -- is absent with its bytes cut off or its file removed,
+and present from its whole record on, that a logged import whose bytes are
+gone stops the replay, the account and base of each
 record, and OPENs that make a version.  `make check` also replays the
 edit, version, link and operation scenarios from the log (section 2.13,
 Determinism), and the protocol tests (`tests/protocol/`) kill a real
@@ -1445,7 +1480,7 @@ Determinism), and the protocol tests (`tests/protocol/`) kill a real
 one replays the requests, and kill them at every point of a scripted
 session, after each reply and during each request, checking that what
 recovers is the state after the answered requests (or one more), never
-anything between (`data/recover.txt`).
+anything between (`data/recover.txt`, uploads among the requests).
 
 Backups have their own crash points (section 2.14): every write,
 link, clone, sync and rename on the copy (`test.backup_write_limit`; `test.backup_fault`
@@ -1459,8 +1494,9 @@ store unaffected); and it checks that a copy made one block per step, with
 deletes, inserts, rearrangements, versions and checkpoints between the
 steps, reads back exactly its checkpoint (`enter`: a new process in the
 copy) while the pinned blocks are not lost, that sealed files are linked,
-that a restored store takes a new id, and that a restart in-process
-abandons a backup.  `tests/protocol/data/backup.txt` backs up a running
+that a restored store takes a new id, that a backup after logged imports
+holds them (its checkpoint includes every logged request), and that a
+restart in-process abandons a backup.  `tests/protocol/data/backup.txt` backs up a running
 daemon on SIGUSR1 while other clients are served, links from the previous
 backup, removes a stale `.partial`, and abandons a backup at SIGINT and
 SIGTERM.

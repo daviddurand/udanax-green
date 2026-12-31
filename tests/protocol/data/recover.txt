@@ -48,3 +48,33 @@ recover editing both disk.unsafe_nosync=true
     probe 30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.30~0~0~0~
     probe 22~1~v~0.1.1.0.1.0.1~1~0.1.1~1.30~
 end
+
+# Uploads (UPLOAD 41, UPLOADDOCUMENT 42, body framed "LENGTH/SIZE:"): an
+# `upload REQUEST BODY` step sends the request and its body in one write, so
+# the kills come before, during and after the body is read and the request
+# logged (storage.md 2.13).  A body larger than import.append_max goes into
+# a segment file of its own.  An answered upload must be there after a kill,
+# an unanswered one there or not, nothing in between.  D1, D2, D3 are the
+# account's first three documents.
+
+recover uploads both disk.unsafe_nosync=true import.append_max=1000
+    step 11~
+    step 35~0.1.1.0.1.0.1~2~1~
+    upload 41~0.1.1.0.1.0.1~0.1.1~ hello\sworld
+    step 0~0.1.1.0.1.0.1~0.1.12~1~t3~!!!
+    upload 42~ second\stext
+    step 11~
+    step 35~0.1.1.0.1.0.3~2~1~
+    upload 41~0.1.1.0.1.0.3~0.1.1~ \{3000*x}end
+    step 0~0.1.1.0.1.0.3~0.1.3001~1~t3~<<<
+    upload 41~0.1.1.0.1.0.1~0.1.1~ \{2500*y}
+    upload 42~ \{1500*z}
+    probe 35~0.1.1.0.1.0.1~1~1~
+    probe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.6000~
+    probe 35~0.1.1.0.1.0.2~1~1~
+    probe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6000~
+    probe 35~0.1.1.0.1.0.3~1~1~
+    probe 5~1~v~0.1.1.0.1.0.3~1~0.1.1~1.6000~
+    probe 1~0.1.1.0.1.0.1~
+    probe 1~0.1.1.0.1.0.3~
+end

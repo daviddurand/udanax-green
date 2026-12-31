@@ -152,11 +152,11 @@ once.
    (`tools/large.py`; `docs/storage.md` 2.11) imports and uploads sparse
    files of several gigabytes, makes many documents and versions; widths
    above 2^32 are in the unit tests.
-9. **The request log** (built: `docs/storage.md` 2.13): an import, and
-   a request longer than `log.record_max`, is checkpointed rather than
-   logged, so that its content is not written twice; so is an upload.
-   Logging an upload with its content named by stream address, the
-   segment synced before the log entry, is TODO 64.
+9. **The request log** (built: `docs/storage.md` 2.13): a request longer
+   than `log.record_max` is checkpointed rather than logged, so that its
+   content is not written twice; an import or an upload is logged with its
+   content named by stream address, the segment synced before the record
+   (TODO 64).
 10. **`enf.enf` got much smaller** without the content (1.2 MB instead of
    21.2 after the medium load, `docs/storage.md` 2.11), which changes the
    trade-offs measured for contiguous allocation (TODO 37) and the block

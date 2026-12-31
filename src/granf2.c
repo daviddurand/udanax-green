@@ -11,6 +11,7 @@
 #include "xanadu.h"
 #include "enf.h"
 #include "segment.h"
+#include "reqlog.h"
 
 static void klugefindisatoinsertnonmolecule(typehint *hintptr, typeisa *isaptr);
 static void findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr);
@@ -161,6 +162,7 @@ bool importtextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, I
                 tumblerstring(&hintptr->hintisa));
     (void)xu_changephase(); /* the checks are done; now insert */
     a = segimportcommit();
+    reqlogimport(a, length); /* the request's record names the bytes */
     for (done = 0; done < length; done += n) {
         n = min(length - done, segextentroom(a + done));
         locinfo.infotype = GRANTEXT;

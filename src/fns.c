@@ -89,8 +89,7 @@ void import(typetask *taskptr) {
     int64_t size;
     INT length;
 
-    xu_readphase();          /* until the bytes are committed (importtextgr()) */
-    reqlogforcecheckpoint(); /* its file may be gone by a replay (reqlog.c) */
+    xu_readphase(); /* until the bytes are committed (importtextgr()) */
     if (!getimport(taskptr, &docisa, &vsa, &name))
         malformed();
     else {
@@ -108,8 +107,7 @@ void importdocument(typetask *taskptr) {
     int64_t size;
     INT length;
 
-    xu_readphase();          /* until the new address is known (createorglgr()) */
-    reqlogforcecheckpoint(); /* its file may be gone by a replay (reqlog.c) */
+    xu_readphase(); /* until the new address is known (createorglgr()) */
     if (!getimportdocument(taskptr, &name))
         malformed();
     else {
@@ -129,8 +127,7 @@ void upload(typetask *taskptr) {
     int64_t size;
     INT length;
 
-    xu_readphase();          /* until the bytes are committed (importtextgr()) */
-    reqlogforcecheckpoint(); /* its body is not in the request (reqlog.c) */
+    xu_readphase(); /* until the bytes are committed (importtextgr()) */
     if (!getupload(taskptr, &docisa, &vsa))
         malformed();
     else {
@@ -147,8 +144,7 @@ void uploaddocument(typetask *taskptr) {
     int64_t size;
     INT length;
 
-    xu_readphase();          /* until the new address is known (createorglgr()) */
-    reqlogforcecheckpoint(); /* its body is not in the request (reqlog.c) */
+    xu_readphase(); /* until the new address is known (createorglgr()) */
     size = uploadopen(taskptr);
     if (!doimportdocument(taskptr, size, &newdocisa, &length))
         failed(UPLOADDOCUMENT);

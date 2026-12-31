@@ -218,8 +218,9 @@ was arriving when its connection ended, is dropped with its staging file;
 one left by a crash is removed when the store is opened (by a new process:
 a restart after an internal error, section 3, keeps the connections'
 uploads).  An upload, like
-an import, is checkpointed at the end of its request rather than logged
-(its body is not in the request).
+an import, is logged by the stream address and length of its bytes, which
+are in the segment files and synced before the record is written; the
+replay takes them where they are (`docs/storage.md` 2.13).
 
 ## 2. The front ends and the request cycle
 
@@ -258,8 +259,10 @@ request:
    one for a round of requests, group commit), or
    checkpointed instead when a checkpoint is due (`docs/storage.md` 2.10,
    2.13).  The record is the request's bytes as the client framed them,
-   with the connection's account and base address, so that replaying it
-   after a crash does what the request did;
+   with the connection's account and base address (and for an import or
+   upload, whose bytes are not in the request, where its bytes are in the
+   segments), so that replaying it after a crash does what the request
+   did;
 4. the reply is written to the client stream, framed: the handler's, or
    the failure reply instead when the handler refused the request or
    `xu_fail()` was called in its read phase (section 3).  So a reply means

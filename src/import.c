@@ -25,6 +25,7 @@
 #include "segment.h"
 #include "settings.h"
 #include "engine.h"
+#include "reqlog.h"
 
 /* The file cannot be opened or read (errno e). */
 _Noreturn static void importreadfailed(int e) {
@@ -65,12 +66,19 @@ static int64_t importtake(int fd, int e) {
  * (which readphasecleanup() calls if the request fails).  Refused if imports
  * are not enabled (code 5), the name is not a plain file name (1), the
  * directory or the file is not there (4), it is a symbolic link (5), cannot
- * be opened or is not a regular file (1).
+ * be opened or is not a regular file (1).  In a replay of the request log
+ * the file is not opened: the length is the record's, whose bytes the
+ * segments hold (importstore()).
  */
 int64_t importopen(const char *name, INT len) {
     int dirfd, fd, e;
+    int64_t a, length;
 
     assert(xu.import.importfd < 0);
+    if (reqlogreplayimport(&a, &length)) { /* a replay: the bytes are in the segments */
+        xu.import.importname = "the import";
+        return length;
+    }
     if (!importdirectory[0])
         xu_fail(XU_EDENIED, "not permitted: imports are not enabled (import.directory)");
     if (len < 1 || len > IMPORTNAMEMAX || memchr(name, '/', (size_t)len) ||
@@ -116,10 +124,17 @@ void importcheck(int64_t size, INT room) {
 /* The last step of the read phase: the file's first *length bytes go into
    the segment files (segimport(); *length becomes fewer if the file is
    shorter now).  Refused if it cannot be read, is empty now, or its bytes
-   cannot be stored (a full disk: code 3). */
+   cannot be stored (a full disk: code 3).  In a replay the bytes the record
+   names are taken where they are (segreattach()). */
 void importstore(int64_t *length) {
+    int64_t a, n;
     int e;
 
+    if (reqlogreplayimport(&a, &n)) { /* a replay: where the import put them */
+        assert(n == *length);         /* (importopen() returned it) */
+        segreattach(a, n);
+        return;
+    }
     switch (segimport(importfile(), xu.import.importstaged[0] ? xu.import.importstaged : NULL,
                       length, &e)) {
         case SEGIMPORTED:
@@ -199,11 +214,17 @@ void uploadwrite(typetask *taskptr, const char *buf, size_t n) {
    UPLOADDOCUMENT): its staging file becomes the import's file (importfile(),
    until importdone()).  Returns its length.  Refused without a body (code
    1), with uploads off (5), over upload.max (3), or if it could not be
-   stored (3). */
+   stored (3).  In a replay of the request log the length is the record's
+   (importopen()). */
 int64_t uploadopen(typetask *taskptr) {
     int e = taskptr->uploaderr;
+    int64_t a, length;
 
     assert(xu.import.importfd < 0);
+    if (reqlogreplayimport(&a, &length)) { /* a replay: the bytes are in the segments */
+        xu.import.importname = "the upload";
+        return length;
+    }
     if (taskptr->bodysize == 0)
         xu_fail(XU_EINPUT, "bad argument: an upload without a body (\"LENGTH/SIZE:\")");
     if (e == EFBIG && uploadmax == 0)

@@ -138,14 +138,6 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     it may be copying the old file); a backup's hard links keep a removed
     file's bytes in the backups.  Deduplication by content hash is
     possible later.
-64. **Log uploads by stream address** (scheduled 2026-12-31; split from item 61
-    on 2026-12-30): an upload (UPLOAD, UPLOADDOCUMENT) forces a checkpoint,
-    as an import does, because its body is not in the request the log
-    would record.  Instead: sync the staging file (or the segment it
-    became), then log a small record naming the stream address and length,
-    which replay re-attaches (the segment table's record included).
-    Matters if uploads are frequent.  Tests: kill points in an upload's
-    request (`tests/protocol/data/recover.txt` cannot send a body yet).
 47. **Deleting content from a permanent store** (legal takedowns, privacy
     requests): decide the policy -- set aside for now (2026-12-27).  With segments, bytes can be blanked by a
     segment rewrite (item 44), leaving I-space, POOMs and links intact;

@@ -121,11 +121,16 @@ and leaves nothing half-done:
 
     recover NAME SERVERS [OPTION]...
         step REQUEST
+        upload REQUEST BODY
         ...
         probe REQUEST
         ...
     end
 
+An `upload` step is a request with a body (UPLOAD 41, UPLOADDOCUMENT 42);
+REQUEST and BODY are tokens as in `raw`, and the step sends
+`LENGTH/SIZE:` (REQUEST's and BODY's lengths), the request and the body in
+one write.  Its reply, and the kills during it, are those of a `step`.
 The steps are run in order on one client; the probes are read-only
 requests that show the state (opening documents for reading, retrieving
 them).  First, for every k from 0 to the number of steps, a reference run:

@@ -61,6 +61,38 @@ scenario backup-of-an-empty-store
     febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~5~1~t5~hello
 end
 
+# Imports logged by stream address (TODO 64), one in a segment file of its
+# own and one appended, then a backup: it starts with a checkpoint, so the
+# copy holds both and no log; an import logged after it is replayed in the
+# live store after a kill, and is not in the copy.
+scenario backup-after-logged-imports
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f original\simported\stext
+    file drop/g XY
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f 39~22~
+    febe 39~0.1.1.0.1.0.1~0.1.23~t1~g 39~2~
+    logged 3
+    checkpoints 0
+    backupall b1 - 4096 done
+    logged 0
+    file drop/h later
+    febe 39~0.1.1.0.1.0.1~0.1.25~t1~h 39~5~
+    logged 1
+    kill
+    set log.checkpoint_requests=100
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t29~original\simported\stextXYlater
+    leave
+    verify b1 ok
+    enter b1
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t24~original\simported\stextXY
+end
+
 # The state at the checkpoint, not the later edits.  A document of 24 pieces
 # (set test.max_sons=4, test.inline_bytes=60: a tree of several levels in
 # blocks of its own), a backup copying one block per step, and between the
