@@ -10,10 +10,18 @@
  *   header (LOGHEADERBYTES): u32 magic "XULG", u32 LOGFORMAT, u32 ENFFORMAT,
  *     u32 LOGPROTOCOL (the FEBE protocol of the requests)
  *   record: u32 length (of the whole record), u64 sequence number, u32
- *     connection, u8 flags (LOGOPENVERSION), u8 1 if there is a base;
- *     the account and (if any) the base as packed tumblers (humbers, as in
- *     a node); u32 n and the n bytes of the request as the client framed
- *     it (without "LENGTH:"); u64 FNV-1a of everything before it.
+ *     connection, u8 flags (LOGOPENVERSION, LOGIMPORT), u8 1 if there is a
+ *     base; the account and (if any) the base as packed tumblers (humbers,
+ *     as in a node); with LOGIMPORT, i64 the stream address and i64 the
+ *     length of the bytes the import put in the segments; u32 n and the n
+ *     bytes of the request as the client framed it (without "LENGTH:", and
+ *     without an upload's body); u64 FNV-1a of everything before it.
+ *
+ * An import (IMPORT, IMPORTDOCUMENT, UPLOAD, UPLOADDOCUMENT) is logged by
+ * the stream address of its bytes, which are in the segment files already
+ * and are made durable before the record is written (segimportsync()); its
+ * replay takes them where they are (segreattach()) instead of reading the
+ * file or the body again.
  *
  * Sequence numbers go up by one per record and never restart; the
  * checkpoint slot records the last one it includes (lastrequest), so after
@@ -41,14 +49,16 @@
 #include "alloc.h"
 #include "stats.h"
 #include "engine.h"
+#include "segment.h"
 
 #define LOGFILE "enf.log"
 #define LOGMAGIC 0x474c5558u /* "XULG" */
-#define LOGFORMAT 1
+#define LOGFORMAT 2
 #define LOGPROTOCOL 2 /* FEBE protocol 2 (docs/protocol.md section 1) */
 #define LOGHEADERBYTES 16
 #define RECFIXED 18  /* length, sequence, connection, flags, hasbase */
 #define RECTRAILER 8 /* the checksum */
+#define RECIMPORT 16 /* with LOGIMPORT: the stream address and the length */
 
 INT logwritelimit = -1;
 
@@ -139,6 +149,7 @@ void reqlogdiscard(void) {
     xu.log.reqlogreplaying = FALSE;
     xu.log.forcecheckpoint = FALSE;
     xu.log.flags = xu.log.replayflags = 0;
+    xu.log.replayimportused = FALSE;
 }
 
 bool reqlogpending(void) {
@@ -182,6 +193,27 @@ int reqlogreplayflags(void) {
     return (xu.log.replayflags);
 }
 
+/* The running request imported length bytes at stream address a
+   (importtextgr()): its record names them. */
+void reqlogimport(int64_t a, int64_t length) {
+    xu.log.flags |= LOGIMPORT;
+    xu.log.importaddr = a;
+    xu.log.importlength = length;
+}
+
+/* In a replay: whether the record being replayed is an import's, and if
+   so the stream address and length of its bytes (for segreattach()). */
+bool reqlogreplayimport(int64_t *a, int64_t *length) {
+    if (!xu.log.reqlogreplaying)
+        return (FALSE);
+    if (!(xu.log.replayflags & LOGIMPORT))
+        gerror("enf.log: an import whose record does not name its bytes\n");
+    xu.log.replayimportused = TRUE;
+    *a = xu.log.replayaddr;
+    *length = xu.log.replaylength;
+    return (TRUE);
+}
+
 void reqlogforcecheckpoint(void) {
     xu.log.forcecheckpoint = TRUE;
 }
@@ -204,6 +236,11 @@ static size_t putrecord(unsigned char *buf, typetask *taskptr) {
     p += tumblerfixedtoptr(&xu.log.beginaccount, (humber)p);
     if (xu.log.beginhasbase)
         p += tumblerfixedtoptr(&xu.log.beginbase, (humber)p);
+    if (xu.log.flags & LOGIMPORT) {
+        diskput64(p, (uint64_t)xu.log.importaddr); /* (>= 0: a stream address) */
+        diskput64(p + 8, (uint64_t)xu.log.importlength);
+        p += RECIMPORT;
+    }
     diskput32(p, (uint32_t)taskptr->reqlen); /* <= MAXREQUESTSIZE */
     p += 4;
     memcpy(p, taskptr->reqbuf, (size_t)taskptr->reqlen);
@@ -218,10 +255,10 @@ static size_t putrecord(unsigned char *buf, typetask *taskptr) {
  * After a request that changed something has succeeded: make it durable,
  * before its reply goes (dorequest()).  It is checkpointed instead of logged
  * when a checkpoint is due anyway -- every log.checkpoint_requests requests,
- * or when the log would pass log.checkpoint_bytes -- or when it must be: an
- * import (its file may be gone by a replay), a request longer than
- * log.record_max (its text would be written twice), xumain (it reads
- * prompts, not FEBE requests), no log open (backend -i).
+ * or when the log would pass log.checkpoint_bytes -- or when it must be: a
+ * request longer than log.record_max (its text would be written twice),
+ * xumain (it reads prompts, not FEBE requests), no log open, backend -i.
+ * An import's bytes are made durable before its record is written.
  */
 void reqlogcommit(typetask *taskptr) {
     size_t need, n;
@@ -229,8 +266,8 @@ void reqlogcommit(typetask *taskptr) {
     assert(!xu.log.reqlogreplaying);
     /* The record's length (putrecord()). */
     need = RECFIXED + tumblerpackedsize(&xu.log.beginaccount) +
-           (xu.log.beginhasbase ? tumblerpackedsize(&xu.log.beginbase) : 0) + 4 +
-           (size_t)taskptr->reqlen + RECTRAILER;
+           (xu.log.beginhasbase ? tumblerpackedsize(&xu.log.beginbase) : 0) +
+           (xu.log.flags & LOGIMPORT ? RECIMPORT : 0) + 4 + (size_t)taskptr->reqlen + RECTRAILER;
     if (xu.log.logfd < 0 || xu.log.forcecheckpoint || taskptr->interactive || !taskptr->framed ||
         taskptr->reqlen > logrecordmax ||
         (long long)(xu.log.lastseq - xu.log.checkpointed) + 1 >= logcheckpointrequests ||
@@ -249,6 +286,8 @@ void reqlogcommit(typetask *taskptr) {
     assert(xu.log.commitbuf); /* need > 0, so it was allocated above if not before */
     n = putrecord(xu.log.commitbuf, taskptr);
     assert(n == need);
+    if (xu.log.flags & LOGIMPORT)
+        segimportsync(); /* its bytes before the record that names them */
     loghook();
     if (logwritelimit == 0) { /* the next step crashes: tear the record */
         (void)writefully(xu.log.logfd, xu.log.logend, xu.log.commitbuf, n / 2);
@@ -352,6 +391,13 @@ static void replay(typetask *taskptr, unsigned char *buf, size_t n, uint64_t seq
         packedtumbler(&r, &taskptr->base, "request log record (base)");
     else
         tumblerclear(&taskptr->base);
+    if (buf[16] & LOGIMPORT) {
+        if (r.end - r.p < RECIMPORT)
+            gerror("enf.log: an import's record too short for its bytes' address\n");
+        xu.log.replayaddr = (int64_t)diskget64((unsigned char *)r.p);
+        xu.log.replaylength = (int64_t)diskget64((unsigned char *)r.p + 8);
+        r.p += RECIMPORT;
+    }
     if (r.end - r.p < 4 || (reqlen = diskget32((unsigned char *)r.p)) != (size_t)(r.end - r.p - 4))
         gerror("enf.log: a record whose request does not fill it\n");
     taskptr->reqbuf = r.p + 4;
@@ -372,10 +418,18 @@ static void replay(typetask *taskptr, unsigned char *buf, size_t n, uint64_t seq
     }
     taskptr->reqpos = i + 1;
     xu.log.replayflags = buf[16];
+    xu.log.replayimportused = FALSE;
     xu_clearfailure();
     code = xu_runrequest(requestfns[request], taskptr);
     if (code == XU_OK)
         code = xu_refusal();
+    if (code == XU_OK && (xu.log.replayflags & LOGIMPORT) && !xu.log.replayimportused) {
+        fprintf(stderr,
+                "enf.log: request %llu (%" XU_PRId ") names an import's bytes but did not "
+                "import them\n",
+                (unsigned long long)seq, request);
+        gerror("enf.log: a request that does not replay\n");
+    }
     if (code != XU_OK || !xu_requestchanged()) {
         fprintf(stderr, "enf.log: request %llu (%" XU_PRId ") %s on replay: %s\n",
                 (unsigned long long)seq, request, code != XU_OK ? "failed" : "changed nothing",
@@ -412,6 +466,7 @@ void reqlogopen(void) {
     if ((size = lseek(xu.log.logfd, 0, SEEK_END)) < 0)
         logfail("cannot find its end");
     if (size < LOGHEADERBYTES || !readfully(xu.log.logfd, 0, h, sizeof(h))) {
+        segreplayed();
         putheader(); /* new, or made by a process that ended before writing its header */
         return;
     }
@@ -460,6 +515,7 @@ void reqlogopen(void) {
     free(buf);
     fclose(sink);
     tfree(&task);
+    segreplayed(); /* the bytes of requests never answered */
     reqlogcheckpointnow();
     putheader();
 }

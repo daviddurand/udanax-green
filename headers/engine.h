@@ -216,6 +216,7 @@ struct segstate {
         bool own;       /* in segments of its own (else appended to the active one) */
         int64_t first;  /* own: its first segment, whose number names its file */
         int64_t length; /* its bytes */
+        int64_t file;   /* once committed: the file they are in (segimportsync()) */
     } imp;
 };
 
@@ -233,15 +234,18 @@ struct importstate {
 struct logstate {
     bool reqlogreplaying; /* replaying the log: no bert (bert.c) */
     int logfd;
-    uint64_t lastseq;      /* the last record written or replayed (or the slot's) */
-    uint64_t checkpointed; /* the last one the last checkpoint includes */
-    off_t logend;          /* where the next record goes */
-    int64_t lastlogged;    /* when the last record was appended (nowms()) */
-    bool forcecheckpoint;  /* the running request is checkpointed, not logged */
-    bool defersync;        /* group commit: reqlogsync() syncs the appends */
-    bool unsynced;         /* records appended since the last sync or checkpoint */
-    int flags;             /* the running request's record flags */
-    int replayflags;       /* the flags of the record being replayed */
+    uint64_t lastseq;                 /* the last record written or replayed (or the slot's) */
+    uint64_t checkpointed;            /* the last one the last checkpoint includes */
+    off_t logend;                     /* where the next record goes */
+    int64_t lastlogged;               /* when the last record was appended (nowms()) */
+    bool forcecheckpoint;             /* the running request is checkpointed, not logged */
+    bool defersync;                   /* group commit: reqlogsync() syncs the appends */
+    bool unsynced;                    /* records appended since the last sync or checkpoint */
+    int flags;                        /* the running request's record flags */
+    int replayflags;                  /* the flags of the record being replayed */
+    int64_t importaddr, importlength; /* the running request's import (LOGIMPORT) */
+    int64_t replayaddr, replaylength; /* the replayed record's import (LOGIMPORT) */
+    bool replayimportused;            /* the replayed request took them */
     /* What the running request runs with (reqlogbegin()). */
     tumbler beginaccount, beginbase;
     bool beginhasbase;

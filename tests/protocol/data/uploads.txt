@@ -65,8 +65,9 @@ session huge-upload daemon timeout=60
     A req 5~1~v~+.0.1~1~0.1.1~1.4~ 5~1~t4~uuuu
 end
 
-# An upload, then ordinary changes, then a kill: the upload is in the store
-# (it forced a checkpoint) and the inserts are replayed from the log.
+# An upload, then ordinary changes, then a kill: all are replayed from the
+# log -- the upload by the stream address of its bytes, which are in the
+# active segment (docs/storage.md 2.13).
 session log-replay both
     A open
     A req 11~ 11~0.1.1.0.1.0.1~

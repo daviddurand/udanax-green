@@ -19,7 +19,7 @@
 #   append crash   the append of a record cut off at each of its 4 steps
 #   checkpoint crash  a checkpoint after logged requests cut off
 #   empty store    the whole log replayed into a new store (dropstore)
-#   import         imports are checkpointed, not logged
+#   import         imports logged by the stream address of their bytes
 #   session state  account and base per record; OPEN making a version
 
 # Every kind of changing request logged (no checkpoint: log.checkpoint_requests
@@ -599,10 +599,12 @@ scenario log-replay-into-an-empty-store-small-segments
     febe 5~1~v~0.1.1.0.1.0.3~1~0.1.1~1.40~ 5~1~t31~a\snew\sdocument\safter\sthe\sreplay
 end
 
-# IMPORTDOCUMENT is checkpointed (with the logged requests before it): the
-# file may be gone or different at a replay.  The edits after it are logged;
-# after a kill (and the file changed) the replay gives the original text.
-scenario log-importdocument-is-checkpointed
+# IMPORTDOCUMENT is logged, not checkpointed: its record names the stream
+# address and length of its bytes, which are in the active segment (made
+# durable before the record).  After a kill -- the file removed and imports
+# no longer enabled -- the replay takes the bytes where they are and gives the
+# imported text; the edits after it are replayed too.
+scenario log-importdocument-is-logged
     set log.checkpoint_requests=100
     set import.directory=drop
     init
@@ -611,26 +613,29 @@ scenario log-importdocument-is-checkpointed
     febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~pre 0~
     logged 2
     febe 40~t1~f 40~0.1.1.0.1.0.2~22~
-    logged 0
-    checkpoints 1
+    logged 3
+    checkpoints 0
     febe 35~0.1.1.0.1.0.2~2~1~ 35~0.1.1.0.1.0.2~
     febe 0~0.1.1.0.1.0.2~0.1.1~1~t2~>> 0~
     febe 0~0.1.1.0.1.0.2~0.1.25~1~t1~! 0~
-    logged 2
+    logged 5
+    segsize 28
     febe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.30~ 5~1~t25~>>original\simported\stext!
     kill
-    file drop/f changed\scontent\sin\sthe\sfile
+    remove drop/f
     set log.checkpoint_requests=100
-    set import.directory=drop
     init
     logged 0
+    segsize 28
     febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.2~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.2~
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~ 5~1~t3~pre
     febe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.30~ 5~1~t25~>>original\simported\stext!
+    checktrees
 end
 
-# The same for IMPORT into an existing document.
-scenario log-import-is-checkpointed
+# The same for IMPORT into an existing document, the file changed before the
+# replay.
+scenario log-import-is-logged
     set log.checkpoint_requests=100
     set import.directory=drop
     init
@@ -639,10 +644,10 @@ scenario log-import-is-checkpointed
     febe 0~0.1.1.0.1.0.1~0.1.1~1~t2~ab 0~
     logged 2
     febe 39~0.1.1.0.1.0.1~0.1.3~t1~f 39~22~
-    logged 0
-    checkpoints 1
+    logged 3
+    checkpoints 0
     febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~Z 0~
-    logged 1
+    logged 4
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.30~ 5~1~t25~Zaboriginal\simported\stext
     kill
     file drop/f changed\scontent\sin\sthe\sfile
@@ -652,7 +657,462 @@ scenario log-import-is-checkpointed
     logged 0
     febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.30~ 5~1~t25~Zaboriginal\simported\stext
+    checktrees
 end
+
+# An import into a segment file of its own (import.append_max): the record
+# names segment 2; the replay seals segment 1 again, puts segment 2 (file 2,
+# 22 bytes) into the segment table, and the insert after it goes to segment 3.
+# Nothing was checkpointed, so opening must not remove file 2 as an orphan
+# before the replay.
+scenario log-import-own-segment-is-logged
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f original\simported\stext
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t2~ab 0~
+    febe 39~0.1.1.0.1.0.1~0.1.3~t1~f 39~22~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~Z 0~
+    logged 4
+    checkpoints 0
+    segfiles 3 25
+    segtable 2 0
+    kill
+    remove drop/f
+    set log.checkpoint_requests=100
+    set import.append_max=10
+    init
+    logged 0
+    segfiles 3 25
+    segtable 2 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.30~ 5~1~t25~Zaboriginal\simported\stext
+    checktrees
+end
+
+# Several imports, appended and in files of their own, between inserts, all
+# replayed; then more edits, a second kill and a second replay (on the store
+# the first replay checkpointed).
+scenario log-several-imports-replayed
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    set import.append_max=20
+    init
+    file drop/small short\sone
+    file drop/big a\sfile\sof\smore\sthan\stwenty\sbytes
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~[ 0~
+    febe 39~0.1.1.0.1.0.1~0.1.2~t5~small 39~9~
+    febe 39~0.1.1.0.1.0.1~0.1.11~t3~big 39~32~
+    febe 0~0.1.1.0.1.0.1~0.1.43~1~t1~] 0~
+    febe 40~t5~small 40~0.1.1.0.1.0.2~9~
+    febe 40~t3~big 40~0.1.1.0.1.0.3~32~
+    febe 39~0.1.1.0.1.0.1~0.1.1~t5~small 39~9~
+    logged 8
+    checkpoints 0
+    segfiles 5 93
+    segtable 4 0
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.60~ 5~1~t52~short\sone[short\sonea\sfile\sof\smore\sthan\stwenty\sbytes]
+    kill
+    remove drop/small
+    remove drop/big
+    set log.checkpoint_requests=100
+    set import.append_max=20
+    init
+    logged 0
+    segfiles 5 93
+    segtable 4 0
+    febe 35~0.1.1.0.1.0.1~2~1~|35~0.1.1.0.1.0.2~1~1~|35~0.1.1.0.1.0.3~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.2~35~0.1.1.0.1.0.3~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.60~ 5~1~t52~short\sone[short\sonea\sfile\sof\smore\sthan\stwenty\sbytes]
+    febe 5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.60~|5~1~v~0.1.1.0.1.0.3~1~0.1.1~1.60~ 5~1~t9~short\sone5~1~t32~a\sfile\sof\smore\sthan\stwenty\sbytes
+    checktrees
+    file drop/x XX
+    set import.directory=drop
+    febe 39~0.1.1.0.1.0.1~0.1.53~t1~x 39~2~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~< 0~
+    logged 2
+    kill
+    remove drop/x
+    set log.checkpoint_requests=100
+    set import.append_max=20
+    init
+    logged 0
+    febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.60~ 5~1~t55~<short\sone[short\sonea\sfile\sof\smore\sthan\stwenty\sbytes]XX
+    checktrees
+end
+
+# A restart in the process (reload) replays a logged import too.
+scenario log-import-replayed-by-a-reload
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f original\simported\stext
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f 39~22~
+    febe 0~0.1.1.0.1.0.1~0.1.23~1~t1~! 0~
+    logged 3
+    remove drop/f
+    reload
+    logged 0
+    segfiles 2 23
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.30~ 5~1~t23~original\simported\stext!
+    checktrees
+end
+
+# A logged import whose bytes are gone (its own segment file removed: a
+# damaged store) stops the replay.
+scenario log-import-bytes-missing
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f original\simported\stext
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 39~0.1.1.0.1.0.1~0.1.1~t1~f 39~22~
+    kill
+    segremove 2
+    set log.checkpoint_requests=100
+    init abort segment file: cannot use it
+end
+
+# An import that crashes before it is answered.  segcrash N: the steps on the
+# segment files -- the append or rename (0), then before the record the
+# syncs: in a file of its own, first the active segment's (the insert's
+# bytes); then enf.seg's and the store directory's names (the first insert
+# made them), the import's file through the drive's cache: the record is
+# written after 4 steps (appended) or 5 (a file of its own), and the import
+# is done.  logcrash N: the record's append -- before it (0), torn (1): the
+# import is absent, its bytes cut off the active segment or its file removed
+# as an orphan after the replay; after the whole record (2) or its sync (3)
+# it is present.
+scenario log-import-appended-segcrash-0
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 0 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    segfiles 1 3
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~XYZ
+    checktrees
+end
+
+scenario log-import-appended-segcrash-1
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 1 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    segfiles 1 3
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~XYZ
+    checktrees
+end
+
+scenario log-import-appended-segcrash-2
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 2 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    segfiles 1 3
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~XYZ
+    checktrees
+end
+
+scenario log-import-appended-segcrash-3
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 3 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    segfiles 1 3
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~XYZ
+    checktrees
+end
+
+scenario log-import-appended-segcrash-4
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 4 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    segfiles 1 24
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t24~XYhello,\simported\sworldZ
+    checktrees
+end
+
+scenario log-import-appended-logcrash-0
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    logcrash 0 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    segfiles 1 3
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~XYZ
+    checktrees
+end
+
+scenario log-import-appended-logcrash-1
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    logcrash 1 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    segfiles 1 3
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~XYZ
+    checktrees
+end
+
+scenario log-import-appended-logcrash-2
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    logcrash 2 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    segfiles 1 24
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t24~XYhello,\simported\sworldZ
+    checktrees
+end
+
+scenario log-import-appended-logcrash-3
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    logcrash 3 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    segfiles 1 24
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t24~XYhello,\simported\sworldZ
+    checktrees
+end
+
+scenario log-import-own-segcrash-0
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 0 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    set import.append_max=10
+    init
+    logged 0
+    segfiles 1 3
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~XYZ
+    checktrees
+end
+
+scenario log-import-own-segcrash-1
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 1 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    set import.append_max=10
+    init
+    logged 0
+    segfiles 1 3
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~XYZ
+    checktrees
+end
+
+scenario log-import-own-segcrash-2
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 2 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    set import.append_max=10
+    init
+    logged 0
+    segfiles 1 3
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~XYZ
+    checktrees
+end
+
+scenario log-import-own-segcrash-3
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 3 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    set import.append_max=10
+    init
+    logged 0
+    segfiles 1 3
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~XYZ
+    checktrees
+end
+
+scenario log-import-own-segcrash-4
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 4 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    set import.append_max=10
+    init
+    logged 0
+    segfiles 1 3
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~XYZ
+    checktrees
+end
+
+scenario log-import-own-segcrash-5
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    segcrash 5 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    set import.append_max=10
+    init
+    logged 0
+    segfiles 2 24
+    segtable 2 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t24~XYhello,\simported\sworldZ
+    checktrees
+end
+
+scenario log-import-own-logcrash-0
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    logcrash 0 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    set import.append_max=10
+    init
+    logged 0
+    segfiles 1 3
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~XYZ
+    checktrees
+end
+
+scenario log-import-own-logcrash-1
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    logcrash 1 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    set import.append_max=10
+    init
+    logged 0
+    segfiles 1 3
+    segtable 0 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t3~XYZ
+    checktrees
+end
+
+scenario log-import-own-logcrash-2
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    logcrash 2 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    set import.append_max=10
+    init
+    logged 0
+    segfiles 2 24
+    segtable 2 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t24~XYhello,\simported\sworldZ
+    checktrees
+end
+
+scenario log-import-own-logcrash-3
+    set log.checkpoint_requests=100
+    set import.directory=drop
+    set import.append_max=10
+    init
+    file drop/f hello,\simported\sworld
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t3~XYZ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    logcrash 3 39~0.1.1.0.1.0.1~0.1.3~t1~f
+    set log.checkpoint_requests=100
+    set import.append_max=10
+    init
+    logged 0
+    segfiles 2 24
+    segtable 2 0
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.40~ 35~0.1.1.0.1.0.1~5~1~t24~XYhello,\simported\sworldZ
+    checktrees
+end
+
 
 # Each record carries the account and the base the request ran under:
 # relative addresses (+.0.1), a base moved with BASE, CREATENEWDOCUMENT in
