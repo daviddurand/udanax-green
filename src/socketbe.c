@@ -110,6 +110,13 @@ void connwrite(typeconnection *c) {
     ssize_t n;
 
     while (outpending(c) > 0 && !c->dead) {
+        /* REVIEW(c17): write() is given everything pending, which after a
+           reply of more than 2 GiB (a RETRIEVEV of so much text) is more
+           than INT_MAX bytes: macOS refuses such a count with EINVAL
+           (Linux writes part), so the client is dropped as if it had gone
+           ("output error ... Invalid argument") and never gets its reply.
+           Found by tools/large.py (scenario H); not in the unit tests (it
+           needs a 2 GiB reply). */
         n = write(c->fd, c->outbuf + c->outpos, outpending(c));
         if (n < 0) {
             if (errno == EINTR)
