@@ -13,22 +13,22 @@ permanent: a removed note or question leaves a gap.
    `recombinend()` (`src/recombine.c`) merge only crums whose sons are in
    memory (`ishouldbother()` refuses a size of -1).  Under a small crum
    budget the brothers of a cut's fragments are often reaped, so the
-   fragments stay.  Only deletes and rearranges cut since inserts open
-   their gap by descent (TODO 67): the long benchmark, which only inserts,
+   fragments stay.  Only rearranges cut since inserts and deletions work
+   by descent (TODO 67): the long benchmark, which only inserts,
    ends with POOM leaves of 69 sons on average with a 3 MB budget and 66
    with 64 MB at 2 KB blocks, and a 0.6 MB `enf.enf` with either
    (`docs/storage.md` section 2.11; 2026-12-31; before, 6.7 sons against
    48 and 6.7 MB, `docs/history/storage.md` section 19).  Reading the sons
    in to merge would cost block reads now and save nodes, reads and writes
-   later; a policy decision, now for deletes and rearranges, until they
-   too work by descent.  (The `fanout-fragmented-poom` scenario in
+   later; a policy decision, now for rearranges only, until they too work
+   by descent.  (The `fanout-fragmented-poom` scenario in
    `tests/unit/data/engine.txt` sets a large budget because of this.)
 
 2. **Where the CPU of an insert goes.**  Checkpoints are rare (the request
    log, TODO 4) and under 1% of the CPU.  In the long session with 30,000
    inserts (64 MB, no syncs; profiled with macOS's `sample` on 2026-12-31,
    after inserts by descent, TODO 67), at 2 / 4 KB blocks: the gap's walk
-   (`makegapdownpm()`) 24 / 28% of the CPU, most of it `whereoncrum()` on
+   (`editdownpm()`) 24 / 28% of the CPU, most of it `whereoncrum()` on
    every son of the nodes on the path (a POOM's sons are not in V order,
    so every one is tested against the knives) and `setwispnd()`'s refit of
    each; the insertion (`doinsertnd()`) 24 / 30%, of which the split

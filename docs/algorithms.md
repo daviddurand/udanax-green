@@ -207,7 +207,7 @@ see `docs/storage.md` for what that means on disk.  For an upper crum,
 modified means that the checkpoint rewrites its sons' node, so a change
 to a crum's displacement or width alone -- recorded in its father's node
 -- marks the father, not the crum (`setwispnd()`, `expandcrumleftward()`,
-`makegapdownpm()`, `rearrangend()`, `fixdspsofbroschildren()`), so that a
+`editdownpm()`, `rearrangend()`, `fixdspsofbroschildren()`), so that a
 cut, merge or gap does not rewrite a node for each son of the crums it
 touches.
 
@@ -273,10 +273,11 @@ at once:
 
 In all three, a pair of unmodified brothers is skipped: it is as it was
 when it was last looked at, and a size costs the crum's sons.  A POOM is
-recombined after every deletion and rearrangement, so the fragments that
-cuts leave (section 3.4) are merged at once; an insert cuts nothing
-(section 3.5), so a POOM, like the spanfilade, is recombined after an
-insertion only when it split something.
+recombined after every deletion, which thins crums out, and every
+rearrangement, whose cuts leave fragments (section 3.4), so they are
+merged at once; an insert cuts nothing (section 3.5), so a POOM, like the
+spanfilade, is recombined after an insertion only when it split
+something.
 A request that inserts many pieces (a COPY of many spans, a
 CREATENEWVERSION of a fragmented document) recombines once after the
 last: every crum it has modified counts as modified until the request
@@ -303,8 +304,8 @@ nephew.
 
 ### 3.4 Cutting
 
-Deleting and rearranging work on whole subtrees, so first the tree is cut
-so that no crum straddles a cut ("knife", `typeknives`: up to
+Rearranging works on whole subtrees, so first the tree is cut so that no
+crum straddles a cut ("knife", `typeknives`: up to
 `MAXCUTS` = 4 V-positions).  Only POOMs are cut (`makecutsnd()` checks).
 `makecutsnd()` (`src/ndcuts.c`) works down from the apex:
 
@@ -346,46 +347,63 @@ have equal one-story widths -- true for POOMs, the only enfilade that is
 cut; and `makecutsbackuptohere()`'s granfilade case would not split the
 text (REVIEW notes in `ndcuts.c`; the granfilade is never cut).
 
-### 3.5 Opening a gap by descent
+### 3.5 Editing by descent
 
-An insert into a POOM first opens a gap at the insertion point
-(`makegappm()`, `src/insertnd.c`), with two knives: the insertion point,
-and the start of the next subspace (`findaddressofsecondcutforinsert()`:
-`2.1` for text), so that what follows in other subspaces -- the links --
-does not move.  It works by descent (TODO 67), not by cutting
-(section 3.4): `makegapdownpm()` goes down from the apex only through the
-crums a knife passes through.  At each node on the way every son is
-classified against the knives (`whereoncrum()`, the first knife before
-the second): one a knife passes through is descended into, or, if it is
-a bottom crum, sliced at the knife (`slicecbcpm()`), the piece beyond
-being classified next; one at or past the insertion point and before
-the second knife is shifted by the inserted width as a whole -- its
-displacement only, its subtree untouched; the others stay.  On the way
-back up each node on the path is fitted to its sons once (`setwispnd()`),
-and marked modified (its node holds the shifted displacements).  A
-POOM's levels are disjoint in V (section 3.3), so a knife passes through
-at most one son of a node, and the path is at most one crum per level and
-knife.  No upper crum is split, so nothing is left for `recombine()` to
-merge; the fathers of sliced bottom crums, which gained a son, are split
-after the walk if they must be (`splitcrumupwards()`; not during it,
-which would give the crums being walked new brothers).
+Inserts and deletions edit a POOM by descent (TODO 67), not by cutting
+(section 3.4): `editbydescentpm()` (`src/edit.c`) goes down from the apex
+only through the crums a knife passes through.  An edit is its knives
+and an action for each section between them (`typedescent`,
+`headers/enf.h`): the section stays, is shifted, or is freed.  At each
+node on the way (`editdownpm()`) every son is classified against the
+knives (`whereoncrum()`, the first knife first): one a knife passes
+through is descended into, or, if it is a bottom crum, sliced at the
+knife (`slicecbcpm()`), both pieces then classified in turn; any other
+lies wholly in a section and gets its action as a whole -- a shift
+changes its displacement only, its subtree untouched.  On the way back
+up each node on the path is fitted to its sons once (`setwispnd()`), and
+marked modified (its node holds the shifted displacements).  A POOM's
+levels are disjoint in V (section 3.3), so a knife passes through at most
+one son of a node, and the path is at most one crum per level and knife.
+No upper crum is split; the fathers of sliced bottom crums, which gained
+a son, are split after the walk if they must be (`splitcrumupwards()`;
+not during it, which would give the crums being walked new brothers).
 
-Then `doinsertnd()` puts the new content into the gap (section 5.2).  It
-descends again, by V, and `insertcbcnd()` refits the crums above the new
-or extended bottom crum, up to the first whose wisp does not change;
-`makeroomonleftnd()` keeps the wisps it widens consistent itself, so no
-other refit is needed.
+* **Insert** (`makegappm()`, `src/insertnd.c`): two knives, the insertion
+  point and the start of the next subspace
+  (`findaddressofsecondcutforinsert()`: `2.1` for text), so that what
+  follows in other subspaces -- the links -- does not move; the section
+  between them is shifted by the inserted width.  Nothing is left for
+  `recombine()` to merge, so a POOM is recombined after an insert only
+  if something was split (section 3.3).  Then `doinsertnd()` puts the
+  new content into the gap (section 5.2).  It descends again, by V, and
+  `insertcbcnd()` refits the crums above the new or extended bottom
+  crum, up to the first whose wisp does not change;
+  `makeroomonleftnd()` keeps the wisps it widens consistent itself, so
+  no other refit is needed.
+* **Delete** (`deletend()`, `src/edit.c`): two knives, the start and the
+  end of the span; the section between them is freed, and what follows
+  moves back by the width.  A crum on the path that starts inside the
+  span (or after it: the apex) starts after the deletion at the span's
+  start (or the width earlier), and its sons and itself are re-expressed
+  relative to that new grasp, so that no displacement becomes negative:
+  a son in another subspace has a displacement one level up ("1.x"
+  relative to a crum in the text), which absorbs a subtraction of "0.n"
+  (`strongsub()`) but not the addition that `setwispnd()` would make to
+  undo a negative minimum.  Only the apex can lose all its sons; it is
+  then given the shape of a new, empty enfilade.  The crums the deletion
+  thinned out are merged with their brothers (`recombine()`).
 
-In the long benchmark (one document, 8,000 inserts at random places,
-2 KB blocks, 64 MB; 2026-12-31) an insert touches 714 sons
-(`whereoncrum()` calls, sons visited by `setwispnd()` and by
-`sonsbytes()`, displacements shifted) against 2,020 when its gap was cut,
-1,247 against 3,773 at 4 KB (`docs/design/edit-by-descent.md` section 6).  What
-remains is linear in the fan-out: every son of a node on the path is
-classified, by the gap and again by `findsontoinsertundernd()`, and the
+Per edit (64 MB; 2026-12-31): in the long benchmark (one document, 8,000
+inserts at random places) an insert touches 714 sons (`whereoncrum()`
+calls, sons visited by `setwispnd()` and by `sonsbytes()`, displacements
+shifted) at 2 KB blocks against 2,020 when its gap was cut, 1,247 against
+3,773 at 4 KB; in the medium edit a deletion 235 against 927 at 2 KB,
+491 against 1,932 at 8 KB (`docs/design/edit-by-descent.md` section 6).
+What remains is linear in the fan-out: every son of a node on the path is
+classified (an insert's again by `findsontoinsertundernd()`), and the
 nodes on the path are refitted and re-sized by a walk over their sons.
 Keeping a 2D crum's sons in V order would let a binary search find the
-son a knife passes through (TODO 67).
+son a knife passes through (TODO 67).  Rearrangements are still cut.
 
 ## 4. Address allocation
 
@@ -539,11 +557,11 @@ gives "say hello"; the new document's POOM maps `1.5..1.9` to
 
 ### 5.4 Delete
 
-DELETEVSPAN (`dodeletevspan()` -> `deletend()`, `src/edit.c`) cuts at the
-start and end of the V-span (section 3.4), then classifies each apex son
-(`deletecutsectionnd()`): inside the span -> freed (`subtreefree()`);
-after it -> V displacement reduced by the width; before -> unchanged.
-Then `setwispupwards()` and `recombine()`.  Nothing is removed from the
+DELETEVSPAN (`dodeletevspan()` -> `deletend()`, `src/edit.c`) edits the
+POOM by descent (section 3.5) with knives at the start and end of the
+V-span: what lies inside the span is freed (`subtreefree()`), what
+follows it moves back by the width, what precedes it is unchanged.  Then
+`recombine()`.  Nothing is removed from the
 granfilade or the spanfilade: the atoms keep their I-addresses and stay
 reachable from other documents and versions.  Deleting a document's whole
 content resets its POOM to an empty one.

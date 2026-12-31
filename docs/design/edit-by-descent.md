@@ -3,9 +3,10 @@
 A design study (2026-12-31, for TODO 67, with what it found for TODO 70):
 how much work an edit of a POOM does by cutting, what editing by descent
 would do instead, and what the tumbler operations handle.  It measures and
-models.  Inserts open their gap by descent since (`docs/algorithms.md`
-3.5; what they do now is in section 6); deletes and rearranges are still
-cut, and a 2D crum's sons are not yet kept in V order.  The enfilades and the cuts are described in
+models.  Inserts and deletions work by descent since
+(`docs/algorithms.md` 3.5; what they do now is in section 6);
+rearranges are still cut, and a 2D crum's sons are not yet kept in V
+order.  The enfilades and the cuts are described in
 `docs/algorithms.md`, the tumblers in `docs/tumblers.md`, the earlier study
 of tumbler CPU in `docs/design/tumblers.md`.  Figures are from macOS on
 Apple silicon, master 570a7ce plus the measurement tools (below), 64 MB of
@@ -172,7 +173,7 @@ of the packed form (*estimate*: 50 to 70% of the digits those walks handle).
    9 chooses), then on disk (a format change) where the node histogram
    says it pays.
 
-## 6. Inserts by descent, as built
+## 6. Inserts and deletions by descent, as built
 
 Built 2026-12-31 (`makegappm()`, `docs/algorithms.md` 3.5): the gap is
 opened by descent, with every son of a node on the path classified (the
@@ -204,3 +205,14 @@ now 0.41 / 0.52 / 0.73 / 0.99.  Profiled (`sample`, the long session with
 of which the split tests' `sonsbytes()` 11%.  The sons in V order (a
 binary search per knife, in the gap and in the insertion) and sizes kept
 incrementally are what would remove most of the rest.
+
+Deletions followed (`deletend()` by descent, the same walk with the
+span freed and what follows moved back; a crum on the path that starts
+inside the span re-expressed relative to the span's start, so that no
+displacement becomes negative, `docs/algorithms.md` 3.5).  Sons touched
+per deletion in the medium edit (64 MB): 927 by cutting, 235 by descent
+at 2 KB (the model: 61), 1,932 and 491 at 8 KB (the model: 148); merges
+after a deletion 0.4 and 0.2 per deletion before, none since.  CPU of the
+medium edit (best of two runs; 1 / 2 / 4 / 8 KB) 0.41 / 0.52 / 0.73 /
+0.99 s with inserts by descent, 0.37 / 0.47 / 0.68 / 0.92 with deletions
+too.
