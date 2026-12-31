@@ -371,12 +371,15 @@ def parse_stats(path):
 
 
 def replies(out):
-    """The replies in a session's output: the handshake answer, then
-    frames, "LENGTH:" and the reply.  None if the output does not parse
-    (a reply cut off)."""
+    """The replies in a session's output: the handshake answer ("\nP2~"
+    and the store's default account, "0.1.1.0.1~"), then frames, "LENGTH:"
+    and the reply.  None if the output does not parse (a reply cut off)."""
     if not out.startswith(b"\nP2~"):
         return None
-    pos, frames = 4, []
+    tilde = out.find(b"~", 4)
+    if tilde < 0:
+        return None
+    pos, frames = tilde + 1, []
     while pos < len(out):
         colon = out.find(b":", pos)
         if colon < 0 or not out[pos:colon].isdigit():
@@ -655,6 +658,8 @@ class Conn:
         self.sock.sendall(b"\nP2~")
         if self.read(4) != b"\nP2~":
             raise RuntimeError("bad handshake answer")
+        while self.read(1) != b"~":  # the store's default account
+            pass
 
     def read(self, n):
         while len(self.buf) < n:
