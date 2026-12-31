@@ -154,18 +154,43 @@ typedef struct {
 } opinfo;
 
 static const opinfo ops[] = {
-    {"open", 0, 1, true},      {"connect", 0, 0, true},        {"handshake", 0, 1, true},
-    {"send", 1, 1, true},      {"expect", 1, 1, true},         {"req", 2, 2, true},
-    {"raw", 1, 1, true},       {"read", 1, 1, true},           {"silent", 1, 1, true},
-    {"eof", 0, 0, true},       {"close", 0, 0, true},          {"exit", 0, 1, true},
-    {"pause", 1, 1, false},    {"kill", 0, 0, false},          {"restart", 0, 1, false},
-    {"alive", 0, 0, false},    {"filesize", 2, 2, false},      {"errlog", 1, MAXTOK, false},
-    {"signal", 1, 1, false},   {"exited", 0, 1, false},        {"suspended", 0, 0, false},
-    {"step", 1, 1, false},     {"probe", 1, 1, false},         {"refused", 0, 0, true},
-    {"stats", 2, 2, false},    {"via", 1, 2, false},           {"startfails", 1, MAXTOK, false},
-    {"listen", 1, 1, false},   {"socketfile", 2, 2, false},    {"verify", 1, 2, false},
-    {"cd", 1, 1, false},       {"noerrlog", 1, MAXTOK, false}, {"backups", 2, 2, false},
-    {"partials", 2, 2, false}, {"mkfile", 1, 1, false},        {"copy", 2, 2, false},
+    {"open", 0, 1, true},
+    {"connect", 0, 0, true},
+    {"handshake", 0, 1, true},
+    {"send", 1, 1, true},
+    {"expect", 1, 1, true},
+    {"req", 2, 2, true},
+    {"raw", 1, 1, true},
+    {"read", 1, 1, true},
+    {"silent", 1, 1, true},
+    {"eof", 0, 0, true},
+    {"close", 0, 0, true},
+    {"exit", 0, 1, true},
+    {"pause", 1, 1, false},
+    {"kill", 0, 0, false},
+    {"restart", 0, 1, false},
+    {"alive", 0, 0, false},
+    {"filesize", 2, 2, false},
+    {"errlog", 1, MAXTOK, false},
+    {"signal", 1, 1, false},
+    {"exited", 0, 1, false},
+    {"suspended", 0, 0, false},
+    {"step", 1, 1, false},
+    {"probe", 1, 1, false},
+    {"refused", 0, 0, true},
+    {"upload", 2, 2, false},
+    {"stats", 2, 2, false},
+    {"via", 1, 2, false},
+    {"startfails", 1, MAXTOK, false},
+    {"listen", 1, 1, false},
+    {"socketfile", 2, 2, false},
+    {"verify", 1, 2, false},
+    {"cd", 1, 1, false},
+    {"noerrlog", 1, MAXTOK, false},
+    {"backups", 2, 2, false},
+    {"partials", 2, 2, false},
+    {"mkfile", 1, 1, false},
+    {"copy", 2, 2, false},
 };
 
 static const opinfo *findop(const char *name) {
@@ -320,7 +345,8 @@ static int readdata(void) {
                 dataerror(line, "%s takes %d to %d arguments", op->name, op->min, op->max);
                 continue;
             }
-            if ((!strcmp(op->name, "step") || !strcmp(op->name, "probe")) != cur->recover) {
+            if ((!strcmp(op->name, "step") || !strcmp(op->name, "probe") ||
+                 !strcmp(op->name, "upload")) != cur->recover) {
                 dataerror(line, "%s in a %s block", op->name, cur->recover ? "recover" : "session");
                 continue;
             }
@@ -1753,14 +1779,38 @@ static void appendbytes(state *st, const char *p, size_t n) {
     st->n += (size_t)hn + n;
 }
 
-/* Raw request bytes of a step's token (already checked by checkrecover()). */
+/* The bytes a step or probe puts on the wire (the tokens were already
+   checked by checkrecover()): the request framed "LENGTH:"; for an upload,
+   the request and then its body, framed "LENGTH/SIZE:". */
 static bytes reqbytes(const step *s) {
-    bytes b;
-    char err[128];
+    bytes b, body, all;
+    char err[128], head[64];
+    int hn;
 
     if (!decode(s->arg[0], &b, err, sizeof(err)))
         exit(2);
-    return b;
+    if (!strcmp(s->op, "upload")) {
+        if (!decode(s->arg[1], &body, err, sizeof(err)))
+            exit(2);
+        hn = snprintf(head, sizeof(head), "%zu/%zu:", b.n, body.n);
+    }
+    else {
+        body.p = NULL;
+        body.n = 0;
+        hn = snprintf(head, sizeof(head), "%zu:", b.n);
+    }
+    all.prefix = all.any = false;
+    all.n = (size_t)hn + b.n + body.n;
+    all.p = malloc(all.n + 1);
+    if (all.p == NULL)
+        exit(2);
+    memcpy(all.p, head, (size_t)hn);
+    memcpy(all.p + hn, b.p, b.n);
+    if (body.n)
+        memcpy(all.p + hn + b.n, body.p, body.n);
+    free(b.p);
+    free(body.p);
+    return all;
 }
 
 /* Run steps [0, k) of the block on client A, checking each reply against
@@ -1773,7 +1823,7 @@ static bool runsteps(run *r, const step *st, int k, state *replies) {
         const char *got = NULL;
         size_t n = 0;
         long long t0 = nowus();
-        int rc = febe_send(&r->conn[0], b.p, b.n, r->tmo);
+        int rc = febe_write(&r->conn[0], b.p, b.n, r->tmo);
 
         free(b.p);
         if (rc == 0)
@@ -1813,7 +1863,7 @@ static bool probe(run *r, const step *pr, int np, state *out) {
         bytes b = reqbytes(&pr[i]);
         const char *got = NULL;
         size_t n = 0;
-        int rc = febe_send(&r->conn[0], b.p, b.n, r->tmo);
+        int rc = febe_write(&r->conn[0], b.p, b.n, r->tmo);
 
         free(b.p);
         if (rc == 0)
@@ -1874,7 +1924,8 @@ static void recoverblock(const session *se, bool daemon) {
 
         if (s->skip)
             continue;
-        if (!strcmp(s->op, "step") && ns < (int)(sizeof(stepv) / sizeof(stepv[0])))
+        if ((!strcmp(s->op, "step") || !strcmp(s->op, "upload")) &&
+            ns < (int)(sizeof(stepv) / sizeof(stepv[0])))
             stepv[ns++] = *s;
         else if (!strcmp(s->op, "probe") && np < MAXPROBES)
             probev[np++] = *s;
@@ -1928,7 +1979,7 @@ static void recoverblock(const session *se, bool daemon) {
             if (ok && jitter) {
                 bytes b = reqbytes(&stepv[k]);
 
-                ok = febe_send(&r.conn[0], b.p, b.n, r.tmo) == 0;
+                ok = febe_write(&r.conn[0], b.p, b.n, r.tmo) == 0;
                 free(b.p);
                 if (!ok)
                     failmsg(&r, "sending step %d failed", k + 1);
