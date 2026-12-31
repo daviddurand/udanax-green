@@ -44,6 +44,7 @@ sections of this file.
 | 2026-12-31 | backups of a live store: a random store id in the slot; `backend -b`, `-V`, SIGUSR1 (TODO 48; section 14) | 12 |
 | 2026-12-31 | the store's node in the slot, chosen when the store is made (`store.node`, TODO 65; `docs/history/protocol.md`) | 13 |
 | 2026-12-31 | block sizes 1, 2, 4 and 8 KB, every test passing at each; `make check-all` at 1 and 8 KB (TODO 29; section 15) | 13 |
+| 2026-12-31 | imports and uploads logged by the stream address of their bytes instead of a checkpoint each; the log's format 2 (TODO 64; section 16) | 13 |
 
 ## 2. Earlier forms of today's mechanisms
 
@@ -1794,3 +1795,42 @@ included; "writes/ckpt" the blocks they wrote, divided among them.
 | medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 4,583 (0.0 ms) | 0.03 | 4,614 | -- | 3.1 | 9.7 | 1.4 | 16.4 |
 | long | 3 MB | 16,003 | 74 | 1.4 | 5,062 (1.1 ms) | 0.29 | 86,239 | 131 | 5.2 | 18.6 | 3.5 | 0.3 |
 
+## 16. Imports and uploads logged by stream address (TODO 64, 2026-12-31)
+
+**Before**: from the request log (TODO 4, section 13) until then, an
+import (IMPORT, IMPORTDOCUMENT, TODO 45) and an upload (UPLOAD,
+UPLOADDOCUMENT, TODO 61) was checkpointed at the end of its request
+rather than logged (`reqlogforcecheckpoint()` in each handler): the
+record holds the request's bytes, and an import's file may have changed or
+gone by a replay, an upload's body is not in the request; and opening
+the store cut the active segment to its committed length and removed the
+segment files no checkpoint named *before* the replay, so the bytes the
+import had put in the segments would have been gone.  It mattered only if
+imports or uploads were frequent: a checkpoint is two full syncs and the
+nodes changed since the last one.
+
+**Decided with the user** (2026-12-31):
+
+* The record: a flag (`LOGIMPORT`) and, after the account and base, the
+  stream address and length of the bytes, 64 bits each; the request's
+  bytes as framed, without an upload's body.  Fields present only with the
+  flag (rather than in every record).  The log's format went from 1 to 2.
+* The order: the bytes synced through the drive's cache (`F_FULLFSYNC` on
+  macOS) before the record is written, so that a record whose bytes are
+  missing or short at a replay means a damaged store, which stops the
+  backend.  The alternative -- a plain `fsync()` of the segment, the
+  record synced with the round, and a record without its bytes taken as
+  never answered, like a torn record -- costs one full sync less, but
+  could silently drop an answered request on real damage.
+* Imports get the same treatment as uploads (the bytes are in the segments
+  either way; `backend -i` and xumain still checkpoint: they are not FEBE
+  requests).
+* `make check-be` and `make check32` both run for it, though only the
+  log's format changed, not `enf.enf`'s.
+
+**Built**: the cut of the active segment and the removal of orphan files
+moved from `segopen()` to after the replay (`segreplayed()`): the
+replayed inserts write their bytes again where they were, an import's
+are taken where it put them (`segreattach()`, which checks that the
+replay put the segments in the same state), and what is left beyond --
+appends and files of requests never answered -- goes then.
