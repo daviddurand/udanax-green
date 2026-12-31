@@ -7,6 +7,7 @@
  * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
  */
 
+#include <assert.h>
 #include "crum.h"
 #include "stats.h"
 
@@ -21,6 +22,7 @@ bool insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
     (void)taskptr;
     INT bothertorecombine;
     INT oldheight;
+    bool gapsplit;
 
 #if CHECK_ENF
     asserttreeisok((typecorecrum *)fullcrumptr); /* was every 100th request, then off */
@@ -31,37 +33,115 @@ bool insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
     switch (fullcrumptr->cenftype) {
 
         case POOM:
-            makegappm(fullcrumptr, origin, width);
-            setwispupwards(fullcrumptr, 0);
+            gapsplit = makegappm(fullcrumptr, origin, width);
             bothertorecombine = doinsertnd(fullcrumptr, origin, width, infoptr, index);
-            setwispupwards(fullcrumptr, 1);
-
+            if (gapsplit)
+                bothertorecombine = TRUE;
             break;
         case SPAN:
             bothertorecombine = doinsertnd(fullcrumptr, origin, width, infoptr, index);
-            setwispupwards(fullcrumptr, 1);
-            /*fixincoresubtreewids(fullcrumptr);// a temp kluge zzz till we find where setwisp isnt called//*/
             break;
         default:
             gerror("insertnd: bad enftype\n");
     }
-    /* A POOM is always to be recombined: makegappm()'s cuts split the
-       crums they pass through at every level, and the fragments must not
-       stay (TODO 39: after 8,000 inserts at random places the POOM was 23
-       levels high, 1.1 sons per upper crum).  But recombine() looks at
-       every crum modified in the request, so once per piece was quadratic
-       in the pieces of a COPY or CREATENEWVERSION (TODO 58): the caller
-       recombines once. */
-    return (fullcrumptr->cenftype == POOM || bothertorecombine || fullcrumptr->height != oldheight);
+        /* (doinsertnd() leaves the wisps fitted: no setwispupwards() of the
+       apex, a walk over its sons, is needed here.) */
+#if CHECK_ENF
+    asserttreeisok((typecorecrum *)fullcrumptr);
+#endif
+    /* The tree is to be recombined when a crum was split or the tree grew.
+       recombine() looks at every crum modified in the request, so the
+       callers recombine once after all the pieces of a COPY or
+       CREATENEWVERSION (TODO 58). */
+    return (bothertorecombine || fullcrumptr->height != oldheight);
 }
 
-void makegappm(typecuc *fullcrumptr, typewid *origin, typewid *width) {
+/* The bottom crums makegapdownpm() sliced have new brothers: their
+   fathers are split, if they must be, once the walk is over. */
+struct slicedfathers {
+    typecuc *father[MAXCUTS];
+    INT n;
+};
+
+/* Open the gap for an insert in the subtree of father, whose father's
+   grasp is offset, by descent (TODO 67; docs/algorithms.md 3.5): every
+   son of father is classified against the knives -- one a knife passes
+   through is descended into, or, a bottom crum, sliced at the knife (the
+   piece beyond it is the next son classified); one at or past the first
+   knife and before the second is shifted by width as a whole, its subtree
+   untouched; the others stay -- and father is then refitted to its sons.
+   Only the crums a knife passes through are visited: a POOM's levels are
+   disjoint in V, so a knife passes through at most one son of a node, and
+   the path is at most one crum per level and knife.  Nothing is split on
+   the way down, so nothing is left for recombine() to merge; the fathers
+   of sliced bottom crums are split afterwards (makegappm()), since a split
+   now would give the crums being walked new brothers. */
+static void makegapdownpm(typecuc *father, typewid *offset, typeknives *knives, tumbler *width,
+                          struct slicedfathers *sliced) {
+    typewid grasp;
+    typecorecrum *son, *new;
+    INT blade, where0, where1;
+    bool shifted = FALSE, slicedhere = FALSE;
+
+    prologuend((typecorecrum *)father, offset, &grasp, (typedsp *)NULL);
+    for (son = findleftson(father); son; son = findrightbro(son)) {
+        /* The first knife before the second: a bottom crum both pass
+           through is sliced at the first, and its piece beyond, the next
+           son, at the second. */
+        where1 = TOMYLEFT;
+        where0 = whereoncrum(son, &grasp, &knives->blades[0], V);
+        if (where0 == THRUME) {
+            blade = 0;
+        }
+        else if (where0 >= ONMYRIGHTBORDER) {
+            continue; /* wholly before the gap */
+        }
+        else {
+            where1 = whereoncrum(son, &grasp, &knives->blades[1], V);
+            blade = where1 == THRUME ? 1 : -1;
+        }
+        if (blade >= 0) {
+            if (son->height > 0) {
+                makegapdownpm((typecuc *)son, &grasp, knives, width, sliced);
+                continue;
+            }
+            new = createcrum(0, (INT)father->cenftype);
+            slicecbcpm(son, &grasp, new, &knives->blades[blade], V);
+            ivemodified(son);
+            ivemodified(new);
+            slicedhere = TRUE;
+            continue;
+        }
+        if (where1 >= ONMYRIGHTBORDER) {
+            /* from the first knife on and before the second (where0 is at
+               or before the son's start) */
+            tumbleradd(&son->cdsp.dsas[V], width, &son->cdsp.dsas[V]);
+            ++xustats.work[W_SHIFT];
+            shifted = TRUE;
+        }
+    }
+    if (slicedhere) {
+        assert(sliced->n < MAXCUTS);
+        sliced->father[sliced->n++] = father;
+    }
+    /* A shifted son's displacement is recorded in father's loaf (not
+       ivemodified(son), which would have the checkpoint rewrite son's own
+       sons, TODO 39); setwispnd() marks father only if its wisp changed. */
+    if (shifted)
+        ivemodified((typecorecrum *)father);
+    (void)setwispnd(father);
+}
+
+/* Open a gap of width's V width at origin in a POOM, for an insert there:
+   the crums at or past origin in its subspace are moved on by the width,
+   a bottom crum across origin is sliced there.  Returns whether a crum
+   was split (the tree is then to be recombined, insertnd()). */
+bool makegappm(typecuc *fullcrumptr, typewid *origin, typewid *width) {
     typeknives knives;
     typewid offset, grasp, reach;
-    typecuc *father;
-    typecorecrum *ptr;
-    typewid foffset, fgrasp;
-    INT i /*,enfheight*/;
+    struct slicedfathers sliced;
+    bool splitsomething = FALSE;
+    INT i;
 
 #if DEBUG_ENF
     foo("makegappm\n");
@@ -75,50 +155,25 @@ void makegappm(typecuc *fullcrumptr, typewid *origin, typewid *width) {
     if (iszerotumbler(&fullcrumptr->cwid.dsas[V]) ||
         tumblercmp(&origin->dsas[V], &grasp.dsas[V]) == LESS ||
         tumblercmp(&origin->dsas[V], &reach.dsas[V]) != LESS)
-        return; /* this if for extensions to bc without calling cut*/
+        return (FALSE); /* this if for extensions to bc without calling cut*/
     movetumbler(&origin->dsas[V], &knives.blades[0]);
     findaddressofsecondcutforinsert(&origin->dsas[V], &knives.blades[1]);
-    knives.nblades = /*1*/ 2;
+    knives.nblades = 2;
     knives.dimension = V;
-#if XU_MEASURE
-    measureedit(fullcrumptr, &knives);
-#endif
-    makecutsnd(fullcrumptr, &knives);
-    newfindintersectionnd(fullcrumptr, &father, &foffset);
-    prologuend((typecorecrum *)father, &foffset, &fgrasp, (typedsp *)NULL);
-    for (ptr = findleftson(father); ptr; ptr = findrightbro(ptr)) {
-        i = insertcutsectionnd(ptr, &fgrasp, &knives);
-        switch (i) {
-            case 0:
-            case 2:
-                break;
-            case -1: /* THRUME*/
-#if DEBUG_ENF
-                dump(ptr);
-#endif
-                gerror("makegappm can't classify crum\n");
-                break;
-            case 1: /*9-17-87 fix */
-                tumbleradd(&ptr->cdsp.dsas[V], &width->dsas[V], &ptr->cdsp.dsas[V]);
-                ++xustats.work[W_SHIFT];
-                /* Fixed (TODO 39): this was ivemodified(ptr), which makes the
-                   checkpoint rewrite ptr's own sons (reading them in first if
-                   they are not in memory) for every son after the insertion
-                   point -- 33 leaves per insert in the long benchmark at 4 KB
-                   -- although only ptr's displacement changed, and that is
-                   recorded in father's loaf. */
-                ivemodified((typecorecrum *)father);
-                break;
-            default:
-                gerror("unexpected cutsection\n");
-                break;
-        }
+    logbertmodifiedforcrum();
+    sliced.n = 0;
+    makegapdownpm(fullcrumptr, &offset, &knives, &width->dsas[V], &sliced);
+    for (i = 0; i < sliced.n; ++i) {
+        if (splitcrumupwards(sliced.father[i]))
+            splitsomething = TRUE;
     }
-    setwidnd(father);
-    setwispupwards(findfather((typecorecrum *)father), 1);
+#if CHECK_ENF
+    asserttreeisok((typecorecrum *)fullcrumptr);
+#endif
 #if DEBUG_ENF
     foo("leaving makegappm\n");
 #endif
+    return (splitsomething);
 }
 
 void findaddressofsecondcutforinsert(
@@ -172,7 +227,6 @@ INT insertmorend(typecuc *father, typedsp *offset, typewid *origin, typewid *wid
 
     typedsp grasp;
     typecorecrum *ptr;
-    INT temp;
 
     if (iszerotumbler(&width->dsas[index]))
         gerror("zero width in insertmorend\n");
@@ -181,11 +235,14 @@ INT insertmorend(typecuc *father, typedsp *offset, typewid *origin, typewid *wid
         return (insertcbcnd(father, &grasp, origin, width, infoptr));
     }
     ptr = findsontoinsertundernd(father, &grasp, origin, width, index);
-    temp = insertmorend((typecuc *)ptr, &grasp, origin, width, infoptr, index);
-    /*setwispupwards(ptr,1);*/ /* was done in insertcbcnd*/
-    setwispupwards(father, 1);
-    ivemodified(ptr); /*zzz possibly redundant with setwispupwards*/
-    return (temp);
+    /* Fixed (TODO 67): this refitted father to its sons
+       (setwispupwards()) and marked ptr modified on the way back up, at
+       every level: a walk over the sons of each crum on the path, and
+       another over its brothers.  insertcbcnd() has refitted the crums
+       above the new or extended one, up to the first whose wisp did not
+       change (the rest cannot change either), and marked them modified;
+       makeroomonleftnd() keeps the wisps it changes consistent. */
+    return (insertmorend((typecuc *)ptr, &grasp, origin, width, infoptr, index));
 }
 
 /*#include "makeroom.c"*/
@@ -202,11 +259,11 @@ INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin, typewid *width
         if (isanextensionnd((typecbc *)ptr, grasp, origin, infoptr)) {
             dspadd(&ptr->cwid, width, &ptr->cwid, (INT)father->cenftype);
             ivemodified(ptr);
+            /* Fixed (TODO 67): this then refitted father's father again,
+               and returned whether that changed its wisp -- which, after
+               the refit of father and the crums above it, it cannot -- as
+               whether something was split. */
             setwispupwards(father, 1);
-            if (!isfullcrum((typecorecrum *)father)) {
-                return (setwispupwards(findfather((typecorecrum *)father),
-                                       1)); /* was ...),1); ECH ****/
-            }
             return (FALSE);
         }
     }

@@ -13,8 +13,9 @@
 void makecutsnd(typecuc *fullcrumptr, typeknives *knives) {
     typewid offset;
 
-    /* Cuts are made only in POOMs (deletend(), rearrangend() and
-       makegappm() are called on documents only): slicecbcpm() splits a
+    /* Cuts are made only in POOMs (deletend() and rearrangend() are
+       called on documents only; an insert opens its gap by descent,
+       makegappm()): slicecbcpm() splits a
        bottom crum as one whose widths in both dimensions are the same
        count, which a granfilade or spanfilade crum is not. */
     if (fullcrumptr->cenftype != POOM)

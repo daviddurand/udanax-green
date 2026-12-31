@@ -76,6 +76,7 @@ bool insertpm(typetask *taskptr, tumbler *orglisa, typeorgl orgl, tumbler *vsapt
     typewid crumorigin, crumwidth;
     tumbler zero;
     INT shift, inc;
+    bool bother = FALSE;
 
 #if DEBUG_LINKS
     if (debug) {
@@ -145,10 +146,12 @@ bool insertpm(typetask *taskptr, tumbler *orglisa, typeorgl orgl, tumbler *vsapt
             dumpwid(&crumwidth, POOM);
         }
 #endif
-        (void)insertnd(taskptr, (typecuc *)orgl, &crumorigin, &crumwidth, &linfo, V);
+        if (insertnd(taskptr, (typecuc *)orgl, &crumorigin, &crumwidth, &linfo, V))
+            bother = TRUE;
         /**/ tumbleradd(vsaptr, &crumwidth.dsas[V], vsaptr);
     }
-    recombine((typecuc *)orgl); /* once for all the pieces (insertnd()) */
+    if (bother) /* once for all the pieces (insertnd()) */
+        recombine((typecuc *)orgl);
     return (TRUE);
 }
 
