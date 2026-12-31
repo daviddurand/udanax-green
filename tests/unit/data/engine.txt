@@ -191,10 +191,13 @@ end
 # to get room for an apex record per son, and at least a block: the leaf of
 # a new store's one document -- four sons, one of them an orgl crum --
 # took three records more than it needs, 8,232 bytes of crum memory after
-# the retrieval (w64) and 5,648 (w32); with room for one record it is
-# 7,016 and 4,352 (with AddressSanitizer, every crum on its own, a little
-# less).  (A large crum budget, for make check's small-budget pass: nothing
-# is reaped after the retrieval.)
+# the retrieval (w64) and 5,648 (w32) on macOS; with room for one record it
+# is 7,016 and 4,352 (with AddressSanitizer, every crum on its own, a
+# little less), and 7,392 and 4,704 on Linux, where max_align_t is 16
+# bytes, not 8, so each crum and record takes more.  The bounds hold on
+# both; one record more (430 to 640 bytes) passes them.  (A large crum
+# budget, for make check's small-budget pass: nothing is reaped after the
+# retrieval.)
 scenario granfilade-leaf-slab-sized-for-its-orgl-crums
     set memory.crum_budget=67108864
     init
@@ -202,8 +205,8 @@ scenario granfilade-leaf-slab-sized-for-its-orgl-crums
     febe 0~0.1.1.0.1.0.1~0.1.1~1~t10~abcdefghij~ 0~
     reap 100000
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.10~ 5~1~t10~abcdefghij
-    w64 crummemory 7168
-    w32 crummemory 4608
+    w64 crummemory 7424
+    w32 crummemory 4736
     leafslabs 1 0 1
 end
 
