@@ -13,7 +13,7 @@ Edits and tumblers (scheduled 2026-12-31; measurements in
 operations first, then cheaper ones, then shorter ones, each sized by
 measuring again (`tools/bench.py run --measure`):
 
-1. Editing by descent: inserts, then deletes, then rearranges; a 2D crum's sons in V order (TODO 67)
+1. Editing by descent: deletes, then a 2D crum's sons in V order, then rearranges (inserts done; TODO 67)
 2. Variable-length tumblers in memory, sized to the operations left after 67 (TODO 9)
 3. Shorter keys: the I-side walks compare relative to the node, shared prefixes in memory, then on disk (TODO 70)
 

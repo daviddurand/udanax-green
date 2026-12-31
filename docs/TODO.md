@@ -212,17 +212,17 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     crums, instead of cutting from the apex (`makecutsnd()`: every son of
     each node tested against the knives, every upper crum on the way split,
     the wisps above refitted after each cut, and recombine merging the
-    pieces again).  Measured: descent would touch 12 to 20 times fewer
-    sons per edit (inserts, copies, rearranges and deletes alike), 25 to 40
-    times fewer with a 2D crum's sons kept in V order (a binary search per
-    knife instead of classifying every son), and grow far more slowly with
-    the block size; no node had a knife passing through more than one son
-    (a POOM's levels are disjoint in V).  Inserts first, then deletes,
-    then rearranges; wisps refitted once per level, incrementally where
-    possible; the sons kept in V order.  The cuts are 48 to 51% of an
-    insert's CPU and recombine 15 to 17% at 2 and 4 KB blocks
-    (`docs/NOTES.md` note 2), and they are why 4 KB costs 40 to 60% more
-    CPU in the edits than 2 KB.
+    pieces again).  Inserts open their gap this way
+    (`docs/algorithms.md` 3.5): an insert touches about a third of the
+    sons it did by cutting, and the long session takes half the CPU.
+    Left: deletes; then a 2D crum's sons kept in V order (a binary search
+    per knife instead of classifying every son, in the gap and in
+    `findsontoinsertundernd()`, and wisps and sizes refitted incrementally
+    where possible); then rearranges, which by descent would move a son of
+    a node on the path outside the node's V range, so that the levels would
+    no longer be disjoint in V -- to be measured and decided when they
+    come up (detach the moved subtrees and re-insert them by descent, cut
+    only where ranges would overlap, or keep cutting).
 
 ## Editing semantics
 

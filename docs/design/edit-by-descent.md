@@ -3,7 +3,9 @@
 A design study (2026-12-31, for TODO 67, with what it found for TODO 70):
 how much work an edit of a POOM does by cutting, what editing by descent
 would do instead, and what the tumbler operations handle.  It measures and
-models; nothing here is built.  The enfilades and the cuts are described in
+models.  Inserts open their gap by descent since (`docs/algorithms.md`
+3.5; what they do now is in section 6); deletes and rearranges are still
+cut, and a 2D crum's sons are not yet kept in V order.  The enfilades and the cuts are described in
 `docs/algorithms.md`, the tumblers in `docs/tumblers.md`, the earlier study
 of tumbler CPU in `docs/design/tumblers.md`.  Figures are from macOS on
 Apple silicon, master 570a7ce plus the measurement tools (below), 64 MB of
@@ -169,3 +171,36 @@ of the packed form (*estimate*: 50 to 70% of the digits those walks handle).
    probe of section 4, and a prefix shared by a node's sons in the form
    9 chooses), then on disk (a format change) where the node histogram
    says it pays.
+
+## 6. Inserts by descent, as built
+
+Built 2026-12-31 (`makegappm()`, `docs/algorithms.md` 3.5): the gap is
+opened by descent, with every son of a node on the path classified (the
+sons are not in V order yet), each node refitted once by a walk over its
+sons, and no recombine after an insert unless something was split.  The
+insertion that follows (`doinsertnd()`) refits only up to the first crum
+whose wisp did not change.  Sons touched per insert (the same counters as
+section 3; the long session, 64 MB):
+
+| block | cutting | descent, as built | the model's descent (the gap only) |
+|---|---|---|---|
+| 1 KB | 1,317 | 425 | 96 |
+| 2 KB | 2,020 | 714 | 159 |
+| 4 KB | 3,773 | 1,247 | 292 |
+| 8 KB | 5,163 | 1,974 | 444 |
+
+At 2 KB: 243 `whereoncrum()` calls, 246 sons visited by `setwispnd()`,
+167 by `sonsbytes()`, 59 shifts; in the medium edit 870 per insert and
+854 per copy against 1,551 and 1,586.  The model counted the gap alone;
+the rest is the insertion, which classifies the sons of each node on its
+path again (`findsontoinsertundernd()`) and sizes the nodes it changes
+for the split test (`toomanysons()`).  CPU (best of two runs, 64 MB; 1 /
+2 / 4 / 8 KB): the long session 0.56 / 0.72 / 1.11 / 1.50 s by cutting,
+0.33 / 0.40 / 0.56 / 0.82 by descent; with 30,000 inserts 3.01 / 4.77 s
+at 2 / 4 KB, now 1.61 / 2.36; the medium edit 0.50 / 0.65 / 0.93 / 1.29,
+now 0.41 / 0.52 / 0.73 / 0.99.  Profiled (`sample`, the long session with
+30,000 inserts at 2 KB): the gap's walk 24% of the CPU, most of it
+`whereoncrum()` on every son of the nodes on the path; the insertion 24%,
+of which the split tests' `sonsbytes()` 11%.  The sons in V order (a
+binary search per knife, in the gap and in the insertion) and sizes kept
+incrementally are what would remove most of the rest.

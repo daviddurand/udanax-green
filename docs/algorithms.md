@@ -207,7 +207,7 @@ see `docs/storage.md` for what that means on disk.  For an upper crum,
 modified means that the checkpoint rewrites its sons' node, so a change
 to a crum's displacement or width alone -- recorded in its father's node
 -- marks the father, not the crum (`setwispnd()`, `expandcrumleftward()`,
-`makegappm()`, `rearrangend()`, `fixdspsofbroschildren()`), so that a
+`makegapdownpm()`, `rearrangend()`, `fixdspsofbroschildren()`), so that a
 cut, merge or gap does not rewrite a node for each son of the crums it
 touches.
 
@@ -232,8 +232,8 @@ time, as the original did, made degenerate trees (`docs/history/algorithms.md`).
 
 ### 3.3 Recombining and levelpull
 
-After deletions and rearrangements, after every insertion into a POOM
-and after an insertion into the spanfilade that split something (once
+After deletions and rearrangements, and after an insertion into a POOM
+or the spanfilade that split something or made the tree taller (once
 for all the pieces a request inserts: `insertnd()` says whether one is
 due, and `insertpm()` and `insertspanf()` recombine after their last
 piece), `recombine()` (`src/recombine.c`) merges thin siblings, by
@@ -268,13 +268,15 @@ at once:
   with time and V does not -- so each cut split several crums per level;
   `docs/history/algorithms.md`.)  The price: a POOM's crums are grouped
   by V only, so a lookup by I may visit more of them (`docs/NOTES.md`,
-  note 5).
+  note 5).  An insert opens its gap by descent (section 3.5), which
+  keeps the levels apart in V too.
 
 In all three, a pair of unmodified brothers is skipped: it is as it was
 when it was last looked at, and a size costs the crum's sons.  A POOM is
-recombined after every insert, deletion and rearrangement, so the
-fragments that cuts leave (section 3.4) are merged at once; the
-spanfilade after deletions and after an insertion that split something.
+recombined after every deletion and rearrangement, so the fragments that
+cuts leave (section 3.4) are merged at once; an insert cuts nothing
+(section 3.5), so a POOM, like the spanfilade, is recombined after an
+insertion only when it split something.
 A request that inserts many pieces (a COPY of many spans, a
 CREATENEWVERSION of a fragmented document) recombines once after the
 last: every crum it has modified counts as modified until the request
@@ -343,6 +345,47 @@ measured in the cut's dimension, which is valid only when both dimensions
 have equal one-story widths -- true for POOMs, the only enfilade that is
 cut; and `makecutsbackuptohere()`'s granfilade case would not split the
 text (REVIEW notes in `ndcuts.c`; the granfilade is never cut).
+
+### 3.5 Opening a gap by descent
+
+An insert into a POOM first opens a gap at the insertion point
+(`makegappm()`, `src/insertnd.c`), with two knives: the insertion point,
+and the start of the next subspace (`findaddressofsecondcutforinsert()`:
+`2.1` for text), so that what follows in other subspaces -- the links --
+does not move.  It works by descent (TODO 67), not by cutting
+(section 3.4): `makegapdownpm()` goes down from the apex only through the
+crums a knife passes through.  At each node on the way every son is
+classified against the knives (`whereoncrum()`, the first knife before
+the second): one a knife passes through is descended into, or, if it is
+a bottom crum, sliced at the knife (`slicecbcpm()`), the piece beyond
+being classified next; one at or past the insertion point and before
+the second knife is shifted by the inserted width as a whole -- its
+displacement only, its subtree untouched; the others stay.  On the way
+back up each node on the path is fitted to its sons once (`setwispnd()`),
+and marked modified (its node holds the shifted displacements).  A
+POOM's levels are disjoint in V (section 3.3), so a knife passes through
+at most one son of a node, and the path is at most one crum per level and
+knife.  No upper crum is split, so nothing is left for `recombine()` to
+merge; the fathers of sliced bottom crums, which gained a son, are split
+after the walk if they must be (`splitcrumupwards()`; not during it,
+which would give the crums being walked new brothers).
+
+Then `doinsertnd()` puts the new content into the gap (section 5.2).  It
+descends again, by V, and `insertcbcnd()` refits the crums above the new
+or extended bottom crum, up to the first whose wisp does not change;
+`makeroomonleftnd()` keeps the wisps it widens consistent itself, so no
+other refit is needed.
+
+In the long benchmark (one document, 8,000 inserts at random places,
+2 KB blocks, 64 MB; 2026-12-31) an insert touches 714 sons
+(`whereoncrum()` calls, sons visited by `setwispnd()` and by
+`sonsbytes()`, displacements shifted) against 2,020 when its gap was cut,
+1,247 against 3,773 at 4 KB (`docs/design/edit-by-descent.md` section 6).  What
+remains is linear in the fan-out: every son of a node on the path is
+classified, by the gap and again by `findsontoinsertundernd()`, and the
+nodes on the path are refitted and re-sized by a walk over their sons.
+Keeping a 2D crum's sons in V order would let a binary search find the
+son a knife passes through (TODO 67).
 
 ## 4. Address allocation
 
@@ -449,12 +492,12 @@ Example: "big " into "hello world" at `1.7`.  Step 1 gives the I-span
 `D.0.1.12` width `0.0.0.0.0.0.0.0.4` and appends the bytes to the
 existing text crum.  Step 2, `insertpm()` -> `insertnd()` on the POOM:
 
-* `makegappm()` opens a gap: it cuts at `1.7` and at the start of the next
-  subspace, `2.1` (`findaddressofsecondcutforinsert()`), which slices the
-  single crum into A ("hello ") and B ("world"), and moves every apex son
-  between the two cuts right by the new width: B's V displacement goes
-  from `0.6` to `0.10`.  Links (subspace 2) do not move.  (Nothing is cut
-  when inserting at or after the end.)
+* `makegappm()` opens a gap (section 3.5) at `1.7`, up to the start of
+  the next subspace, `2.1` (`findaddressofsecondcutforinsert()`): it
+  slices the single crum into A ("hello ") and B ("world") and moves B,
+  which lies between the two knives, right by the new width: its V
+  displacement goes from `0.6` to `0.10`.  Links (subspace 2) do not
+  move.  (Nothing is done when inserting at or after the end.)
 * `doinsertnd()` -> `insertmorend()` descends to height 1, widening crums
   to the left if the new content lies before them (`makeroomonleftnd()`,
   `expandcrumleftward()`), choosing the son whose box contains the new
