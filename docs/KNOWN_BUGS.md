@@ -25,10 +25,17 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Server robustness / security | 1 |
-| **Total** | **1** |
+| Use-after-free / leaks / stale data | 1 |
+| **Total** | **2** |
 
 ## Server robustness / security (1)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
 - `src/socketbe.c:448` -- the daemon has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the daemon can act as any account -- open, edit and create documents in it.
+
+## Use-after-free / leaks / stale data (1)
+
+Lifetime errors: freed or dangling memory, resource leaks, stale caches.
+
+- `src/corediskin.c:52` -- since TODO 43 a text crum holds no bytes (an extent into the segments), so only orgl crums need room here, but every leaf of nsons sons still gets room for nsons apex records (about 620 bytes each with WORD_BITS=64), ...
