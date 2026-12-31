@@ -325,13 +325,26 @@ def long_session(n, rnd):
 # Running
 # ---------------------------------------------------------------------------
 
+def timing_build(tree, *settings):
+    """Build the timing build (DEBUG=none CHECK=none, the default) of source
+    tree TREE with SETTINGS (e.g. "WORD_BITS=64") and return its build
+    directory.  A tree older than `make build-dir` builds into the
+    directory such a tree used, w<W>-anative[-b<N>]-dnone-cnone."""
+    make = ["make", "-s", "-C", tree, "DEBUG=none", "CHECK=none", *settings]
+    subprocess.run(make + ["-j8"], check=True, stdout=subprocess.DEVNULL)
+    r = subprocess.run(make + ["build-dir"], stdout=subprocess.PIPE,
+                       stderr=subprocess.DEVNULL, text=True)
+    if r.returncode == 0 and r.stdout.strip():
+        return os.path.join(tree, r.stdout.strip())
+    s = dict(x.split("=", 1) for x in settings)
+    block = int(s.get("BLOCKSIZE", 2048))
+    return os.path.join(tree, "build", "w%s-anative%s-dnone-cnone"
+                        % (s.get("WORD_BITS", 64), "" if block == 2048 else "-b%d" % block))
+
+
 def backend_for(block, word_bits):
-    tag = "" if block == 2048 else "-b%d" % block
-    path = os.path.join(ROOT, "build", "w%d-anative%s-dnone-cnone" % (word_bits, tag), "backend")
-    subprocess.run(["make", "-s", "-C", ROOT, "-j8", "DEBUG=none", "CHECK=none",
-                    "WORD_BITS=%d" % word_bits, "BLOCKSIZE=%d" % block],
-                   check=True, stdout=subprocess.DEVNULL)
-    return path
+    return os.path.join(timing_build(ROOT, "WORD_BITS=%d" % word_bits, "BLOCKSIZE=%d" % block),
+                        "backend")
 
 
 def parse_stats(path):
@@ -614,10 +627,8 @@ def report(path):
 
 def daemon_for(tree, word_bits):
     """The timing build of backenddaemon in source tree TREE."""
-    subprocess.run(["make", "-s", "-C", tree, "-j8", "DEBUG=none", "CHECK=none",
-                    "WORD_BITS=%d" % word_bits, "BLOCKSIZE=2048"],
-                   check=True, stdout=subprocess.DEVNULL)
-    return os.path.join(tree, "build", "w%d-anative-dnone-cnone" % word_bits, "backenddaemon")
+    return os.path.join(timing_build(tree, "WORD_BITS=%d" % word_bits, "BLOCKSIZE=2048"),
+                        "backenddaemon")
 
 
 def tree_label(tree):
@@ -974,9 +985,7 @@ def run_relation(a):
         label = a.label or backend
     else:
         tree = os.path.abspath(a.build_dir or ROOT)
-        subprocess.run(["make", "-s", "-C", tree, "-j8", "DEBUG=none", "CHECK=none",
-                        "WORD_BITS=%d" % a.word_bits], check=True, stdout=subprocess.DEVNULL)
-        backend = os.path.join(tree, "build", "w%d-anative-dnone-cnone" % a.word_bits, "backend")
+        backend = os.path.join(timing_build(tree, "WORD_BITS=%d" % a.word_bits), "backend")
         label = a.label or tree_label(tree)
     print("| build | N | request | pairs | run ms |")
     print("|---|---|---|---|---|")
