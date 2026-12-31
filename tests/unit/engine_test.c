@@ -19,6 +19,8 @@
 #include "alloc.h"
 #include "settings.h"
 #include "reqlog.h"
+#include "stats.h"
+#include "engine.h"
 
 static typetask task;
 static bool engineup;
@@ -331,7 +333,7 @@ static bool op_init(char **in, char **out) {
     initmagicktricks();
     movetumbler(&defaultaccount, &task.account);
     setbase(&task, &task.account);
-    lastcheckpoint = checkpointsequence;
+    lastcheckpoint = xu.alloc.checkpointsequence;
     engineup = TRUE;
     return TRUE;
 }
@@ -507,6 +509,44 @@ static bool op_restart(char **in, char **out) {
     reqlogcheckpointnow();
     closediskfile();
     engineup = FALSE;
+    return TRUE;
+}
+
+/* reload: restart the engine in this process, as after an internal error
+   (enginerestart()): its memory discarded, the store read again from the
+   last checkpoint and the log replayed.  Crum memory must be empty between
+   the two. */
+static bool op_reload(char **in, char **out) {
+    (void)in;
+    (void)out;
+    if (!engineup) {
+        tl_fail("reload before init");
+        return FALSE;
+    }
+    enginerestart();
+    return TRUE;
+}
+
+/* restartable: dorequest() restarts the engine after an internal error, as
+   in backend and backenddaemon (xu_allowrestarts()); without it, it aborts. */
+static bool op_restartable(char **in, char **out) {
+    (void)in;
+    (void)out;
+    xu_allowrestarts();
+    return TRUE;
+}
+
+/* restarts N: the engine has restarted N times in this process. */
+static bool op_restarts(char **in, char **out) {
+    (void)out;
+    INT n;
+
+    if (!tl_parse_int(in[0], &n))
+        return FALSE;
+    if ((uint64_t)n != xustats.restarts) {
+        tl_fail("%llu restarts, expected %lld", (unsigned long long)xustats.restarts, (long long)n);
+        return FALSE;
+    }
     return TRUE;
 }
 
@@ -892,9 +932,9 @@ static bool op_corrupt(char **in, char **out) {
         return FALSE;
     }
     if (!strcmp(in[0], "granf"))
-        p = granfroot.sonorigin;
+        p = xu.alloc.granfroot.sonorigin;
     else if (!strcmp(in[0], "spanf"))
-        p = spanfroot.sonorigin;
+        p = xu.alloc.spanfroot.sonorigin;
     else {
         tl_fail("corrupt: no tree %s (granf or spanf)", in[0]);
         return FALSE;
@@ -924,8 +964,9 @@ static bool op_corrupt(char **in, char **out) {
         p.diskblocknumber = son;
     }
     if (cf_fields[i].offset + n > NUMBYTESINLOAF ||
-        !writefully(enffiledes, (off_t)p.diskblocknumber * NUMBYTESINLOAF + cf_fields[i].offset,
-                    bytes, (size_t)n)) {
+        !writefully(xu.disk.enffiledes,
+                    (off_t)p.diskblocknumber * NUMBYTESINLOAF + cf_fields[i].offset, bytes,
+                    (size_t)n)) {
         tl_fail("corrupt: cannot write block %" XU_PRId, p.diskblocknumber);
         return FALSE;
     }
@@ -1074,11 +1115,11 @@ static bool op_checktrees(char **in, char **out) {
         tl_fail("checktrees before init");
         return FALSE;
     }
-    assertsubtreeisok((typecorecrum *)granf);
-    checkwholesubtree((typecuc *)granf);
-    assertsubtreeisok((typecorecrum *)spanf);
-    checkwholesubtree((typecuc *)spanf);
-    checkorglsin((typecorecrum *)granf);
+    assertsubtreeisok((typecorecrum *)xu.enf.granf);
+    checkwholesubtree((typecuc *)xu.enf.granf);
+    assertsubtreeisok((typecorecrum *)xu.enf.spanf);
+    checkwholesubtree((typecuc *)xu.enf.spanf);
+    checkorglsin((typecorecrum *)xu.enf.granf);
     return TRUE;
 }
 
@@ -1096,7 +1137,7 @@ static bool op_flush(char **in, char **out) {
 static bool op_reservedleftson(char **in, char **out) {
     (void)in;
     (void)out;
-    typecuc *apex = (typecuc *)granf;
+    typecuc *apex = (typecuc *)xu.enf.granf;
     typecorecrum *son;
 
     if (apex->leftson != NULL) {
@@ -1124,11 +1165,11 @@ static bool op_reservedleftson(char **in, char **out) {
 static bool op_checkpoints(char **in, char **out) {
     (void)out;
     INT n;
-    uint64_t made = checkpointsequence - lastcheckpoint;
+    uint64_t made = xu.alloc.checkpointsequence - lastcheckpoint;
 
     if (!tl_parse_int(in[0], &n))
         return FALSE;
-    lastcheckpoint = checkpointsequence;
+    lastcheckpoint = xu.alloc.checkpointsequence;
     if (enfiladesmodified() && !reqlogpending()) {
         tl_fail("changes that neither a checkpoint nor the log holds");
         return FALSE;
@@ -1205,7 +1246,7 @@ static bool op_extents(char **in, char **out) {
 
     if (!tl_parse_int(in[0], &want))
         return FALSE;
-    if ((got = countextents((typecorecrum *)granf)) != want) {
+    if ((got = countextents((typecorecrum *)xu.enf.granf)) != want) {
         tl_fail("%" XU_PRId " text crums, expected %" XU_PRId, got, want);
         return FALSE;
     }
@@ -1389,13 +1430,13 @@ static bool op_height(char **in, char **out) {
     if (!tl_parse_int(in[1], &max))
         return FALSE;
     if (!strcmp(in[0], "granf"))
-        apex = (typecuc *)granf;
+        apex = (typecuc *)xu.enf.granf;
     else if (!strcmp(in[0], "spanf"))
-        apex = (typecuc *)spanf;
+        apex = (typecuc *)xu.enf.spanf;
     else {
         if (!tl_parse_tumbler(in[0], &doc))
             return FALSE;
-        if (!(apex = (typecuc *)fetchorglgr(granf, &doc))) {
+        if (!(apex = (typecuc *)fetchorglgr(xu.enf.granf, &doc))) {
             tl_fail("no orgl at %s", in[0]);
             return FALSE;
         }
@@ -1423,7 +1464,7 @@ static typecuc *docpoom(const char *s) {
     }
     if (!tl_parse_tumbler(s, &doc))
         return NULL;
-    if (!(apex = (typecuc *)fetchorglgr(granf, &doc)))
+    if (!(apex = (typecuc *)fetchorglgr(xu.enf.granf, &doc)))
         tl_fail("no orgl at %s", s);
     return apex;
 }
@@ -1632,6 +1673,9 @@ static const tl_op ops[] = {
     {"crash", 2, 0, op_crash, TRUE},
     {"segcrash", 2, 0, op_segcrash, TRUE},
     {"kill", 0, 0, op_kill, TRUE},
+    {"reload", 0, 0, op_reload, FALSE},
+    {"restartable", 0, 0, op_restartable, FALSE},
+    {"restarts", 1, 0, op_restarts, FALSE},
     {"logcrash", 2, 0, op_logcrash, TRUE},
     {"logged", 1, 0, op_logged, FALSE},
     {"idle", 1, 0, op_idle, FALSE},

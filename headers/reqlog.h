@@ -19,8 +19,7 @@
 /* The record's flags. */
 #define LOGOPENVERSION 1 /* an OPEN that made a new version (doopen()) */
 
-extern bool reqlogreplaying; /* replaying the log: no bert (bert.c) */
-extern INT logwritelimit;    /* crash injection for tests, as segwritelimit */
+extern INT logwritelimit; /* crash injection for tests, as segwritelimit */
 
 /* The slot (diskalloc.c): the last request a checkpoint includes. */
 void reqlogsetlast(uint64_t seq);
@@ -31,6 +30,8 @@ void reqlogcheckpointed(void);
    does not include, checkpoint it, and start the log afresh. */
 void reqlogopen(void);
 void reqlogclose(void);
+/* A restart: forget the log's state (entexit.c, enginerestart()). */
+void reqlogdiscard(void);
 
 /* The running request: what it must be logged with. */
 void reqlogbegin(typetask *taskptr);

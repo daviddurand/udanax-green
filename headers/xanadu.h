@@ -12,15 +12,13 @@
 
 #include "common.h"
 
-/* The granfilade, the spanfilade and an orgl (a document's POOM) are each
-   held by their apex crum, a typecuc (enf.h). */
+/* The granfilade, the spanfilade (xu.enf, engine.h) and an orgl (a
+   document's POOM) are each held by their apex crum, a typecuc (enf.h). */
 struct structcuc;
 #define typegranf struct structcuc *
-extern typegranf granf;
 /* The account of backend's (single) user, 1.1.0.1 (entexit.c). */
 extern tumbler defaultaccount;
 #define typespanf struct structcuc *
-extern typespanf spanf;
 #define typeorgl struct structcuc *
 
 #define typerequest INT

@@ -10,6 +10,7 @@
 
 #include <stdarg.h>
 #include "xanadu.h"
+#include "engine.h"
 
 void *talloc(typetask *taskptr, INT nbytes);
 
@@ -110,12 +111,10 @@ bool resolverelative(typetask *taskptr, tumbler *tailptr, tumbler *resultptr) {
  * the name (argumentclear()); without one (xumain's prompts) the message
  * is "BASIC: PROBLEM".
  */
-static const char *argname;
-static INT argitem; /* counting from 1; 0: the argument as a whole */
 
 bool argument(const char *name) {
-    argname = name;
-    argitem = 0;
+    xu.task.argname = name;
+    xu.task.argitem = 0;
     return (TRUE);
 }
 
@@ -123,16 +122,16 @@ bool argument(const char *name) {
    inside a spec set's item keeps the item's number). */
 void argumentitem(INT outer, INT i) {
     if (outer)
-        argitem = i;
+        xu.task.argitem = i;
 }
 
 INT argumentitems(void) {
-    return (argitem);
+    return (xu.task.argitem);
 }
 
 void argumentclear(void) {
-    argname = NULL;
-    argitem = 0;
+    xu.task.argname = NULL;
+    xu.task.argitem = 0;
 }
 
 void refusearg(xu_status code, const char *fmt, ...) {
@@ -146,12 +145,13 @@ void refusearg(xu_status code, const char *fmt, ...) {
     basic = code == XU_EOVERFLOW ? "tumbler overflow"
             : code == XU_ELIMIT  ? "limit exceeded"
                                  : "bad argument";
-    if (!argname)
+    if (!xu.task.argname)
         xu_refuse(code, "%s: %s", basic, problem);
-    else if (argitem)
-        xu_refuse(code, "%s: %s, item %" XU_PRId ": %s", basic, argname, argitem, problem);
+    else if (xu.task.argitem)
+        xu_refuse(code, "%s: %s, item %" XU_PRId ": %s", basic, xu.task.argname, xu.task.argitem,
+                  problem);
     else
-        xu_refuse(code, "%s: %s: %s", basic, argname, problem);
+        xu_refuse(code, "%s: %s: %s", basic, xu.task.argname, problem);
 }
 
 /* lookuparg(t) -- an address that a request looks up (a document or a
@@ -207,7 +207,7 @@ bool loginaccountarg(tumbler *t) {
         refusearg(XU_EINPUT, "not an account (node.0.account)");
         return (FALSE);
     }
-    if (!isaexistsgr((typecuc *)granf, t))
+    if (!isaexistsgr((typecuc *)xu.enf.granf, t))
         xu_fail(XU_ENOTFOUND, "not found: no such account %s", tumblerstring(t));
     return (TRUE);
 }

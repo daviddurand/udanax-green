@@ -364,3 +364,26 @@ changes in `docs/design/protocol-2.md`.
   file removed at start, the file removed at a clean stop; a login of an
   account that does not exist refused (code 4), in `backend` too;
   `xufe -s SOCKET`.
+* **An internal error aborted the process** (until 2026-12-30, TODO 5).
+  `gerror()` and `xu_fail()` after a request's first change called
+  `abort()`: in the daemon every client's session ended, and the next
+  start opened the last checkpoint and replayed the log.  TODO 5 asked
+  to restart in-process instead -- longjmp to the request loop, discard
+  the in-core state, reload from the checkpoint and the log, keep the
+  connections -- which needed every global to be resettable; first all
+  the engine's mutable state was gathered into one struct, `xu`
+  (`headers/engine.h`; asked for by the user while the restart was
+  being built).  Decided with the user: only `gerror()` and `xu_fail()`
+  restart (a failed `assert()`, signals and sanitizer reports still
+  abort; a `longjmp()` out of a signal handler is not safe); the failing
+  request is answered with a new code, 7, and its connection kept, with
+  its opens dropped while the others' are kept; `backend` restarts too,
+  xumain does not; at most 5 restarts in 60 seconds (`restart.max`,
+  `restart.window`).  Found while building it: a request whose change
+  was durable before the error (its record appended, or its
+  checkpoint's slot written) is in the reopened store, so it gets its
+  own reply, not code 7; reopening the store removed every upload
+  staging file, which would have dropped the other connections' uploads
+  in progress, so only the first opening in a process removes them; and
+  closing `enf.enf` to reopen it would have dropped its lock, so the
+  descriptor is kept.

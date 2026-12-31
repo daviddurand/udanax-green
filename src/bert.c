@@ -10,6 +10,7 @@
 #include "xanadu.h"
 #include "enf.h"
 #include "reqlog.h"
+#include "engine.h"
 
 typedef struct {
     uint32_t connection;
@@ -31,9 +32,6 @@ static int primes[] = {3,   7,   11,  17,  37,  41,  59,  71,  97,  103, 113,
                        131, 151, 137, 277, 421, 433, 567, 643, 743, 751, 757,
                        761, 769, 773, 787, 797, 809, 811, 821, 823, 827};
 _Static_assert(sizeof(primes) / sizeof(primes[0]) >= NPLACES, "primes[] needs NPLACES entries");
-#define NUMBEROFBERTTABLE 1327
-
-static conscell *berttable[NUMBEROFBERTTABLE];
 
 #if DEBUG_BERT
 static char *bertTypeNames[] = {"NOBERT", "READBERT", "WRITEBERT"};
@@ -62,10 +60,10 @@ int checkforopen(tumbler *tp, int type, uint32_t connection) {
     if (type == NOBERTREQUIRED) {
         return 1; /* Random > 0 */
     }
-    if (reqlogreplaying) /* no bert: the request was permitted when it ran */
+    if (xu.log.reqlogreplaying) /* no bert: the request was permitted when it ran */
         return WRITEBERT;
 
-    for (p = berttable[hashoftumbler(tp)]; p && p->stuff; p = p->next) {
+    for (p = xu.bert.berttable[hashoftumbler(tp)]; p && p->stuff; p = p->next) {
         bert = p->stuff;
         if (tumblereq(tp, &bert->documentid)) {
             if (connection == bert->connection) {
@@ -99,7 +97,7 @@ void logbertmodified(tumbler *tp, uint32_t connection) {
     conscell *p;
     bertentry *bert;
     /*fprintf(stderr,"logbertmodified user= %d  bert= ", connection);dumptumbler(tp);fprintf(stderr,"\n");*/
-    for (p = berttable[hashoftumbler(tp)]; p && p->stuff; p = p->next) {
+    for (p = xu.bert.berttable[hashoftumbler(tp)]; p && p->stuff; p = p->next) {
         bert = (bertentry *)p->stuff;
         if (bert->connection == connection && tumblereq(tp, &bert->documentid)) {
             bert->modified = TRUE;
@@ -116,7 +114,7 @@ void incrementopen(tumbler *tp, uint32_t connection) {
     dumptumbler(tp);
     fprintf(stderr, "\n");
 #endif
-    for (p = berttable[hashoftumbler(tp)]; p && p->stuff; p = p->next) {
+    for (p = xu.bert.berttable[hashoftumbler(tp)]; p && p->stuff; p = p->next) {
         bert = (bertentry *)p->stuff;
         if (bert->connection == connection && tumblereq(tp, &bert->documentid)) {
             bert->count += 1;
@@ -150,8 +148,8 @@ void addtoopen(tumbler *tp, uint32_t connection, int created, int type) {
     if ((consp = (conscell *)eallocwithtag(sizeof(conscell), BERTCONSCELLTAG)) == NULL)
         gerror("out of memory\n");
     consp->stuff = ptr;
-    consp->next = berttable[hash];
-    berttable[hash] = consp;
+    consp->next = xu.bert.berttable[hash];
+    xu.bert.berttable[hash] = consp;
 }
 
 bool removefromopen(tumbler *tp, uint32_t connection) {
@@ -167,7 +165,7 @@ bool removefromopen(tumbler *tp, uint32_t connection) {
 #endif
     hash = hashoftumbler(tp);
     oldptr = NULL;
-    for (p = berttable[hash]; p && p->stuff; p = p->next) {
+    for (p = xu.bert.berttable[hash]; p && p->stuff; p = p->next) {
         bert = p->stuff;
         if (bert->connection == connection && tumblereq(tp, &bert->documentid)) {
             if (--bert->count) {
@@ -179,8 +177,8 @@ bool removefromopen(tumbler *tp, uint32_t connection) {
             }
             efree((char *)p->stuff);
             if (oldptr == NULL) {
-                temp = berttable[hash];
-                berttable[hash] = berttable[hash]->next;
+                temp = xu.bert.berttable[hash];
+                xu.bert.berttable[hash] = xu.bert.berttable[hash]->next;
                 efree((char *)temp);
                 return TRUE;
             }
@@ -210,7 +208,7 @@ void exitbert(uint32_t connection) {
        reused.  Every entry for the connection is now removed. */
     for (i = 0; i < NUMBEROFBERTTABLE; i++) {
         oldptr = NULL;
-        for (p = berttable[i]; p && p->stuff; p = next) {
+        for (p = xu.bert.berttable[i]; p && p->stuff; p = next) {
             next = p->next;
             bert = p->stuff;
             if (bert->connection != connection) {
@@ -224,7 +222,7 @@ void exitbert(uint32_t connection) {
                 deleteversion(&bert->documentid);
             }
             if (oldptr == NULL)
-                berttable[i] = next;
+                xu.bert.berttable[i] = next;
             else
                 oldptr->next = next;
             efree((char *)p->stuff);
@@ -289,7 +287,7 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode,
     /* Replayed (reqlog.c), an OPEN is in the log because it made a new
        version (nothing else it does is persistent), which its record's flag
        confirms; bert, which decided that, is not replayed. */
-    if (reqlogreplaying) {
+    if (xu.log.reqlogreplaying) {
         if (mode == BERTMODEONLY || !(reqlogreplayflags() & LOGOPENVERSION))
             gerror("replaying an OPEN that made no version\n");
         docreatenewversion(taskptr, tp, &taskptr->account, newtp);
@@ -357,7 +355,7 @@ bool doopen(typetask *taskptr, tumbler *tp, tumbler *newtp, int type, int mode,
 static bool isopenby(tumbler *tp, uint32_t connection) {
     conscell *p;
 
-    for (p = berttable[hashoftumbler(tp)]; p && p->stuff; p = p->next) {
+    for (p = xu.bert.berttable[hashoftumbler(tp)]; p && p->stuff; p = p->next) {
         if (p->stuff->connection == connection && tumblereq(tp, &p->stuff->documentid))
             return (TRUE);
     }
@@ -374,7 +372,7 @@ bool doclose(tumbler *tp, uint32_t connection) {
        succeeded ("36~"), so a client that closed the wrong document, or one
        twice, was not told.  It fails as not permitted (code 5), before
        anything changes. */
-    if (reqlogreplaying) /* no bert in a replay (doopen()) */
+    if (xu.log.reqlogreplaying) /* no bert in a replay (doopen()) */
         return TRUE;
     if (!isopenby(tp, connection))
         xu_fail(XU_EDENIED, "not permitted: document %s not open", tumblerstring(tp));

@@ -10,33 +10,17 @@
 #include "xanadu.h"
 #include "enf.h"
 #include "segment.h"
-
-INT contextnum = 0;
-INT c2dontextnum = 0;
-static INT crumcontextnum = 0;
-
-/* Every context and crum context alive is on one list, so that a request
-   that fails in its read phase (xu_fail() jumps out of whatever was using
-   them) can free them all: contextfreeall(), called by dorequest().  None
-   is alive between requests. */
-typedef union livecontext {
-    struct {
-        union livecontext *prev, *next;
-    } l;
-    max_align_t align; /* the context follows */
-} livecontext;
-
-static livecontext livecontexts = {{&livecontexts, &livecontexts}};
+#include "engine.h"
 
 static void *contextalloc(size_t nbytes) {
     livecontext *h = malloc(sizeof(livecontext) + nbytes);
 
     if (!h)
         gerror("context: out of memory\n");
-    h->l.prev = &livecontexts;
-    h->l.next = livecontexts.l.next;
-    livecontexts.l.next->l.prev = h;
-    livecontexts.l.next = h;
+    h->l.prev = &xu.context.livecontexts;
+    h->l.next = xu.context.livecontexts.l.next;
+    xu.context.livecontexts.l.next->l.prev = h;
+    xu.context.livecontexts.l.next = h;
     return h + 1;
 }
 
@@ -50,20 +34,20 @@ static void contextrelease(void *ptr) {
 
 /* Some context or crum context is alive. */
 bool contextsalive(void) {
-    return livecontexts.l.next != &livecontexts;
+    return xu.context.livecontexts.l.next != &xu.context.livecontexts;
 }
 
 /* Free every context and crum context (after a read-phase failure; the
    crums the crum contexts reserved are released by unreserveall()). */
 void contextfreeall(void) {
-    livecontext *h = livecontexts.l.next, *next;
+    livecontext *h = xu.context.livecontexts.l.next, *next;
 
-    for (; h != &livecontexts; h = next) {
+    for (; h != &xu.context.livecontexts; h = next) {
         next = h->l.next;
         free(h);
     }
-    livecontexts.l.next = livecontexts.l.prev = &livecontexts;
-    contextnum = c2dontextnum = crumcontextnum = 0;
+    xu.context.livecontexts.l.next = xu.context.livecontexts.l.prev = &xu.context.livecontexts;
+    xu.context.contextnum = xu.context.c2dontextnum = xu.context.crumcontextnum = 0;
 }
 
 typecontext *createcontext(SINT type) {
@@ -72,7 +56,7 @@ typecontext *createcontext(SINT type) {
     if (type == GRAN) {
         ret = (typecontext *)contextalloc(sizeof(typecontext));
         clear(ret, sizeof(typecontext));
-        ++contextnum;
+        ++xu.context.contextnum;
     }
     else {
         /* Fixed: a 2D context was allocated with sizeof(type2dcontext), which is
@@ -84,7 +68,7 @@ typecontext *createcontext(SINT type) {
          * type2dcontext, which is a prefix of it (checked in enf.h). */
         ret = (typecontext *)contextalloc(sizeof(typecontext));
         clear(ret, sizeof(typecontext));
-        ++c2dontextnum;
+        ++xu.context.c2dontextnum;
     }
     ret->contexttype = type;
     return (ret);
@@ -95,10 +79,10 @@ void contextfree(typecontext *context) {
 
     for (; c = context;) {
         if (c->contexttype == GRAN) {
-            --contextnum;
+            --xu.context.contextnum;
         }
         else {
-            --c2dontextnum;
+            --xu.context.c2dontextnum;
         }
 
         context = context->nextcontext;
@@ -114,7 +98,7 @@ typecrumcontext *createcrumcontext(typecorecrum *crumptr, typedsp *offsetptr) {
     ret->nextcrumcontext = NULL;
     ret->corecrum = (typecbc *)crumptr;
     movewisp(offsetptr, &ret->totaloffset);
-    ++crumcontextnum;
+    ++xu.context.crumcontextnum;
     return (ret);
 }
 
@@ -123,7 +107,7 @@ void crumcontextfree(typecrumcontext *context) {
 
     for (; c = context; context = context->nextcrumcontext, contextrelease(c)) {
         unreserve((typecorecrum *)c->corecrum);
-        --crumcontextnum;
+        --xu.context.crumcontextnum;
     }
 }
 

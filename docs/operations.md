@@ -77,6 +77,7 @@ is in neither list or does not start with a basic message of its code.
 | 4 | not found | `not found` | no such document, link or account |
 | 5 | not permitted | `not permitted` | not open, not open for writing, not permitted |
 | 6 | unknown request | `unknown request` | no such request |
+| 7 | internal error | `internal error` | an internal error; the request changed nothing, the backend restarted |
 
 The details any request can get, by basic message (*argument* names the argument, and the item of a set: `text set, item 2`):
 

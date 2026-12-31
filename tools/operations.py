@@ -53,7 +53,7 @@ XUMAIN = 'failure: xumain only'  # not a FEBE reply: not listed
 # Every message is "BASIC: DETAILS"; the basic messages of each code.
 BASICS = {1: ('malformed request', 'bad argument'), 2: ('tumbler overflow',),
           3: ('limit exceeded',), 4: ('not found',), 5: ('not permitted',),
-          6: ('unknown request',)}
+          6: ('unknown request',), 7: ('internal error',)}
 # refusearg() (src/task.c) prefixes "BASIC: ARGUMENT[, item N]: " to its format
 REFUSEARG_BASIC = {'XU_EINPUT': 'bad argument', 'XU_EOVERFLOW': 'tumbler overflow',
                    'XU_ELIMIT': 'limit exceeded'}

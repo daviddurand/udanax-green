@@ -64,8 +64,8 @@ POOM, the document the content was taken from when it was copied by
 V-spec (zero when it came as I-spans, as inserted text does).  In a
 link's POOM it records which document each endset piece lives in.
 
-The granfilade and spanfilade are reached through the globals `granf` and
-`spanf`; a POOM through `findorgl()` (`src/granf1.c`), which looks the
+The granfilade and spanfilade are reached through `xu.enf.granf` and
+`xu.enf.spanf` (the engine's state, `headers/engine.h`); a POOM through `findorgl()` (`src/granf1.c`), which looks the
 address up in the granfilade (`fetchorglgr()`, reading the POOM from disk
 if needed) and pins it for the rest of the request.
 
@@ -186,7 +186,8 @@ modified crum that has grown too big, so every node fits by construction.
 Under `CHECK_DISK`, `checksonsbytes()` compares `packedsonsize()` with what
 was actually packed.  A single son too big for a node -- possible only
 with very long tumblers -- cannot be split: it is refused as a limit (`xu_fail(XU_ELIMIT)`),
-which, coming after the request has changed something, aborts it.
+which, coming after the request has changed something, is an internal
+error (`docs/protocol.md` section 3).
 
 For the tests, the setting `test.max_sons` also splits a crum with more
 than that many sons, so that the tests' small documents build trees of

@@ -10,6 +10,7 @@
 
 #include "xanadu.h"
 #include "enf.h"
+#include "engine.h"
 bool insertspanf(typetask *taskptr, typespanf spanfptr, typeisa *isaptr, typesporglset sporglset,
                  INT spantype) {
     typedsp crumorigin;
@@ -147,7 +148,7 @@ bool findnextnlinksfromtothreesp(typetask *taskptr, typespecset fromvspecset,
     typelinkset linkset;
 
     *nextlinksetptr = NULL;
-    if (!findlinksfromtothreesp(taskptr, spanf, fromvspecset, tovspecset, threevspecset,
+    if (!findlinksfromtothreesp(taskptr, xu.enf.spanf, fromvspecset, tovspecset, threevspecset,
                                 orglrangeptr, &linkset))
         return (FALSE);
     if (!iszerotumbler(lastlinkisaptr)) {
@@ -187,8 +188,8 @@ bool finddocscontainingsp(typetask *taskptr, typespanset ispanset, typelinkset *
     tumblerincrement(&docspace.stream, 0, DOCISPAN, &docspace.stream);
     tumblerincrement(&docspace.width, 0, 1, &docspace.width);
     for (; ispanset; ispanset = ispanset->next) {
-        context = retrieverestricted((typecuc *)spanf, &docspace, ORGLRANGE, ispanset, SPANRANGE,
-                                     (typeisa *)NULL);
+        context = retrieverestricted((typecuc *)xu.enf.spanf, &docspace, ORGLRANGE, ispanset,
+                                     SPANRANGE, (typeisa *)NULL);
         for (c = context; c; c = c->nextcontext) {
             movetumbler(&c->totaloffset.dsas[ORGLRANGE], &docid);
             beheadtumbler(&docid, &document.address);
@@ -256,8 +257,8 @@ static typespanset endhits(typetask *taskptr, typespan *q, INT spantype) {
     clear(&space, sizeof(typespan));
     space.stream.mantissa[0] = (tdigit)spantype;
     space.width.mantissa[0] = 1;
-    context =
-        retrieverestricted((typecuc *)spanf, q, SPANRANGE, &space, ORGLRANGE, (typeisa *)NULL);
+    context = retrieverestricted((typecuc *)xu.enf.spanf, q, SPANRANGE, &space, ORGLRANGE,
+                                 (typeisa *)NULL);
     for (c = context; c; c = c->nextcontext) {
         movetumbler(&c->totaloffset.dsas[SPANRANGE], &hit.stream);
         movetumbler(&c->contextwid.dsas[SPANRANGE], &hit.width);

@@ -1,0 +1,81 @@
+# Restarts in-process after an internal error (TODO 5; docs/protocol.md
+# section 3; format: tests/protocol/README.md).  test.internal_error=N
+# gives the Nth request of the server process (counted from 1: a login,
+# XACCOUNT, counts) an internal error, at test.internal_error_at (0: its
+# first change to the enfilades).  The request is answered "?7~internal
+# error: ...", the engine is restarted -- its memory discarded, the store
+# read again and the log replayed -- and the connections go on.
+
+# Two clients, each editing its own document; A's insert has the internal
+# error.  B's connection, its open and its edits carry on as if nothing
+# had happened; A's document is as A's answered requests left it, and no
+# longer open on A's connection.  After a kill the store replays to the
+# same state.
+session other-connections-survive daemon test.internal_error=9 test.internal_error_at=0 log.checkpoint_requests=100
+    A open
+    B open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t5~hello 0~
+    B req 11~ 11~0.1.1.0.1.0.2~
+    B req 35~+.0.2~2~1~ 35~0.1.1.0.1.0.2~
+    B req 0~+.0.2~0.1.1~1~t3~abc 0~
+    A req 0~+.0.1~0.1.6~1~t6~\sworld ?7~internal\serror:\stest.internal_error:*
+    errlog restarting the engine
+    B req 5~1~v~+.0.2~1~0.1.1~1.3~ 5~1~t3~abc
+    B req 0~+.0.2~0.1.4~1~t1~d 0~
+    B req 5~1~v~+.0.2~1~0.1.1~1.4~ 5~1~t4~abcd
+    A req 5~1~v~+.0.1~1~0.1.1~1.5~ ?5~*
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.11~ 5~1~t5~hello
+    A req 0~+.0.1~0.1.6~1~t1~! 0~
+    kill
+    restart
+    C open
+    C req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    C req 35~+.0.2~1~1~ 35~0.1.1.0.1.0.2~
+    C req 5~1~v~+.0.1~1~0.1.1~1.11~ 5~1~t6~hello!
+    C req 5~1~v~+.0.2~1~0.1.1~1.11~ 5~1~t4~abcd
+end
+
+# backend: the session goes on after the restart.
+session backend-goes-on backend test.internal_error=5 test.internal_error_at=0
+    A open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.1~1~t5~hello 0~
+    A req 0~+.0.1~0.1.6~1~t6~\sworld ?7~internal\serror:*
+    A req 35~+.0.1~2~1~ 35~0.1.1.0.1.0.1~
+    A req 0~+.0.1~0.1.6~1~t6~\sthere 0~
+    A req 5~1~v~+.0.1~1~0.1.1~1.11~ 5~1~t11~hello\sthere
+    A exit
+    A open
+    A req 35~+.0.1~1~1~ 35~0.1.1.0.1.0.1~
+    A req 5~1~v~+.0.1~1~0.1.1~1.11~ 5~1~t11~hello\sthere
+end
+
+# An upload whose body is arriving on another connection when the engine
+# restarts: its staging file is kept (only the first opening of the store
+# removes staging files), and the upload completes.
+session upload-arriving-survives daemon test.internal_error=4 test.internal_error_at=0
+    A open
+    B open
+    A req 11~ 11~0.1.1.0.1.0.1~
+    B raw 3/11:42~hello
+    A req 11~ ?7~internal\serror:*
+    B raw \sworld
+    B expect 42~0.1.1.0.1.0.2~11~
+    B req 35~+.0.2~1~1~ 35~0.1.1.0.1.0.2~
+    B req 5~1~v~+.0.2~1~0.1.1~1.11~ 5~1~t11~hello\sworld
+end
+
+# Every changing request has an internal error: restart.max (2) restarts,
+# then the daemon stops (an abort), as it did on any internal error.
+session restarts-stop-at-the-limit daemon test.internal_error=-1 test.internal_error_at=0 restart.max=2
+    A open
+    A req 11~ ?7~internal\serror:*
+    A req 11~ ?7~internal\serror:*
+    A send 11~
+    A eof
+    errlog more than restart.max (2) restarts within restart.window
+end

@@ -12,8 +12,9 @@
  * client input, a tumbler overflow, an exhausted limit.  Like gerror() it
  * never returns.  In the read phase of a request run by xu_runrequest() it
  * jumps back there, which returns the code to the dispatcher; anywhere else
- * (change phase, outside any request) it aborts the process, as gerror()
- * does -- a half-done change must not be left in place.
+ * (change phase, outside any request) it is an internal error, as gerror()
+ * is -- a half-done change must not be left in place: the engine restarts
+ * (xu_internalerror(), dorequest()) or the process aborts.
  *
  * Every request starts in the change phase.  Each request handler calls
  * xu_readphase() at its start (in fns.c, once per request), and the code
@@ -44,7 +45,9 @@
  * A failure reply on the wire is "?CODE~MESSAGE" (putrequestfailed(),
  * docs/protocol.md section 1); the codes are the xu_status values.
  *
- * Internal errors (broken invariants, corrupt enf.enf) still use gerror().
+ * Internal errors (broken invariants, corrupt enf.enf) use gerror(); in a
+ * request of backend or backenddaemon they restart the engine in-process
+ * (docs/protocol.md section 3), elsewhere they abort.
  */
 #ifndef XU_ERROR_H
 #define XU_ERROR_H
@@ -67,7 +70,8 @@ typedef enum {
     XU_ELIMIT = 3,    /* some other size or address-space limit */
     XU_ENOTFOUND = 4, /* no such document, link or account */
     XU_EDENIED = 5,   /* not open, not open for writing, not permitted */
-    XU_EUNKNOWN = 6   /* no such request */
+    XU_EUNKNOWN = 6,  /* no such request */
+    XU_EINTERNAL = 7  /* an internal error; the request changed nothing, the backend restarted */
 } xu_status;
 
 /* Report an error (see above); printf-style message, no newline needed. */
@@ -76,6 +80,18 @@ _Noreturn void xu_fail(xu_status code, const char *fmt, ...) XU_PRINTF(2, 3);
 /* Answer the request with a failure reply (see above); returns. */
 void xu_refuse(xu_status code, const char *fmt, ...) XU_PRINTF(2, 3);
 
+/* An internal error (gerror(), xu_fail() outside a read phase) with its
+   message: in a request run by dorequest() in a front end that allows
+   restarts, it jumps back there, and the engine restarts; anywhere else
+   it aborts. */
+_Noreturn void xu_internalerror(const char *message);
+/* The front end restarts the engine after an internal error in a request
+   (backend, backenddaemon), within restart.max and restart.window. */
+void xu_allowrestarts(void);
+/* For tests (test.internal_error_at): a change to the enfilades
+   (ivemodified()) and a block written by a checkpoint (diskwritehook()). */
+void xu_testchange(void);
+void xu_testcheckpointwrite(void);
 /* Phase markers for request handlers. */
 void xu_readphase(void);
 bool xu_changephase(void);

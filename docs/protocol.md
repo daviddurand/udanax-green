@@ -76,6 +76,7 @@ not open for writing`).  The codes (`xu_status`, `headers/xuerror.h`):
 | 4 | not found: no such document, link or account | a document, link or account that a request needs and that has no orgl in the granfilade (`requireorgl()`, `src/granf1.c`): a V-spec's document where the request needs no open (FINDDOCSCONTAINING, RETRIEVEENDSETS, the link searches, COPY's source, CREATELINK's endsets), CREATENEWVERSION's original, FOLLOWLINK's link, OPEN's document; the account of CREATENEWDOCUMENT |
 | 5 | not permitted: not open, not open for writing, not permitted | a document that a request needs open and the connection does not have open as needed -- for writing where it changes it (INSERT, COPY, REARRANGE, DELETEVSPAN, CREATELINK), for reading or writing where it reads (RETRIEVEV, RETRIEVEDOCVSPAN(SET), SHOWRELATIONOF2VERSIONS); this is checked before whether the document exists; CLOSE of a document the connection does not have open; OPEN with BERTMODEONLY that cannot be granted without a new version; a daemon connection's request before its login (`validrequest()`, section 2) |
 | 6 | unknown request | a request number that is not in the table (or is xumain's only) |
+| 7 | internal error | a bug in the backend met by the request, which changed nothing: the backend restarted (section 3) |
 
 Each request's own failures, with an example of each, and every message
 any request can get are listed in `docs/operations.md`.
@@ -204,7 +205,9 @@ UPLOADDOCUMENT with the new document and the bytes.  A body over
 fails it with code 3; UPLOAD without a body, or a body sent with any other
 request, is refused (code 1).  A body a request does not take, or that
 was arriving when its connection ended, is dropped with its staging file;
-one left by a crash is removed when the store is opened.  An upload, like
+one left by a crash is removed when the store is opened (by a new process:
+a restart after an internal error, section 3, keeps the connections'
+uploads).  An upload, like
 an import, is checkpointed at the end of its request rather than logged
 (its body is not in the request).
 
@@ -390,8 +393,8 @@ and replies against `backend` and `backenddaemon`, with a small FEBE client
 ## 3. Errors
 
 A request either succeeds or fails before it has changed anything; a
-failure after its first change is an internal error and aborts the
-process.
+failure after its first change is an internal error, after which the
+backend restarts in-process (below) or, failing that, aborts.
 
 Every request has two phases (`headers/xuerror.h`): its read phase, in
 which it parses its arguments and checks everything it can fail on --
@@ -433,15 +436,50 @@ Every failure reaches the client as a failure reply, `?CODE~MESSAGE`
 
 A `do*()` function that returns FALSE once its arguments are parsed is an
 internal error (`failed()`, `src/fns.c`), as are `xu_fail()` in the change
-phase and `gerror()` or `assert()` anywhere: they abort.  In the daemon an
-abort ends every client's session; the restart opens the last
-checkpoint and replays the request log, which holds every request that
-was answered since (`docs/storage.md` 2.13) -- never the one that
-aborted, so the replay cannot abort on it again.  What can still abort after a change is an exhausted limit
+phase, `gerror()` and a failed `assert()`.  So are an exhausted limit
 found only while changing -- `memory.crum_max` reached, a crum too big for
-a node (`docs/storage.md` 2.4).  Corrupt or inconsistent `enf.enf` data aborts
-rather than failing the request: the store cannot be trusted, and the
-restart reads the last checkpoint (and replays the log).  The daemon drops a client when
+a node (`docs/storage.md` 2.4) -- and corrupt or inconsistent `enf.enf`
+data: the store in memory cannot be trusted.
+
+**Restarts.**  In `backend` and `backenddaemon` an internal error in a
+request -- `gerror()` or `xu_fail()` (`xu_internalerror()`,
+`src/xuerror.c`) -- jumps back to `dorequest()`, which restarts the
+engine in the same process (`enginerestart()`, `src/entexit.c`): all it
+has in memory (`xu`, `headers/engine.h`) is discarded -- every crum freed
+by the ring of all crums, not by the trees, which may be half changed --
+and the store is opened again as after a crash: the last checkpoint,
+read through the descriptor that holds the `enf.enf` lock, the segments
+cut to their committed lengths, the request log replayed
+(`docs/storage.md` 2.13).  The log holds every request answered since
+the checkpoint, the round's records not yet synced among them (group
+commit); never the failing one, unless it was being made durable.  Then
+the request is answered:
+
+* with code 7, `internal error: MESSAGE`, if its change did not reach
+  the store; its connection's opens are dropped (the request may have
+  been changing them), and its session goes on;
+* with its own reply, if its change was durable before the error -- its
+  record appended to the log, or its checkpoint's slot written -- since
+  the reopened store holds it;
+* not again, if it had been answered (an error in the reaper after the
+  reply).
+
+The other connections keep their sessions, their opens, their requests
+in progress and their uploads arriving; their requests in the same round
+run after the restart.  Each restart is logged to `backenderror`
+(`internal error in request N: restarting the engine`) and counted in
+the stats (`restarts`).  More than `restart.max` restarts (5) within
+`restart.window` seconds (60) mean a fault that keeps coming back: the
+next internal error aborts.  `restart.max = 0` turns restarts off.
+
+The process aborts, as without restarts, on a failed `assert()` (and on
+signals such as SIGSEGV, and sanitizer reports), on an internal error in
+xumain (whose handlers prompt on its terminal), in `backend -i`, outside
+a request (a checkpoint when idle, the log's sync after a round), while
+the store is opened or the log replayed, and during a restart.  The next
+start then opens the last checkpoint and replays the log, which holds
+every request answered since -- never the one that aborted, so the
+replay cannot abort on it again.  The daemon drops a client when
 writing its reply fails; the request's change is durable by then.  The
 debug assertions on tumbler kinds (`CHECK_TUMBLER`, `CHECK_ENF`;
 `docs/tumblers.md` section 7.3) are not reachable from a client: the

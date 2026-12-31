@@ -162,12 +162,6 @@ _Static_assert(sizeof(off_t) >= 8, "off_t must be 64 bits (_FILE_OFFSET_BITS=64)
                ? (uint64_t)XU_INT_MAX                                                              \
                : (uint64_t)INT64_MAX / NUMBYTESINLOAF))
 
-/* The apexes of the committed (or being committed) granfilade and
-   spanfilade, and the sequence number of the last checkpoint
-   (diskalloc.c). */
-extern typeapexrecord granfroot, spanfroot;
-extern uint64_t checkpointsequence;
-
 extern int varcrums; /* defined in entexit.c (was a tentative definition here) */
 
 /*

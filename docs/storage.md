@@ -15,6 +15,12 @@ Where something is inferred rather than read in the code, the text says
 so.  Sizes are given for the default configuration (2 KB blocks, 16
 tumbler places) unless stated otherwise.
 
+The in-core state of all of this -- the crums, the block cache, the
+blocks in use, the space map, the segment table, the request log -- is in
+one struct, `xu` (`headers/engine.h`), with a part per source file
+(`xu.crum` for `src/credel.c`, `xu.cache`, `xu.alloc`, `xu.space`,
+`xu.seg`, `xu.log`, ...); variables are named here with their part.
+
 ## 1. Vocabulary
 
 * **Crum** -- a node of an enfilade (a B-tree-like tree, see
@@ -224,7 +230,7 @@ every block it reaches.
 (`typeapexrecord`, `headers/enf.h`) -- a POOM's apex in its orgl crum in
 the granfilade, as its height, dsp and wid tumblers and the block of its
 sons (`hputapex()`, `hgetapex()`); the granfilade's and the spanfilade's
-in the checkpoint slot (`granfroot`, `spanfroot`, section 2.3).  So a
+in the checkpoint slot (`xu.alloc.granfroot`, `xu.alloc.spanfroot`, section 2.3).  So a
 document does not pay a block for a single crum, and opening one reads
 nothing until its sons are needed.
 
@@ -282,8 +288,8 @@ that has grown too big without gaining a son (a width with one more
 digit, text appended), so every node fits by construction; `CHECK_DISK`
 compares the computed size with what was packed.  A single son too big
 for a node (very long tumblers) is refused as a limit,
-`xu_fail(XU_ELIMIT)`, which aborts the request since it has changed
-something; the per-request checkpoint keeps the file as it was.  The
+`xu_fail(XU_ELIMIT)`, an internal error since the request has changed
+something (`docs/protocol.md` section 3); the per-request checkpoint keeps the file as it was.  The
 setting `test.max_sons` (default 0, none) also splits a crum with more
 sons than that; `make check` runs the engine tests again with 4, so that
 their small documents build trees of several levels.
@@ -318,7 +324,7 @@ subtree, then records the apex in the orgl crum's apex record
 (`writeapex()`; the crum's `modified` flag stays set, so the granfilade
 leaf holding it is rewritten too).  `writeenfilades()` writes the
 granfilade and the spanfilade this way, through a temporary orgl crum
-whose apex record is `granfroot` or `spanfroot`, which the next
+whose apex record is `xu.alloc.granfroot` or `xu.alloc.spanfroot`, which the next
 checkpoint's slot records.
 
 So the write path is copy-on-write: a rewritten node always gets a new
@@ -435,7 +441,7 @@ A checkpoint is:
 
 1. `checkpointenfilades()` (or `writeenfilades()`): pack every modified
    node into a new block, in memory; record the apexes (in their orgl
-   crums, and in `granfroot` and `spanfroot`);
+   crums, and in `xu.alloc.granfroot` and `xu.alloc.spanfroot`);
 2. `writecheckpoint()`: pack the two root records into the slot (refusing
    the request if they do not fit, before anything is written); write each
    new node's block once, in the order of their numbers
@@ -519,10 +525,10 @@ allocation).  A text crum owns nothing: it holds an extent (section
 its own, so ASan sees each one freed.  Request-scoped memory (`talloc()`
 in `src/task.c`) is plain `malloc()` and is not counted.
 
-`crumbytesinuse` counts the slabs (whole, while any crum in them lives)
+`xu.crum.crumbytesinuse` counts the slabs (whole, while any crum in them lives)
 and the apex records and inline nodes outside them.  During a request it only
 grows: `ealloc()` never reaps, and beyond `memory.crum_max` (if set) the
-request fails with `xu_fail(XU_ELIMIT)` -- an abort once the request has
+request fails with `xu_fail(XU_ELIMIT)` -- an internal error once the request has
 changed something, which the request log makes safe (the request is not
 logged; the restart replays the ones before it).  After
 each request, once it is durable, if crum memory exceeds
@@ -535,7 +541,7 @@ The reaper frees only unmodified crums (`isreapable()`), so reaping only
 frees memory; crums the logged requests changed stay until a checkpoint,
 and when they keep crum memory over the budget `dorequest()` checkpoints
 and reaps again (section 2.13).  A write to `enf.enf` while the reaper
-runs (or while a request runs) aborts (`diskwritesforbidden`, checked in
+runs (or while a request runs) aborts (`xu.disk.diskwritesforbidden`, checked in
 `diskwritehook()`).  The budget is thus the size of the cache kept
 between requests, not a limit.
 
@@ -558,7 +564,7 @@ apexes are never freed, only their sons.
   `orglfree()`; `freecrum()` takes a freed node off the list.  Under
   `CHECK_ALLOC`, `checkreapernodes()` recounts them all and checks the
   list before and after each `reaptobudget()`.  (The list of every crum,
-  `allcrums`, is kept for the consistency checks.)
+  `xu.crum.allcrums`, is kept for the consistency checks.)
 * **The order is a clock**: descending into a node (`findleftson()`,
   `getleftson()`) sets its reference bit; the reaper's hand goes round
   the candidates, clears a set bit and passes on (a second chance), and
@@ -567,7 +573,7 @@ apexes are never freed, only their sons.
   end the reap.  (Strict LRU would move a node on every descent.)
 * **The test is O(1)** between requests: a node is freed if its owner is
   neither modified nor reserved.  Only while something is reserved
-  (`reservnumber`, never between requests today) does the reaper also
+  (`xu.crum.reservnumber`, never between requests today) does the reaper also
   climb to the apex for a pinned orgl, look at the orgl crum of a POOM
   apex and scan the sons for a reserved one.  So a reap costs the nodes
   it frees, whatever the fan-out and the memory size.
@@ -656,7 +662,7 @@ refused request that changed something is an internal error too.
 
 A request that changes nothing writes nothing.  Nothing is written to
 `enf.enf` while a request runs: `xu_runrequest()` sets
-`diskwritesforbidden`, and `diskwritehook()` aborts a write then -- every
+`xu.disk.diskwritesforbidden`, and `diskwritehook()` aborts a write then -- every
 test runs with that check.  Between checkpoints the crums that the logged
 requests changed stay modified in memory; `enfiladesmodified()` (the
 apexes' flags) says whether there are any, and a checkpoint writes them
@@ -671,8 +677,9 @@ stream's error flag; the front end drops the client after the request),
 and the daemon's `longjmp()` for a client gone while its request is read
 happens before any change (if anything has changed there, it is an
 internal error).  A request that fails after it has started changing
-things aborts; it is not in the log, and the restart opens the last
-checkpoint and replays the log.
+things is an internal error: it is not in the log, and the restart --
+in-process (`enginerestart()`, `docs/protocol.md` section 3), or the next
+process after an abort -- opens the last checkpoint and replays the log.
 
 **Cost**: the sync of the log is nearly all of a changing request's wall
 time -- one full sync, about 5 ms on the development machine (macOS on
@@ -965,7 +972,8 @@ Sequence numbers go up by one per record and never restart.
 
 **What is logged**: every request that changed something and succeeded
 (`reqlogcommit()`, from `dorequest()`).  Read-only requests change
-nothing, a failed one fails before it changes anything (or aborts), and
+nothing, a failed one fails before it changes anything (or is an
+internal error), and
 an OPEN is logged only when it made a new version: its bert entry is not
 persistent.  XACCOUNT and BASE change only the session; each record
 carries the account and base its request ran with instead.
@@ -1049,10 +1057,12 @@ that memory never forces a checkpoint (not scheduled).
 The design and how it was reached are in `docs/history/storage.md`
 (sections 3 and 5); the reasons that still matter:
 
-* **Crash safety makes failing fast affordable.**  An abort at any point
-  -- an internal error, a crash, a power failure -- loses at most the work
-  since the last checkpoint, and the file always opens to exactly that
-  checkpoint.  So the server aborts and restarts from a consistent state
+* **Crash safety makes failing fast affordable.**  A failure at any
+  point -- an internal error, a crash, a power failure -- loses at most
+  the work since the last checkpoint and the logged requests, and the
+  file always opens to exactly that state.  So after an internal error
+  the server discards everything in memory and opens the store again
+  (in-process, keeping its connections: `docs/protocol.md` section 3)
   rather than unwinding a half-done request (setjmp/longjmp with undo was
   rejected: every state change would need an undo, and an undo bug is
   silent corruption).
@@ -1187,6 +1197,20 @@ one replays the requests, and kill them at every point of a scripted
 session, after each reply and during each request, checking that what
 recovers is the state after the answered requests (or one more), never
 anything between (`data/recover.txt`).
+
+`tests/unit/data/engine-restart.txt` restarts the engine in-process
+(`reload`: as after an internal error) after logged requests, which are
+replayed with the session's opens kept, and injects internal errors
+(`test.internal_error`, `test.internal_error_at`) into a request: at a
+change (the first, a later one), once it is durable, after its reply and
+at the first write of its checkpoint -- each answered with code 7 and the
+store as the answered requests left it, or with its reply and the store
+holding it -- and checks the limit (`restart.max`) and that without
+restarts an internal error aborts.  Every restart frees all crum memory
+(`crumfreeall()` checks that none is left), and `make sanitize` runs the
+cases under AddressSanitizer.  `tests/protocol/data/restart.txt` does the
+same against `backend` and the daemon: the other connections, their opens
+and an upload arriving carry on.
 
 When a change to the disk format changes the writes of a checkpoint,
 regenerate `engine-crash.txt` (`tools/testgen/gen_engine_crash.py`,

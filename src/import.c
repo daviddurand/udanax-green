@@ -24,17 +24,12 @@
 #include "xanadu.h"
 #include "segment.h"
 #include "settings.h"
-
-#define IMPORTNAMEMAX 255 /* the longest file name taken */
-
-static int importfd = -1;      /* the request's file, open until importdone() */
-static const char *importname; /* its name, for messages */
-static char importnamebuf[IMPORTNAMEMAX + 1];
-static char importstaged[64]; /* an upload's: its staging file (segstagingpath()), else "" */
+#include "engine.h"
 
 /* The file cannot be opened or read (errno e). */
 _Noreturn static void importreadfailed(int e) {
-    xu_fail(XU_EINPUT, "bad argument: file %s: cannot read it: %s", importname, strerror(e));
+    xu_fail(XU_EINPUT, "bad argument: file %s: cannot read it: %s", xu.import.importname,
+            strerror(e));
 }
 
 /* Take the open file fd (or, if fd < 0, the errno e of the open that
@@ -50,16 +45,16 @@ static int64_t importtake(int fd, int e) {
     }
     if (fd < 0) {
         if (e == ENOENT || e == ENOTDIR)
-            xu_fail(XU_ENOTFOUND, "not found: file %s", importname);
+            xu_fail(XU_ENOTFOUND, "not found: file %s", xu.import.importname);
         if (e == ELOOP)
-            xu_fail(XU_EDENIED, "not permitted: file %s is a symbolic link", importname);
+            xu_fail(XU_EDENIED, "not permitted: file %s is a symbolic link", xu.import.importname);
         importreadfailed(e);
     }
-    importfd = fd;
+    xu.import.importfd = fd;
     if (fstat(fd, &st) != 0)
         importreadfailed(errno);
     if (!S_ISREG(st.st_mode))
-        xu_fail(XU_EINPUT, "bad argument: file %s: not a regular file", importname);
+        xu_fail(XU_EINPUT, "bad argument: file %s: not a regular file", xu.import.importname);
     return (int64_t)st.st_size;
 }
 
@@ -75,22 +70,22 @@ static int64_t importtake(int fd, int e) {
 int64_t importopen(const char *name, INT len) {
     int dirfd, fd, e;
 
-    assert(importfd < 0);
+    assert(xu.import.importfd < 0);
     if (!importdirectory[0])
         xu_fail(XU_EDENIED, "not permitted: imports are not enabled (import.directory)");
     if (len < 1 || len > IMPORTNAMEMAX || memchr(name, '/', (size_t)len) ||
         memchr(name, '\0', (size_t)len) || (len == 1 && name[0] == '.') ||
         (len == 2 && name[0] == '.' && name[1] == '.'))
         xu_fail(XU_EINPUT, "bad argument: file: not a file name in the import directory");
-    memcpy(importnamebuf, name, (size_t)len);
-    importnamebuf[len] = '\0';
-    importname = importnamebuf;
+    memcpy(xu.import.importnamebuf, name, (size_t)len);
+    xu.import.importnamebuf[len] = '\0';
+    xu.import.importname = xu.import.importnamebuf;
     if ((dirfd = open(importdirectory, O_RDONLY | O_DIRECTORY)) < 0) {
         perror(importdirectory);
         xu_fail(XU_ENOTFOUND, "not found: the import directory");
     }
     /* not through a link; a FIFO must not block the open */
-    fd = openat(dirfd, importname, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    fd = openat(dirfd, xu.import.importname, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     e = errno;
     close(dirfd);
     return importtake(fd, e);
@@ -101,8 +96,8 @@ int64_t importopen(const char *name, INT len) {
 int64_t importopenpath(const char *path) {
     int fd;
 
-    assert(importfd < 0);
-    importname = path;
+    assert(xu.import.importfd < 0);
+    xu.import.importname = path;
     fd = open(path, O_RDONLY | O_NONBLOCK);
     return importtake(fd, errno);
 }
@@ -111,7 +106,7 @@ int64_t importopenpath(const char *path) {
    empty or too long (before any change). */
 void importcheck(int64_t size, INT room) {
     if (size == 0)
-        xu_fail(XU_EINPUT, "bad argument: file %s: empty", importname);
+        xu_fail(XU_EINPUT, "bad argument: file %s: empty", xu.import.importname);
     if (size > room)
         /* failure: any request */
         xu_fail(XU_EOVERFLOW, "tumbler overflow: an insertion of more than %" XU_PRId " bytes",
@@ -125,15 +120,17 @@ void importcheck(int64_t size, INT room) {
 void importstore(int64_t *length) {
     int e;
 
-    switch (segimport(importfile(), importstaged[0] ? importstaged : NULL, length, &e)) {
+    switch (segimport(importfile(), xu.import.importstaged[0] ? xu.import.importstaged : NULL,
+                      length, &e)) {
         case SEGIMPORTED:
             return;
         case SEGIMPORTEMPTY:
-            xu_fail(XU_EINPUT, "bad argument: file %s: empty", importname);
+            xu_fail(XU_EINPUT, "bad argument: file %s: empty", xu.import.importname);
         case SEGIMPORTREAD:
             importreadfailed(e);
         case SEGIMPORTWRITE:
-            xu_fail(XU_ELIMIT, "limit exceeded: cannot store file %s: %s", importname, strerror(e));
+            xu_fail(XU_ELIMIT, "limit exceeded: cannot store file %s: %s", xu.import.importname,
+                    strerror(e));
         case SEGIMPORTNONUMBERS:
             /* failure: any request */
             xu_fail(XU_ELIMIT, "limit exceeded: no segment numbers left for the text");
@@ -143,22 +140,23 @@ void importstore(int64_t *length) {
 
 /* The descriptor of the request's file (importopen()). */
 int importfile(void) {
-    assert(importfd >= 0);
-    return importfd;
+    assert(xu.import.importfd >= 0);
+    return xu.import.importfd;
 }
 
 /* The end of an import request, or of its read phase when it failed
    (readphasecleanup()): the file is closed, and the bytes segimport() put
    in place are taken back unless the request went on to commit them. */
 void importdone(void) {
-    if (importfd >= 0 && close(importfd) != 0)
+    if (xu.import.importfd >= 0 && close(xu.import.importfd) != 0)
         perror("close import");
-    importfd = -1;
-    importname = NULL;
+    xu.import.importfd = -1;
+    xu.import.importname = NULL;
     segimportabandon();
-    if (importstaged[0] && unlink(importstaged) != 0 && errno != ENOENT) /* (renamed: gone) */
-        perror(importstaged);
-    importstaged[0] = '\0';
+    if (xu.import.importstaged[0] && unlink(xu.import.importstaged) != 0 &&
+        errno != ENOENT) /* (renamed: gone) */
+        perror(xu.import.importstaged);
+    xu.import.importstaged[0] = '\0';
 }
 
 /*
@@ -205,7 +203,7 @@ void uploadwrite(typetask *taskptr, const char *buf, size_t n) {
 int64_t uploadopen(typetask *taskptr) {
     int e = taskptr->uploaderr;
 
-    assert(importfd < 0);
+    assert(xu.import.importfd < 0);
     if (taskptr->bodysize == 0)
         xu_fail(XU_EINPUT, "bad argument: an upload without a body (\"LENGTH/SIZE:\")");
     if (e == EFBIG && uploadmax == 0)
@@ -215,9 +213,9 @@ int64_t uploadopen(typetask *taskptr) {
                 (long long)taskptr->bodysize, uploadmax);
     if (e)
         xu_fail(XU_ELIMIT, "limit exceeded: cannot store the upload: %s", strerror(e));
-    segstagingpath(taskptr->connection, importstaged, sizeof(importstaged));
-    importname = "the upload";
-    importfd = taskptr->bodyfd;
+    segstagingpath(taskptr->connection, xu.import.importstaged, sizeof(xu.import.importstaged));
+    xu.import.importname = "the upload";
+    xu.import.importfd = taskptr->bodyfd;
     taskptr->bodyfd = -1; /* the import's now (importdone() closes it) */
     return taskptr->bodysize;
 }

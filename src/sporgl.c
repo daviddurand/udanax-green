@@ -10,6 +10,7 @@
 
 #include "xanadu.h"
 #include "enf.h"
+#include "engine.h"
 
 bool specset2sporglset(typetask *taskptr, typespecset specset, typesporglset *sporglsetptr,
                        int type) {
@@ -157,7 +158,7 @@ void sporglset2vspanset(typetask *taskptr, typesporglset *sporglsetptr, typevspa
     sporglptr = (typesporgl *)*sporglsetptr;
     /* Fixed: findorgl's result was ignored, so on failure ispan2vspanset ran on
      * an uninitialized orgl pointer.  Now nothing is added to the vspanset. */
-    if (!findorgl(taskptr, granf, &sporglptr->sporgladdress, &orgl, type))
+    if (!findorgl(taskptr, xu.enf.granf, &sporglptr->sporgladdress, &orgl, type))
         return;
     ispan.itemid = ISPANID;
     ispan.next = NULL;

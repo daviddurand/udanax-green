@@ -30,6 +30,7 @@ typedef struct {
     uint64_t checkpoints; /* checkpoints (writecheckpoint(), diskalloc.c) */
     uint64_t logged;      /* records appended to the request log (reqlog.c) */
     uint64_t logsyncs; /* syncs of the request log: one per record, or per round (reqlogsync()) */
+    uint64_t restarts; /* in-process restarts after internal errors (dorequest()) */
 } xustatcounters;
 
 extern xustatcounters xustats;

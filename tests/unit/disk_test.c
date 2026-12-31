@@ -14,6 +14,7 @@
 #include "testlib.h"
 #include "crum.h"
 #include "coredisk.h"
+#include "engine.h"
 
 /*
  * A test node is laid out like the ones corediskout.c packs (packnode()):
@@ -156,7 +157,7 @@ static bool restart(const char *expect) {
         tl_fail("cannot reopen enf.enf");
         return FALSE;
     }
-    enffiledes = fd;
+    xu.disk.enffiledes = fd;
     existing = readcheckpoint(fd) && readallocinfo(fd);
     if (expect && strcmp(expect, existing ? "existing" : "new")) {
         tl_fail("reopen: file was %s, expected %s", existing ? "existing" : "new", expect);
@@ -182,7 +183,7 @@ static bool op_open(char **in, char **out) {
 static bool op_close(char **in, char **out) {
     (void)in;
     (void)out;
-    writecheckpoint(enffiledes);
+    writecheckpoint(xu.disk.enffiledes);
     closediskfile();
     return TRUE;
 }
@@ -254,7 +255,7 @@ static bool op_slotset(char **in, char **out) {
 
 static bool op_sequence(char **in, char **out) {
     (void)in;
-    return want_int("checkpoint sequence", (long long)checkpointsequence, out[0]);
+    return want_int("checkpoint sequence", (long long)xu.alloc.checkpointsequence, out[0]);
 }
 
 static bool op_filesize(char **in, char **out) {
@@ -558,7 +559,7 @@ static bool op_bytes(char **in, char **out) {
 static bool op_checkpoint(char **in, char **out) {
     (void)in;
     (void)out;
-    writecheckpoint(enffiledes);
+    writecheckpoint(xu.disk.enffiledes);
     return TRUE;
 }
 

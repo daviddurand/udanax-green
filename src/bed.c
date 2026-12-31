@@ -316,6 +316,7 @@ int main(int argc, char *argv[]) {
 
     debug = 0;
     init(1);
+    xu_allowrestarts(); /* an internal error in a request restarts the engine */
     errno = 0;
     initmagicktricks();
     openlisteners();

@@ -15,6 +15,7 @@
 #include "coredisk.h"
 #include "segment.h"
 #include "alloc.h"
+#include "engine.h"
 static void varunpackloaf(char *node, const char *end, typecuc *father);
 static void hgetwiddsp(typecuc *ptr, typepackreader *r);
 
@@ -26,14 +27,14 @@ void initkluge(typecuc **granfptr, typecuc **spanfptr) {
     /*kluge up a bottum crum, use it to read in granf, similarly for spanf*/
     tempcbc = (typecbc *)createcrum(0, GRAN);
     tempcbc->cinfo.infotype = GRANORGL;
-    tempcbc->cinfo.granstuff.orglstuff.apex = &granfroot;
+    tempcbc->cinfo.granstuff.orglstuff.apex = &xu.alloc.granfroot;
     inorgl(tempcbc);
     tempcbc->cinfo.granstuff.orglstuff.orglptr->leftbroorfather = NULL;
     *granfptr = tempcbc->cinfo.granstuff.orglstuff.orglptr;
     (*granfptr)->numberofsons = 0; /* hack to make number of sons in granf be correct*/
 
     /* this is a hack to read in the spanf like an orgl! */
-    tempcbc->cinfo.granstuff.orglstuff.apex = &spanfroot;
+    tempcbc->cinfo.granstuff.orglstuff.apex = &xu.alloc.spanfroot;
     inorgl(tempcbc);
     tempcbc->cinfo.granstuff.orglstuff.orglptr->leftbroorfather = NULL;
     *spanfptr = tempcbc->cinfo.granstuff.orglstuff.orglptr;

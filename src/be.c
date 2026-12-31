@@ -132,6 +132,7 @@ int main(int argc, char *argv[]) {
 
     init(1);
     inittask(&task);
+    xu_allowrestarts(); /* an internal error in a request restarts the engine */
 
     initmagicktricks();
 

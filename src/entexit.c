@@ -11,9 +11,27 @@
 #include "reqlog.h"
 #include "enf.h"
 #include "coredisk.h"
+#include "engine.h"
+#include "segment.h"
 
 /* Was a tentative definition in coredisk.h. */
 int varcrums;
+
+/* The engine's state (engine.h), with its initial values. */
+struct xuengine xu = {
+    .context.livecontexts = {{&xu.context.livecontexts, &xu.context.livecontexts}},
+    .genf.requeststamp = 1, /* 0: crums read from disk (corediskin.c) */
+    .alloc.granfroot = {.enftype = GRAN, .sonorigin = {DISKPTRNULL}},
+    .alloc.spanfroot = {.enftype = SPAN, .sonorigin = {DISKPTRNULL}},
+    .alloc.highwater = FIRSTDATABLOCK,
+    .alloc.lowestfree = FIRSTDATABLOCK,
+    .alloc.sonptrbytesnow = 5,
+    .space.leafspan = SPACEMAXLEAFSPAN,
+    .space.fanout = SPACEMAXFANOUT,
+    .seg.segshift = SEGSHIFT,
+    .import.importfd = -1,
+    .log.logfd = -1,
+};
 
 tumbler defaultaccount = {NULL, 0, 0, 0, {1, 1, 0, 1}}; /* 1.1.0.1 */
 
@@ -29,7 +47,7 @@ static void createdefaultaccount(void) {
 
     inittask(&task);
     if (!docreatenode_or_account(&task, &defaultaccount) ||
-        !isaexistsgr((typecuc *)granf, &defaultaccount))
+        !isaexistsgr((typecuc *)xu.enf.granf, &defaultaccount))
         gerror("cannot create the default account in a new enf.enf\n");
     tfree(&task);
 }
@@ -43,16 +61,52 @@ void initmagicktricks(void) {
     clear(&ZEROTUMBLERvar, sizeof(tumbler));
     /* An existing enf.enf whose first checkpoint has no roots yet (the
        process that made it ended before writing any) is like a new one. */
-    if (initenffile() && granfroot.sonorigin.diskblocknumber != DISKPTRNULL) {
-        initkluge((typecuc **)&granf, (typecuc **)&spanf);
+    if (initenffile() && xu.alloc.granfroot.sonorigin.diskblocknumber != DISKPTRNULL) {
+        initkluge((typecuc **)&xu.enf.granf, (typecuc **)&xu.enf.spanf);
     }
     else {
-        granf = (typegranf)createenf(GRAN);
-        spanf = (typespanf)createenf(SPAN);
+        xu.enf.granf = (typegranf)createenf(GRAN);
+        xu.enf.spanf = (typespanf)createenf(SPAN);
         createdefaultaccount();
         /* Commit the new store at once, so that between requests nothing is
            ever modified (docs/storage.md, TODO 2). */
         checkpointenfilades();
     }
     reqlogopen(); /* replay what the last checkpoint does not include */
+}
+
+/*
+ * enginerestart() -- after an internal error in a request (dorequest(),
+ * xuerror.c): discard the engine's state in memory and read the store
+ * again, as a new process would after a crash -- the last checkpoint, the
+ * segments cut to their committed lengths, the request log replayed -- but
+ * in this process, keeping its connections: their sessions (account,
+ * base, the request being read, an upload arriving) and their opens in
+ * bert are not the engine's trees, and outlive it.  Nothing in memory is
+ * trusted: the trees may be half changed, so the crums are freed by the
+ * ring of all crums (crumfreeall()), not by walking the trees.  Nothing is
+ * written before the reopening, which writes only what opening writes
+ * (the checkpoint after a replay).  An error from here on is not caught:
+ * the store cannot be opened, and the process ends (abort()) as before.
+ * Returns the sequence number of the checkpoint it reopened.
+ */
+uint64_t enginerestart(void) {
+    uint64_t slotsequence;
+
+    xu_resetrequest(); /* (disk writes allowed again) */
+    importdone();      /* an import's file closed, its bytes taken back */
+    contextfreeall();
+    crumfreeall();
+    xu.enf.granf = NULL;
+    xu.enf.spanf = NULL;
+    inithash(); /* the cached blocks, and the unwritten ones dropped */
+    reqlogdiscard();
+    segclose();
+    reopenenffile();
+    slotsequence = xu.alloc.checkpointsequence; /* (before the replay's checkpoint) */
+    if (xu.alloc.granfroot.sonorigin.diskblocknumber == DISKPTRNULL)
+        gerror("enginerestart: the last checkpoint has no roots\n"); /* (opening made them) */
+    initkluge((typecuc **)&xu.enf.granf, (typecuc **)&xu.enf.spanf);
+    reqlogopen(); /* replay what the last checkpoint does not include */
+    return slotsequence;
 }

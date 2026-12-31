@@ -1,0 +1,183 @@
+# Restarts in-process (TODO 5; enginerestart(), src/entexit.c; dorequest(),
+# src/xuerror.c), run by build/.../engine_test (format and operations as in
+# engine.txt).
+#
+# "reload" restarts the engine in the same process, as after an internal
+# error: the trees and everything else the engine holds in memory are
+# discarded and the store is read again -- the last checkpoint, the request
+# log replayed -- while the session (and its opens in bert) is kept.
+
+# Every kind of changing request logged (log.checkpoint_requests is 100), a
+# reload, and the state is as before: the same retrievals, with no OPEN again
+# (the opens outlive the restart).  Then more edits, a second reload over the
+# store the first one checkpointed, and the same again.
+scenario reload-replays-the-log-and-keeps-the-opens
+    set log.checkpoint_requests=100
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t11~hello\sworld|0~0.1.1.0.1.0.1~0.1.12~1~t6~\sthere 0~0~
+    febe 12~0.1.1.0.1.0.1~0.1.1~1.6~|3~0.1.1.0.1.0.1~3~0.1.1~0.1.7~0.1.12~ 12~3~
+    febe 11~|35~0.1.1.0.1.0.2~2~1~ 11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.2~
+    febe 2~0.1.1.0.1.0.2~0.1.1~1~v~0.1.1.0.1.0.1~1~0.1.6~1.5~ 2~
+    febe 13~0.1.1.0.1.0.1~ 13~0.1.1.0.1.0.1.1~
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.5~0~ 27~0.1.1.0.1.0.1.0.2.1~
+    febe 35~0.1.1.0.1.0.1.1~1~1~ 35~0.1.1.0.1.0.1.1~
+    logged 9
+    checkpoints 0
+    reload
+    logged 0
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.1.0.1.1~ 1~2~0.1.1~1.11~0.2.1~1.1~1~1~0.1.1~1.5~1~1~0.1.1~1.11~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.5~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 5~1~t11~thereworld\s5~1~t5~world5~1~t11~thereworld\s
+    febe 22~1~v~0.1.1.0.1.0.2~1~0.1.1~1.5~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 22~3~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~0.1.1.0.1.0.2~10~1~0.1.1.0.1.0.1.0.1.1~0.1.1.0.1.0.1.1.0.1.1~1.11~
+    febe 18~1~0.1.1.0.1.0.1.0.2.1~|18~2~0.1.1.0.1.0.1.0.2.1~|28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~|30~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~0~0~0~ 18~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~18~1~v~0.1.1.0.1.0.1~1~0.1.6~1.5~28~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~1~v~0.1.1.0.1.0.1~1~0.1.6~1.5~0~30~1~0.1.1.0.1.0.1.0.2.1~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~X|0~0.1.1.0.1.0.2~0.1.1~1~t1~<|27~0.1.1.0.1.0.2~1~v~0.1.1.0.1.0.2~1~0.1.1~1.1~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.5~0~ 0~0~27~0.1.1.0.1.0.2.0.2.1~
+    logged 3
+    reload
+    logged 0
+    febe 1~0.1.1.0.1.0.1~|1~0.1.1.0.1.0.2~|1~0.1.1.0.1.0.1.1~ 1~2~0.1.1~1.12~0.2.1~1.1~1~2~0.1.1~1.6~0.2.1~1.1~1~1~0.1.1~1.11~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.12~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~|5~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 5~1~t12~Xthereworld\s5~1~t6~<world5~1~t11~thereworld\s
+    febe 22~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~|10~1~v~0.1.1.0.1.0.1~1~0.1.1~1.12~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.11~ 22~3~0.1.1.0.1.0.2~0.1.1.0.1.0.1~0.1.1.0.1.0.1.1~10~1~0.1.1.0.1.0.1.0.1.2~0.1.1.0.1.0.1.1.0.1.1~1.11~
+    febe 18~1~0.1.1.0.1.0.2.0.2.1~|18~2~0.1.1.0.1.0.2.0.2.1~ 18~1~v~0.1.1.0.1.0.2~1~0.1.1~1.1~18~1~v~0.1.1.0.1.0.1.1~1~0.1.1~1.5~
+    restart
+    set log.checkpoint_requests=100
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|35~0.1.1.0.1.0.2~1~1~ 35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.2~
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.12~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~1.6~ 5~1~t12~Xthereworld\s5~1~t6~<world
+end
+
+# test.internal_error=N strikes the Nth request of the process (requests are
+# counted from 1 by dorequest()), at test.internal_error_at: N >= 0 its
+# (N+1)th change, -1 once it is durable, -2 once its reply is out, -3 the
+# first block its checkpoint writes.  "restartable" lets dorequest()
+# restart the engine, as backend and backenddaemon do.
+
+# An internal error in the middle of an insert (its first change): the
+# request is answered with code 7, the engine restarts, and the document is
+# as the answered requests left it -- the replay of the log -- and no
+# longer open (the failing connection's opens are dropped).  The session
+# goes on.
+scenario internal-error-in-a-change-restarts
+    set log.checkpoint_requests=100
+    restartable
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    set test.internal_error_at=0
+    set test.internal_error=4
+    febe 0~0.1.1.0.1.0.1~0.1.6~1~t6~\sworld ?7~
+    restarts 1
+    logged 0
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.5~ ?5~
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~ 35~0.1.1.0.1.0.1~5~1~t5~hello
+    febe 0~0.1.1.0.1.0.1~0.1.6~1~t6~\sworld|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~ 0~5~1~t11~hello\sworld
+    logged 1
+    kill
+    set log.checkpoint_requests=100
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~ 35~0.1.1.0.1.0.1~5~1~t11~hello\sworld
+end
+
+# Later changes of the same request: a version (CREATENEWVERSION) cut off at
+# its third change, and a link at its fifth.  Each is answered with code 7,
+# nothing of it is left, and the addresses it would have taken are taken by
+# the next requests.
+scenario internal-error-later-in-a-change
+    set log.checkpoint_requests=100
+    restartable
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    set test.internal_error_at=2
+    set test.internal_error=4
+    febe 13~0.1.1.0.1.0.1~ ?7~
+    febe 13~0.1.1.0.1.0.1~|35~0.1.1.0.1.0.1~2~1~ 13~0.1.1.0.1.0.1.1~35~0.1.1.0.1.0.1~
+    set test.internal_error_at=4
+    set test.internal_error=7
+    febe 27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.2~1~v~0.1.1.0.1.0.1~1~0.1.3~1.2~0~ ?7~
+    restarts 2
+    febe 35~0.1.1.0.1.0.1~2~1~|27~0.1.1.0.1.0.1~1~v~0.1.1.0.1.0.1~1~0.1.1~1.2~1~v~0.1.1.0.1.0.1~1~0.1.3~1.2~0~ 35~0.1.1.0.1.0.1~27~0.1.1.0.1.0.1.0.2.1~
+    febe 1~0.1.1.0.1.0.1~ 1~2~0.1.1~1.5~0.2.1~1.1~
+end
+
+# Once the request is durable (logged, or checkpointed) the error does not
+# fail it: the reopened store holds it, so the client gets its reply, and
+# its opens are kept.  The same after its reply has gone out.
+scenario internal-error-after-the-change-is-durable
+    set log.checkpoint_requests=100
+    restartable
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    set test.internal_error_at=-1
+    set test.internal_error=4
+    febe 0~0.1.1.0.1.0.1~0.1.6~1~t6~\sworld 0~
+    restarts 1
+    logged 0
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~ 5~1~t11~hello\sworld
+    set test.internal_error_at=-2
+    set test.internal_error=6
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~> 0~
+    restarts 2
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.12~ 5~1~t12~>hello\sworld
+    set log.checkpoint_requests=1
+    set test.internal_error_at=-1
+    set test.internal_error=8
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~[ 0~
+    restarts 3
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.13~ 5~1~t13~[>hello\sworld
+end
+
+# An error in the checkpoint that would make the request durable, at its
+# first write (log.checkpoint_requests=1: a checkpoint per request): the
+# slot is not written, so the request is not in the reopened store, and it
+# is answered with code 7.
+scenario internal-error-in-the-checkpoint
+    set log.checkpoint_requests=1
+    restartable
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t5~hello 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~
+    set test.internal_error_at=-3
+    set test.internal_error=4
+    febe 0~0.1.1.0.1.0.1~0.1.6~1~t6~\sworld ?7~
+    restarts 1
+    febe 35~0.1.1.0.1.0.1~2~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~ 35~0.1.1.0.1.0.1~5~1~t5~hello
+    restart
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.11~ 35~0.1.1.0.1.0.1~5~1~t5~hello
+end
+
+# Every changing request fails (test.internal_error=-1): restart.max (2)
+# restarts within restart.window, then the next internal error aborts.
+# Requests that change nothing (OPEN changes only bert) still run in
+# between.
+scenario restarts-stop-at-the-limit
+    set log.checkpoint_requests=100
+    set restart.max=2
+    restartable
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
+    set test.internal_error_at=0
+    set test.internal_error=-1
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~a ?7~
+    febe 35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t1~a 35~0.1.1.0.1.0.1~?7~
+    restarts 2
+    febe 35~0.1.1.0.1.0.1~2~1~|1~0.1.1.0.1.0.1~ 35~0.1.1.0.1.0.1~1~0~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t1~a abort more than restart.max (2) restarts
+end
+
+# restart.max=0, and a front end that does not allow restarts (xumain): an
+# internal error aborts, as a failed assert() always does.
+scenario no-restart-when-off
+    set restart.max=0
+    restartable
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    set test.internal_error_at=0
+    set test.internal_error=2
+    febe 11~ abort test.internal_error: an injected internal error
+end
+
+scenario no-restart-without-the-front-end
+    init
+    febe 11~ 11~0.1.1.0.1.0.1~
+    set test.internal_error_at=0
+    set test.internal_error=2
+    febe 11~ abort test.internal_error: an injected internal error
+end
