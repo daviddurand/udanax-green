@@ -23,7 +23,7 @@ in the middle of a request, and each changing request is made durable by
 the request log before its reply (`docs/storage.md` sections 2.7, 2.10
 and 2.13).  What remains, in order:
 
-5. **Optional: restart in-process** -- on an internal error, longjmp to the
+5. **Restart in-process** (scheduled 2026-12-30) -- on an internal error, longjmp to the
    request loop, discard the in-core state and reload from the last
    checkpoint (plus log), keeping the client connections.  Needs every
    global (bert open-state, allocator, reaper lists) to be resettable.
@@ -47,13 +47,16 @@ and 2.13).  What remains, in order:
    packed tumbler takes 5 to 15 bytes, which makes this more attractive.
 10. **Settle the open questions** in `docs/tumblers.md` section 8: how an
    account's `node.0.account` separator is created (nodes and accounts are
-   both allocated with depth 1); whether I-displacements can be negative.
+   both allocated with depth 1); whether I-displacements can be negative;
+   whether anything depends on `nstories(0)` being 1 and on
+   `tumblerlength(0)`.
 
 ## Debugging and checks
 
-12. **Commented-out debugging statements** (about 190 one-line
-   `/*fprintf(...)*/`, `/*foo(...)*/`, `/*checkalloc(...)*/` and more in
-   multi-line comments) to become `#if DEBUG_<AREA>` / `#if CHECK_<AREA>`
+12. **Commented-out debugging statements** (about 115 one-line
+   comments holding a call, `/*fprintf(...)*/`, `/*foo(...)*/`,
+   `/*checkalloc(...)*/`, and more in multi-line comments, among
+   explanatory code samples; counted 2026-12-30) to become `#if DEBUG_<AREA>` / `#if CHECK_<AREA>`
    code.  Most are entry/exit tracing that would make the default build
    very verbose; decide first whether tracing gets its own level (e.g.
    `#if DEBUG_DISK >= 2`) or switch.  Some will be stale and need fixing
@@ -88,7 +91,10 @@ and 2.13).  What remains, in order:
 The daemon is one thread, a `poll()` event loop (`docs/protocol.md`
 section 2; threads and a process per client were considered: the engine's
 global state serializes requests anyway, and one process owns `enf.enf`);
-what is planned for it is in `docs/design/protocol-2.md`.
+what is planned for it is in `docs/design/protocol-2.md`.  Protocol 2
+(the handshake, framing, failure replies and requests; FEBE evolved in
+place, a new protocol was considered and not chosen) is built:
+`docs/protocol.md` section 1.
 
 54. **Authentication** (not scheduled; when there are remote users): a
    login that proves the account, e.g. challenge-response with a
@@ -128,18 +134,10 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     blocks it names, the sealed segments and the active segment up to its
     committed length; sealed segments never change, so incremental backup
     is simple.  A tool or a request to make one.
-49. **Large-scale tests**: synthetic imports of several gigabytes on
-    sparse files (`tools/bench.py`), widths and digits above 2^32 in the
-    unit tests, memory and checkpoint cost with many documents
-    and versions.
-
-## Protocol
-
-The protocol's design is in `docs/design/protocol-2.md`: FEBE evolves
-in place to protocol 2 (a new protocol was considered and not chosen).
-Protocol 2's handshake, framing, failure replies and requests are built
-(`docs/protocol.md` section 1); its items still open are in the Daemon
-section.
+49. **Large-scale tests**: synthetic imports and uploads of several
+    gigabytes on sparse files (`tools/bench.py`); memory and checkpoint
+    cost with many documents and versions.  (Digits and widths above 2^32
+    are in the unit tests since item 42.)
 
 ## Storage management
 
@@ -154,15 +152,17 @@ section.
     Testing: small blocks stress the disk code as a small crum budget
     stresses the reaper (more block boundaries, frees and crash points;
     deeper trees and more splits), so `make check` should also run a
-    512-byte-block build, and a large-block one.  `make BLOCKSIZE=N`
-    builds them (own build directory); every test passes at 1, 2 (the
-    default) and 4 KB.  At 512 the smoke tests pass, but `disk.txt`'s
-    test nodes of 600 bytes do not fit a block, and some bounds of
-    `engine.txt` (tree heights and blocks written per checkpoint in
-    `a-checkpoint-writes-each-block-once` and `fanout-fragmented-poom`) and three cases of `engine-disk.txt` fail.  With `PLACES=32`, the
-    `crummemory` bounds of `engine-disk.txt` (the two apexes, 1024 bytes)
-    are too small: larger crums; and `fanout-fragmented-poom` writes 9
-    blocks per checkpoint where it allows 8.
+    small-block build and a large-block one.  `make BLOCKSIZE=N` builds
+    them (own build directory).  Checked 2026-12-30: only 2 KB (the
+    default) passes.  512 bytes no longer compiles: since item 42's 9-byte
+    humbers an orgl crum with its POOM inline needs 410 bytes and a node
+    holds 342 (the static assertion in `headers/diskformat.h`), in both
+    builds.  At 1 KB, `disk.txt`'s `many-leaves-survive-reopen` (its
+    `mapgeometry 63 253` is the 2 KB space map) aborts, 27 cases; at 4 KB,
+    the `crum_max` bound of an `engine.txt` scenario (retrievals fail with
+    code 3) and the segment table's level in three `engine-disk.txt`
+    cases.  These look like bounds tied to 2 KB blocks rather than bugs;
+    make them follow `BLOCKSIZE`, and decide the smallest block size.
 37. **Allocate each checkpoint's fresh blocks contiguously.**
     `diskalloc()` takes the lowest free blocks, so a checkpoint's blocks
     are scattered over the file (1.1 to 1.9 blocks per run at every block
@@ -206,8 +206,8 @@ section.
     engine-edit.txt, `rearrange-past-the-end`).  Odd, but kept for now;
     decide whether to reject them or close the gap.
 31. **The spanfilade only grows**: deleting or rearranging text never
-    removes its spanfilade entries (reported while writing
-    `docs/algorithms.md`; to be confirmed), so FINDDOCSCONTAINING also
+    removes its spanfilade entries (`dodeletevspan()` and `dorearrange()`
+    change only the POOM; checked 2026-12-30), so FINDDOCSCONTAINING also
     reports documents that once contained the text.  Find out whether
     that is the intended semantics (Xanadu's "permanent" history may
     want it) and, if not, whether entries should be removed or the

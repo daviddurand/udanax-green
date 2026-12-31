@@ -8,12 +8,12 @@ changes how storage is allocated or laid out, re-run the production-size
 benchmarks, replace the figures in `docs/storage.md` section 2.11 (the old
 ones go to `docs/history/storage.md`) and revisit the default sizes.
 
-Protocol and server (agreed 2026-12-27, reordered 2026-12-29; design in `docs/design/protocol-2.md`):
+Error handling (scheduled 2026-12-30):
 
-(nothing scheduled)
+1. Restart in-process after an internal error, keeping the connections (TODO 5)
 
 Large data (scheduled 2026-12-27; design in `docs/design/large-data.md`):
 
-1. Large-scale tests (TODO 49)
-2. Backup and copying a live store (TODO 48)
-3. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
+2. Large-scale tests (TODO 49)
+3. Backup and copying a live store (TODO 48)
+4. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
