@@ -8,14 +8,10 @@ changes how storage is allocated or laid out, re-run the production-size
 benchmarks, replace the figures in `docs/storage.md` section 2.11 (the old
 ones go to `docs/history/storage.md`) and revisit the default sizes.
 
-Storage and setup (scheduled 2026-12-31):
-
-1. Fix: a granfilade leaf's slab is sized for an apex record per son, though text crums need none (`slabextra()`, the `src/corediskin.c` note in `docs/KNOWN_BUGS.md`)
-
 Tumbler representation (scheduled 2026-12-31):
 
-2. Measure the CPU of tumbler packing, copying and comparing, and what a variable-length form would save; decides the order of TODO 9, 69 and 70 (TODO 71)
+1. Measure the CPU of tumbler packing, copying and comparing, and what a variable-length form would save; decides the order of TODO 9, 69 and 70 (TODO 71)
 
 Large data (scheduled 2026-12-27; design in `docs/design/large-data.md`):
 
-3. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
+2. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
