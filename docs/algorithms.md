@@ -186,7 +186,8 @@ modified crum that has grown too big, so every node fits by construction.
 Under `CHECK_DISK`, `checksonsbytes()` compares `packedsonsize()` with what
 was actually packed.  A single son too big for a node -- possible only
 with very long tumblers -- cannot be split: it is refused as a limit (`xu_fail(XU_ELIMIT)`),
-which, coming after the request has changed something, aborts it.
+which, coming after the request has changed something, is an internal
+error (`docs/protocol.md` section 3).
 
 For the tests, the setting `test.max_sons` also splits a crum with more
 than that many sons, so that the tests' small documents build trees of

@@ -13,20 +13,17 @@ text.  Designs for items not yet done are in `docs/design/`.
 
 ## Error handling, durability and recovery
 
-The approach (discussed 2026-12-23): keep failing fast -- an internal error
-aborts the process -- but make an abort cheap and safe, so that it loses at
-most the request in progress, instead of trying to unwind a half-done
-request (setjmp/longjmp with undo was considered and rejected: every state
-change would need an undo, and an undo bug is silent corruption).  The
+The approach (discussed 2026-12-23): keep failing fast -- after an internal
+error nothing in memory is trusted: the engine restarts in-process from the
+store, keeping the connections, or the process aborts (`docs/protocol.md`
+section 3) -- and make that cheap and safe, so that it loses at most the
+request in progress, instead of trying to unwind a half-done request
+(setjmp/longjmp with undo was considered and rejected: every state change
+would need an undo, and an undo bug is silent corruption).  The
 disk store is copy-on-write with atomic checkpoints, with no disk writes
 in the middle of a request, and each changing request is made durable by
 the request log before its reply (`docs/storage.md` sections 2.7, 2.10
-and 2.13).  What remains, in order:
-
-5. **Restart in-process** (scheduled 2026-12-30) -- on an internal error, longjmp to the
-   request loop, discard the in-core state and reload from the last
-   checkpoint (plus log), keeping the client connections.  Needs every
-   global (bert open-state, allocator, reaper lists) to be resettable.
+and 2.13).  Nothing is planned here.
 
 ## Tumblers
 

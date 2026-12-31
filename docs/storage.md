@@ -288,8 +288,8 @@ that has grown too big without gaining a son (a width with one more
 digit, text appended), so every node fits by construction; `CHECK_DISK`
 compares the computed size with what was packed.  A single son too big
 for a node (very long tumblers) is refused as a limit,
-`xu_fail(XU_ELIMIT)`, which aborts the request since it has changed
-something; the per-request checkpoint keeps the file as it was.  The
+`xu_fail(XU_ELIMIT)`, an internal error since the request has changed
+something (`docs/protocol.md` section 3); the per-request checkpoint keeps the file as it was.  The
 setting `test.max_sons` (default 0, none) also splits a crum with more
 sons than that; `make check` runs the engine tests again with 4, so that
 their small documents build trees of several levels.
@@ -528,7 +528,7 @@ in `src/task.c`) is plain `malloc()` and is not counted.
 `xu.crum.crumbytesinuse` counts the slabs (whole, while any crum in them lives)
 and the apex records and inline nodes outside them.  During a request it only
 grows: `ealloc()` never reaps, and beyond `memory.crum_max` (if set) the
-request fails with `xu_fail(XU_ELIMIT)` -- an abort once the request has
+request fails with `xu_fail(XU_ELIMIT)` -- an internal error once the request has
 changed something, which the request log makes safe (the request is not
 logged; the restart replays the ones before it).  After
 each request, once it is durable, if crum memory exceeds
@@ -677,8 +677,9 @@ stream's error flag; the front end drops the client after the request),
 and the daemon's `longjmp()` for a client gone while its request is read
 happens before any change (if anything has changed there, it is an
 internal error).  A request that fails after it has started changing
-things aborts; it is not in the log, and the restart opens the last
-checkpoint and replays the log.
+things is an internal error: it is not in the log, and the restart --
+in-process (`enginerestart()`, `docs/protocol.md` section 3), or the next
+process after an abort -- opens the last checkpoint and replays the log.
 
 **Cost**: the sync of the log is nearly all of a changing request's wall
 time -- one full sync, about 5 ms on the development machine (macOS on
@@ -971,7 +972,8 @@ Sequence numbers go up by one per record and never restart.
 
 **What is logged**: every request that changed something and succeeded
 (`reqlogcommit()`, from `dorequest()`).  Read-only requests change
-nothing, a failed one fails before it changes anything (or aborts), and
+nothing, a failed one fails before it changes anything (or is an
+internal error), and
 an OPEN is logged only when it made a new version: its bert entry is not
 persistent.  XACCOUNT and BASE change only the session; each record
 carries the account and base its request ran with instead.
@@ -1055,10 +1057,12 @@ that memory never forces a checkpoint (not scheduled).
 The design and how it was reached are in `docs/history/storage.md`
 (sections 3 and 5); the reasons that still matter:
 
-* **Crash safety makes failing fast affordable.**  An abort at any point
-  -- an internal error, a crash, a power failure -- loses at most the work
-  since the last checkpoint, and the file always opens to exactly that
-  checkpoint.  So the server aborts and restarts from a consistent state
+* **Crash safety makes failing fast affordable.**  A failure at any
+  point -- an internal error, a crash, a power failure -- loses at most
+  the work since the last checkpoint and the logged requests, and the
+  file always opens to exactly that state.  So after an internal error
+  the server discards everything in memory and opens the store again
+  (in-process, keeping its connections: `docs/protocol.md` section 3)
   rather than unwinding a half-done request (setjmp/longjmp with undo was
   rejected: every state change would need an undo, and an undo bug is
   silent corruption).
@@ -1193,6 +1197,20 @@ one replays the requests, and kill them at every point of a scripted
 session, after each reply and during each request, checking that what
 recovers is the state after the answered requests (or one more), never
 anything between (`data/recover.txt`).
+
+`tests/unit/data/engine-restart.txt` restarts the engine in-process
+(`reload`: as after an internal error) after logged requests, which are
+replayed with the session's opens kept, and injects internal errors
+(`test.internal_error`, `test.internal_error_at`) into a request: at a
+change (the first, a later one), once it is durable, after its reply and
+at the first write of its checkpoint -- each answered with code 7 and the
+store as the answered requests left it, or with its reply and the store
+holding it -- and checks the limit (`restart.max`) and that without
+restarts an internal error aborts.  Every restart frees all crum memory
+(`crumfreeall()` checks that none is left), and `make sanitize` runs the
+cases under AddressSanitizer.  `tests/protocol/data/restart.txt` does the
+same against `backend` and the daemon: the other connections, their opens
+and an upload arriving carry on.
 
 When a change to the disk format changes the writes of a checkpoint,
 regenerate `engine-crash.txt` (`tools/testgen/gen_engine_crash.py`,

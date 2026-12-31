@@ -131,7 +131,7 @@ used are freed once the new slot is durable, free blocks at the end
 of the file are cut off, and the log starts afresh.  Opening the store
 replays the requests in the log that the last checkpoint does not
 include.  Nothing is written to `enf.enf` in the middle of a request, so
-a crash or abort at any point loses at most the request in progress (no
+a crash, abort or internal error at any point loses at most the request in progress (no
 reply has been sent for it), and the store opens to the last completed
 one.  A file without a valid slot -- damaged, of the old
 format, or made with another block size or `PLACES` -- is refused rather
@@ -209,7 +209,10 @@ requests (group commit), so many clients share each sync.  SIGINT stops it clean
 progress are finished, new ones refused, then a checkpoint); a second
 SIGINT, or SIGTERM, stops it at once, between requests, with a
 checkpoint; SIGHUP checkpoints and carries on, and SIGTSTP (^Z)
-checkpoints before it suspends.  IMPORT (39) and IMPORTDOCUMENT (40) take a whole file, named in
+checkpoints before it suspends.  A bug met by a request (an internal
+error) does not end the session: `backend` and the daemon answer the
+request with code 7, discard what they have in memory and open the store
+again, keeping the connections (`docs/protocol.md` section 3).  IMPORT (39) and IMPORTDOCUMENT (40) take a whole file, named in
 the import directory (`import.directory`, see Configuration; without it
 they are refused), into a document open for writing or into a new one:
 the file's bytes never pass through a request, so it is not bounded by
@@ -250,6 +253,11 @@ TOML.  The file uses a subset of TOML:
     checkpoint_idle = 5         # once no request has come for this many seconds (0: never)
     record_max = 1048576        # a longer request is checkpointed, not logged
 
+    # after an internal error in a request: restart in-process
+    [restart]
+    max = 5                     # at most this many restarts (0: abort at once)
+    window = 60                 # within this many seconds; one more aborts
+
     [stats]
     file = ""                   # per-request counters for benchmarks; "": none
 
@@ -272,7 +280,7 @@ An unknown setting, a value of the wrong type or out of range, or a bad
 line stops the program with a message (exit status 2).  Crums are allocated
 in slabs, one per node read from disk, so freeing a node is one `free()`.  During
 a request crum memory grows as needed (up to `crum_max`; a request that
-needs more fails, or aborts if it has already changed something); after each
+needs more fails, or is an internal error if it has already changed something); after each
 request, if crum memory exceeds the budget, the grim reaper frees crums --
 those a checkpoint has written; if modified ones keep it over the budget,
 a checkpoint comes first -- down to `crum_low_water` percent of it, a
