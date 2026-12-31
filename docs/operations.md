@@ -14,7 +14,8 @@ generated parts here.
 
 Protocol 2 (`docs/protocol.md` section 1), in short:
 
-* After the handshake (`P2~`, answered `\nP2~`), every request and every
+* After the handshake (`P2~`, answered `\nP2~` and the store's default
+  account, `0.1.1.0.1~` with the default node 1.1), every request and every
   reply is framed: its length in bytes, a colon, then the bytes.
 * A request is its number, then its arguments; a reply is the request's
   number, then its results, or a failure `?CODE~MESSAGE`.
@@ -27,7 +28,8 @@ Protocol 2 (`docs/protocol.md` section 1), in short:
 * **Relative address**: where an argument is an I-address (a document, a
   link, an account, the start of an I-span), it may be `+`, then `.digit`
   for each digit to append to the session's base address, then `~`.  The
-  base starts as the account, 1.1.0.1, so D1 is `+.0.1~` and D2 `+.0.2~`;
+  base starts as the account, 1.1.0.1 (the default account of a store
+  made with the default node; the examples here are in one), so D1 is `+.0.1~` and D2 `+.0.2~`;
   BASE (37, below) changes it.  Replies are always in full.  Details in
   `docs/protocol.md` section 1.
 * **Span**: two tumblers, start and width.  **Span set**: a count, then

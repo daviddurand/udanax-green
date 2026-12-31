@@ -29,8 +29,10 @@ holds the store (`enf.enf`, made there if absent): the options after `--`
 are BACKEND's (`-- -o import.directory=/tmp/in`).  The second connects to
 `backenddaemon` on HOST (a numeric IPv4 or IPv6 address, default
 127.0.0.1) and PORT, the third to its Unix-domain socket SOCKET (a path,
-`daemon.socket`); both log in as ACCOUNT (default 1.1.0.1), which must
-exist.  `-q` hides the framed bytes;
+`daemon.socket`); both log in as ACCOUNT, which must exist -- by default
+the store's default account, which the server names in its answer to the
+handshake (1.1.0.1 in a store made with the default node 1.1,
+`store.node`).  `-q` hides the framed bytes;
 `-r` shows texts and frames with no escapes at all; `-t` is the time
 limit of each reply (60 seconds).  The end of the input
 (Ctrl-D) closes the connection (the backend checkpoints and exits); QUIT

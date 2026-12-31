@@ -39,8 +39,17 @@ bytes of text, which may be any bytes:
   or a failure reply (below).  Every request gets exactly one reply.
 
 **Handshake.**  The front end sends a line (ignored), newlines, and
-`P2~`; the backend answers `\nP2~`, or `\nP?~` to anything else (protocol
-1 among them) and gives up.  The handshake is not framed.
+`P2~`; the backend answers `\nP2~` followed by the store's **default
+account** as a tumbler (`\nP2~0.1.1.0.1~`), or `\nP?~` to anything else
+(protocol 1 among them) and gives up.  The handshake is not framed.  The
+default account is NODE.0.1 under the store's node, which is chosen when
+the store is made (`store.node`, 1.1 by default; `docs/storage.md` 2.3)
+and never changes, so the addresses of two stores made with different
+nodes never meet.  It is the account of a `backend` session; a client of
+the daemon logs in as it unless it has an account of its own (`xufe`
+without `-a`, the protocol tests' `open`).  `backend` reads the handshake
+before it opens the store (a refused one leaves no `enf.enf`) and answers
+it after.
 
 **Framing.**  After the handshake every request is sent as its length, a
 colon and the request: `3:11~` creates a document.  An upload's frame is
@@ -95,8 +104,9 @@ CREATENODE_OR_ACCOUNT.  Elsewhere -- V-addresses, cuts, widths -- `+` is
 bad input (code 1), and I-span widths keep their absolute level (`8.5~`).
 A relative address is checked like a full one once resolved (argument
 kinds, below).
-The base starts as the session's account (1.1.0.1 in `backend`; the login
-account in the daemon) and XACCOUNT sets it to the new account.  BASE
+The base starts as the session's account (the default account in
+`backend`, 1.1.0.1 with the default node; the login account in the
+daemon) and XACCOUNT sets it to the new account.  BASE
 (37) sets it to its argument, a full or relative I-address (`2.5~` is
 bad input), clears it with `0~`, or, with `+~`, leaves it
 as it is; it answers the new base (`37~0.0~` when cleared).  A relative
@@ -268,7 +278,7 @@ handlers prompt for their arguments on its terminal, so in xumain
 (`task.interactive`) they write to it as they run, unframed, and a failure
 prints a line with the code, its name and the message (`? 7 (failed):
 RETRIEVEV failed`) after whatever they printed.  Its I-address prompts take
-relative addresses too (`+.0.1`), relative to the account 1.1.0.1 at
+relative addresses too (`+.0.1`), relative to the default account at
 first, as in `backend`; its prompts check the argument kinds as FEBE does
 (section 1).
 
@@ -375,7 +385,8 @@ and, if `daemon.socket` names a path, on a Unix-domain socket there
 `daemon.socket_mode` (octal, `"0600"` by default: only the daemon's
 user may connect; `"0660"` its group too).  Either may be turned off
 (`daemon.bind = ""`, or no `daemon.socket`), not both.  It prints
-`accepting connections` to `backenderror` once it listens.  A socket
+`accepting connections (the store's default account is 1.1.0.1)` to
+`backenderror` once it listens.  A socket
 file left by a daemon that did not stop cleanly is removed at the next
 start; a file there that is not a socket, or a socket another program
 listens on, stops the daemon at start (exit status 1).  The file is made

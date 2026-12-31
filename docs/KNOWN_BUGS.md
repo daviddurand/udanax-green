@@ -32,7 +32,7 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
-- `src/socketbe.c:448` -- the daemon has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the daemon can act as any account -- open, edit and create documents in it.
+- `src/socketbe.c:467` -- the daemon has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the daemon can act as any account -- open, edit and create documents in it.
 
 ## Use-after-free / leaks / stale data (1)
 

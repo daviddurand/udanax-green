@@ -10,10 +10,9 @@ ones go to `docs/history/storage.md`) and revisit the default sizes.
 
 Storage and setup (scheduled 2026-12-31):
 
-1. The server's node address, set once when a store is created (TODO 65)
-2. Block size per file; tests that pass at any block size (TODO 29)
-3. Log uploads by stream address instead of a checkpoint each (TODO 64)
+1. Block size per file; tests that pass at any block size (TODO 29)
+2. Log uploads by stream address instead of a checkpoint each (TODO 64)
 
 Large data (scheduled 2026-12-27; design in `docs/design/large-data.md`):
 
-4. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
+3. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)

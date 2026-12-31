@@ -334,10 +334,11 @@ significant digits only; leading zeros are the exponent.
 | `isvalididisplacement(t)` | ID: any sign (section 8), at most 3 zeros after the first significant digit, never two adjacent |
 | `isvalidvdisplacement(t)` | VD: any sign, no zero after the first significant digit |
 | `isvalidspankey(t)` | SK: not negative, `exp == 0`, first digit 1..4, then nothing or a valid IA (no separator after the span type) |
+| `isvalidnode(t)` | a store's node (`store.node`, `docs/storage.md` 2.3): not zero (unlike the others), not negative, `exp == 0`, no zero digits, at most `NODEMAXDIGITS` (`NPLACES` - 9) digits |
 | `is1story(t)` | a single significant digit |
 
 The cases are in `tests/unit/data/tumbler.txt` (operations `iaddress`,
-`vposition`, `idisp`, `vdisp`, `spankey`).
+`vposition`, `idisp`, `vdisp`, `spankey`, `node`).
 
 ### 7.2 Client arguments
 
@@ -433,4 +434,8 @@ does).
   node/account separator, which matches only if accounts are created as
   `node.0.account` -- `docreatenode_or_account()` uses
   `makehint(NODE, NODE, ...)`, so how an account's first separator is
-  produced needs checking.
+  produced needs checking.  A store's default account is given in full,
+  NODE.0.1 (`defaultaccount()`, `createdefaultaccount()` in
+  `src/entexit.c`), and is made at that address, so its separator comes
+  from the caller; for CREATENODE_OR_ACCOUNT's other accounts the
+  question stands.
