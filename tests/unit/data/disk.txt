@@ -51,8 +51,8 @@
 #   sequence N              the checkpoint sequence number
 #   corruptslot N           overwrite checkpoint slot N (0 or 1) with
 #                           garbage
-#   slotset N FIELD VALUE   set a field of slot N (digitbits, places,
-#                           highwater or maproot) to VALUE and sign the
+#   slotset N FIELD VALUE   set a field of slot N (digitbits, blocksize,
+#                           places, highwater or maproot) to VALUE and sign the
 #                           slot again (a valid checksum)
 #   filesize N              size of enf.enf in blocks (a whole number)
 #   alloc N                 diskalloc() returns block N
@@ -291,6 +291,20 @@ scenario other-digit-width
     w32 slotset 0 digitbits 64
     reopen abort enf.enf was made by another configuration
 end
+# A store made with another block size is refused: 512 and 16384 bytes,
+# smaller and larger than any build supports.
+scenario other-block-size-smaller
+    open new
+    close
+    slotset 0 blocksize 512
+    reopen abort enf.enf was made by another configuration
+end
+scenario other-block-size-larger
+    open new
+    close
+    slotset 0 blocksize 16384
+    reopen abort enf.enf was made by another configuration
+end
 scenario other-places
     open new
     close
@@ -341,7 +355,7 @@ end
 # A space map of several blocks: 300 blocks in use, in five leaves of 63
 # blocks (blocks 302 to 306) under a root index block (307).
 scenario many-leaves-survive-reopen
-    mapgeometry 63 253
+    mapgeometry 63 50
     open new
     putmany 300 600 2
     close
@@ -519,7 +533,7 @@ scenario map-grows-a-level
     put G 600 8
     put H 600 9
     close
-    mapgeometry 63 253
+    mapgeometry 63 50
     reopen existing
     put I 600 20
     checkpoint
@@ -1018,7 +1032,7 @@ w64 ptrbytesfor 548682072063 6
 w64 ptrbytesfor 548682072064 7
 w64 ptrbytesfor 140736414613503 7
 w64 ptrbytesfor 140736414613504 8
-w64 ptrbytesfor 1125899906842624 8          # 2^50, below XU_BLOCK_MAX up to 8 KB blocks
+w64 ptrbytesfor 562949953421312 8           # 2^49, below XU_BLOCK_MAX (2^50 - 1 with 8 KB blocks)
 scenario sonptrbytes-of-a-file
     open new
     sonptrbytes 5

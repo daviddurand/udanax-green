@@ -36,8 +36,9 @@ runs them one at a time), their output printed in a fixed order, and
 without disk syncs (`disk.unsafe_nosync`: the crash injection cuts writes
 off and needs no real sync; the smoke and protocol tests run the programs
 with syncs).
-`make check-all` runs `check`, `WORD_BITS=32 check` (the small build) and `sanitize` at the
-same time.  `make sanitize` does the same
+`make check-all` runs `check`, `WORD_BITS=32 check` (the small build),
+`check` with the smallest and the largest block (`BLOCKSIZE=1024` and
+`8192`) and `sanitize` at the same time.  `make sanitize` does the same
 with AddressSanitizer and UndefinedBehaviorSanitizer (in
 `build/w<WORD_BITS>-a<ADDR>-san-dall-call/`).  `make coverage` runs the unit tests
 built with clang's source coverage (in `build/w<WORD_BITS>-a<ADDR>-cov-dall-call/`,
@@ -137,7 +138,14 @@ success; unexpected failures still fail.
    currently does.  If the case fails because of a bug, do not change the
    expectation: mark it `xfail REF`, and if there is no `REVIEW(c17)` note
    for the bug, add one to the source (and `docs/KNOWN_BUGS.md`).
-3. Run `make unit` (and `make WORD_BITS=32 unit`).
+3. Run `make unit` (and `make WORD_BITS=32 unit`).  Every case must hold
+   at each block size (1, 2, 4 and 8 KB): a bound that follows from the
+   size of a node -- how many sons fit, how many records a space-map or
+   segment-table block holds -- is chosen so that it holds at all four
+   (a test geometry such as `mapgeometry`, `test.max_sons`, or enough
+   data for the largest block), not tied to the default 2 KB.  There is
+   no block-size prefix.  Check with `make BLOCKSIZE=1024 unit` and
+   `make BLOCKSIZE=8192 unit` (`make check-all` runs both).
 
 A new operation needs a function and an entry in the `ops[]` table of the
 driver; a new group needs a driver `<group>_test.c`, a data file

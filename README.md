@@ -22,12 +22,12 @@ a new machine from the prerequisites to a running local server.
     make check           # build, then run the smoke, unit and protocol tests
     make unit            # build and run only the unit tests (tests/unit/)
     make sanitize        # 'make check' built with -fsanitize=address,undefined
-    make check-all       # check, WORD_BITS=32 check, sanitize and analyze, at the same time
+    make check-all       # check, WORD_BITS=32 check, check at 1 KB and 8 KB blocks, sanitize and analyze, at the same time
     make analyze         # clang's static analyzer over src/ and the tests' C sources
     make coverage        # the unit tests with clang's source coverage: report for src/
     make WORD_BITS=32    # the small build: 32-bit INT and digits
     make PLACES=11       # tumblers of 11 digits (default 16)
-    make BLOCKSIZE=4096  # 4 KB disk blocks (default 2048)
+    make BLOCKSIZE=4096  # 4 KB disk blocks (1024, 2048, 4096 or 8192; default 2048)
     make check-linux     # gcc + all tests in a native Linux container (Docker)
     make check32         # the same with 32-bit addresses (i386, emulated: slow)
     make check-be        # the same on a big-endian host (s390x, emulated: slow)
@@ -96,11 +96,13 @@ unexpected results, add `KNOWN_BUGS_OK=1`:
   values.  Unit-test cases for a particular value carry a `pN` prefix
   (`tests/unit/README.md`).
 * **Block size** (`XU_BLOCKSIZE`, `headers/diskformat.h`, set by
-  `BLOCKSIZE=512|1024|...`, a power of two, default 2048): the size of a
-  disk block of `enf.enf`, which holds one node of an enfilade, and so
-  also sets the fan-out (text is not in the nodes: docs/storage.md
-  section 2.12).  Files are not portable between values.  The tests pass
-  at 1, 2 and 4 KB; at 512 some do not (TODO 29).
+  `BLOCKSIZE=1024|2048|4096|8192`, default 2048): the size of a disk
+  block of `enf.enf`, which holds one node of an enfilade, and so also
+  sets the fan-out (text is not in the nodes: docs/storage.md section
+  2.12).  A store keeps the size it was made with; a build of another
+  size refuses it.  The tests pass at every size, and `make check-all`
+  runs them at 1 KB and 8 KB as well as the default (docs/storage.md
+  section 2.1 says why the range stops there).
 * **Address size** (`XU_ADDRESS_BITS`): detected from the compiler target;
   `ADDRESS_BITS=32|64` adds `-m32`/`-m64`.  Current macOS SDKs cannot link
   32-bit programs, so 32-bit-address builds must be done elsewhere (e.g. an

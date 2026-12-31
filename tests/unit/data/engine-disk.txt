@@ -1493,25 +1493,26 @@ scenario segments-fill-and-seal
     segtable 3 0
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.39~1.12~ 5~1~t12~mn0123456789
 end
-# Many sealed segments make the table a tree: 63 records per leaf (2 KB
-# blocks), so 124 sealed segments take two leaves under a root of level 1.
+# Many sealed segments make the table a tree: 63 records per leaf with
+# 2 KB blocks (31 with 1 KB, 255 with 8 KB), so 259 sealed segments take
+# two leaves or more under a root of level 1 at every block size.
 scenario segment-table-of-two-levels
     set test.segment_shift=4
     init
     febe 11~|35~0.1.1.0.1.0.1~2~1~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~
-    febe 0~0.1.1.0.1.0.1~0.1.1~1~t2000~A\*1998:aZ 0~
-    extents 125
-    segfiles 125 2000
-    segtable 124 1
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t4160~A\*4158:aZ 0~
+    extents 260
+    segfiles 260 4160
+    segtable 259 1
     checktrees
     restart
     init
     febe 35~0.1.1.0.1.0.1~2~1~ 35~0.1.1.0.1.0.1~
-    segtable 124 1
-    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~|5~1~v~0.1.1.0.1.0.1~1~0.1.1007~1.20~|5~1~v~0.1.1.0.1.0.1~1~0.1.1999~1.2~ 5~1~t3~Aaa5~1~t20~aaaaaaaaaaaaaaaaaaaa5~1~t2~aZ
-    febe 0~0.1.1.0.1.0.1~0.1.2001~1~t3~xyz 0~
-    segtable 125 1
-    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1999~1.5~ 5~1~t5~aZxyz
+    segtable 259 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.3~|5~1~v~0.1.1.0.1.0.1~1~0.1.1007~1.20~|5~1~v~0.1.1.0.1.0.1~1~0.1.4159~1.2~ 5~1~t3~Aaa5~1~t20~aaaaaaaaaaaaaaaaaaaa5~1~t2~aZ
+    febe 0~0.1.1.0.1.0.1~0.1.4161~1~t3~xyz 0~
+    segtable 260 1
+    febe 5~1~v~0.1.1.0.1.0.1~1~0.1.4159~1.5~ 5~1~t5~aZxyz
 end
 # A request that did not commit leaves its appends -- past the active
 # segment's committed length, and a new segment file it started -- which

@@ -232,6 +232,8 @@ static bool op_slotset(char **in, char **out) {
     if (ok) {
         if (!strcmp(in[1], "digitbits"))
             diskput16(slot.digitbits, (uint16_t)v);
+        else if (!strcmp(in[1], "blocksize"))
+            diskput32(slot.blocksize, (uint32_t)v);
         else if (!strcmp(in[1], "places"))
             diskput32(slot.places, (uint32_t)v);
         else if (!strcmp(in[1], "highwater"))

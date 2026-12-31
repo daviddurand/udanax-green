@@ -14,13 +14,13 @@
 #   PLACES=11..32        digits in a tumbler, NPLACES (default 16; build dir
 #                        gets -p<N> otherwise).  enf.enf files are not
 #                        portable between values.
-#   BLOCKSIZE=512|1024|...  bytes in a disk block, XU_BLOCKSIZE (a power of
-#                        two, at least 512; default 2048, build dir gets
-#                        -b<N> otherwise).  Also sets the longest text crum
-#                        (GRANTEXTLENGTH), so every text crum in memory
-#                        grows with it.  enf.enf files are not portable
-#                        between values.  Some bounds of engine.txt
-#                        assume 2048 or less (docs/TODO.md item 29).
+#   BLOCKSIZE=1024|2048|4096|8192  bytes in a disk block, XU_BLOCKSIZE
+#                        (default 2048, build dir gets -b<N> otherwise).
+#                        Sets the largest node, so the fan-out of the
+#                        trees.  A store keeps the size it was made with:
+#                        a backend of another size refuses it.  The
+#                        tests pass at every size; check-all runs check
+#                        at 1024 and 8192 too.
 #   ADDRESS_BITS=32|64   add -m32 / -m64; empty (default) = compiler's native
 #                        target.  Note: current macOS SDKs cannot link 32-bit
 #                        programs; ADDRESS_BITS=32 needs a platform that can.
@@ -56,9 +56,10 @@
 #   check          build, then run the smoke tests, the unit tests and the
 #                  protocol tests (tests/protocol/)
 #   unit           build and run the data-driven unit tests (tests/unit/)
-#   check-all      check, WORD_BITS=32 check, sanitize and analyze (both
-#                  word sizes with DEBUG=all CHECK=all, and the default
-#                  build) at once (their
+#   check-all      check, WORD_BITS=32 check, check with the smallest and
+#                  the largest block (BLOCKSIZE=1024 and 8192), sanitize
+#                  and analyze (both word sizes with DEBUG=all CHECK=all,
+#                  and the default build) at once (their
 #                  output in turn); KNOWN_BUGS_OK is passed through.
 #                  The tests of each check also run concurrently
 #                  (tests/parallel.sh; XU_JOBS=1 runs them one at a time).
@@ -133,9 +134,8 @@ PLACES_TAG := -p$(PLACES)
 endif
 
 BLOCKSIZE    ?= 2048
-ifneq ($(shell [ "$(BLOCKSIZE)" -ge 512 ] 2>/dev/null && \
-               [ $$(( $(BLOCKSIZE) & ($(BLOCKSIZE) - 1) )) -eq 0 ] && echo ok),ok)
-$(error BLOCKSIZE must be a power of two, at least 512)
+ifeq ($(filter $(BLOCKSIZE),1024 2048 4096 8192),)
+$(error BLOCKSIZE must be 1024, 2048, 4096 or 8192)
 endif
 ifeq ($(BLOCKSIZE),2048)
 BLOCK_TAG :=
@@ -505,14 +505,16 @@ analyze:
 	echo "PASS: $(ANALYZER) --analyze ($(BUILD_DIR)): no findings"
 
 # The local configurations of "before committing code" (CLAUDE.md) at once:
-# check, WORD_BITS=32 check and sanitize, each in its own build directory,
-# and the static analyzer with both word sizes with DEBUG=all CHECK=all and
+# check, WORD_BITS=32 check, check with the smallest and the largest block
+# size and sanitize, each in its own build directory, and the static analyzer with both word sizes with DEBUG=all CHECK=all and
 # with the default (quiet) build; their output printed in turn.
 # KNOWN_BUGS_OK is passed through.
 check-all:
 	@printf '%s\n' \
 	    "$(MAKE) --no-print-directory check KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
 	    "$(MAKE) --no-print-directory WORD_BITS=32 check KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
+	    "$(MAKE) --no-print-directory BLOCKSIZE=1024 check KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
+	    "$(MAKE) --no-print-directory BLOCKSIZE=8192 check KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
 	    "$(MAKE) --no-print-directory sanitize KNOWN_BUGS_OK=$(KNOWN_BUGS_OK)" \
 	    "$(MAKE) --no-print-directory DEBUG=all CHECK=all analyze" \
 	    "$(MAKE) --no-print-directory WORD_BITS=32 DEBUG=all CHECK=all analyze" \

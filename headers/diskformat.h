@@ -10,8 +10,7 @@
  * diskformat.h -- the sizes that shape enf.enf, in one place.
  *
  * Everything here derives from the block size; the static assertions tie
- * the numbers together, so that changing XU_BLOCKSIZE (docs/TODO.md item 29:
- * larger blocks for SSDs, once the copy-on-write format works) fails to
+ * the numbers together, so that a block size they do not suit fails to
  * compile rather than silently writing a broken file.  enf.enf records the
  * block size in its checkpoint slots and refuses another.
  */
@@ -95,8 +94,13 @@
 #define MAXSONSINLOAF (SONSPAYLOAD / MINPACKEDSON)
 
 _Static_assert(MAXSONSINLOAF < 0x10000, "NODEHEADERBYTES counts three bytes for the son count");
-_Static_assert(XU_BLOCKSIZE >= 512 && (XU_BLOCKSIZE & (XU_BLOCKSIZE - 1)) == 0,
-               "XU_BLOCKSIZE must be a power of two, at least 512");
+/* The supported block sizes (docs/storage.md 2.1): below 1 KB an orgl crum
+   with its POOM inline does not fit a node (the next assertion); above
+   8 KB a space-map leaf spans more blocks than the slot's 16-bit geometry
+   fields hold (headers/coredisk.h).  The tests pass at each of them. */
+_Static_assert(XU_BLOCKSIZE == 1024 || XU_BLOCKSIZE == 2048 || XU_BLOCKSIZE == 4096 ||
+                   XU_BLOCKSIZE == 8192,
+               "XU_BLOCKSIZE must be 1024, 2048, 4096 or 8192");
 _Static_assert(2 * MAXPACKEDTUMBLER + 1 + INLINEAPEXBYTES <= SONSPAYLOAD,
                "an orgl crum with its POOM inline must fit a node");
 
