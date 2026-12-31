@@ -105,7 +105,10 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     verification against per-frame or per-segment checksums.  One
     mechanism for all: write the new file, sync it and its directory,
     switch the table entry at the next checkpoint, delete the old file
-    after that checkpoint commits.  Deduplication by content hash is
+    after that checkpoint commits -- and after any backup being made
+    (`docs/storage.md` 2.14: its pin keeps blocks, not segment files, and
+    it may be copying the old file); a backup's hard links keep a removed
+    file's bytes in the backups.  Deduplication by content hash is
     possible later.
 64. **Log uploads by stream address** (scheduled 2026-12-31; split from item 61
     on 2026-12-30): an upload (UPLOAD, UPLOADDOCUMENT) forces a checkpoint,
@@ -118,11 +121,9 @@ into Xanadu's directory, never referenced in place (all built: items 42,
 47. **Deleting content from a permanent store** (legal takedowns, privacy
     requests): decide the policy -- set aside for now (2026-12-27).  With segments, bytes can be blanked by a
     segment rewrite (item 44), leaving I-space, POOMs and links intact;
-    retrieving them then fails with a specific error.
-48. **Backup and copying a live store**: a consistent copy is a slot, the
-    blocks it names, the sealed segments and the active segment up to its
-    committed length; sealed segments never change, so incremental backup
-    is simple.  A tool or a request to make one.
+    retrieving them then fails with a specific error.  Backups
+    (`docs/storage.md` 2.14) keep the bytes: the policy must say what
+    happens to them.
 
 ## Storage management
 

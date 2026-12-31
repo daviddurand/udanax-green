@@ -10,8 +10,8 @@ and local imports (TODO 45).  `docs/storage.md` (2.12 for the segments
 and imports), `docs/protocol.md` and `docs/tumblers.md` describe them;
 their designs, the decisions they used and their measurements moved to
 `docs/history/storage.md` sections 10 to 12.  The decisions taken so far
-are in section 2; the remaining work is in `docs/TODO.md` (items 44, 47,
-48 and 61, and notes added to items 4, 9, 15, 29, 37 and 50),
+are in section 2; the remaining work is in `docs/TODO.md` (items 44, 47
+and 61, and notes added to items 4, 9, 15, 29, 37 and 50),
 scheduled in `docs/PLAN.md`; the large-scale tests (TODO 49) are built:
 `make large`, `docs/storage.md` 2.11.
 
@@ -141,10 +141,9 @@ once.
    requests): with external segments, bytes can be blanked by rewriting a
    segment, leaving I-space, POOMs and links intact; retrieving them then
    fails.  A policy question, set aside for now (decision 8).
-6. **Backup and copying a live store**: a consistent copy is a slot, the
-   blocks it names, the sealed segments and the active segment up to its
-   committed length.  Sealed segments never change, so incremental backup
-   is simple.
+6. **Backup and copying a live store** -- built (TODO 48):
+   `docs/storage.md` 2.14; the design and its decisions are in
+   `docs/history/storage.md` section 14.
 7. **Bytes put work on clients**: a client must not cut a UTF-8 sequence,
    and the backend cannot check that for binary content.  An optional
    per-document "this is UTF-8" flag, or any other content type, is set
@@ -169,6 +168,6 @@ once.
 content outside the trees (TODO 43, built), with the segment table, the
 orphan sweep and crash injection; 8-bit content (TODO 46, built) fell out;
 local imports (TODO 45, built); streamed uploads (TODO 61, built); segment rewrites -- sealing, compression, merging,
-moving, verification (TODO 44); backup (TODO 48) and deletion policy
+moving, verification (TODO 44); backup (TODO 48, built); deletion policy
 (TODO 47) when wanted; the large-scale tests (TODO 49, built) re-run
 alongside each step.

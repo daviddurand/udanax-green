@@ -157,7 +157,7 @@ POOM's apex node there too (section 2.4).
 ### 2.3 Checkpoint slots
 
 A slot is a whole block of little-endian fields (section 2.1): a magic
-number (`ENFMAGIC`, "XUG1"), the format (`ENFFORMAT` = 11), a 64-bit
+number (`ENFMAGIC`, "XUG1"), the format (`ENFFORMAT` = 12), a 64-bit
 sequence number, the block size, the number of tumbler places, the
 high-water mark and the space map's root block (signed 64-bit), the
 map's level and geometry (section 2.7), the number of bytes of root
@@ -165,8 +165,11 @@ records, the digit width (`XU_WORD_BITS`: 64, or 32 for the small build),
 the active segment and its committed length (signed 64-bit), the
 segments' shift (32) and the segment table's level and root block
 (section 2.12), the sequence number of the last logged request it
-includes (section 2.13), and an FNV-1a checksum of the fixed fields and the
-records -- 92 bytes (`slotchecksum()` in
+includes (section 2.13), the **store id** (16 random bytes from
+`/dev/urandom`, chosen when the store is made and copied into every slot:
+it tells one store's backups from another's, section 2.14), and an FNV-1a
+checksum of the fixed fields and the records -- 108 bytes
+(`slotchecksum()` in
 `src/diskalloc.c`); then the apex records of the granfilade and the
 spanfilade (`packroot()`: a byte, 0 if there is none yet, else 1 and the
 record as `hputapex()` packs it).  With very long tumblers and small
@@ -1128,6 +1131,100 @@ after the whole record; each sync has two, before and after it (section
 upload by stream address rather than checkpointing it (TODO 64); letting
 the reaper write modified crums to fresh blocks between checkpoints, so
 that memory never forces a checkpoint (not scheduled).
+
+### 2.14 Backups
+
+A consistent copy of a store is one checkpoint: its slot, the blocks it
+names (the nodes, the space map, the segment table) and the bytes of the
+segment files its segments use -- the sealed segments, which never
+change, and the active segment up to its committed length
+(`src/backup.c`).  A backup starts between requests with a checkpoint
+(`reqlogcheckpointnow()`), and takes note of it: the slot as on disk, the
+blocks in use (`diskinusecopy()`) and the segment files with the bytes
+of each that the segments use (`segfileranges()`).  Then it copies, in
+steps, while requests go on; nothing it reads is written meanwhile:
+
+* a committed block is never written (section 2.7), and the blocks of
+  the noted checkpoint that later checkpoints free -- dead nodes, old map
+  and table blocks -- are **pinned**: `diskfree()` leaves them in use
+  (`backupdefer()`), so they are not reused, until the backup ends and
+  frees them.  The pin is in memory only;
+* sealed segments never change, and the active segment's file only
+  grows past the committed length (a cut, by an abandoned import or at
+  opening, goes back to a later checkpoint's length, never below).
+
+**The copy** is a store directory: `enf.enf` with the checkpoint's
+blocks at their block numbers and holes between (a sparse file where the
+file system has them), its slot in its place and the other slot empty;
+`enf.seg/` with the files, each **cloned** where the file system can
+(`segclonefile()`, as for imports, section 2.12) and cut to the bytes
+the checkpoint uses, otherwise **copied**; no request log (the checkpoint
+includes every request answered before the backup started); and
+`backup.manifest`, a text file: the manifest's version, the store id, the
+format, digit width, tumbler places and block size, the checkpoint's
+number and high-water mark, a line per segment file (its number, its
+length, `sealed` or `active`) and `end`.  An **incremental** backup is
+given an earlier one (PREV) of the same store (its manifest's store id):
+each file sealed both there and here, with the same length, is
+**hard-linked** to PREV's (or cloned or copied if the link fails: another
+device).  Every backup directory is a complete store on its own; a
+sealed file is never written again, so sharing it is safe -- the active
+segment's file, which a store restored from a backup appends to, is
+never shared.
+
+**Commit**: the copy is made in `DEST.partial`; the blocks and the files
+are synced as they are written, then `enf.enf` is cut to its high-water
+mark and synced, the manifest written and synced, `enf.seg/` synced; the
+slot is written last and synced; then the directory is synced and renamed
+to `DEST`, and the rename synced.  So a copy cut off anywhere has no valid
+slot (opening refuses it) or still has the `.partial` name, and is never
+taken for a backup.  A failure (a full disk, an unreadable file) is
+reported to stderr and removes the partial copy (only the names a backup
+makes: an unexpected file keeps the directory); the live store is only
+read, so it is not affected.  A restart in-process (`enginerestart()`) or a
+stop of the daemon abandons a backup (its partial copy removed); a crash
+of the process leaves the partial copy, removed by the daemon's next
+backup.
+
+**Steps**: `backupstep()` copies about `backup.step_bytes` bytes (8 MiB;
+a clone or a link counts as a block) and returns.  The daemon runs one
+step after each round of requests (`docs/protocol.md` section 2), and
+does not wait in `poll()` while a backup runs, so clients are served
+between steps; `backend -b` runs the steps one after another.
+
+**Starting one**: `backend -b DEST [-p PREV]` backs up a store no other
+process has open (it takes the flock, opening and replaying the store as
+any program does); the daemon on SIGUSR1, into `backup.directory`,
+naming the backup `YYYYMMDDTHHMMSSZ-N` (the time in UTC and the
+checkpoint's number) and taking as PREV the newest complete backup there
+of the same store (the names sort by time); it first removes the
+`*.partial` directories there.  A second SIGUSR1 while a backup runs is
+ignored.  Old backups are never deleted: rotating them is the operator's
+job.
+
+**Verifying** (`backend -V DIR`, `backupverify()`) opens the copy where
+it lies and writes nothing (`diskreadonly()`, `segreadtable()`: no
+replay, no cut of the active segment, no orphans removed, no log made):
+the manifest must be complete and of this build; the slot must be the
+manifest's checkpoint of the manifest's store, `enf.enf` as long as its
+high-water mark; the space map and the segment table are read back and
+checked (`checkspacemap()`, `checksegtable()`), every tree on disk is
+swept (`sweepdisk()`: every node in a block of the map, none shared, no
+block of the map unreached, every extent within the segments), and the
+segment files must be those the segments use, each of the length the
+manifest gives.  It prints `OK` or what is wrong (exit status 0 or 1); a
+damaged `enf.enf` may stop it as opening would (`gerror()`).  Segment
+bytes are not checksummed (TODO 44, verification).
+
+**Restoring** is copying a backup directory into place and starting a
+program there: it opens the checkpoint, makes a new request log, and
+goes on; the store id stays, so later backups of the restored store can
+link to the old ones.
+
+**Crash injection** (section 4): every write, link, clone, sync and
+rename of a backup is a crash point (`backupwritelimit`,
+`test.backup_write_limit`); `test.backup_fault` makes one fail as on a
+full disk, and `test.backup_copy` copies instead of cloning.
 
 ## 3. Why it is this way
 

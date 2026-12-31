@@ -41,6 +41,7 @@ sections of this file.
 | 2026-12-29 | 64-bit humbers, digits and block numbers; the digit width in the slot; unassigned pointers counted by the file's size (TODO 42; section 10) | 9 |
 | | content outside the trees, in segment files; text crums hold extents; the segment table; GRANTEXTLENGTH gone (TODO 43, 46; section 11) | 10 |
 | | the request log: a changing request logged and synced instead of checkpointed; checkpoints every 10,000 requests, 64 MiB of log, 5 idle seconds, at exit, for memory; the slot records the last logged request (TODO 4; section 13) | 11 |
+| 2026-12-31 | backups of a live store: a random store id in the slot; `backend -b`, `-V`, SIGUSR1 (TODO 48; section 14) | 12 |
 
 ## 2. Earlier forms of today's mechanisms
 
@@ -1678,3 +1679,51 @@ The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
   next to nothing per request, and replay costs a fraction of a
   millisecond of CPU per request, so a recovery replays at most a few
   seconds of requests.
+
+## 14. Backups (TODO 48, decided and built 2026-12-31)
+
+The design as it stood in `docs/design/large-data.md` (section 4, issue
+6, 2026-12-27): "a consistent copy is a slot, the blocks it names, the
+sealed segments and the active segment up to its committed length.
+Sealed segments never change, so incremental backup is simple."  TODO 48
+added: "a tool or a request to make one".  What is built is described in
+`docs/storage.md` 2.14.
+
+**Decisions** (with the user, 2026-12-31):
+
+1. **A signal, not a request**: the daemon backs up on SIGUSR1 into
+   `backup.directory`.  A FEBE request (BACKUP NAME into
+   `backup.directory`, as IMPORT takes `import.directory`) was the other
+   candidate; with no authentication yet (TODO 54) any client could have
+   filled the disk, and a signal can be sent only by the daemon's owner.
+   Offline, `backend -b DEST [-p PREV]` for a store not in use.
+2. **Steps in the event loop**, a bounded amount copied after each round
+   of requests -- single-threaded, deterministic and crash-testable --
+   rather than a background thread (the engine's first, harder to restart
+   in-process).
+3. **A sparse copy of one checkpoint** -- its blocks at their block
+   numbers, holes between, the slot written last, no request log, a
+   checkpoint at the start so that the copy includes every request
+   answered before it -- rather than the whole file plus the log tail
+   (pinning the log too, for a copy newer only by its own duration), or a
+   compacted file (every child pointer, map and table rewritten).  The
+   checkpoint's blocks are pinned against reuse while the copy runs.
+4. **A store id and a manifest** for incremental backups: a random
+   128-bit id in every slot (format 12) and `backup.manifest` (store id,
+   checkpoint, each file's number, length, sealed or active).  A manifest
+   of checksums without an id would have read every sealed segment on
+   every backup; updating one backup directory in place would have kept
+   one generation only.
+5. **Names by time**: `YYYYMMDDTHHMMSSZ-N` (UTC, checkpoint number); the
+   newest complete backup of the same store in the directory is the
+   previous one.  Old backups are never deleted by Xanadu.
+6. **Hard links** for the sealed files the previous backup has (else a
+   clone, else a copy): instant on any POSIX file system; safe because
+   sealed files are never written, and the active segment's file is
+   never shared.
+7. **Failures**: a failed backup removes its partial copy; one left by a
+   crash is removed by the next backup in the directory; a SIGUSR1 during
+   a backup is ignored (not queued).
+8. **Verification** by `backend -V DIR`, read-only, with the sweep of
+   every tree; restore by copying a backup into a new store directory.
+

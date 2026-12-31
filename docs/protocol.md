@@ -309,6 +309,10 @@ Each pass of the loop:
    it reports is durable;
 5. **writes** each connection's output as far as its socket takes it
    (`connwrite()`), the rest when it is writable again.
+6. **copies a step of a backup**, if one is being made (SIGUSR1:
+   about `backup.step_bytes` bytes, `backupstep()`; `docs/storage.md`
+   2.14); while a backup runs, `poll()` does not wait, so the backup goes
+   on between rounds and the clients are served between its steps.
 
 So nothing one client does -- sending part of a request, a byte at a
 time, connecting and saying nothing, not reading -- holds up the others.
@@ -350,6 +354,7 @@ in the log.
 | a second SIGINT, SIGTERM | stops at once: requests partly sent are dropped (nothing has changed for them), replies already made get one attempt to be written without waiting; it checkpoints, closes every connection (its client sees the end of the stream), closes `enf.enf` and exits with status 0 |
 | SIGHUP | checkpoints and carries on |
 | SIGTSTP | checkpoints, then suspends itself (the default action) until SIGCONT |
+| SIGUSR1 | starts a backup into `backup.directory` (a new directory named by the time in UTC and the checkpoint, linking the sealed segment files of the newest earlier backup there; `docs/storage.md` 2.14), copied in steps between rounds of requests; ignored, with a message, without `backup.directory` or while a backup runs.  A stop (SIGINT, SIGTERM) or a restart in-process abandons a backup, removing its partial copy |
 | SIGPIPE, SIGXCPU | ignored: a client gone while its reply is written is an output error, and drops only that client |
 
 Each is logged to `backenderror`.  Other signals have their default
