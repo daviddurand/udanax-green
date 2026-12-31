@@ -236,6 +236,18 @@ CFLAGS   += $(CSTD) -fno-common $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS) $(SAN_FLAG
 LDFLAGS  += $(ARCH_FLAGS) $(SAN_FLAGS) $(if $(COVERAGE),-fprofile-instr-generate)
 DEPFLAGS  = -MMD -MP
 
+# The compiler and flags a build directory's objects were built with, in
+# FLAGS_FILE.  Make does not see a change of flags, so when the Makefile is
+# read, the objects of a directory built with other flags -- OPTFLAGS,
+# CPPFLAGS, or flags from before a default changed -- are removed, and
+# rebuilt.  (Not by a dependency on FLAGS_FILE: GNU Make 3.81, macOS's,
+# compares time stamps to the second, and missed objects built in the
+# second the file changed.)
+FLAGS_FILE  := $(OBJ_DIR)/flags
+BUILD_FLAGS := $(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS)
+$(shell if [ -d '$(OBJ_DIR)' ] && ! echo '$(BUILD_FLAGS)' | cmp -s - '$(FLAGS_FILE)'; then \
+    rm -f '$(OBJ_DIR)'/*.o '$(OBJ_DIR)'/*/*.o && echo '$(BUILD_FLAGS)' >'$(FLAGS_FILE)'; fi)
+
 # ---------------------------------------------------------------------------
 # Sources
 # ---------------------------------------------------------------------------
@@ -304,7 +316,11 @@ $(BUILD_DIR)/xufe: $(call obj,xufe.c febeclient.c requestinfo.c)
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c -o $@ $<
 
-$(OBJ_DIR) $(UNIT_OBJ_DIR) $(PROTO_OBJ_DIR):
+$(OBJ_DIR):
+	mkdir -p $@
+	@echo '$(BUILD_FLAGS)' >$(FLAGS_FILE)
+
+$(UNIT_OBJ_DIR) $(PROTO_OBJ_DIR): | $(OBJ_DIR)
 	mkdir -p $@
 
 $(BUILD_DIR)/%_test: $(UNIT_OBJ_DIR)/%_test.o $(UNIT_LIB_OBJS) $(FEBE_OBJS) $(ENGINE_OBJS)
