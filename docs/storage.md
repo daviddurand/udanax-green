@@ -167,8 +167,10 @@ segments' shift (32) and the segment table's level and root block
 (section 2.12), the sequence number of the last logged request it
 includes (section 2.13), the **store id** (16 random bytes from
 `/dev/urandom`, chosen when the store is made and copied into every slot:
-it tells one store's backups from another's, section 2.14), and an FNV-1a
-checksum of the fixed fields and the records -- 108 bytes
+it tells one store's backups from another's, section 2.14), the flags
+(`SLOTBACKUPCOPY`: written by a backup into its copy; 0 in a store's own
+checkpoints), and an FNV-1a checksum of the fixed fields and the records
+-- 112 bytes
 (`slotchecksum()` in
 `src/diskalloc.c`); then the apex records of the granfilade and the
 spanfilade (`packroot()`: a byte, 0 if there is none yet, else 1 and the
@@ -1164,7 +1166,8 @@ includes every request answered before the backup started); and
 format, digit width, tumbler places and block size, the checkpoint's
 number and high-water mark, a line per segment file (its number, its
 length, `sealed` or `active`) and `end`.  An **incremental** backup is
-given an earlier one (PREV) of the same store (its manifest's store id):
+given an earlier one (PREV) of the same store (its manifest's store id;
+a restored store has a new one, below):
 each file sealed both there and here, with the same length, is
 **hard-linked** to PREV's (or cloned or copied if the link fails: another
 device).  Every backup directory is a complete store on its own; a
@@ -1175,7 +1178,8 @@ never shared.
 **Commit**: the copy is made in `DEST.partial`; the blocks and the files
 are synced as they are written, then `enf.enf` is cut to its high-water
 mark and synced, the manifest written and synced, `enf.seg/` synced; the
-slot is written last and synced; then the directory is synced and renamed
+slot, marked `SLOTBACKUPCOPY` (its checksum recomputed), is written last
+and synced; then the directory is synced and renamed
 to `DEST`, and the rename synced.  So a copy cut off anywhere has no valid
 slot (opening refuses it) or still has the `.partial` name, and is never
 taken for a backup.  A failure (a full disk, an unreadable file) is
@@ -1196,8 +1200,9 @@ between steps; `backend -b` runs the steps one after another.
 process has open (it takes the flock, opening and replaying the store as
 any program does); the daemon on SIGUSR1, into `backup.directory`,
 naming the backup `YYYYMMDDTHHMMSSZ-N` (the time in UTC and the
-checkpoint's number) and taking as PREV the newest complete backup there
-of the same store (the names sort by time); it first removes the
+checkpoint's number) and taking as PREV the complete backup there of the
+same store with the latest checkpoint (a store's checkpoint numbers only
+grow); it first removes the
 `*.partial` directories there.  A second SIGUSR1 while a backup runs is
 ignored.  Old backups are never deleted: rotating them is the operator's
 job.
@@ -1205,8 +1210,8 @@ job.
 **Verifying** (`backend -V DIR`, `backupverify()`) opens the copy where
 it lies and writes nothing (`diskreadonly()`, `segreadtable()`: no
 replay, no cut of the active segment, no orphans removed, no log made):
-the manifest must be complete and of this build; the slot must be the
-manifest's checkpoint of the manifest's store, `enf.enf` as long as its
+the manifest must be complete and of this build; the slot must be marked
+as a backup's and be the manifest's checkpoint of the manifest's store, `enf.enf` as long as its
 high-water mark; the space map and the segment table are read back and
 checked (`checkspacemap()`, `checksegtable()`), every tree on disk is
 swept (`sweepdisk()`: every node in a block of the map, none shared, no
@@ -1217,9 +1222,16 @@ damaged `enf.enf` may stop it as opening would (`gerror()`).  Segment
 bytes are not checksummed (TODO 44, verification).
 
 **Restoring** is copying a backup directory into place and starting a
-program there: it opens the checkpoint, makes a new request log, and
-goes on; the store id stays, so later backups of the restored store can
-link to the old ones.
+program there: it opens the checkpoint, sees the slot's mark and gives the
+store a **new id**, with a checkpoint at once (`diskrestored()`; it says
+so on stderr), makes a new request log, and goes on.  The new id is what
+keeps backups right: from the restore on, the store's history differs
+from the original's, whose later backups have segment files of the same
+numbers and lengths with other bytes in them, and with the old id a
+backup of the restored store could hard-link one.  So a restored store's
+first backup is a full one.  A store copied by hand (while no program
+has it open) keeps its id: back such copies up into different
+directories.
 
 **Crash injection** (section 4): every write, link, clone, sync and
 rename of a backup is a crash point (`backupwritelimit`,
@@ -1371,6 +1383,24 @@ one replays the requests, and kill them at every point of a scripted
 session, after each reply and during each request, checking that what
 recovers is the state after the answered requests (or one more), never
 anything between (`data/recover.txt`).
+
+Backups have their own crash points (section 2.14): every write,
+link, clone, sync and rename on the copy (`test.backup_write_limit`; `test.backup_fault`
+makes the Nth fail as on a full disk).  `tests/unit/data/engine-backup.txt`
+cuts every one of them in a full and in an incremental backup (with
+`test.backup_copy`, so that the count does not depend on the file
+system): the store reopens with its state, a later backup works, and the
+destination either does not exist or verifies, with no `.partial` taken for
+a backup (`crashed`); it fails each in turn (nothing left behind, the
+store unaffected); and it checks that a copy made one block per step, with
+deletes, inserts, rearrangements, versions and checkpoints between the
+steps, reads back exactly its checkpoint (`enter`: a new process in the
+copy) while the pinned blocks are not lost, that sealed files are linked,
+that a restored store takes a new id, and that a restart in-process
+abandons a backup.  `tests/protocol/data/backup.txt` backs up a running
+daemon on SIGUSR1 while other clients are served, links from the previous
+backup, removes a stale `.partial`, and abandons a backup at SIGINT and
+SIGTERM.
 
 `tests/unit/data/engine-restart.txt` restarts the engine in-process
 (`reload`: as after an internal error) after logged requests, which are

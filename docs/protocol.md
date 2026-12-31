@@ -354,7 +354,7 @@ in the log.
 | a second SIGINT, SIGTERM | stops at once: requests partly sent are dropped (nothing has changed for them), replies already made get one attempt to be written without waiting; it checkpoints, closes every connection (its client sees the end of the stream), closes `enf.enf` and exits with status 0 |
 | SIGHUP | checkpoints and carries on |
 | SIGTSTP | checkpoints, then suspends itself (the default action) until SIGCONT |
-| SIGUSR1 | starts a backup into `backup.directory` (a new directory named by the time in UTC and the checkpoint, linking the sealed segment files of the newest earlier backup there; `docs/storage.md` 2.14), copied in steps between rounds of requests; ignored, with a message, without `backup.directory` or while a backup runs.  A stop (SIGINT, SIGTERM) or a restart in-process abandons a backup, removing its partial copy |
+| SIGUSR1 | starts a backup into `backup.directory` (a new directory named by the time in UTC and the checkpoint, linking the sealed segment files of the earlier backup there of the same store with the latest checkpoint; `docs/storage.md` 2.14), copied in steps between rounds of requests; ignored, with a message, without `backup.directory` or while a backup runs.  A stop (SIGINT, SIGTERM) or a restart in-process abandons a backup, removing its partial copy |
 | SIGPIPE, SIGXCPU | ignored: a client gone while its reply is written is an output error, and drops only that client |
 
 Each is logged to `backenderror`.  Other signals have their default

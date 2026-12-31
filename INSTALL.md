@@ -278,7 +278,7 @@ and when it is done (or why it failed).  The server goes on serving its
 clients while it copies.  The backup is the store as it was at the
 start: every request answered before then, nothing after.  Each backup
 is a complete store, but the content files it shares with the previous
-backup in the directory are hard links, not copies, so a backup
+backup of the store in the directory are hard links, not copies, so a backup
 taken every hour costs little more than what changed (on APFS, btrfs or
 XFS the rest is cloned, which costs little too).  Old backups are never
 deleted: remove them yourself, oldest first or any of them -- each one
@@ -303,8 +303,11 @@ store, and would be replayed on top of the backup.
     mkdir ~/xanadu-store && cp -Rp /backups/xanadu/20261231T163002Z-3/. ~/xanadu-store/
     cp -p ~/xanadu-store.old/xanadu.toml ~/xanadu-store/   # the settings, if any
 
-Copy, rather than start the server in the backup directory itself, so
-that the backup stays as it was.  A store (or a backup) can be moved
+The restored store gets a new id at its first start (`backenderror`
+says so), so its first backup is a full one, never sharing files with
+the backups of the store it replaced.  Copy, rather than start the
+server in the backup directory itself, so that the backup stays as it
+was (a backup that a server has opened no longer verifies).  A store (or a backup) can be moved
 between machines, including between big- and little-endian ones, but
 only between builds with the same `WORD_BITS`, `PLACES` and `BLOCKSIZE`
 (a store made by another build is refused).

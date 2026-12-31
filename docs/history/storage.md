@@ -1726,4 +1726,14 @@ added: "a tool or a request to make one".  What is built is described in
    a backup is ignored (not queued).
 8. **Verification** by `backend -V DIR`, read-only, with the sweep of
    every tree; restore by copying a backup into a new store directory.
+9. **A restored store takes a new id** (found while testing): a backup
+   marks its copied slot, and opening a store from it gives the store a
+   new random id.  Otherwise the restored store, whose history departs
+   from the original's, could hard-link a file of the original's later
+   backups with the same number and length but other bytes.  For the same
+   reason PREV is the backup with the latest checkpoint of the store, not
+   the one with the greatest name (names were compared as strings, and
+   `-10` sorted before `-9` within one second).  Checksums of the linked
+   files were the alternative (a read of every new sealed file per
+   backup).
 
