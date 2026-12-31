@@ -737,6 +737,7 @@ void tumblerjustify(tumbler *tumblerptr);
 void partialtumblerjustify(tumbler *tumblerptr);
 void tumblercopy(tumbler *fromptr, tumbler *toptr);
 void tumblermax(tumbler *aptr, tumbler *bptr, tumbler *cptr);
+void tumblermin(tumbler *aptr, tumbler *bptr, tumbler *cptr);
 void functiontumbleradd(tumbler *aptr, tumbler *bptr, tumbler *cptr);
 void tumblersub(tumbler *aptr, tumbler *bptr, tumbler *cptr);
 void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr);

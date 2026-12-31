@@ -73,7 +73,6 @@ extern tumbler ZEROTUMBLERvar; /* EXTERNAL BEWARE */
  *   iszerotumbler(t)    is t zero (tests mantissa[0], so t must be
  *                       normalized)
  *   movetumbler(a, b)   *b = *a, any kind
- *   macrotumblermax/min(a, b, c)  c = max/min(a, b), same kind
  *   tumbleradd(a, d, c) functiontumbleradd(): point/displacement + displacement
  */
 /*
@@ -217,17 +216,6 @@ extern long ntaskorcommand; /* defined in init.c */
 #define unreserve(x) unreservecrum((typecorecrum *)(x))
 
 #define getrightbro(x) routinegetrightbro((typecorecrum *)(x))
-
-#define macrotumblermax(a, b, c)                                                                   \
-    ((*(tumbler *)(c)) =                                                                           \
-         (tumblercmp((a), (b)) == GREATER) ? ((*(tumbler *)(a))) : ((*(tumbler *)(b))))
-#define macrotumblermin(a, b, c)                                                                   \
-    ((*(tumbler *)(c)) = (tumblercmp((a), (b)) == LESS) ? ((*(tumbler *)(a))) : ((*(tumbler *)(b))))
-
-/* not needed
-#define macrotumblermax(a,b,c) tumblermax(a,b,c)
-#define macrotumblermin(a,b,c) tumblermin(a,b,c)
-*/
 
 /*#define findrightbro(A) macrogetrightbro(A)*/
 #define findrightbro(A) funcfindrightbro(A)

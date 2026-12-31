@@ -542,14 +542,24 @@ void tumblercopy(tumbler *fromptr, tumbler *toptr) {
 }
 
 /*
- * tumblermax(a, b, c) -- c = the larger of a and b (b if equal).
- * Kinds: X, X -> X, same kind.  c may alias a or b.
+ * tumblermax(a, b, c) / tumblermin(a, b, c) -- c = the larger / smaller of
+ * a and b (b if equal).  Kinds: X, X -> X, same kind.  c may alias a or b;
+ * c is written only if it does not already hold the answer (lockmax() and
+ * lockmin() fold a son into a running max or min with c == a, wisp.c: a
+ * copy of the whole tumbler for every son, TODO 69).
  */
 void tumblermax(register tumbler *aptr, register tumbler *bptr, register tumbler *cptr) {
-    if (tumblercmp(aptr, bptr) == GREATER)
-        movetumbler(aptr, cptr);
-    else
-        movetumbler(bptr, cptr);
+    tumbler *answer = tumblercmp(aptr, bptr) == GREATER ? aptr : bptr;
+
+    if (answer != cptr)
+        movetumbler(answer, cptr);
+}
+
+void tumblermin(register tumbler *aptr, register tumbler *bptr, register tumbler *cptr) {
+    tumbler *answer = tumblercmp(aptr, bptr) == LESS ? aptr : bptr;
+
+    if (answer != cptr)
+        movetumbler(answer, cptr);
 }
 
 /*

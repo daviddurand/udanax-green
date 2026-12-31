@@ -261,7 +261,7 @@ void locksubtract(tumbler *lock1, tumbler *lock2, tumbler *lock3, unsigned loxiz
 
 void lockmin(tumbler *lock1, tumbler *lock2, tumbler *lock3, unsigned loxize) {
     while (loxize--) {
-        macrotumblermin(lock1, lock2, lock3);
+        tumblermin(lock1, lock2, lock3);
         lock1++;
         lock2++;
         lock3++;
@@ -270,7 +270,7 @@ void lockmin(tumbler *lock1, tumbler *lock2, tumbler *lock3, unsigned loxize) {
 
 void lockmax(tumbler *lock1, tumbler *lock2, tumbler *lock3, unsigned loxize) {
     while (loxize--) {
-        macrotumblermax(lock1, lock2, lock3);
+        tumblermax(lock1, lock2, lock3);
         lock1++;
         lock2++;
         lock3++;
