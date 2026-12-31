@@ -239,6 +239,8 @@ void sporglset2linkset(typetask *taskptr, typecuc *spanfptr, typesporglset sporg
         tumblerclear(&range.width);
         range.stream.mantissa[0] = (tdigit)spantype;
         range.width.mantissa[0] = 1;
+        tumblersetdigits(&range.stream);
+        tumblersetdigits(&range.width);
         range.next = NULL;
         sporglset2linksetinrange(taskptr, spanfptr, sporglset, linksetptr, &range);
         return;

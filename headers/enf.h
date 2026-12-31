@@ -302,7 +302,9 @@ typedef struct struct2dcontext {
     INT contexttype;
     typedsp totaloffset;
     typewid contextwid;
-    type2dbottomcruminfo context2dinfo;
+    /* aligned as contextinfo, a union with pointers: a tumbler with 32-bit
+       digits needs only 4 bytes' alignment (TODO 69) */
+    _Alignas(typebottomcruminfo) type2dbottomcruminfo context2dinfo;
 } type2dcontext;
 /* A type2dcontext is allocated as a typecontext and used through either. */
 _Static_assert(sizeof(type2dcontext) <= sizeof(typecontext) &&

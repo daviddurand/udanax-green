@@ -48,6 +48,7 @@ bool insertspanf(typetask *taskptr, typespanf spanfptr, typeisa *isaptr, typespo
             /*create lwidth out of sporglset->length*/
             tumblerclear(&lwidth);
             lwidth.mantissa[1] = (tdigit)((typetext *)sporglset)->length;
+            tumblersetdigits(&lwidth);
             tumblerjustify(&lwidth);
 
             movetumbler(isaptr, &linfo.homedoc);
@@ -261,6 +262,8 @@ static typespanset endhits(typetask *taskptr, typespan *q, INT spantype) {
     clear(&space, sizeof(typespan));
     space.stream.mantissa[0] = (tdigit)spantype;
     space.width.mantissa[0] = 1;
+    tumblersetdigits(&space.stream);
+    tumblersetdigits(&space.width);
     context = retrieverestricted((typecuc *)xu.enf.spanf, q, SPANRANGE, &space, ORGLRANGE,
                                  (typeisa *)NULL);
     for (c = context; c; c = c->nextcontext) {

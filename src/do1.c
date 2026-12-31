@@ -273,6 +273,7 @@ bool doimportdocument(typetask *taskptr, int64_t size, typeisa *newdocisaptr, IN
     makehint(DOCUMENT, ATOM, TEXTATOM, newdocisaptr, &hint);
     tumblerclear(&vsa);
     vsa.mantissa[0] = vsa.mantissa[1] = 1; /* 1.1 */
+    tumblersetdigits(&vsa);
     return (importtextingranf(taskptr, xu.enf.granf, &hint, (INT)n, &ispanset) &&
             docopyinternal(taskptr, newdocisaptr, &vsa, (typespecset)ispanset));
 }

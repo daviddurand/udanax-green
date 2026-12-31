@@ -31,6 +31,38 @@ tumbler ZEROTUMBLERvar;
 
 static INT abscmp(tumbler *aptr, tumbler *bptr);
 
+/* ---------------- The digit count (TODO 69) -------------- */
+
+/*
+ * countdigits(t) -- the number of digits up to the last non-zero one,
+ * found by looking at them (0 for zero): what t->ndigits must be.
+ */
+static unsigned char countdigits(const tumbler *t) {
+    INT n;
+
+    for (n = NPLACES; n > 0 && t->mantissa[n - 1] == 0; --n)
+        ;
+    return (unsigned char)n; /* at most NPLACES (<= 32, config.h) */
+}
+
+/*
+ * tumblersetdigits(t) -- set t's digit count from its digits, after code
+ * outside this file has written mantissa[] directly (a front end reading a
+ * tumbler, a constant built in place).  Any kind, normalized or not.
+ */
+void tumblersetdigits(tumbler *t) {
+    t->ndigits = countdigits(t);
+}
+
+/*
+ * assertdigitcount(t) -- a CHECK_TUMBLER assertion: t's digit count is
+ * that of its digits (an internal error if not: some code wrote digits
+ * without tumblersetdigits()).
+ */
+void assertdigitcount(tumbler *t) {
+    asserttumbler(t->ndigits == countdigits(t), t, "the digit count is that of the digits");
+}
+
 /* ---------------- Routines to test tumblers -------------- */
 
 /*
@@ -75,6 +107,10 @@ bool tumbleraccounteq(tumbler *aptr, tumbler *bptr) {
  * under it, and everything under a field precedes the next sibling.
  */
 INT tumblercmp(register tumbler *aptr, register tumbler *bptr) {
+#if CHECK_TUMBLER
+    assertdigitcount(aptr);
+    assertdigitcount(bptr);
+#endif
     if (iszerotumbler(aptr)) {
         if (iszerotumbler(bptr))
             return (EQUAL);
@@ -91,7 +127,7 @@ INT tumblercmp(register tumbler *aptr, register tumbler *bptr) {
  * abscmp(a, b) -- compare magnitudes, ignoring sign (internal).
  */
 static INT abscmp(tumbler *aptr, tumbler *bptr) {
-    INT i;
+    INT i, n;
 
     if (aptr->exp != bptr->exp) {
         if (aptr->exp < bptr->exp) {
@@ -105,7 +141,10 @@ static INT abscmp(tumbler *aptr, tumbler *bptr) {
        subtraction through INT *, which overflowed (undefined behaviour, and
        the wrong order in practice) for digits that differ by more than
        INT_MAX, e.g. a digit >= 2^31 with 32-bit INT. */
-    for (i = 0; i < NPLACES; ++i) {
+    /* Only up to the shorter one's last digit (TODO 69): if those agree,
+       the longer one is the greater (it has a non-zero digit further on). */
+    n = aptr->ndigits < bptr->ndigits ? aptr->ndigits : bptr->ndigits;
+    for (i = 0; i < n; ++i) {
         if (aptr->mantissa[i] < bptr->mantissa[i]) {
             return (LESS);
         }
@@ -113,7 +152,9 @@ static INT abscmp(tumbler *aptr, tumbler *bptr) {
             return (GREATER);
         }
     }
-    return (EQUAL);
+    if (aptr->ndigits == bptr->ndigits)
+        return (EQUAL);
+    return (aptr->ndigits < bptr->ndigits ? LESS : GREATER);
 }
 
 /*
@@ -185,6 +226,11 @@ static bool tumblerwellformed(tumbler *ptr, bool verbose) {
                 fprintf(stderr, "negative digit");
             wrong = TRUE;
         }
+    }
+    if (ptr->ndigits != countdigits(ptr)) {
+        if (verbose)
+            fprintf(stderr, "digit count %d, digits %d", ptr->ndigits, countdigits(ptr));
+        wrong = TRUE;
     }
     return (!wrong);
 }
@@ -411,15 +457,7 @@ bool tumblercheck(tumbler *ptr) {
  * at one level, whatever that level (exp is ignored).
  */
 bool is1story(tumbler *tumblerptr) {
-    INT i;
-
-    /*  if (!tumblercheck (tumblerptr))
-     qerror ();
-     */
-    for (i = 1; i < NPLACES; i++)
-        if (tumblerptr->mantissa[i] != 0)
-            return (FALSE);
-    return (TRUE);
+    return (tumblerptr->ndigits <= 1);
 }
 
 /*
@@ -427,14 +465,7 @@ bool is1story(tumbler *tumblerptr) {
  * digit + 1); 1 for zero.  Any kind.
  */
 INT nstories(tumbler *tumblerptr) {
-    INT i;
-
-    /*  if (!tumblercheck (tumblerptr))
-     qerror ();
-     */
-    for (i = NPLACES; i > 0 && tumblerptr->mantissa[--i] == 0;)
-        ;
-    return (i + 1);
+    return (tumblerptr->ndigits ? tumblerptr->ndigits : 1); /* the count, TODO 69 */
 }
 
 /*
@@ -474,65 +505,47 @@ static short justifiedexp(tumbler *t, INT shift) {
 /*
  * tumblerjustify(t) -- normalize in place: leading zero digits move into exp;
  * zero becomes the canonical zero (exp 0, sign 0).  Any kind.  Every
- * operation that can leave mantissa[0] == 0 must call it.
+ * operation that can leave mantissa[0] == 0 must call it.  t's digit count
+ * must be that of its digits (tumblersetdigits() after writing them).
  */
 void tumblerjustify(register tumbler *tumblerptr) {
-    register INT i, j;
-    INT shift;
-    tdigit *mantissaptr;
-
-    mantissaptr = tumblerptr->mantissa;
-    if (mantissaptr[0] != 0) {
+    if (tumblerptr->mantissa[0] != 0) {
         return;
     }
-    for (shift = 0; mantissaptr[shift] == 0; ++shift) {
-        if (shift == NPLACES - 1) {
-            tumblerptr->exp = 0;
-            tumblerptr->sign = 0;
-            return;
-        }
-    }
-    for (i = 0, j = shift; j < NPLACES;)
-        mantissaptr[i++] = mantissaptr[j++];
-    while (i < NPLACES)
-        mantissaptr[i++] = 0;
-    /* Fixed: exp is a short and nothing bounded it from below (found by
-       -Wconversion): a client may send exponents down to -SHRT_MAX
-       (gettumbler()), and justifying a result with leading zeros near
-       there (@-32767:0.0.5) shifted exp below SHRT_MIN, where it wrapped
-       to a large positive exponent (an invalid tumbler).  The same in
-       partialtumblerjustify() and prefixtumbler(). */
-    tumblerptr->exp = justifiedexp(tumblerptr, shift);
-/*  if (!tumblercheck (tumblerptr))
-     qerror ();
-     */}
+    partialtumblerjustify(tumblerptr);
+}
 
 /*
  * partialtumblerjustify(t) -- tumblerjustify() for a caller that has already
  * found mantissa[0] == 0.
  */
 void partialtumblerjustify(register tumbler *tumblerptr) {
-    register INT i, j;
-    INT shift;
+    INT i, shift, n;
     tdigit *mantissaptr;
 
     mantissaptr = tumblerptr->mantissa;
-    /* test commented out because is done before this routine is called for efficiency */
-    for (shift = 0; mantissaptr[shift] == 0; ++shift) {
-        if (shift == NPLACES - 1) {
-            tumblerptr->exp = 0;
-            tumblerptr->sign = 0;
-            return;
-        }
+    n = tumblerptr->ndigits; /* the digits from n on are 0 already */
+    for (shift = 0; shift < n && mantissaptr[shift] == 0; ++shift)
+        ;
+    if (shift >= n) {
+        tumblerptr->exp = 0;
+        tumblerptr->sign = 0;
+        tumblerptr->ndigits = 0;
+        return;
     }
-    for (i = 0, j = shift; j < NPLACES;)
-        mantissaptr[i++] = mantissaptr[j++];
-    while (i < NPLACES)
+    for (i = 0; i + shift < n; ++i)
+        mantissaptr[i] = mantissaptr[i + shift];
+    while (i < n)
         mantissaptr[i++] = 0;
+    /* Fixed: exp is a short and nothing bounded it from below (found by
+       -Wconversion): a client may send exponents down to -SHRT_MAX
+       (gettumbler()), and justifying a result with leading zeros near
+       there (@-32767:0.0.5) shifted exp below SHRT_MIN, where it wrapped
+       to a large positive exponent (an invalid tumbler).  The same in
+       prefixtumbler(). */
     tumblerptr->exp = justifiedexp(tumblerptr, shift);
-/*  if (!tumblercheck (tumblerptr))
-     qerror ();
-     */}
+    tumblerptr->ndigits = (unsigned char)(n - shift); /* less than before */
+}
 
 /*
  * tumblercopy(from, to) -- *to = *from (same as movetumbler).  Any kind.
@@ -581,6 +594,10 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
                         register tumbler *aptr, register tumbler *bptr, register tumbler *cptr) {
     char asign, bsign;
 
+#if CHECK_TUMBLER
+    assertdigitcount(aptr);
+    assertdigitcount(bptr);
+#endif
     if (iszerotumbler(bptr)) {
         movetumbler(aptr, cptr);
         return;
@@ -676,6 +693,9 @@ void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler
     char asign = aptr->sign;
 #if CHECK_TUMBLER
     tumbler a = *aptr, b = *bptr, back; /* cptr may alias either */
+
+    assertdigitcount(aptr);
+    assertdigitcount(bptr);
 #endif
 
     if (iszerotumbler(bptr))
@@ -732,8 +752,6 @@ void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
     i = j = 0;
     amant = aptr->mantissa;
     bmant = bptr->mantissa;
-    answer.xvartumbler = 0;
-    answer.varandnotfixed = 0;
     answer.sign = 0;
     ansmant = answer.mantissa;
     /* Fixed: none of the branches bounded the exponent difference "temp" by
@@ -782,6 +800,9 @@ void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
     while (j <= NPLACES - 1) {
         ansmant[j++] = bmant[i++];
     }
+    /* b's last digit, or the sum at b's first digit (not 0: b is not zero),
+       is the answer's last */
+    answer.ndigits = (unsigned char)(j - i + bptr->ndigits); /* at most NPLACES: checked */
     movetumbler(&answer, cptr);
     return;
 }
@@ -819,6 +840,9 @@ void strongsub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
         return;
     }
     answer.mantissa[0] = aptr->mantissa[i] - bptr->mantissa[i];
+    /* |a| > |b|, so a's digit i is the larger, not 0, and a's digits i to
+       its last are the answer's */
+    answer.ndigits = (unsigned char)(aptr->ndigits - i);
     if (++i >= NPLACES) {
         movetumbler(&answer, cptr);
         return;
@@ -868,6 +892,7 @@ void weaksub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
     for (i = 0; i < expdiff; ++i)
         answer.mantissa[i] = aptr->mantissa[i];
     answer.mantissa[expdiff] = aptr->mantissa[expdiff] - bptr->mantissa[0];
+    tumblersetdigits(&answer); /* the last digit can be 0 (not justified) */
     movetumbler(&answer, cptr);
 }
 
@@ -929,12 +954,12 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
             return;
         cptr->exp = (short)-rightshift;
         cptr->mantissa[0] = (tdigit)bint;
+        cptr->ndigits = 1;
         return;
     }
     if (aptr != cptr)
         movetumbler(aptr, cptr);
-    for (idx = NPLACES; aptr->mantissa[--idx] == 0 && idx > 0;)
-        ;
+    idx = aptr->ndigits - 1; /* the last digit (aptr is not zero) */
     /* Fixed: only the upper bound was checked, so a negative rightshift
        larger than idx made idx + rightshift negative and the += below wrote
        before the start of cptr->mantissa.  A negative rightshift is legitimate
@@ -972,6 +997,7 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
         /* failure: any request */
         xu_fail(XU_EOVERFLOW, "tumbler overflow: a digit beyond its range");
     cptr->mantissa[idx + rightshift] += (tdigit)bint; /* modulo: a negative bint subtracts */
+    tumblersetdigits(cptr); /* a digit added past the last, or the last now 0 */
     tumblerjustify(cptr);
 }
 
@@ -993,6 +1019,7 @@ void tumblertruncate(tumbler *aptr, INT bint, tumbler *cptr) {
     else
         for (; bint < NPLACES; ++bint)
             answer.mantissa[bint] = 0;
+    tumblersetdigits(&answer);
     tumblerjustify(&answer);
     movetumbler(&answer, cptr);
 }
@@ -1014,6 +1041,7 @@ void prefixtumbler(tumbler *aptr, INT bint, tumbler *cptr) {
        confused their endsets.  tumbleradd() now fails with XU_EOVERFLOW. */
     tumblerclear(&temp1);
     temp1.mantissa[0] = (tdigit)bint; /* >= 0 (see above) */
+    tumblersetdigits(&temp1);
     movetumbler(aptr, &temp2);
     if (!iszerotumbler(&temp2)) /* yuckh! */
         temp2.exp = justifiedexp(&temp2, 1);
@@ -1046,6 +1074,7 @@ bool tumblerappend(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
     /* b's -exp leading zeros are already 0 in answer */
     for (i = 0; i < blen + bptr->exp; ++i)
         answer.mantissa[alen - bptr->exp + i] = bptr->mantissa[i];
+    tumblersetdigits(&answer);
     movetumbler(&answer, cptr);
     return (TRUE);
 }
@@ -1062,6 +1091,7 @@ void beheadtumbler(tumbler *aptr, tumbler *bptr) {
     ++temp.exp;
     if (aptr->exp == 0)
         temp.mantissa[0] = 0;
+    tumblersetdigits(&temp);
     tumblerjustify(&temp);
     movetumbler(&temp, bptr);
 }
@@ -1094,4 +1124,5 @@ void docidandvstream2tumbler(tumbler *docid, tumbler *vstream, tumbler *tumblept
     for (j = 0; i + 1 < NPLACES && j < NPLACES;) {
         tumbleptr->mantissa[++i] = vstream->mantissa[j++];
     }
+    tumblersetdigits(tumbleptr);
 }

@@ -55,15 +55,19 @@ typedef unsigned char *humber;
 #define TUMBLERMINUS 129
 typedef UINT tdigit;
 /* tumbler */
+/* ndigits (TODO 69) is the number of digits up to the last non-zero one, 0
+   for zero (so zeroed memory is the zero tumbler): the functions of
+   tumble.c keep it, and code that writes mantissa[] itself calls
+   tumblersetdigits() afterwards.  Digits from ndigits on are 0.  nstories()
+   reads it, and compares and arithmetic stop there; tumblerwellformed()
+   checks it, and CHECK_TUMBLER asserts it on the operands of tumblercmp(),
+   tumbleradd() and tumblersub() (docs/tumblers.md sections 1 and 7). */
 typedef struct structtumbler {
-    humber xvartumbler;
-    char varandnotfixed;
-    char sign BIT; /* 1 if negative, otherwise 0 */
+    unsigned char ndigits; /* 0 .. NPLACES */
+    char sign BIT;         /* 1 if negative, otherwise 0 */
     short exp;
     tdigit mantissa[NPLACES];
 } tumbler;
-
-#define ZEROTUMBLER {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0} /* 0.0.0.0.0.0 */
 
 extern tumbler ZEROTUMBLERvar; /* EXTERNAL BEWARE */
 

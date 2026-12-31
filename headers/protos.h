@@ -731,6 +731,8 @@ bool subinverts(tumbler *aptr, tumbler *bptr);
 bool tumbleraddfits(tumbler *aptr, tumbler *dptr);
 _Noreturn void tumblerassertfailed(const char *what, tumbler *t, const char *file, int line);
 INT nstories(tumbler *tumblerptr);
+void tumblersetdigits(tumbler *t);
+void assertdigitcount(tumbler *t);
 INT tumblerlength(tumbler *tumblerptr);
 INT lastdigitintumbler(tumbler *tumblerptr);
 void tumblerjustify(tumbler *tumblerptr);
@@ -770,7 +772,6 @@ INT functionintof(humber h);
 UINT intlengthoflength(UINT i);
 UINT lengthoflength(humber ptr);
 humber exponentof(humber ptr);
-UINT lengthofexp(tumbler *ptr);
 UINT functionlengthof(humber ptr);
 humber mantissaof(humber ptr);
 

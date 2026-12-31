@@ -275,6 +275,7 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
         }
         tumblerptr->mantissa[i] = (tdigit)value; /* >= 0: digits only */
     }
+    tumblersetdigits(tumblerptr);
     /*fprintf (logfile, " "); puttumbler (logfile, tumblerptr); */
     if (!((c = pullc(taskptr)) == WORDELIM || c == '\n'))
         return (FALSE);
@@ -318,6 +319,7 @@ bool getisa(typetask *taskptr, typeisa *isaptr) {
     }
     if (!((c = pullc(taskptr)) == WORDELIM || c == '\n'))
         return (FALSE);
+    tumblersetdigits(&tail);
     tumblerjustify(&tail); /* leading zero digits are kept, as the exponent */
     return (resolverelative(taskptr, &tail, isaptr) && iaddressarg(isaptr));
 }

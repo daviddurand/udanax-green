@@ -85,6 +85,7 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
         ;
     if (i == NPLACES)
         tumblerptr->exp = 0;
+    tumblersetdigits(tumblerptr);
 
     if (!needchar(taskptr, '\n'))
         return (FALSE);
@@ -143,6 +144,7 @@ bool getisa(typetask *taskptr, typeisa *isaptr) {
     }
     if (!needchar(taskptr, '\n'))
         return (FALSE);
+    tumblersetdigits(&tail);
     tumblerjustify(&tail); /* leading zero digits are kept, as the exponent */
     return (resolverelative(taskptr, &tail, isaptr) && iaddressarg(isaptr));
 }
