@@ -18,10 +18,11 @@ built from, are in `docs/history/tumblers.md`.
 
 ## 1. Representation
 
-A tumbler (`struct structtumbler`, `headers/common.h`) is a sign, an
-exponent and up to `NPLACES` digits (16 by default, 11 originally;
-`headers/config.h`):
+A tumbler (`struct structtumbler`, `headers/common.h`) is a digit count,
+a sign, an exponent and up to `NPLACES` digits (16 by default, 11
+originally; `headers/config.h`):
 
+    ndigits   the digits up to the last non-zero one (0 for zero)
     sign      0 or 1 (negative)
     exp       <= 0: the number of leading zero digits, negated (a short)
     mantissa  digits (tdigit); mantissa[0] is the first significant digit
@@ -40,8 +41,14 @@ Throughout, a *level* (or *story*) is a digit position counted from the
 first digit: digit 0 is level 0.  `tumblerlength(t)` is the index of the
 last significant digit plus one (`nstories(t) - exp`).
 
-`xvartumbler` and `varandnotfixed` are unused in-memory fields (the
-latter is only ever set to 0).
+The digit count lets `nstories()` answer without scanning, and the
+compares, additions and justifications stop at the last digit; the digits
+from `ndigits` on are 0.  The functions of `src/tumble.c` and
+`src/tumbleari.c` keep it; code that writes `mantissa[]` itself (the front
+ends' readers, constants built in place) calls `tumblersetdigits()`
+afterwards.  It is checked by `tumblerwellformed()` and asserted on the
+operands of the compare and the arithmetic (section 7).  A tumbler takes
+136 bytes with 64-bit digits and 68 with 32-bit ones.
 
 ## 2. Spaces and kinds
 
@@ -252,7 +259,7 @@ e.g. applying rearrangement offsets.
 |---|---|---|
 | `tumblerclear`, `iszerotumbler`, `movetumbler`, `tumblercopy` | any | zero is the origin and the null displacement |
 | `tumblercmp`, `tumblereq` | X, X -> order | same kind; lexicographic |
-| `tumblermax`, `tumblermin` (and `macro...`) | X, X -> X | same kind; `lockmax`/`lockmin` over all dimensions of a wisp |
+| `tumblermax`, `tumblermin` | X, X -> X | same kind; `lockmax`/`lockmin` over all dimensions of a wisp; the result may alias either argument, and is written only if it changes |
 | `intervalcmp(left, right, x)` | P, P, P -> position | is `x` before/at/inside/at end/after `[left, right)` |
 | `tumbleradd` / `functiontumbleradd` | P,D -> P; D,D -> D | section 4; result may alias either argument |
 | `tumblersub` | P,P -> D; P,D -> P; D,D -> D | section 4 |
@@ -262,13 +269,14 @@ e.g. applying rearrangement offsets.
 | `is1story` | D -> bool | is the displacement a single digit |
 | `nstories`, `tumblerlength`, `lastdigitintumbler` | any -> count | digit-position queries; `lastdigitintumbler` of a one-story D is its count |
 | `tumblerjustify`, `partialtumblerjustify` | any | normalization after construction |
+| `tumblersetdigits` | any | set the digit count from the digits, after writing `mantissa[]` directly (section 1) |
 | `tumbleraccounteq(doc, account)` | IA, IA -> bool | same node and account fields |
 | `tumblertruncate(t, n)` | IA -> IA | keep the first `n` digits (address allocation) |
 | `prefixtumbler(t, n)` | IA -> SK; D -> D (`n` = 0) | prepend digit `n`; implemented by addition, but it is construction |
 | `tumblerappend(a, b, c)` | IA, digits -> IA | `a.b`: `b`'s digits, its leading zeros included, after `a`'s (`1.1.0.1 . 0.2 = 1.1.0.1.0.2`); a relative address after the session's base (`resolverelative()`, `task.c`); FALSE if more than `NPLACES` digits |
 | `beheadtumbler(t)` | SK -> IA; VP -> count-at-level-0 | drop the first digit |
 | `docidandvstream2tumbler(doc, vp)` | IA, VP -> DK | `doc.0.vp` |
-| `tumblercheck`, `tumblercheckptr` | any | structural check (normalization, digit signs); aborts |
+| `tumblercheck`, `tumblercheckptr` | any | structural check (normalization, digit signs, the digit count); aborts |
 | `tumblerisvalid` | any -> bool | the same structural check, without aborting |
 | `isvalidiaddress`, `isvalidvposition`, `isvalididisplacement`, `isvalidvdisplacement`, `isvalidspankey` | any -> bool | kind validators (section 7.1) |
 | `iaddressfields(t)` | IA -> count | the number of fields: 1 node, 2 account, 3 document, 4 atom; 0 for zero |
@@ -324,7 +332,7 @@ client request reaches them, so one that fails is an internal error.
 In `src/tumble.c`; each accepts zero (the origin and the null
 displacement), rejects a tumbler that is not well formed
 (`tumblerwellformed()`: normalized, no negative zero, no digit negative as
-an `INT`), and never aborts.  Zero digits are counted among the
+an `INT`, the digit count that of the digits), and never aborts.  Zero digits are counted among the
 significant digits only; leading zeros are the exponent.
 
 | Predicate | Checks |
@@ -377,6 +385,7 @@ expected and `t`, and aborts with `gerror()`.  Under `CHECK_TUMBLER`:
 
 | Where | Asserts |
 |---|---|
+| `tumblercmp()`, `tumbleradd()`, `tumblersub()` | the operands' digit counts are those of their digits (`assertdigitcount()`) |
 | `tumblersub()` | `b + (a - b) == a` where section 4 guarantees it (`subinverts()`) |
 | `tumblerintdiff()` | `a - b` is one-story |
 | `findisatoinsertgr()` (`granf2.c`) | a new address is a valid IA, under and not equal to the hint's address; a new node or account at a missing address is a valid IA |

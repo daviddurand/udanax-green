@@ -176,13 +176,22 @@ the most a pointer assigned before the next checkpoint can take
 it; typical sons take 15 to 40 bytes, so a 2 KB block holds about 50 to 130
 of them, and a granfilade leaf holds as many text and orgl crums as fit.
 
-The size is computed when it is needed rather than kept in the crum: a
-son's size changes wherever its tumblers do -- a width that gains a digit,
-a displacement moved by an edit, a text crum's extent widened -- which
-happens in many places, and a crum can grow too big without gaining a son.
-The balancing code (below) splits where sons are added; before a
-checkpoint writes the trees, `fitsubtree()` (`src/split.c`) splits every
-modified crum that has grown too big, so every node fits by construction.
+A son's size changes wherever its tumblers do -- a width that gains a
+digit, a displacement moved by an edit, a text crum's extent widened --
+which happens in many places, and a crum can grow too big without gaining
+a son.  A POOM or spanfilade crum keeps its sons' size once computed
+(`keptsonsbytes`) and forgets it whenever it is marked modified
+(`ivemodified()`: every change to a son is a change to its father's node,
+so it marks the father) or gains or loses a son (`adopt()`,
+`disownnomodify()`); a size computed with another `sonptrbytes()` is
+recomputed.  The balancing asks for it many times per edit (each pair of
+brothers `recombinepm()` looks at, `toomanysons()` after each insert and
+cut).  The granfilade computes it every time (an orgl crum's size depends
+on its POOM's state).  Under `CHECK_ENF` every kept size used is compared
+with a recomputation.  The balancing code (below) splits where sons are
+added; before a checkpoint writes the trees, `fitsubtree()`
+(`src/split.c`) recomputes each modified crum's size and splits it if it
+has grown too big, so every node fits by construction, whatever was kept.
 Under `CHECK_DISK`, `checksonsbytes()` compares `packedsonsize()` with what
 was actually packed.  A single son too big for a node -- possible only
 with very long tumblers -- cannot be split: it is refused as a limit (`xu_fail(XU_ELIMIT)`),
@@ -243,7 +252,9 @@ at once:
   diagonally (`getorderedsons()`, a shell sort on `cdsp[0] + cdsp[1]`),
   and every pair whose sons fit together (`ishouldbother()`) is merged
   (`eatbrossubtreend()`), re-expressing the moved grandsons' displacements
-  relative to their new father (`fixdspsofbroschildren()`).  The sons'
+  relative to their new father (`fixdspsofbroschildren()`); the grandsons'
+  own wisps, relative to their sons, do not change, and the merged crum is
+  fitted to them once.  The sons'
   sizes are computed for the pairs looked at and updated as they merge.
 * POOM (`recombinepm()`, height 2 or more): the sons are sorted
   by V displacement, and each is merged (as above) only with its

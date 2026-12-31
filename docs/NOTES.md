@@ -14,26 +14,30 @@ permanent: a removed note or question leaves a gap.
    memory (`ishouldbother()` refuses a size of -1).  Under a small crum
    budget the brothers of a cut's fragments are often reaped, so the
    fragments stay: at the end of the long benchmark (`tools/bench.py run
-   --sizes long`; 2026-12-31, commit a99956a) the POOM's leaves in memory
-   have 5.7 sons on average with a 3 MB budget against 22.8 with 64 MB at
-   1 KB blocks, and 11.2 against 48.3 at 2 KB (the same heights, 4 and 3
-   levels; `docs/storage.md` section 2.11).  Reading the sons in to merge
-   would cost block reads now and save nodes, reads and writes later; a
-   policy decision.  (The `fanout-fragmented-poom` scenario in
+   --sizes long`; 2026-12-31, after TODO 69) the POOM's leaves in memory
+   have 4.5 sons on average with a 3 MB budget against 22.8 with 64 MB at
+   1 KB blocks, and 6.7 against 48.3 at 2 KB (4 and 3 levels at 2 KB;
+   `docs/storage.md` section 2.11).  Until TODO 69 a merge refitted every
+   son of the merged crum, which read their sons in as a side effect, so
+   more fragments were merged later: at 2 KB, 3 MB, the session read
+   86,239 blocks, reaped 176,317 nodes and left a 3.5 MB `enf.enf` (11.2
+   sons a leaf); now 3,134 blocks, 7,407 nodes and 6.9 MB.  Reading the
+   sons in to merge would cost block reads now and save nodes, reads and
+   writes later; a policy decision.  (The `fanout-fragmented-poom` scenario in
    `tests/unit/data/engine.txt` sets a large budget because of this.)
 
 2. **Where the CPU of an insert goes.**  Checkpoints are rare (the request
-   log, TODO 4): in the long session at 4 KB blocks (64 MB, no syncs; 1.4
-   s of CPU, 2026-12-31 at a99956a, profiled with macOS's `sample`) the
-   three checkpoints are under 1% of the CPU.  About 40% is the inserts'
-   cuts (`makecutsnd()`, about a third of it `setwispupwards()` after each
-   cut) and about 25% `recombinepm()`, half of that `sonsbytes()` of the
-   sons it compares, each proportional to the fan-out; TODO 67.  Computing
-   a node's size once (kept with the node, or checked while packing
-   instead of `sonsbytes()` before) would remove most of the `sonsbytes()`
-   passes.  `eatbrossubtreend()` calls `setwisp()` on every son of the
-   merged crum (a no-op: moving a son does not change its own sons'
-   layout), but it does not show in the profile.
+   log, TODO 4) and under 1% of the CPU.  In the long session with 30,000
+   inserts (64 MB, no syncs; profiled with macOS's `sample` on 2026-12-31,
+   after TODO 69), at 2 / 4 KB blocks: the inserts' cuts (`makecutsnd()`)
+   48 / 51% of the CPU -- `setwispupwards()` after each cut 25 / 28%,
+   `whereoncrum()` on every son 16 / 17% (a POOM's sons are not in V order,
+   so every one is tested against the knives), `cutcrumnd()` 12 / 11% --
+   and `recombinepm()` 15 / 17%; `sonsbytes()` is 8 / 10% (kept per crum).
+   Each is proportional to the fan-out.  Fewer walks are TODO 67 (edits by
+   descent, or one `setwispupwards()` per crum after all its cuts); a
+   2D crum's sons kept in V order would let a cut or a search stop at the
+   first son past it.
 
 3. **Over-full crums during a cut are relieved one son at a time.**
    `makecutsbackuptohere()` (`src/ndcuts.c`) still calls

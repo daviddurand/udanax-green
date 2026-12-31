@@ -4,7 +4,8 @@ A design study (2026-12-31, TODO 71): how much of the engine's CPU goes
 to handling tumblers in their fixed in-memory form, what a variable-length
 form (TODO 9) would save and cost, what would limit tumbler length once
 `NPLACES` is gone, and in which order TODO 9, 67, 69 and 70 should go.  It
-measures; nothing here is built.  The tumbler model is in
+measures; of what it recommends, TODO 69 is built (section 9, with the
+figures after it); sections 3 to 6 are the figures before it.  The tumbler model is in
 `docs/tumblers.md`, the enfilades in `docs/algorithms.md`, the disk
 format in `docs/storage.md`.  Figures are from macOS on Apple silicon (M2
 Ultra), branch `todo-71-tumbler-cpu` on master fde3f62, the ordinary
@@ -246,11 +247,7 @@ variable-length.
 
 ## 8. Recommendation: the order of TODO 69, 9, 70, 67 and 7
 
-1. **TODO 69 first**, now: the cached `sonsbytes()`, the cheaper
-   `absadd()` and the stored digit count are local changes, keep the
-   representation, and take most of the measured saving (section 6) at
-   every block size; and the 4 KB anomaly of the long session (section 3)
-   belongs there.  Re-measure the block sizes after it.
+1. **TODO 69 first**: built (section 9).
 2. **TODO 9 with TODO 7**, designed together, next: an inline form of
    8 to 12 digits with a count (32-bit digits with an escape for larger
    ones, or 64-bit digits and 8 places -- to be decided with the
@@ -265,3 +262,53 @@ variable-length.
 4. **TODO 67** (edits by descent: fewer walks rather than cheaper ones)
    is complementary to all of these and stays where it is; after 69 the
    walks it removes are cheaper, so measure before deciding it.
+
+## 9. After TODO 69
+
+TODO 69 (2026-12-31; commits and the figures of each step in
+`docs/history/storage.md` section 18) kept the representation and made
+the per-son walks fewer and cheaper: a merge no longer refits every son
+of the merged crum (the 4 KB anomaly of section 3: `setwisp()` on each
+son, 16, 45 and 64% of the long session at 1, 2 and 4 KB); a digit count
+in the tumbler (the unused `varandnotfixed` byte; the unused
+`xvartumbler` pointer is gone, so a tumbler is 136 bytes); `absadd()`
+writing in place; a 2D crum keeping its `sonsbytes()`; `tumblermin()`
+and `tumblermax()` storing only a changed answer.  CPU seconds (64 MB,
+best of two runs), before and after, at 1 / 2 / 4 / 8 KB:
+
+| session | before | after |
+|---|---|---|
+| long, 8,000 inserts | 0.76 / 1.28 / 1.33 / 2.08 | 0.55 / 0.71 / 1.09 / 1.43 |
+| long, 30,000 inserts | 3.63 / 6.92 / 17.84 / 11.03 | 2.25 / 2.95 / 4.67 / 7.59 |
+| medium edit | 0.60 / 0.79 / 1.11 / 1.67 | 0.50 / 0.64 / 0.90 / 1.26 |
+| medium load | 1.48 / 1.87 / 1.98 / 2.64 | 1.35 / 1.65 / 1.73 / 2.15 |
+
+Without the 4 KB anomaly (the merge's refit), the tumbler remedies took
+10 to 25% off the edits (medium edit 0.57 / 0.77 / 1.12 / 1.60 to 0.50 /
+0.64 / 0.90 / 1.26), less than the half to two thirds of a
+variable-length form's saving that section 6 estimated: the copies of
+whole tumblers that remain are few (`absadd()` no longer copies, and a
+struct copy is cheap next to the walks), while the compares and the
+additions of the walks themselves remain.  The profile after it (the
+categories of section 3; 30,000 inserts in the long session):
+
+| session | block | compare | arithmetic | packed size | copy | clear | tumbler, all | `setwispnd` incl. | `makecutsnd` incl. | `sonsbytes` incl. |
+|---|---|---|---|---|---|---|---|---|---|---|
+| long | 1 KB | 18.2% | 26.4% | 6.6% | 1.9% | 5.0% | 58.5% | 29.2% | 41.3% | 7.4% |
+| long | 2 KB | 19.9% | 28.5% | 7.2% | 2.0% | 6.0% | 64.3% | 32.4% | 47.9% | 7.9% |
+| long | 4 KB | 21.8% | 31.5% | 9.1% | 1.8% | 7.6% | 71.9% | 35.5% | 51.2% | 9.7% |
+| long | 8 KB | 25.6% | 30.9% | 9.2% | 1.4% | 7.4% | 74.6% | 39.7% | 53.5% | 10.3% |
+| medium edit | 2 KB | 19.7% | 29.6% | 9.9% | 1.6% | 7.8% | 69.1% | 19.1% | 30.0% | 11.4% |
+| medium edit | 4 KB | 22.4% | 33.8% | 5.8% | 1.1% | 9.0% | 72.1% | 23.4% | 30.6% | 7.3% |
+
+So tumbler handling is still 60 to 77% of an edit's CPU, now mostly
+compares and additions (the walks: `whereoncrum()` on every son in the
+cuts, `setwispnd()` in the `setwispupwards()` after each cut), and
+"clear", which is `absadd()` zeroing the digits past its answer in a
+result it cannot read (a local, all `NPLACES` places).  What is left for
+TODO 9 (*estimate*): the inline form's compares and additions in 0.4 to
+0.6 of the time (section 6) and no clearing, so a further 25 to 35% off
+an edit; and the crum memory.  4 KB still costs 40 to 60% more CPU than
+2 KB in the edits: the walks grow with the fan-out, and fewer of them --
+TODO 67, or a 2D crum's sons kept in V order so that a cut stops at the
+first son past it -- is what would make wide nodes cheap.
