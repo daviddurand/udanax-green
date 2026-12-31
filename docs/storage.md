@@ -848,7 +848,7 @@ budget (D); 10,000 versions of one document, compared with it, and a chain
 of versions of versions to the tumbler's limit (E); 100,000 inserts of 40
 bytes into one document, each retrieved (F); the small build's limit, a
 document of 2^31 - 2 bytes (G); and retrievals of more than 2 GiB from one
-extent (H).  Every reply is checked, and the content byte for byte at
+extent through the daemon and `backend` (H).  Every reply is checked, and the content byte for byte at
 markers placed either side of every boundary.  `TIER=small` (4 GiB files,
 20,000 documents) runs in a minute; `make large-linux` runs it with gcc in
 the Linux container, where the file system cannot clone and imports are
@@ -888,13 +888,12 @@ APFS; the medium tier):
 * **The long session** slows down as its one POOM grows, from 82 to
   163 us per request over 100,000 inserts (200,000 pieces): roughly
   logarithmic, nothing quadratic.
-* **Known bugs at this scale** (H; `docs/KNOWN_BUGS.md`, Portability):
-  on macOS a retrieval of more than 2 GiB fails -- a reply over INT_MAX
-  bytes cannot be written to a socket in one `write()`, and an extent's
-  bytes are read in one `pread()` of more than INT_MAX -- while Linux
-  transfers in parts and passes.  Large replies are held whole in memory
-  in any case (streamed replies are not built:
-  `docs/design/large-data.md` section 4).
+* **Retrievals of more than 2 GiB** (H; commit 959f5fb): 2^31 - 1 and
+  2^31 + 16 bytes through the daemon and through `backend`, in about 40 s
+  each with the check of the whole reply.  Reads and writes go to the
+  kernel in pieces of at most `IOMAX` (1 GiB, `headers/common.h`): macOS
+  refuses a count above INT_MAX.  A reply is held whole in memory
+  (streamed replies are not built: `docs/design/large-data.md` section 4).
 
 ### 2.12 Content in segment files
 
