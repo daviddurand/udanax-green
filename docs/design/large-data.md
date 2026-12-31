@@ -10,9 +10,10 @@ and local imports (TODO 45).  `docs/storage.md` (2.12 for the segments
 and imports), `docs/protocol.md` and `docs/tumblers.md` describe them;
 their designs, the decisions they used and their measurements moved to
 `docs/history/storage.md` sections 10 to 12.  The decisions taken so far
-are in section 2; the remaining work is in `docs/TODO.md` (items 44, 47
-to 49 and 61, and notes added to items 4, 9, 15, 29, 37 and 50),
-scheduled in `docs/PLAN.md`.
+are in section 2; the remaining work is in `docs/TODO.md` (items 44, 47,
+48 and 61, and notes added to items 4, 9, 15, 29, 37 and 50),
+scheduled in `docs/PLAN.md`; the large-scale tests (TODO 49) are built:
+`make large`, `docs/storage.md` 2.11.
 
 How storage works today is in `docs/storage.md`, tumblers in
 `docs/tumblers.md`, the enfilades in `docs/algorithms.md`.  File and line
@@ -148,9 +149,10 @@ once.
    and the backend cannot check that for binary content.  An optional
    per-document "this is UTF-8" flag, or any other content type, is set
    aside for now (decision 8).
-8. **Testing at scale**: sparse segment files, synthetic imports of
-   several gigabytes (`tools/bench.py`), widths above 2^32 in the unit
-   tests.
+8. **Testing at scale** -- built (TODO 49): `make large`
+   (`tools/large.py`; `docs/storage.md` 2.11) imports and uploads sparse
+   files of several gigabytes, makes many documents and versions; widths
+   above 2^32 are in the unit tests.
 9. **The request log** (built: `docs/storage.md` 2.13): an import, and
    a request longer than `log.record_max`, is checkpointed rather than
    logged, so that its content is not written twice; so is an upload.
@@ -168,4 +170,5 @@ content outside the trees (TODO 43, built), with the segment table, the
 orphan sweep and crash injection; 8-bit content (TODO 46, built) fell out;
 local imports (TODO 45, built); streamed uploads (TODO 61, built); segment rewrites -- sealing, compression, merging,
 moving, verification (TODO 44); backup (TODO 48) and deletion policy
-(TODO 47) when wanted; large-scale tests (TODO 49) alongside each step.
+(TODO 47) when wanted; the large-scale tests (TODO 49, built) re-run
+alongside each step.

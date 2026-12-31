@@ -833,6 +833,69 @@ The small build (`WORD_BITS=32`), where it differs: peak crums with 64 MB
   memory: slabs of many sizes, freed and read back as the reaper churns,
   fragment the heap (`docs/NOTES.md`).
 
+**Large-scale tests.**  `make large` (`tools/large.py`, not part of `make
+check`) runs scenarios of several gigabytes and many documents on the
+timing build, without the syncs: imports by clone of a sparse file of 16
+GiB (four segment ranges) into a new document and into the middle of
+another, with retrievals, a version, a link, a transclusion and
+FINDDOCSCONTAINING across the segment boundaries, then a kill and the log
+replayed (A); an import by copy of 4 GiB (B); uploads of 4 GiB through the
+daemon, and one byte over `upload.max` refused (C); 100,000 documents of
+512 bytes, a version of every tenth and a link per ten, all in the request
+log, killed and replayed -- at a quarter of the size, at the whole with a
+crum budget of 4 GB (nothing checkpointed for memory) and with the default
+budget (D); 10,000 versions of one document, compared with it, and a chain
+of versions of versions to the tumbler's limit (E); 100,000 inserts of 40
+bytes into one document, each retrieved (F); the small build's limit, a
+document of 2^31 - 2 bytes (G); and retrievals of more than 2 GiB from one
+extent (H).  Every reply is checked, and the content byte for byte at
+markers placed either side of every boundary.  `TIER=small` (4 GiB files,
+20,000 documents) runs in a minute; `make large-linux` runs it with gcc in
+the Linux container, where the file system cannot clone and imports are
+copied.  Pass/fail bounds, about three times the figures below, catch
+scaling regressions; the tool's docstring lists them.
+
+The current figures (2026-12-31, commit 9fcfa41; macOS on Apple silicon,
+APFS; the medium tier):
+
+| scenario | requests | time | peak crums MB | `enf.enf` MB | segments | other |
+|---|---|---|---|---|---|---|
+| A import by clone, 16 GiB | 156 | 0.5 ms per import | 0.04 | 0.02 | 34.4 GB, 0.4 MB on disk | reopen with replay 0.7 ms |
+| B import by copy, 4 GiB | 28 | 0.86 s (0.21 s/GiB) | 0.01 | 0.02 | 4.3 GB | |
+| C uploads, 4 GiB | 28 | 1.2 s each (0.29 s/GiB) | 0.02 | 0.02 | 8.6 GB | over `upload.max`: refused in 0.5 s |
+| D 25,000 documents | 117,502 | 33 us per request | 125 | 5.8 | 12.8 MB | replay 46 us per record (57,489) |
+| D 100,000 documents | 470,002 | 37 us per request | 500 | 24.1 | 51.3 MB | replay 54 us per record (229,987): 12.5 s |
+| D 100,000, budget 128 MB | 470,002 | 43 us per request | 150 | 30.4 | 51.3 MB | 9 checkpoints forced by memory |
+| E 10,000 versions | 70,023 | 24 us per request | 62 | 3.8 | 61 KB | chain refused at depth 6 (code 2) |
+| F 100,000 inserts | 200,003 | 82 us per request first, 163 last | 131 | 16.2 | 4 MB | peak RSS 444 MB |
+
+* **Size costs nothing per byte**: a clone, an IMPORT into the middle of
+  a document, retrievals across segment boundaries, versions, links and
+  transclusions of content beyond 2^32 all take what they take for a few
+  bytes; the trees hold one entry per segment the content is in.  A copy
+  or an upload is bound by the disk: 0.2 to 0.3 s per GiB here, 0.6 and
+  1.2 s in the Linux container.
+* **Crum memory per document** is about 5 KB for a document of 512 bytes
+  with its share of versions and links (orgl, POOM, granfilade and
+  spanfilade entries), so 100,000 documents need 500 MB of crums; with
+  the default budget of 128 MB the modified crums fill it and memory
+  forces a checkpoint whenever they do (9 in 470,000 requests), and
+  little is left in the log.
+* **Replay** costs about 1.5 times the request did (46 to 54 us per
+  record, against 33 to 37 per request including the read-only ones),
+  and grows by a sixth from 25,000 to 100,000 documents: 12.5 s for
+  230,000 records.
+* **The long session** slows down as its one POOM grows, from 82 to
+  163 us per request over 100,000 inserts (200,000 pieces): roughly
+  logarithmic, nothing quadratic.
+* **Known bugs at this scale** (H; `docs/KNOWN_BUGS.md`, Portability):
+  on macOS a retrieval of more than 2 GiB fails -- a reply over INT_MAX
+  bytes cannot be written to a socket in one `write()`, and an extent's
+  bytes are read in one `pread()` of more than INT_MAX -- while Linux
+  transfers in parts and passes.  Large replies are held whole in memory
+  in any case (streamed replies are not built:
+  `docs/design/large-data.md` section 4).
+
 ### 2.12 Content in segment files
 
 All content -- the bytes of inserted or imported text, which may be any bytes (UTF-8
@@ -905,8 +968,8 @@ request's memory.
 passing through a request, and **uploads** (UPLOAD, UPLOADDOCUMENT) a
 request's body, which has arrived in a staging file,
 `enf.seg/upload.<connection>`; so neither is bounded by `MAXREQUESTSIZE`:
-only by the document's I-addresses (`XU_INT_MAX` bytes, 2^31 - 1 in the
-small build).  In the request's read phase the file's bytes go into the
+only by the document's I-addresses and V-positions (`XU_INT_MAX` - 1 bytes in a new
+document, whose content starts at 1.1: 2^31 - 2 in the small build).  In the request's read phase the file's bytes go into the
 segment files where no checkpoint names them (`segimport()`,
 `src/segment.c`; `src/import.c`): a file smaller than `import.append_max`
 (500 MiB) is appended to the active segment, past its length, if it fits
