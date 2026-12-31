@@ -224,8 +224,10 @@ time, as the original did, made degenerate trees (`docs/history/algorithms.md`).
 ### 3.3 Recombining and levelpull
 
 After deletions and rearrangements, after every insertion into a POOM
-and after an insertion into the spanfilade that split something,
-`recombine()` (`src/recombine.c`) merges thin siblings, by
+and after an insertion into the spanfilade that split something (once
+for all the pieces a request inserts: `insertnd()` says whether one is
+due, and `insertpm()` and `insertspanf()` recombine after their last
+piece), `recombine()` (`src/recombine.c`) merges thin siblings, by
 bytes and within a fill target: two crums are merged only if their sons
 together take at most `MERGEFILLPERCENT` (75%) of the payload
 (`MERGEPAYLOAD`, `mergefits()`), so that a merged crum has room to grow
@@ -262,6 +264,11 @@ when it was last looked at, and a size costs the crum's sons.  A POOM is
 recombined after every insert, deletion and rearrangement, so the
 fragments that cuts leave (section 3.4) are merged at once; the
 spanfilade after deletions and after an insertion that split something.
+A request that inserts many pieces (a COPY of many spans, a
+CREATENEWVERSION of a fragmented document) recombines once after the
+last: every crum it has modified counts as modified until the request
+ends, so a recombine per piece would look at all the earlier ones again
+(quadratic in the pieces; TODO 58).
 Under a small crum budget, fragments whose brothers' sons have been
 reaped stay unmerged (the long benchmark's POOM at 3 MB: 4 levels, 13 to
 16 sons per node, against 3 levels and 21 to 24 at 64 MB).
@@ -403,9 +410,11 @@ restricted to the given span in one dimension (`retrieverestricted()` ->
 `findcbcinarea2d()`, which descends into every crum whose box overlaps),
 and for each bottom crum found, `context2span()` clips it to the
 restriction and shifts the other dimension by the same count.  The
-results are sorted by the restriction's dimension
-(`incontextlistnd()`; REVIEW note in `context.c`: two crums starting at
-the same place end up at the end of the list, out of order).
+search puts the bottom crums' contexts on a list as it finds them, and
+`retrieveinarea()` sorts it by the restriction's dimension
+(`sortcontextlistnd()`, a stable merge sort: crums starting at the same
+place come in the reverse of the order found), so a retrieval takes
+O(c log c) for c crums beyond the descent.
 
 Example, with the POOM of section 2.2: the V-span `1.5` width `0.4`
 ("o bi") meets A and C.  A gives `D.0.1.5` width `0.0.0.0.0.0.0.0.2`
@@ -632,26 +641,52 @@ list of span pairs (document 1 position, document 2 position, width),
 `showrelationof2specsets()` in `src/correspond.c`:
 
 1. cut each specset into *pieces* (`versionpieces()`): the V-spans asked
-   about are merged per document, and each POOM bottom crum within them
-   gives a piece -- a V-span and the I-span it shows, clipped to the V-span
-   asked about.  I-span items are ignored (there is no V-position to
-   report for them); a document that cannot be read fails the request;
-2. for every piece of the first and every piece of the second, the common
-   part of their I-spans (`spanintersection()`) gives a pair, at the
-   matching offsets into the two V-spans (`pairofpieces()`).  Content that
-   appears twice in a version is paired at both places;
+   about are merged per document (all the V-specs' spans sorted by
+   document and V-position, then merged where they overlap or touch, in
+   one pass), and each POOM bottom crum within them gives a piece -- a
+   V-span and the I-span it shows, clipped to the V-span asked about.
+   I-span items are ignored (there is no V-position to report for them);
+   a document that cannot be read fails the request (the documents are
+   required in the order of their first V-spec);
+2. sort the pieces of both specsets together by I-start and sweep them
+   (`sweeppieces()`): each specset keeps a list of the pieces met so far
+   that may still overlap a later one; a piece is paired with each piece
+   on the other specset's list whose I-span reaches past its start (it
+   starts at or before it, so they overlap), and the others are dropped
+   from that list, as no later piece starts before their end.  Each pair
+   of overlapping pieces gives a pair: the common part of their I-spans
+   (`spanintersection()`) at the matching offsets into the two V-spans
+   (`pairofpieces()`).  Content that appears twice in a version is paired
+   at both places;
 3. sort the pairs by the second position (document, then V-position), then
-   the first, and merge each pair into an earlier one that it continues
-   in both documents, so that content sequential in both is one pair.
+   the first, and merge each pair into the one it continues in both
+   documents (whose end is its start), so that content sequential in both
+   is one pair.  The continuation of a pair is found in a table of the
+   pairs sorted by their starts (documents, first position, second), by
+   halving.  A pair of positions, one in each document, lies in at most
+   one piece of each specset, so in at most one raw pair: a pair has at
+   most one continuation, and that comes later in the order of the answer
+   (it starts later in the second document).  So each pair that is not a
+   continuation begins a pair of the answer and takes in its
+   continuations one after another.
 
 Example: "helloworld" copied into a second document and "-" inserted at
 its `1.6` gives two pairs: `1.1 <-> 1.1` width 5 and `1.6 <-> 1.7` width 5
 (positions written as `doc.0.vposition`, `docidandvstream2tumbler()`).
 The version scenario in `engine-crash.txt` shows four pairs after a
 rearrangement, an insert and a delete; `relation-with-repeated-piece` in
-`engine-edit.txt` a piece at two places.  The cost is the product of the
-numbers of pieces, which is fine for versions of a document (few crums
-each) but would not be for large, fragmented ones.
+`engine-edit.txt` a piece at two places.
+
+The cost is O(P log P + K log K) for P pieces and K raw pairs (with the
+retrievals of step 1, O(c log c) each: section 5.1); the sweep examines
+each piece of a list at most once beyond the pairs it gives.
+`relation-fragmented` in `engine-links.txt` bounds the work
+(`relationsteps`, a count of the pieces examined and continuations
+looked up: at most 4 x (pieces + pairs)), and `tools/bench.py relation`
+times versions of thousands of pieces (`docs/storage.md` 2.11).  It
+compared every piece of one specset with every piece of the other, and
+merged each pair by scanning all earlier ones: `docs/history/algorithms.md`
+section 4.
 
 ## 6. Where to look
 

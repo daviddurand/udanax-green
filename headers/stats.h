@@ -31,6 +31,8 @@ typedef struct {
     uint64_t logged;      /* records appended to the request log (reqlog.c) */
     uint64_t logsyncs; /* syncs of the request log: one per record, or per round (reqlogsync()) */
     uint64_t restarts; /* in-process restarts after internal errors (dorequest()) */
+    uint64_t relationsteps; /* SHOWRELATIONOF2VERSIONS: pieces examined in the sweep and
+                               continuations looked up (correspond.c) */
 } xustatcounters;
 
 extern xustatcounters xustats;

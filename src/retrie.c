@@ -88,6 +88,7 @@ typecontext *retrieveinarea(typecuc *fullcrumptr, tumbler *span1start, tumbler *
         case POOM:
             findcbcinarea2d((typecorecrum *)fullcrumptr, &offset, span1start, span1end, index1,
                             span2start, span2end, index2, &context, infoptr);
+            sortcontextlistnd(&context, index1);
             break;
         default:
             gerror("retrieveinarea - wrong enftype\n");
@@ -95,6 +96,18 @@ typecontext *retrieveinarea(typecuc *fullcrumptr, tumbler *span1start, tumbler *
     /*foo("leaving retrieveinarea\n");*/
 
     return (context);
+}
+
+/* The list in the opposite order. */
+static typecontext *reversecontextlist(typecontext *c) {
+    typecontext *r = NULL, *next;
+
+    for (; c; c = next) {
+        next = c->nextcontext;
+        c->nextcontext = r;
+        r = c;
+    }
+    return (r);
 }
 
 typecontext *retrieveinspan(typecuc *fullcrumptr, tumbler *spanstart, tumbler *spanend) {
@@ -106,6 +119,7 @@ typecontext *retrieveinspan(typecuc *fullcrumptr, tumbler *spanstart, tumbler *s
     switch (fullcrumptr->cenftype) {
         case GRAN:
             findcbcinspanseq((typecorecrum *)fullcrumptr, &offset, spanstart, spanend, &context);
+            context = reversecontextlist(context);
             if (tumblercmp(spanend, &fullcrumptr->cwid.dsas[WIDTH]) == GREATER) {
                 c = findlastcbcseq((typecorecrum *)fullcrumptr);
                 oncontextlistseq(&context, c);
@@ -200,6 +214,9 @@ typecontext *findcbcnd(typecorecrum *father, typewid *offsetptr, tumbler *addres
     return (retr);
 }
 
+/* Put a context for each bottom crum under crumptr (and its right
+   brothers) in the area at the head of *headptr, in no particular order:
+   the caller sorts them (retrieveinarea()). */
 void findcbcinarea2d(typecorecrum *crumptr, typedsp *offsetptr, tumbler *span1start,
                      tumbler *span1end, INT index1, tumbler *span2start, tumbler *span2end,
                      INT index2, typecontext **headptr, typebottomcruminfo *infoptr) {
@@ -235,7 +252,8 @@ void findcbcinarea2d(typecorecrum *crumptr, typedsp *offsetptr, tumbler *span1st
         else {
             /*foo("make context in findcbcinarea2d\n");*/
             context = makecontextfromcbc((typecbc *)crumptr, (typewid *)offsetptr);
-            incontextlistnd(headptr, context, index1);
+            context->nextcontext = *headptr; /* sorted by retrieveinarea() */
+            *headptr = context;
         }
     }
     /*foo("leaving findcbcinarea2d\n");*/
@@ -281,6 +299,10 @@ bool crumqualifies2d(/* NOTE in retrieves this is ---40% -- of cpu*/
     return (TRUE);
 }
 
+/* Put a context for each bottom crum under crumptr (and its right
+   brothers) that meets the span at the head of *headptr: the list is in
+   the reverse of the granfilade's order (retrieveinspan() turns it
+   round). */
 void findcbcinspanseq(typecorecrum *crumptr, typewid *offsetptr, tumbler *spanstart,
                       tumbler *spanend, typecontext **headptr) {
 
@@ -302,7 +324,8 @@ void findcbcinspanseq(typecorecrum *crumptr, typewid *offsetptr, tumbler *spanst
              * since the fan-out by bytes (TODO 36a) a granfilade leaf holds
              * many, and this is what keeps their offsets right. */
             context = makecontextfromcbc((typecbc *)crumptr, &localoffset);
-            oncontextlistseq(headptr, context);
+            context->nextcontext = *headptr; /* reversed by retrieveinspan() */
+            *headptr = context;
         }
         else {
             findcbcinspanseq(findleftson((typecuc *)crumptr), &localoffset, spanstart, spanend,

@@ -5,6 +5,7 @@ Usage:
   tools/bench.py run [options]        build, run the suite, write JSON results
   tools/bench.py report RESULTS.json  print the results as Markdown tables
   tools/bench.py concurrent [options] concurrent clients of backenddaemon
+  tools/bench.py relation [options]   SHOWRELATIONOF2VERSIONS of fragmented versions
 
 Each configuration (block size x crum budget) is a timing build
 (`make DEBUG=none CHECK=none BLOCKSIZE=N`, built on demand) run with
@@ -80,6 +81,22 @@ whole run, setup included).  Before group commit the summary has no
                               bench-concurrent.json), printed as a table by
                               `report OUT`
   --set KEY=VALUE, --seed N, --word-bits, --keep DIR (as for run)
+
+SHOWRELATIONOF2VERSIONS of large, fragmented versions (TODO 58):
+`relation` runs the timing build of backend once per size N, in a fresh
+directory (not timed: the setup).  S is 2N bytes typed in one insert; D
+is every other byte of S, copied in one COPY of N V-spans (N pieces whose
+I-addresses are not consecutive: D's POOM has N bottom crums); D.1 is a
+version of D, into which a byte is then inserted after every other one of
+its pieces (N/2 inserts).  Three requests are timed (run_us from the
+stats file): D with S (N pieces with one, N pairs, none merged), D with a
+version of D made first (N pieces with N, one pair: N merged), and D with
+the edited D.1 (N with about 3N/2, N/2 pairs).  Every reply is checked
+(the first two exactly).
+  --pieces 1000,4000,16000    the sizes N
+  --build-dir DIR, --backend PATH, --label TEXT
+                              as --build-dir, --daemon and --label for
+                              concurrent (the binary is backend)
 """
 import argparse
 import bisect
@@ -387,7 +404,7 @@ def run_backend(backend, data, cwd, budget, sync, extra):
     segdir = os.path.join(cwd, "enf.seg")
     seg = sum(os.path.getsize(os.path.join(segdir, f)) for f in os.listdir(segdir)) \
         if os.path.isdir(segdir) else 0
-    return dict(wall=wall, error=error, rows=rows, summary=summary, config=config,
+    return dict(wall=wall, error=error, rows=rows, summary=summary, config=config, frames=frames,
                 enf=os.path.getsize(os.path.join(cwd, "enf.enf")), seg=seg)
 
 
@@ -923,9 +940,79 @@ def report_layout(results):
             histtext(h.get("wgap")), histtext(h.get("freeckpt")), histtext(h.get("freeend"))))
 
 
+def relation_session(n):
+    s = Session()
+    src, d = ACCOUNT + ".0.1", ACCOUNT + ".0.2"
+    v1, v2 = d + ".1", d + ".2"
+    s.req("11~")
+    s.ensure(src, 2)
+    s.req("0~%s~0.1.1~1~t%d~%s" % (src, 2 * n, "ab" * n))
+    s.req("11~")
+    s.ensure(d, 2)
+    s.req("2~%s~0.1.1~1~v~%s~%d~%s" % (d, src, n, "".join("0.1.%d~1.1~" % (2 * i + 1)
+                                                         for i in range(n))))
+    s.req("13~%s~" % d)
+    s.req("13~%s~" % d)
+    s.ensure(v2, 2)
+    for i in range(n // 2):  # after its pieces 2, 4, ...: positions 3, 6, ...
+        s.req("0~%s~0.1.%d~1~t1~x" % (v2, 3 * (i + 1)))
+    for x in (src, d, v1, v2):
+        s.close(x)
+    for x in (src, d, v1, v2):
+        s.ensure(x, 1)
+    timed = [("D with S", vspec(d, 1, n) + "1~" + vspec(src, 1, 2 * n)),
+             ("D with its version", vspec(d, 1, n) + "1~" + vspec(v1, 1, n)),
+             ("D with the edited version", vspec(d, 1, n) + "1~" + vspec(v2, 1, n + n // 2))]
+    for _, spec in timed:
+        s.req("10~1~" + spec)
+    return s, timed
+
+
+def run_relation(a):
+    if a.backend:
+        backend = os.path.abspath(a.backend)
+        label = a.label or backend
+    else:
+        tree = os.path.abspath(a.build_dir or ROOT)
+        subprocess.run(["make", "-s", "-C", tree, "-j8", "DEBUG=none", "CHECK=none",
+                        "WORD_BITS=%d" % a.word_bits], check=True, stdout=subprocess.DEVNULL)
+        backend = os.path.join(tree, "build", "w%d-anative-dnone-cnone" % a.word_bits, "backend")
+        label = a.label or tree_label(tree)
+    print("| build | N | request | pairs | run ms |")
+    print("|---|---|---|---|---|")
+    work = tempfile.mkdtemp(prefix="xubench.")
+    try:
+        for n in a.pieces:
+            s, timed = relation_session(n)
+            d = os.path.join(work, "relation-%d" % n)
+            os.mkdir(d)
+            r = run_backend(backend, s.data(), d, 1 << 30, False, a.set)
+            if not a.keep:
+                shutil.rmtree(d, ignore_errors=True)
+            if r["error"]:
+                sys.exit("%s, N = %d: %s" % (label, n, r["error"]))
+            rows = [x for x in r["rows"] if x["req"] == 10]
+            got = [f for f in r["frames"] if f.startswith(b"10~")]
+            src, dd, v1 = ACCOUNT + ".0.1", ACCOUNT + ".0.2", ACCOUNT + ".0.2.1"
+            want = ["10~%d~" % n + "".join("%s.0.1.%d~%s.0.1.%d~1.1~" % (dd, i + 1, src, 2 * i + 1)
+                                          for i in range(n)),
+                    "10~1~%s.0.1.1~%s.0.1.1~1.%d~" % (dd, v1, n), None]
+            if len(rows) != 3 or len(got) != 3:
+                sys.exit("%s, N = %d: %d requests timed, %d replies" % (label, n, len(rows), len(got)))
+            for k, (name, _) in enumerate(timed):
+                pairs = int(got[k].split(b"~")[1])
+                if (want[k] is not None and got[k] != want[k].encode()) or \
+                        (want[k] is None and pairs != n // 2):
+                    sys.exit("%s, N = %d, %s: wrong reply %r" % (label, n, name, got[k][:200]))
+                print("| %s | %d | %s | %d | %.1f |" % (label, n, name, pairs,
+                                                       rows[k]["run_us"] / 1000.0), flush=True)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     ap = argparse.ArgumentParser(usage=__doc__)
-    ap.add_argument("cmd", choices=["run", "report", "concurrent"])
+    ap.add_argument("cmd", choices=["run", "report", "concurrent", "relation"])
     ap.add_argument("results", nargs="?")
     ap.add_argument("--sizes", default="small,medium,long")
     ap.add_argument("--budgets", default="3,16,64,256")
@@ -945,9 +1032,15 @@ def main():
     ap.add_argument("--daemon")
     ap.add_argument("--label")
     ap.add_argument("--json", default="bench-concurrent.json")
+    ap.add_argument("--pieces", default="1000,4000,16000")
+    ap.add_argument("--backend")
     a = ap.parse_args()
     if a.cmd == "report":
         report(a.results or a.out)
+        return
+    if a.cmd == "relation":
+        a.pieces = [int(x) for x in a.pieces.split(",")]
+        run_relation(a)
         return
     if a.cmd == "concurrent":
         a.clients = [int(x) for x in a.clients.split(",")]

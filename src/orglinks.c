@@ -145,9 +145,10 @@ bool insertpm(typetask *taskptr, tumbler *orglisa, typeorgl orgl, tumbler *vsapt
             dumpwid(&crumwidth, POOM);
         }
 #endif
-        insertnd(taskptr, (typecuc *)orgl, &crumorigin, &crumwidth, &linfo, V);
+        (void)insertnd(taskptr, (typecuc *)orgl, &crumorigin, &crumwidth, &linfo, V);
         /**/ tumbleradd(vsaptr, &crumwidth.dsas[V], vsaptr);
     }
+    recombine((typecuc *)orgl); /* once for all the pieces (insertnd()) */
     return (TRUE);
 }
 
@@ -345,13 +346,20 @@ typespanset *span2spanset(typetask *taskptr, typeorgl orgl, typespanset restrict
 #if DEBUG_LINKS
     foocontextlist("in sapan2spanset after retrieverestrictec context =", context);
 #endif
+    /* appended at the end of the list, found once (onitemlist() looked for
+       it for every span: quadratic in the spans) */
+    while (*targspansetptr)
+        targspansetptr = &(*targspansetptr)->next;
     for (c = context; c; c = c->nextcontext) {
 #if DEBUG_LINKS
         foocontext("in span2spanset loop  ", c);
 #endif
         context2span(c, restrictionspanptr, restrictionindex, &foundspan, targindex);
-        nextptr =
-            (typespan *)onitemlist(taskptr, (typeitem *)&foundspan, (typeitemset *)targspansetptr);
+        nextptr = (typespan *)taskalloc(taskptr, sizeof(typespan));
+        *nextptr = foundspan;
+        nextptr->next = NULL;
+        *targspansetptr = nextptr;
+        targspansetptr = &nextptr->next;
     }
     if (!context) {
         return (targspansetptr);

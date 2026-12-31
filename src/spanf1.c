@@ -17,6 +17,7 @@ bool insertspanf(typetask *taskptr, typespanf spanfptr, typeisa *isaptr, typespo
     typewid crumwidth;
     tumbler lstream, lwidth;
     type2dbottomcruminfo linfo; /*zzz 2dinfo ? fix ? 5/27/84 -----*/
+    bool bother = FALSE;
 
     /* Fixed: the spanfilade key is spantype.isa, one digit longer than the
        document's address, so a document of NPLACES digits could hold no
@@ -55,8 +56,11 @@ bool insertspanf(typetask *taskptr, typespanf spanfptr, typeisa *isaptr, typespo
             gerror("insertspanf - bad itemid\n");
         movetumbler(&lstream, &crumorigin.dsas[SPANRANGE]);
         movetumbler(&lwidth, &crumwidth.dsas[SPANRANGE]);
-        insertnd(taskptr, (typecuc *)spanfptr, &crumorigin, &crumwidth, &linfo, SPANRANGE);
+        if (insertnd(taskptr, (typecuc *)spanfptr, &crumorigin, &crumwidth, &linfo, SPANRANGE))
+            bother = TRUE;
     }
+    if (bother) /* once for all the pieces (insertnd()) */
+        recombine((typecuc *)spanfptr);
     return (TRUE);
 }
 

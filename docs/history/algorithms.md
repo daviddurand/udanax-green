@@ -93,3 +93,43 @@ the user are still open (`docs/NOTES.md` note 15).
 - FOLLOWLINK of an empty end is an empty set; a link end of several spans
   is stored once per span (fixed at the user's request: it used to be
   stored with repeated pieces).
+
+## 4. SHOWRELATIONOF2VERSIONS by comparing every pair of pieces (until TODO 58, 2026-12-31)
+
+`showrelationof2specsets()` (`src/correspond.c`), as rewritten for TODO
+40, cut each specset into pieces as it does now, but merged the V-spans
+asked about with `addtospanset()` (an insertion into a sorted list, which
+then rescanned the whole list: quadratic in the request's V-spans) and
+found each document's entry by a linear search.  It then compared every
+piece of the first specset with every piece of the second
+(`pairofpieces()` n x m times, twice: once to count the pairs, once to
+fill them), sorted the pairs into the order of the answer, and merged
+each pair into any earlier one it continued by scanning all of them
+(quadratic in the number of pairs k).  The retrievals that cut the
+documents into pieces put each POOM bottom crum's context into a sorted
+linked list as it was found (`incontextlistnd()`, `src/context.c`),
+quadratic in the crums of a retrieval; the granfilade's retrieval
+(`findcbcinspanseq()`) appended each context by walking the whole list.
+Fine for versions of a document with a few crums, not for large,
+fragmented ones (decided 2026-12-27): with one-byte pieces (a document of
+every other byte of another, its versions), N = 4,000 pieces took 0.5 to
+2.6 s a request, N = 16,000 7.8 to 51 s (`tools/bench.py relation`;
+`docs/storage.md` 2.11 has the figures since).  Of the two replacements in
+the TODO item -- a sort-and-sweep of the pieces by I-start, or a lookup
+of each piece of the smaller set in the other document's POOM restricted
+in I (`retrieverestricted()`, as `sporgl.c` does) -- the sweep was chosen
+(2026-12-31, with the user): all in `correspond.c`, no V-restriction to
+apply again per document; the merge through a sorted table of the pairs'
+starts rather than a hash table of their ends (no hash of tumblers
+needed).  The answers are the same, order included (the existing cases,
+1,300 random sessions compared with the old build, and model-checked
+specsets of several documents and V-spans in `engine-versions.txt`).  The same measurements showed COPY and CREATENEWVERSION quadratic in
+the pieces they insert: `insertnd()` recombined the POOM after every
+piece (and the spanfilade after every one that split a crum), and
+`recombine()` looks at every crum modified in the request, so all the
+earlier pieces again (7.2 s for a version of 16,000 pieces); and
+`span2spanset()` appended each span with `onitemlist()`, which walked
+the whole list.  Recombining once per request was chosen with the user
+over a per-edit modification stamp (closer to the old trees, but a
+change to `crumchanged()`'s users); the trees after a copy of 16,000
+pieces are the same.

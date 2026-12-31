@@ -111,49 +111,55 @@ void crumcontextfree(typecrumcontext *context) {
     }
 }
 
-/* put c on clist in index order */
-void incontextlistnd(typecontext **clistptr, typecontext *c, INT index) {
-    typecontext *clist, *nextc;
-    typedsp grasp;
+static typecontext *mergecontextlists(typecontext *a, typecontext *b, INT index) {
+    typecontext *head = NULL, **tail = &head;
 
-    prologuecontextnd(c, &grasp, (typedsp *)NULL);
-    c->nextcontext = NULL;
-    clist = *clistptr;
-    /* 1st insertion */
-    if (!clist) {
-        /*if (debug) fprintf (stderr, "first insertion\n");*/
-        *clistptr = c;
-        return;
-    }
-    /* on beginning */
-    if (whereoncontext(clist, &grasp.dsas[index], index) < THRUME) {
-        /*if (debug) fprintf (stderr, "beginning\n");  */
-        c->nextcontext = clist;
-        *clistptr = c;
-        return;
-    }
-    else {
-        for (; nextc = clist->nextcontext; clist = nextc) {
-            /* in middle */
-            /* Fixed: c was put before nextc only if it started strictly
-             * before it, so a c starting where nextc starts went past it and
-             * every later context and was appended at the end, out of index
-             * order.  It now goes before nextc, as it already did at the
-             * head of the list.  (No reply is known to show the old order:
-             * span2spanset()'s results are merged by address.) */
-            if ((whereoncontext(clist, &grasp.dsas[index], index) > ONMYLEFTBORDER) &&
-                (whereoncontext(nextc, &grasp.dsas[index], index) <= ONMYLEFTBORDER)) {
-                /*if (debug) fprintf (stderr, "middle\n"); */
-                c->nextcontext = nextc;
-                clist->nextcontext = c;
-                return;
-            }
+    while (a && b) {
+        if (tumblercmp(&b->totaloffset.dsas[index], &a->totaloffset.dsas[index]) == LESS) {
+            *tail = b;
+            b = b->nextcontext;
         }
+        else {
+            *tail = a;
+            a = a->nextcontext;
+        }
+        tail = &(*tail)->nextcontext;
     }
-    /* on end */
-    /*if (debug) fprintf (stderr, "end\n"); */
-    c->nextcontext = NULL;
-    clist->nextcontext = c;
+    *tail = a ? a : b;
+    return (head);
+}
+
+/* The first n (at least 1) contexts of *listptr, sorted; *listptr is left
+   at the rest. */
+static typecontext *sortcontextlistpart(typecontext **listptr, INT n, INT index) {
+    typecontext *a, *b;
+
+    if (n == 1) {
+        a = *listptr;
+        *listptr = a->nextcontext;
+        a->nextcontext = NULL;
+        return (a);
+    }
+    a = sortcontextlistpart(listptr, n / 2, index);
+    b = sortcontextlistpart(listptr, n - n / 2, index);
+    return (mergecontextlists(a, b, index));
+}
+
+/* Sort the 2D contexts of *clistptr (POOM or spanfilade) by their start in
+   `index`: a stable merge sort, so contexts that start at the same place
+   keep their order.  findcbcinarea2d() puts each context it finds at the
+   head of the list, so these end up in the reverse of the order found, as
+   when each was inserted before those starting at or after it
+   (incontextlistnd(), which was quadratic in the number of contexts:
+   docs/history/algorithms.md).  O(c log c). */
+void sortcontextlistnd(typecontext **clistptr, INT index) {
+    typecontext *c;
+    INT n = 0;
+
+    for (c = *clistptr; c; c = c->nextcontext)
+        ++n;
+    if (n > 1)
+        *clistptr = sortcontextlistpart(clistptr, n, index);
 }
 
 void oncontextlistseq(typecontext **clistptr, typecontext *c) {

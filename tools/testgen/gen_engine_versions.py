@@ -14,7 +14,9 @@ the first, each merged into an earlier pair it continues in both documents
 
 The scenarios: hand-designed ones (a long chain of versions, many sibling
 versions, edits to an original after its versions were made, restarts in
-the middle of a chain) and random ones with fixed seeds.  Usage:
+the middle of a chain), random ones with fixed seeds, and random
+SHOWRELATIONOF2VERSIONS of specsets of several documents and V-spans
+(overlapping, empty, past the end).  Usage:
 
     python3 tools/testgen/gen_engine_versions.py [OUT.txt]
 """
@@ -185,30 +187,56 @@ class Store:
         s1, s2 = self.docs[d1], self.docs[d2]
         if not s1 or not s2:
             return
+        self.relationof([(d1, [(1, len(s1))])], [(d2, [(1, len(s2))])])
+
+    def relationof(self, spec1, spec2):
+        """SHOWRELATIONOF2VERSIONS of two specsets, each a list of (document,
+        [(start, width), ...]): spans may overlap, run past the end or be
+        empty, and a document may appear more than once.  The pairs of
+        positions (within what was asked about) whose atoms are the same,
+        sorted by the second document and position, then the first; each
+        merged into an earlier pair it continues in both documents."""
+        def positions(spec):
+            res = {}
+            for d, spans in spec:
+                ps = res.setdefault(d, set())
+                for a, w in spans:
+                    ps.update(range(a, min(a + w, len(self.docs[d]) + 1)))
+            return res
+
+        def key(d): return tuple(int(x) for x in d.split('.'))
         where1 = {}
-        for p, (_, a) in enumerate(s1, 1):
-            where1.setdefault(a, []).append(p)
+        for d1, ps in positions(spec1).items():
+            for p in ps:
+                where1.setdefault(self.docs[d1][p - 1][1], []).append((d1, p))
         raw = []
-        for q, (_, a) in enumerate(s2, 1):
-            for p in where1.get(a, ()):
-                raw.append((q, p))
+        for d2, qs in positions(spec2).items():
+            for q in qs:
+                for d1, p in where1.get(self.docs[d2][q - 1][1], ()):
+                    raw.append((key(d2), q, key(d1), p, d2, d1))
         raw.sort()
-        pairs = []          # [p, q, width]
-        ends = {}           # (p + width, q + width) -> index into pairs
-        for q, p in raw:
-            k = ends.pop((p, q), None)
+        pairs = []          # [d1, p, d2, q, width]
+        ends = {}           # (d1, d2, p + width, q + width) -> index into pairs
+        for _, q, _, p, d2, d1 in raw:
+            k = ends.pop((d1, d2, p, q), None)
             if k is None:
                 k = len(pairs)
-                pairs.append([p, q, 0])
-            pairs[k][2] += 1
-            ends[(pairs[k][0] + pairs[k][2], pairs[k][1] + pairs[k][2])] = k
+                pairs.append([d1, p, d2, q, 0])
+            pairs[k][4] += 1
+            pr = pairs[k]
+            ends[(d1, d2, pr[1] + pr[4], pr[3] + pr[4])] = k
         if len(pairs) > MAXPAIRS:
             return
         out = '10~%d~' % len(pairs) + ''.join(
             '%s~%s~%s~' % (ft('%s.0.1.%d' % (d1, p)), ft('%s.0.1.%d' % (d2, q)), vwid(w))
-            for p, q, w in pairs)
-        self.emit('febe 10~1~v~%s~1~%s~%s~1~v~%s~1~%s~%s~ %s' %
-                  (ft(d1), vpos(1), vwid(len(s1)), ft(d2), vpos(1), vwid(len(s2)), out))
+            for d1, p, d2, q, w in pairs)
+
+        def spec(sp):
+            return '%d~' % len(sp) + ''.join(
+                'v~%s~%d~' % (ft(d), len(spans)) +
+                ''.join('%s~%s~' % (vpos(a), vwid(w) if w else '0') for a, w in spans)
+                for d, spans in sp)
+        self.emit('febe 10~%s%s %s' % (spec(spec1), spec(spec2), out))
 
     # --------------------------------------------------------- random edits
     def randomedit(self, d, ops=('ins', 'del', 're3', 're4', 'copy')):
@@ -382,6 +410,43 @@ Random edits (insert, delete, 3- and 4-cut rearrange, copy from any of the
 documents) and versions of any of them, 80 steps each with fixed seeds;
 after every edit retrieve() is checked too (retrievend).''',
                       100 + seed, randomscenario(100 + seed, 80), ()))
+
+
+def specsetscenario(steps, nrelations):
+    def run(st):
+        rnd = st.rnd
+
+        def spec():
+            sp = []
+            for _ in range(rnd.randrange(1, 4)):
+                d = rnd.choice(st.order)
+                n = len(st.docs[d])
+                spans = []
+                for _ in range(rnd.randrange(1, 4)):
+                    a = rnd.randrange(1, n + 3)
+                    spans.append((a, rnd.choice((0, rnd.randrange(1, max(2, n // 2)),
+                                                 rnd.randrange(1, n + 4)))))
+                sp.append((d, spans))
+            return sp
+        st.newdoc(st.randtext(rnd.randrange(20, 60)))
+        for _ in range(steps):
+            if rnd.random() < 0.15:
+                st.version(rnd.choice([x for x in st.order if canversion(x)]), check=False)
+            else:
+                st.randomedit(rnd.choice(st.order))
+        st.checkall()
+        for _ in range(nrelations):
+            st.relationof(spec(), spec())
+    return run
+
+
+for seed in range(1, 5):
+    SCENARIOS.append(('relation-specsets-%d' % seed, '' if seed > 1 else '''
+SHOWRELATIONOF2VERSIONS of specsets of one to three documents (the same
+one may come twice), each with one to three V-spans that may overlap, run
+past the end of the document or be empty, among documents and versions
+edited at random (40 steps each with fixed seeds).''', 200 + seed,
+                      specsetscenario(40, 25), ()))
 
 
 def overfull(build, narrow, nedits):

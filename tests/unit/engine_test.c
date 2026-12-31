@@ -738,6 +738,30 @@ static bool op_blockwrites(char **in, char **out) {
     return TRUE;
 }
 
+/* relationsteps REQUESTS MAX: run REQUESTS as febe does (replies not
+   checked); the SHOWRELATIONOF2VERSIONS among them examine at most MAX
+   pieces in their sweeps and look up at most MAX continuations in all
+   (xustats.relationsteps, correspond.c): the work is linear in the pieces
+   and the answer, not in their product (TODO 58). */
+static bool op_relationsteps(char **in, char **out) {
+    (void)out;
+    char *noout[1] = {NULL};
+    INT max;
+    uint64_t before, steps;
+
+    if (!tl_parse_int(in[1], &max))
+        return FALSE;
+    before = xustats.relationsteps;
+    (void)runfebe(in, noout, FALSE);
+    tl_clearmessage();
+    steps = xustats.relationsteps - before;
+    if (steps > (uint64_t)max) {
+        tl_fail("%llu relation steps, expected at most %" XU_PRId, (unsigned long long)steps, max);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 /* Run the FEBE requests REQ (framed as for febe) and expect one of the two
    outputs OUT1 and OUT2 (e.g. the state before or after a checkpoint that
    a crash may have cut off). */
@@ -1682,6 +1706,7 @@ static const tl_op ops[] = {
     {"dropstore", 0, 0, op_dropstore, FALSE},
     {"febeoneof", 1, 2, op_febeoneof, FALSE},
     {"blockwrites", 2, 0, op_blockwrites, FALSE},
+    {"relationsteps", 2, 0, op_relationsteps, FALSE},
     {"checktrees", 0, 0, op_checktrees, FALSE},
     {"extents", 1, 0, op_extents, FALSE},
     {"segsize", 1, 0, op_segsize, FALSE},

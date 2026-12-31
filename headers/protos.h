@@ -65,7 +65,7 @@ typecrumcontext *createcrumcontext(typecorecrum *crumptr, typedsp *offsetptr);
 void crumcontextfree(typecrumcontext *context);
 bool contextsalive(void);
 void contextfreeall(void);
-void incontextlistnd(typecontext **clistptr, typecontext *c, INT index);
+void sortcontextlistnd(typecontext **clistptr, INT index);
 void oncontextlistseq(typecontext **clistptr, typecontext *c);
 INT whereoncontext(typecontext *ptr, tumbler *address, INT index);
 typecontext *makecontextfromcbc(typecbc *crumptr, typewid *offsetptr);
@@ -394,7 +394,7 @@ typerequest dorequest(typetask *taskptr);
 void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *info);
 
 /* insertnd.c */
-void insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid *width,
+bool insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid *width,
               type2dbottomcruminfo *infoptr, INT index);
 void makegappm(typecuc *fullcrumptr, typewid *origin, typewid *width);
 void findaddressofsecondcutforinsert(tumbler *position, tumbler *secondcut);

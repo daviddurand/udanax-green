@@ -83,6 +83,11 @@
 #   dropstore                (after kill or restart) remove enf.enf and the
 #                            segment files, keep enf.log: the next init
 #                            replays the log into a new, empty store
+#   relationsteps REQUESTS MAX
+#                            run REQUESTS as febe does (replies not
+#                            checked): their SHOWRELATIONOF2VERSIONS examine
+#                            at most MAX pieces in their sweeps and look up
+#                            at most MAX continuations, in all
 #   febeoneof REQUESTS OUT1 OUT2
 #                            as febe, but either output passes
 #   blockwrites REQUESTS MAX run REQUESTS as febe does (replies not
