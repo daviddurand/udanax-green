@@ -51,8 +51,8 @@
 #   sequence N              the checkpoint sequence number
 #   corruptslot N           overwrite checkpoint slot N (0 or 1) with
 #                           garbage
-#   slotset N FIELD VALUE   set a field of slot N (digitbits, places,
-#                           highwater or maproot) to VALUE and sign the
+#   slotset N FIELD VALUE   set a field of slot N (digitbits, blocksize,
+#                           places, highwater or maproot) to VALUE and sign the
 #                           slot again (a valid checksum)
 #   filesize N              size of enf.enf in blocks (a whole number)
 #   alloc N                 diskalloc() returns block N
@@ -289,6 +289,20 @@ scenario other-digit-width
     close                           # checkpoint 2, in slot 0
     w64 slotset 0 digitbits 32
     w32 slotset 0 digitbits 64
+    reopen abort enf.enf was made by another configuration
+end
+# A store made with another block size is refused: 512 and 16384 bytes,
+# smaller and larger than any build supports.
+scenario other-block-size-smaller
+    open new
+    close
+    slotset 0 blocksize 512
+    reopen abort enf.enf was made by another configuration
+end
+scenario other-block-size-larger
+    open new
+    close
+    slotset 0 blocksize 16384
     reopen abort enf.enf was made by another configuration
 end
 scenario other-places
