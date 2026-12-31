@@ -133,9 +133,10 @@ struct allocstate {
     unsigned char *inuse;
     INT inusesize; /* bytes of inuse */
     typediskloafptrdigit highwater;
-    typediskloafptrdigit lowestfree; /* no free block below this */
-    typecheckpoint slotread;         /* the slot readcheckpoint() chose, for readallocinfo() */
-    INT sonptrbytesnow;              /* sonptrbytes() (diskalloc.c) */
+    typediskloafptrdigit lowestfree;     /* no free block below this */
+    typecheckpoint slotread;             /* the slot readcheckpoint() chose, for readallocinfo() */
+    unsigned char storeid[STOREIDBYTES]; /* the store's id (the slot's; made with the store) */
+    INT sonptrbytesnow;                  /* sonptrbytes() (diskalloc.c) */
 };
 
 /* diskspace.c: the space map (spacereset(), spacemapnew(), spacemapread()). */

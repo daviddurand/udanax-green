@@ -202,8 +202,36 @@ bool goodblock(typediskloafptrdigit diskptr) {
     return isinuse(diskptr);
 }
 
+/*
+ * A new store's id: 16 random bytes from /dev/urandom, recorded in every
+ * slot.  It tells one store's backups from another's (backup.c: a sealed
+ * segment file is shared with an earlier backup only of the same store).
+ */
+static void newstoreid(unsigned char *id) {
+    int fd = open("/dev/urandom", O_RDONLY);
+
+    if (fd < 0 || read(fd, id, STOREIDBYTES) != STOREIDBYTES) { /* (all at once from urandom) */
+        perror("/dev/urandom");
+        gerror("cannot choose an id for the new store\n");
+    }
+    close(fd);
+}
+
+/* The store's id, as 32 hex digits and a NUL in buf. */
+void storeidstring(const unsigned char *id, char *buf) {
+    int i;
+
+    for (i = 0; i < STOREIDBYTES; ++i)
+        snprintf(buf + 2 * i, 3, "%02x", id[i]);
+}
+
+const unsigned char *diskstoreid(void) {
+    return xu.alloc.storeid;
+}
+
 /* A new enf.enf: no block in use. */
 void initheader(void) {
+    newstoreid(xu.alloc.storeid);
     resetinuse(FIRSTDATABLOCK);
     initincorealloctables();
     spacemapnew();
@@ -272,6 +300,7 @@ static void slotpack(const typecheckpoint *cp, size_t rootbytes, typecheckpoints
     diskput16(slot->tablelevel, cp->tablelevel);
     diskputi64(slot->tableroot, cp->tableroot);
     diskput64(slot->lastrequest, cp->lastrequest);
+    memcpy(slot->storeid, cp->storeid, STOREIDBYTES);
     diskput32(slot->checksum, slotchecksum(slot));
 }
 
@@ -294,6 +323,7 @@ static bool readslot(int fd, int which, typecheckpointslot *slot, typecheckpoint
     cp->tablelevel = diskget16(slot->tablelevel);
     cp->tableroot = diskgeti64(slot->tableroot);
     cp->lastrequest = diskget64(slot->lastrequest);
+    memcpy(cp->storeid, slot->storeid, STOREIDBYTES);
     cp->highwater = diskgeti64(slot->highwater);
     cp->maproot = diskgeti64(slot->maproot);
     cp->maplevel = diskget32(slot->maplevel);
@@ -381,6 +411,7 @@ bool readcheckpoint(int fd) {
          (use->maproot < FIRSTDATABLOCK || use->maproot >= use->highwater)))
         gerror("enf.enf: bad checkpoint slot\n");
     xu.alloc.checkpointsequence = use->sequence;
+    memcpy(xu.alloc.storeid, use->storeid, STOREIDBYTES);
     reqlogsetlast(use->lastrequest);
     {
         char *p = (char *)slot[which].roots, *end = p + diskget16(slot[which].rootbytes);
@@ -495,6 +526,7 @@ void writecheckpoint(int fd) {
     cp.places = NPLACES;
     cp.digitbits = XU_WORD_BITS;
     cp.lastrequest = reqloglast();
+    memcpy(cp.storeid, xu.alloc.storeid, STOREIDBYTES);
     segcheckpoint(&cp);
     cp.highwater = xu.alloc.highwater;
     slotpack(&cp, rootbytes, &slot);
