@@ -24,8 +24,10 @@ add their cases there and regenerate.
 A group may have more data files, `data/GROUP-*.txt`; `make unit` runs each
 with the group's driver.
 
-`make unit` builds the drivers into the build directory of the current
-configuration (`build/w<WORD_BITS>-a<ADDR>/`) and runs them; `make check`
+`make unit` builds the drivers with every debugging switch and check on
+(`DEBUG=all CHECK=all`, whatever the command line says), into that
+configuration's build directory (`build/w<WORD_BITS>-a<ADDR>-dall-call/`),
+and runs them; `make check`
 runs the smoke tests, the unit tests and the protocol tests
 (`tests/protocol/README.md`).  The data files run concurrently
 (`tests/parallel.sh`, as many at a time as there are processors; `XU_JOBS=1`
@@ -36,13 +38,13 @@ with syncs).
 `make check-all` runs `check`, `WORD_BITS=32 check` (the small build) and `sanitize` at the
 same time.  `make sanitize` does the same
 with AddressSanitizer and UndefinedBehaviorSanitizer (in
-`build/w<WORD_BITS>-a<ADDR>-san/`).  `make coverage` runs the unit tests
-built with clang's source coverage (in `build/w<WORD_BITS>-a<ADDR>-cov/`,
+`build/w<WORD_BITS>-a<ADDR>-san-dall-call/`).  `make coverage` runs the unit tests
+built with clang's source coverage (in `build/w<WORD_BITS>-a<ADDR>-cov-dall-call/`,
 with `tests/unit/covexit.c` so that the forked children's counts are
 kept) and prints the report for `src/`; the profile stays there
 (`coverage.profdata`) for `llvm-cov show`.  A driver can also be run by hand:
 
-    build/w64-anative/tumbler_test tests/unit/data/tumbler.txt
+    build/w64-anative-dall-call/tumbler_test tests/unit/data/tumbler.txt
 
 The drivers link the engine and the FEBE front end like `backend` does;
 `stubs.c` provides the few globals and hooks that `be.c` would.

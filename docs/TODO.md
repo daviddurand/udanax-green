@@ -54,13 +54,10 @@ and 2.13).  Nothing is planned here.
    comments holding a call, `/*fprintf(...)*/`, `/*foo(...)*/`,
    `/*checkalloc(...)*/`, and more in multi-line comments, among
    explanatory code samples; counted 2026-12-30) to become `#if DEBUG_<AREA>` / `#if CHECK_<AREA>`
-   code.  Most are entry/exit tracing that would make the default build
-   very verbose; decide first whether tracing gets its own level (e.g.
+   code.  Most are entry/exit tracing that would make the tests' build
+   (`DEBUG=all`) very verbose; decide first whether tracing gets its own level (e.g.
    `#if DEBUG_DISK >= 2`) or switch.  Some will be stale and need fixing
    to compile.
-13. **Turn debugging off by default** (scheduled 2026-12-31) once things are stable: change
-    `DEBUG ?= all` (and perhaps `CHECK`) in the Makefile; no code changes
-    needed.  Tests keep everything on.
 
 ## Resources
 
