@@ -12,8 +12,9 @@
  * client input, a tumbler overflow, an exhausted limit.  Like gerror() it
  * never returns.  In the read phase of a request run by xu_runrequest() it
  * jumps back there, which returns the code to the dispatcher; anywhere else
- * (change phase, outside any request) it aborts the process, as gerror()
- * does -- a half-done change must not be left in place.
+ * (change phase, outside any request) it is an internal error, as gerror()
+ * is -- a half-done change must not be left in place: the engine restarts
+ * (xu_internalerror(), dorequest()) or the process aborts.
  *
  * Every request starts in the change phase.  Each request handler calls
  * xu_readphase() at its start (in fns.c, once per request), and the code
@@ -44,7 +45,9 @@
  * A failure reply on the wire is "?CODE~MESSAGE" (putrequestfailed(),
  * docs/protocol.md section 1); the codes are the xu_status values.
  *
- * Internal errors (broken invariants, corrupt enf.enf) still use gerror().
+ * Internal errors (broken invariants, corrupt enf.enf) use gerror(); in a
+ * request of backend or backenddaemon they restart the engine in-process
+ * (docs/protocol.md section 3), elsewhere they abort.
  */
 #ifndef XU_ERROR_H
 #define XU_ERROR_H
