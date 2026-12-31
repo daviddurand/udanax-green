@@ -16,7 +16,8 @@ The scenarios: hand-designed ones (a long chain of versions, many sibling
 versions, edits to an original after its versions were made, restarts in
 the middle of a chain), random ones with fixed seeds, and random
 SHOWRELATIONOF2VERSIONS of specsets of several documents and V-spans
-(overlapping, empty, past the end).  Usage:
+(overlapping, empty, past the end), and documents with links among their
+text, edited at random (the links must stay at 2.1 to 2.N).  Usage:
 
     python3 tools/testgen/gen_engine_versions.py [OUT.txt]
 """
@@ -66,6 +67,7 @@ class Store:
         self.ndocs = 0
         self.ntext = {}      # address -> characters typed into it so far
         self.probes = False  # check retrieve() after each edit
+        self.nlinks = {}     # address -> links made in it (V-positions 2.1 to 2.N)
         self.lines = []
 
     def emit(self, s): self.lines.append('    ' + s)
@@ -149,14 +151,40 @@ class Store:
     def check(self, d):
         s = self.docs[d]
         n = len(s)
+        nl = self.nlinks.get(d, 0)
         if n:
             self.emit('febe 5~1~v~%s~1~%s~%s~ 5~1~t%d~%s' %
                       (ft(d), vpos(1), vwid(n), n, esc(''.join(c for c, _ in s))))
-            self.emit('febe 1~%s~ 1~1~%s~%s~' % (ft(d), vpos(1), vwid(n)))
-            if self.probes:
-                self.probe(d)
+        if nl:
+            # RETRIEVEDOCVSPAN, the apex's extent: the text from 1.1 (if any)
+            # to the end of the links, 2.N.  (RETRIEVEDOCVSPANSET is not
+            # used: it can return the text as several adjacent V-spans, a
+            # known bug, the REVIEW note at cleanupvspanlist().)
+            if n:
+                self.emit('febe 14~%s~ 14~%s~%s~' % (ft(d), vpos(1), '0.1.%d' % (nl + 1)))
+            else:
+                self.emit('febe 14~%s~ 14~0.2.1~%s~' % (ft(d), vwid(nl)))
         else:
-            self.emit('febe 1~%s~ 1~0~' % ft(d))
+            self.emit('febe 1~%s~ ' % ft(d) + ('1~1~%s~%s~' % (vpos(1), vwid(n)) if n else '1~0~'))
+        if nl:
+            # the links stay at V-positions 2.1 to 2.N whatever happens to the text
+            self.emit('febe 5~1~v~%s~1~0.2.1~%s~ 5~%d~%s' % (
+                ft(d), vwid(nl), nl,
+                ''.join(ft('%s.0.2.%d' % (d, k)) + '~' for k in range(1, nl + 1))))
+        if n and self.probes:
+            self.probe(d)
+
+    def link(self, d, t):
+        """CREATELINK in d from and to random pieces of the text of t."""
+        rnd = self.rnd
+        m = len(self.docs[t])
+
+        def piece():
+            a = rnd.randrange(1, m + 1)
+            return '1~v~%s~1~%s~%s~' % (ft(t), vpos(a), vwid(rnd.randrange(1, min(m - a + 1, 8) + 1)))
+        self.nlinks[d] = self.nlinks.get(d, 0) + 1
+        self.emit('febe 27~%s~%s%s0~ 27~%s~' % (ft(d), piece(), piece(),
+                                              ft('%s.0.2.%d' % (d, self.nlinks[d]))))
 
     def probe(self, d):
         """retrieve() in d's POOM (findcbcnd(), driver op retrievend): a
@@ -484,11 +512,104 @@ The same from the fan-out by bytes (about 80 sons a crum) down to 3.''', 23,
                   overfull(250, 3, 30), ()))
 
 
+def linkedit(st, d, others):
+    """An edit of the text of d, deletes mostly: from the start, to the end,
+    everything, a few characters, a span over many crums, inside a crum."""
+    rnd = st.rnd
+    n = len(st.docs[d])
+    if n < 6:
+        st.insert(d, rnd.randrange(1, n + 2), st.randtext(rnd.randrange(1, 25)))
+        return
+    k = rnd.random()
+    if k < 0.08:
+        st.delete(d, 1, n)
+    elif k < 0.20:
+        st.delete(d, 1, rnd.randrange(1, n + 1))
+    elif k < 0.32:
+        p = rnd.randrange(1, n + 1)
+        st.delete(d, p, n - p + 1)
+    elif k < 0.47:
+        st.delete(d, rnd.randrange(1, n + 1), 1)
+    elif k < 0.67:
+        p = rnd.randrange(1, n + 1)
+        st.delete(d, p, rnd.randrange(1, min(n - p + 1, 3) + 1))
+    elif k < 0.77:
+        p = rnd.randrange(1, n // 2 + 1)
+        st.delete(d, p, rnd.randrange(n // 3, n - p + 2))
+    elif k < 0.87:
+        st.insert(d, rnd.choice((1, n + 1, rnd.randrange(1, n + 2))), st.randtext(rnd.randrange(1, 25)))
+    elif k < 0.93:
+        st.rearrange(d, sorted(rnd.sample(range(1, n + 2), rnd.choice((3, 4)))))
+    else:
+        src = rnd.choice(others)
+        m = len(st.docs[src])
+        p = rnd.randrange(1, m + 1)
+        st.copy(d, rnd.randrange(1, n + 2), src, p, rnd.randrange(1, min(m - p + 1, 30) + 1))
+
+
+def linkscenario(ndocs, nlinks, npieces, nedits, narrow):
+    def run(st):
+        st.probes = True
+        t = st.newdoc(st.randtext(60))   # what the links point at; never edited
+        docs = [st.newdoc('') for _ in range(ndocs)]
+        if narrow:
+            st.emit('set test.max_sons=%d' % narrow)
+        # text in many small pieces and links, interleaved: the crums come to
+        # hold both
+        for i in range(npieces):
+            for d in docs:
+                n = len(st.docs[d])
+                st.insert(d, st.rnd.randrange(1, n + 2), st.randtext(st.rnd.randrange(1, 12)),
+                          check=(i % 7 == 6))
+                if st.nlinks.get(d, 0) < nlinks and st.rnd.random() < nlinks / npieces * 1.3:
+                    st.link(d, t)
+        for d in docs:
+            while st.nlinks.get(d, 0) < nlinks:
+                st.link(d, t)
+            st.check(d)
+        st.emit('checktrees')
+        for i in range(nedits):
+            d = st.rnd.choice(docs)
+            linkedit(st, d, docs + [t])
+            if i % 10 == 9:
+                st.emit('checktrees')
+        # all of it deleted, then typed again
+        for d in docs:
+            st.delete(d, 1, len(st.docs[d]))
+            st.insert(d, 1, st.randtext(40))
+            for _ in range(10):
+                st.insert(d, st.rnd.randrange(1, len(st.docs[d]) + 2), st.randtext(3))
+        st.emit('set test.max_sons=0')
+        st.checkall()
+        st.restart()
+        st.checkall()
+    return run
+
+
+LINKS = '''
+Documents that have links as well as text.  A document's text is at
+V-positions 1.x and its links at 2.x; a crum of the POOM can hold both.
+Text is typed in many small pieces among the links, then edited at random
+(mostly deletes: from the start, to the end, all of it, one character, a
+few, a span over many crums, inside a crum; also inserts, rearrangements
+and copies of text), and typed again after being deleted whole.  After
+every edit the text is checked, and the document's V-span (RETRIEVEDOCVSPAN: up to the
+end of the links, 2.N, unchanged), and the links in V-positions 2.1 to 2.N
+(their addresses, in order): the links must not move when the text does.'''
+SCENARIOS.append(('edits-in-documents-with-links-4', LINKS, 31,
+                  linkscenario(3, 25, 40, 70, 4), ()))
+SCENARIOS.append(('edits-in-documents-with-links-3', '', 32,
+                  linkscenario(2, 30, 50, 70, 3), ()))
+SCENARIOS.append(('edits-in-documents-with-links-default', '''
+The same at the default fan-out.''', 33,
+                  linkscenario(3, 40, 60, 80, 0), ()))
+
+
 HEADER = '''\
 # Many versions of one document, edited, through FEBE requests:
 # CREATENEWVERSION and INSERT, DELETEVSPAN, REARRANGE and COPY on the
 # versions and their originals, RETRIEVEV, RETRIEVEDOCVSPANSET and
-# SHOWRELATIONOF2VERSIONS.  Generated by tools/testgen/gen_engine_versions.py
+# SHOWRELATIONOF2VERSIONS; and documents with links, whose text is edited.  Generated by tools/testgen/gen_engine_versions.py
 # from a model of the text (each character's I-identity): do not edit; add
 # scenarios there and regenerate.  Run by build/.../engine_test (format and
 # operations as in engine.txt).

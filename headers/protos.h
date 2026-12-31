@@ -201,11 +201,11 @@ bool findnextlinkvsa(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr);
 bool setlinkvsas(tumbler *fromvsaptr, tumbler *tovsaptr, tumbler *threevsaptr);
 
 /* edit.c */
+bool editbydescentpm(typecuc *fullcrumptr, typedescent *edit);
 void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index);
 void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index);
 void makeoffsetsfor3or4cuts(typeknives *knives, tumbler diff[]);
 INT rearrangecutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives);
-INT deletecutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives);
 void sortknives(typeknives *knifeptr);
 
 /* entexit.c */ /* import.c */
