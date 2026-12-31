@@ -427,8 +427,12 @@ does).
 
 * Whether I-displacements are ever legitimately negative (V-displacements
   are, in rearrangement).
-* `nstories(0)` is 1 and `tumblerlength(0)` follows from it; callers
-  appear not to depend on either for the zero tumbler.
+* `nstories(0)` is 1 and `tumblerlength(0)` follows from it.  The
+  packed form depends on it: `tumblerfixedtoptr()` and
+  `tumblerpackedsize()` write zero with one digit, 0 (three bytes where
+  two would do; a quarter of the tumblers held are zero,
+  `docs/design/tumblers.md` section 5), and `enf.enf` holds that form;
+  other callers appear not to depend on either for the zero tumbler.
 * The node/account boundary is not marked in an address (both are made
   with depth 1); `tumbleraccounteq()` treats the first zero as the
   node/account separator, which matches only if accounts are created as
