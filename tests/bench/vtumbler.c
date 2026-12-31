@@ -86,6 +86,7 @@ void vtotumbler(const vtumbler *v, tumbler *t) {
     tumblerclear(t);
     for (i = 0; i < v->n; ++i)
         t->mantissa[i] = v->d[i];
+    tumblersetdigits(t);
     t->exp = v->exp;
     t->sign = v->n ? (char)v->sign : 0;
 }

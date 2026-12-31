@@ -317,7 +317,6 @@ int takeovernephewsnd(typecuc **meptr, typecuc **broptr) {
 void eatbrossubtreend(typecuc *me, typecuc *bro) {
     typedsp offset, grasp;
     typecuc *oldfather;
-    typecorecrum *son;
 
     ++noeatbrosnd;
     reserve((typecorecrum *)bro);
@@ -331,9 +330,15 @@ void eatbrossubtreend(typecuc *me, typecuc *bro) {
 
     me->numberofsons += bro->numberofsons;
     nodemerge(me, bro);
-    for (son = findleftson(me); son; son = findrightbro(son)) {
-        setwisp(son);
-    }
+    /* Fixed (TODO 69): setwisp() was called here on every son of me, each
+       of which walked its own sons -- quadratic in the fan-out, and the
+       sons not in memory were read in for it.  It never changed anything:
+       moving bro's sons to me re-expresses their displacements in me
+       (fixdspsofbroschildren()), but a son's own wisp is relative to its
+       sons, which do not move.  In the long benchmark it was 16, 45 and
+       64% of the CPU at 1, 2 and 4 KB blocks (at 8 KB the POOM has two
+       levels and the sons merged are bottom crums).  CHECK_ENF's
+       asserttreeisok() checks that every crum fits its sons. */
     oldfather = (typecuc *)findfather((typecorecrum *)bro);
     unreserve(bro);
     releaseorphans((typecorecrum *)bro, FALSE); /* bro's loaf is an orphan */

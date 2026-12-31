@@ -50,6 +50,7 @@ void defaultaccount(tumbler *account) {
     assert(n + 2 <= NPLACES);
     account->mantissa[n] = 0;
     account->mantissa[n + 1] = 1;
+    tumblersetdigits(account);
 }
 
 /* A new enf.enf gets the granfilade entry of the default account, as

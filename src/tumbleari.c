@@ -139,6 +139,7 @@ void packedtumbler(typepackreader *r, tumbler *t, const char *what) {
             packedcorrupt(what, "more than NPLACES digits");
         t->mantissa[i] = (tdigit)packedhumber(&in, what); /* 0 .. XU_INT_MAX */
     }
+    tumblersetdigits(t);
     r->p += length;
 }
 
@@ -394,14 +395,6 @@ UINT lengthoflength(humber ptr) { /* YUCK */
  */
 humber exponentof(humber ptr) {
     return (ptr + mlengthoflength(ptr));
-}
-
-/*
- * lengthofexp(t) -- bytes of the exponent humber of t's in-memory vartumbler
- * (t->xvartumbler).
- */
-UINT lengthofexp(tumbler *ptr) {
-    return (lengthof(mexponentof(ptr->xvartumbler))); /* ZZZ ECH 8-26-88 */
 }
 
 /*

@@ -319,6 +319,7 @@ void initheader(void) {
     tumblerclear(&xu.alloc.storenode);
     if (!storenode[0]) {
         xu.alloc.storenode.mantissa[0] = xu.alloc.storenode.mantissa[1] = 1; /* 1.1 */
+        tumblersetdigits(&xu.alloc.storenode);
     }
     else if (!parsenode(storenode, &xu.alloc.storenode)) {
         gerror("store.node is not a node address\n"); /* (settingscheck()) */

@@ -229,6 +229,7 @@ bool tl_parse_tumbler(const char *s, tumbler *t) {
     }
     if (!raw && n == 0)
         t->exp = 0; /* all zeros: the zero tumbler */
+    tumblersetdigits(t);
     return TRUE;
 bad:
     tl_fail("bad tumbler '%s'", s);
@@ -258,13 +259,16 @@ const char *tl_fmt_tumbler(const tumbler *t, char *buf, size_t size) {
         ;
     for (i = 0; i <= last && len < size; ++i)
         len += (size_t)snprintf(buf + len, size - len, "%s%" XU_PRIu, i ? "." : "", t->mantissa[i]);
+    /* a digit count that disagrees with the digits (TODO 69) */
+    if (t->ndigits != (zero ? 0 : last + 1) && len < size)
+        snprintf(buf + len, size - len, " [digit count %d]", t->ndigits);
     return buf;
 }
 
 bool tl_tumbler_same(const tumbler *a, const tumbler *b) {
     int i;
 
-    if (a->sign != b->sign || a->exp != b->exp)
+    if (a->sign != b->sign || a->exp != b->exp || a->ndigits != b->ndigits)
         return FALSE;
     for (i = 0; i < NPLACES; ++i)
         if (a->mantissa[i] != b->mantissa[i])

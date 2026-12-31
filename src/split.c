@@ -247,6 +247,7 @@ void fitsubtree(typecuc *father) {
        visits too (their sons fit already). */
     for (son = father->leftson; son; son = son->rightbro)
         fitsubtree((typecuc *)son);
+    (void)sonsbytesnow(father); /* not a kept size: this decides what is written */
     if (!toomanysons(father))
         return;
     if (isfullcrum((typecorecrum *)father))

@@ -33,6 +33,8 @@ typedef struct {
     uint64_t restarts; /* in-process restarts after internal errors (dorequest()) */
     uint64_t relationsteps; /* SHOWRELATIONOF2VERSIONS: pieces examined in the sweep and
                                continuations looked up (correspond.c) */
+    uint64_t wispsteps;     /* sons visited by setwispnd() (wisp.c), which fits a 2D crum to its
+                           sons: the per-son walk of every edit (TODO 69) */
 } xustatcounters;
 
 extern xustatcounters xustats;

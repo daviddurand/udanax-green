@@ -230,6 +230,12 @@ struct structcuc {
     INT busysons;                          /* sons with something in memory below them (sons, or
                         an orgl): a node is a candidate only at 0 */
     bool referenced;                       /* descended into since the reaper's clock last passed */
+    /* sonsbytes() of a 2D crum, kept (TODO 69): -1 when not known, and
+       the sonptrbytes() it was computed with; forgotten (sonschanged(),
+       genf.c) whenever the crum is marked modified or gains or loses a
+       son. */
+    INT keptsonsbytes;
+    INT keptptrbytes;
 };
 typedef struct structcuc typecuc;
 
@@ -302,7 +308,9 @@ typedef struct struct2dcontext {
     INT contexttype;
     typedsp totaloffset;
     typewid contextwid;
-    type2dbottomcruminfo context2dinfo;
+    /* aligned as contextinfo, a union with pointers: a tumbler with 32-bit
+       digits needs only 4 bytes' alignment (TODO 69) */
+    _Alignas(typebottomcruminfo) type2dbottomcruminfo context2dinfo;
 } type2dcontext;
 /* A type2dcontext is allocated as a typecontext and used through either. */
 _Static_assert(sizeof(type2dcontext) <= sizeof(typecontext) &&

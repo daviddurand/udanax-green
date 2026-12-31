@@ -44,7 +44,10 @@ typecontext *retrieve(typecuc *fullcrumptr, tumbler *address,
 typecontext *retrieverestricted(typecuc *fullcrumptr, typespan *span1ptr, INT index1,
                                 typespan *span2ptr, INT index2, typeisa *docisaptr) {
     tumbler span1start, span1end, span2start, span2end;
-    type2dbottomcruminfo info, *infoptr;
+    /* the union, not type2dbottomcruminfo: retrieveinarea() takes it as
+       one, which needs a pointer's alignment where a tumbler of 32-bit
+       digits needs only 4 bytes' (TODO 69; gcc's -Wcast-align) */
+    typebottomcruminfo info, *infoptr;
     typecontext *temp;
 
     if (span1ptr) {
@@ -64,14 +67,14 @@ typecontext *retrieverestricted(typecuc *fullcrumptr, typespan *span1ptr, INT in
         tumblerclear(&span2end);
     }
     if (docisaptr) {
-        movetumbler(docisaptr, &info.homedoc /*shouldberestrictiondoc*/);
+        movetumbler(docisaptr, &info.x2dbottomcruminfo.homedoc /*shouldberestrictiondoc*/);
         infoptr = &info;
     }
     else {
         infoptr = NULL;
     }
     temp = retrieveinarea(fullcrumptr, &span1start, &span1end, index1, &span2start, &span2end,
-                          index2, (typebottomcruminfo *)infoptr);
+                          index2, infoptr);
     return (temp);
 }
 

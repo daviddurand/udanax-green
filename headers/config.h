@@ -37,8 +37,8 @@
  *       displacements longer than this are an overflow error.  Default 16
  *       (the original was 11, which a link in a version of a version
  *       already exceeds); 11 to 32.  It sets the size of every tumbler in
- *       memory (16 + 8 * NPLACES bytes with 64-bit words, about 12 + 4 *
- *       NPLACES with 32-bit ones) and of the tumbler fields in enf.enf, so
+ *       memory (8 + 8 * NPLACES bytes with 64-bit words, 4 + 4 * NPLACES
+ *       with 32-bit ones) and of the tumbler fields in enf.enf, so
  *       a file written with one value cannot be read with another.  The Makefile's PLACES variable sets it.
  *
  * The types defined here:

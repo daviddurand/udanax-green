@@ -135,22 +135,6 @@ static bool op_interval(char **in, char **out) {
     return want_named("intervalcmp", intervalcmp(&l, &r, &x), out[0], intervalnames);
 }
 
-static bool op_max(char **in, char **out) {
-    tumbler c;
-    T(a, in[0]);
-    T(b, in[1]);
-    tumblermax(&a, &b, &c);
-    return want_tumbler("tumblermax", &c, out[0]);
-}
-
-static bool op_min(char **in, char **out) {
-    tumbler c;
-    T(a, in[0]);
-    T(b, in[1]);
-    macrotumblermin(&a, &b, &c);
-    return want_tumbler("macrotumblermin", &c, out[0]);
-}
-
 /* ---------------- arithmetic ---------------- */
 
 /*
@@ -185,6 +169,14 @@ static void addfn(tumbler *a, tumbler *b, tumbler *c) {
 
 static bool op_add(char **in, char **out) {
     return binop("tumbleradd", addfn, in, out);
+}
+
+static bool op_max(char **in, char **out) {
+    return binop("tumblermax", tumblermax, in, out);
+}
+
+static bool op_min(char **in, char **out) {
+    return binop("tumblermin", tumblermin, in, out);
 }
 
 /* add1 / sub1: without the aliased variants */

@@ -41,32 +41,33 @@ and 2.13).
 
 7. **Typed tumblers**, where the validators and assertions
    (`docs/tumblers.md` section 7) show the roles are certain: either a
-   runtime role tag (the unused `varandnotfixed` byte of the tumbler struct
-   is free) or distinct C types at module boundaries (requests, allocation,
-   I/V conversion, link/span code) with the generic enfilade core on raw
+   runtime role tag (a byte of the tumbler's header, next to the digit
+   count, is free) or distinct C types at module boundaries (requests,
+   allocation, I/V conversion, link/span code) with the generic enfilade core on raw
    tumblers behind conversion functions.  See `docs/tumblers.md`.
 9. **Variable-length tumblers** (long term; the original struct's unused
-   `xvartumbler` / `varandnotfixed` fields suggest this was planned).  Best
+   `xvartumbler` / `varandnotfixed` fields suggested this was planned).  Best
    combined with 7.  In memory only: on disk tumblers are already packed
    as humbers of variable length.  One option to explore: keep tumblers
    packed in memory too (humbers, as on disk), with arithmetic on the
    packed form or unpacked on demand.  64-bit digits (the ordinary build)
-   make a fixed tumbler 144 bytes instead of 80 and crum memory 26 to 64%
+   make a fixed tumbler 136 bytes instead of 68 and crum memory about 75%
    larger than the small build's (`docs/storage.md` 2.11), while a typical
    packed tumbler takes 5 to 15 bytes, which makes this more attractive.
-   Measured 2026-12-31 (`docs/design/tumblers.md`): tumbler handling is
-   67 to 82% of an edit's CPU (compares, `absadd()` and its whole-mantissa
-   copies, `nstories()` scanning from place 16, `tumblerpackedsize()`);
-   an inline form -- a count and the significant digits, 32 bits each,
+   Measured 2026-12-31 (`docs/design/tumblers.md` section 9, after the
+   per-son walks were made fewer and cheaper, with a digit count in the
+   tumbler): tumbler handling is still 60 to 77% of an edit's CPU, mostly
+   the compares and additions of the walks and `absadd()` clearing the
+   places past its answer; an inline form -- a count and the significant digits, 32 bits each,
    inline up to 8 to 12 (8 hold 95 to 99% of the tumblers held, 12 all
    those seen, the deepest a version chain's 13) -- does the per-son walks
-   in 0.3 to 0.6 of the time (*estimate*: 30 to 50% less CPU per edit,
-   crum memory about 13 MB instead of 30 in the medium edit), and would
-   replace the `NPLACES` limit by a limit in bytes from node fit (section
-   7 there).  The packed form loses on the walks (compare and add 1.5 to
-   2.7 times slower) and is not a good in-memory form.  Do it after TODO
-   69, which takes most of the CPU saving without changing the
-   representation, and with TODO 7 (a role tag in the same header word).
+   in 0.3 to 0.6 of the time (*estimate*: 25 to 35% less CPU per edit
+   on top of what the digit count saved, crum memory about 13 MB instead
+   of 29 in the medium edit), and would replace the `NPLACES` limit by a
+   limit in bytes from node fit (section 7 there).  The packed form loses
+   on the walks (compare and add 1.5 to 2.7 times slower) and is not a
+   good in-memory form.  Do it with TODO 7 (a role tag in the same header
+   word).
 10. **Settle the open questions** in `docs/tumblers.md` section 8: how an
    account's `node.0.account` separator is created (nodes and accounts are
    both allocated with depth 1); whether I-displacements can be negative;
@@ -172,12 +173,13 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     previous brother's (the sons then written in key order); a prefix shared by
     all the sons stored once in the node header; the home document once
     per node with an index per son; and, in memory, tumblers shorter than
-    `NPLACES` digits (TODO 9), which would also cheapen the copies of
-    TODO 69.  First measure what the bytes of a node are (a histogram of
+    `NPLACES` digits (TODO 9), which would also cheapen the per-son
+    walks.  First measure what the bytes of a node are (a histogram of
     field sizes over the benchmark databases, by tree and level), then
     estimate the gain: fewer blocks and smaller checkpoints for the same
     trees, or a larger fan-out at the same block size -- which costs CPU
-    until the per-son scans of TODO 69 are cheaper.  A format change.
+    while the per-son walks grow with the fan-out (`docs/design/tumblers.md`
+    section 9).  A format change.
     Measured 2026-12-31 (`docs/design/tumblers.md` section 5, TODO 71):
     the dsps of bottom crums are short (relative to the father: a POOM's
     1 to 4 digits, widths 1), the long keys are absolute addresses (an
@@ -189,69 +191,23 @@ into Xanadu's directory, never referenced in place (all built: items 42,
 ## Enfilade algorithms
 
 67. **Cheaper edits than cutting** (not scheduled; decided 2026-12-31):
-    the cuts show in profiles.  In the long session at 4 KB blocks (8,000
-    inserts of 40 characters at random places in one document, each
-    retrieved; 64 MB, no syncs; 1.4 s of CPU; profiled with macOS's
-    `sample` on 2026-12-31 at a99956a) about 40% of the CPU is the
-    inserts' cuts (`makegappm()` -> `makecutsnd()`: the fixed-point loops
-    of `cutsons()` and `makecutsbackuptohere()`, a third of it
-    `setwispupwards()` after each cut) and about 25% `recombinepm()` (half
-    of that `sonsbytes()` of the sons it compares); the checkpoints, the
-    log and the retrievals are under 10% together.  Either edit by descent
-    (`docs/NOTES.md` note 4: walk down only through the crums that
-    straddle a cut and apply each section's action -- shift, free, nothing
-    -- to whole subtrees, slicing only bottom crums, so that no upper crum
-    is split and an insert leaves nothing to recombine), or keep the cuts
-    and make them cheaper (one `setwispupwards()` per crum after all its
-    cuts; a node's size computed once, note 2).  Profile again first, at 2
-    KB blocks too.
-
-69. **Per-son scans that grow with the block size** (scheduled 2026-12-31;
-    found 2026-12-31 while measuring block sizes, TODO 29): an edit's CPU
-    grows with the fan-out, and so with the block size, much faster than
-    the trees get shallower.  In the long session (30,000 inserts of 40
-    characters at random places, each retrieved; 64 MB, no syncs; macOS's
-    `sample`, branch `todo-29-block-size`) 8 KB blocks took 10.5 s of CPU
-    against 3.5 at 1 KB, and the benchmarks of `docs/storage.md` 2.11 show
-    the same (medium edit 0.7, 0.8, 1.3 and 1.8 s from 1 to 8 KB; long 0.8,
-    1.5, 1.5, 2.4).  POOM leaves have about 10 sons at 1 KB and 180 at
-    8 KB, but the POOM is only 3 to 4 levels high at 1 KB and 2 at 8 KB.
-    Three walks over every son of a node, repeated on each node along the
-    path of every edit, take most of the time (inclusive shares, 1 KB /
-    8 KB): `sonsbytes()` 18% / 31% (`src/genf.c`: the packed size of all
-    the sons, recomputed whenever asked -- by `recombinepm()` for each
-    changed pair of brothers, by `toomanysons()` after each insert, by
-    `takeovernephewsnd()` after each merge -- each son packing 4 or 5
-    tumblers through `tumblerpackedsize()` and `nstories()`);
-    `cutsons()` and its `whereoncrum()` on every son 25% / 40% (a POOM's
-    sons are not in V order, so every one is tested against the knives);
-    `setwispnd()` 47% / 24% (a crum's wisp recomputed from all its sons,
-    with whole 16-place tumblers copied by `absadd()`).  Remedies, cheapest
-    first: keep each crum's `sonsbytes()` with it, adjusted when a son is
-    added, removed or changes size (or check the size while packing,
-    `docs/NOTES.md` note 2); keep a 2D crum's sons in V order, so that a
-    cut or a search stops at the first son past it; a cheaper tumbler
-    add (no copy of the whole mantissa).  Overlaps TODO 67 (editing by
-    descent would make fewer, not cheaper, walks) and TODO 9 (cheaper
-    steps through a variable-length tumbler form).  Measured 2026-12-31
-    (`docs/design/tumblers.md`, TODO 71), self time in the tumbler
-    functions, 1 / 2 / 4 / 8 KB: 67 / 76 / 80 / 82% in the long session,
-    69 / 74 / 75 / 80% in the medium edit -- compares 11 to 35%,
-    arithmetic 17 to 25%, packed sizes 10 to 30% (rising with the block
-    size), copies of whole tumblers 14 to 23% (`absadd()` copies the
-    mantissa and then the answer: a third of its time).  Do this item
-    first, before TODO 9: the cached `sonsbytes()`, an `absadd()` that
-    writes in place and copies only the significant digits, and a digit
-    count kept in the tumbler (the unused `varandnotfixed` byte, so that
-    `nstories()`, compares and copies stop at the last digit) take a half
-    to two thirds of what a variable-length form would save (*estimate*),
-    with no change of representation.  Also look at the long session at
-    4 KB: with 30,000 inserts it took 17.8 s of CPU against 6.9 at 2 KB
-    and 10.5 at 8 KB, 71% of it `setwispnd()` under `recombinepm()`.  Measure again at each
-    block size afterwards: the default stays 2 KB (decided with the user
-    2026-12-31) because 4 KB costs 30 to 60% more CPU in the edits today;
-    4 KB (one block per page of most file systems and SSDs) is preferred
-    once it costs little.
+    the cuts dominate the profiles.  In the long session with 30,000
+    inserts (64 MB, no syncs; profiled with macOS's `sample` on 2026-12-31
+    after the per-son walks were made cheaper, `docs/NOTES.md` note 2) the
+    inserts' cuts (`makegappm()` -> `makecutsnd()`) are 48% of the CPU at 2
+    KB and 51% at 4 KB: `setwispupwards()` after each cut 25 / 28%,
+    `whereoncrum()` on every son 16 / 17%, `cutcrumnd()` 12 / 11%; and
+    `recombinepm()` 15 / 17%.  All grow with the fan-out, and they are why
+    4 KB blocks cost 40 to 60% more CPU in the edits than 2 KB.  Either
+    edit by descent (`docs/NOTES.md` note 4: walk down only through the
+    crums that straddle a cut and apply each section's action -- shift,
+    free, nothing -- to whole subtrees, slicing only bottom crums, so that
+    no upper crum is split and an insert leaves nothing to recombine), or
+    keep the cuts and make them cheaper: one `setwispupwards()` per crum
+    after all its cuts, and a 2D crum's sons kept in V order (by V
+    displacement, which recombinepm() already sorts by), so that a cut or
+    a search stops at the first son past it instead of testing every son
+    against the knives.  Measure the two against each other first.
 
 ## Editing semantics
 

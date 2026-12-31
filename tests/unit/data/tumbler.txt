@@ -33,7 +33,8 @@
 #   accounteq DOC ACCOUNT BOOL     tumbleraccounteq: DOC is under ACCOUNT
 #   interval LEFT RIGHT X RESULT   intervalcmp: TOMYLEFT ONMYLEFTBORDER THRUME
 #                                  ONMYRIGHTBORDER TOMYRIGHT
-#   max A B C / min A B C          tumblermax / macrotumblermin
+#   max A B C / min A B C          tumblermax / tumblermin (also checked
+#                                  with the result aliased to A and to B)
 #   add A B C                      tumbleradd: C = A + B (also checked with
 #                                  the result aliased to A and to B)
 #   add1 A B C / sub1 A B C        the same without the aliased checks

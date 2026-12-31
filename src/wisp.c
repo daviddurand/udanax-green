@@ -10,6 +10,7 @@
 
 #include "xanadu.h"
 #include "enf.h"
+#include "stats.h"
 
 /* GRAN dsps across, POOM and SPAN dsp down */
 void dspadd(typedsp *a,  /* adds a dsp */
@@ -176,6 +177,7 @@ bool setwispnd(typecuc *father) {
     /*  for change in the father */
     clear(&newwid, sizeof(newwid));
     for (ptr = findleftson(father); ptr; ptr = getrightbro(ptr)) {
+        ++xustats.wispsteps;
         if (!lockiszerop) {
             /* Fixed (TODO 39): this marked each son modified, which makes
                a checkpoint rewrite the son's own sons (reading them in
@@ -259,7 +261,7 @@ void locksubtract(tumbler *lock1, tumbler *lock2, tumbler *lock3, unsigned loxiz
 
 void lockmin(tumbler *lock1, tumbler *lock2, tumbler *lock3, unsigned loxize) {
     while (loxize--) {
-        macrotumblermin(lock1, lock2, lock3);
+        tumblermin(lock1, lock2, lock3);
         lock1++;
         lock2++;
         lock3++;
@@ -268,7 +270,7 @@ void lockmin(tumbler *lock1, tumbler *lock2, tumbler *lock3, unsigned loxize) {
 
 void lockmax(tumbler *lock1, tumbler *lock2, tumbler *lock3, unsigned loxize) {
     while (loxize--) {
-        macrotumblermax(lock1, lock2, lock3);
+        tumblermax(lock1, lock2, lock3);
         lock1++;
         lock2++;
         lock3++;

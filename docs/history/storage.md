@@ -1926,3 +1926,91 @@ The small build (`WORD_BITS=32`, 2 KB blocks; 2026-12-29, commit
 (links), 7.6 (long); with 3 MB checkpoints 32 (medium load), 126 (edit),
 37 (long), and block reads 7,637 (medium edit), 3,473 (read-cold), 36,107
 (long).
+
+## 18. Per-son walks (TODO 69, 2026-12-31)
+
+TODO 71 had measured tumbler handling at two thirds to four fifths of an
+edit's CPU (`docs/design/tumblers.md`).  TODO 69 made the per-son walks
+fewer and cheaper without changing the representation, one remedy per
+commit, each measured (`tools/bench.py run --sizes long,medium --budgets
+64 --blocks 1024,2048,4096,8192`, best of two runs, and the long session
+with 30,000 inserts; CPU seconds at 1 / 2 / 4 / 8 KB):
+
+| | long, 8,000 | long, 30,000 | medium edit | medium load |
+|---|---|---|---|---|
+| master d51f3ff | 0.76 / 1.28 / 1.33 / 2.08 | 3.63 / 6.92 / 17.84 / 11.03 | 0.60 / 0.79 / 1.11 / 1.67 | 1.48 / 1.87 / 1.98 / 2.64 |
+| a merge no longer refits every son of the merged crum | 0.67 / 0.84 / 1.35 / 2.02 | 2.62 / 3.58 / 5.81 / 10.10 | 0.57 / 0.77 / 1.12 / 1.60 | 1.47 / 1.86 / 1.98 / 2.63 |
+| `tumblermin()`/`tumblermax()` without self-copies | 0.64 / 0.86 / 1.37 / 2.02 | 2.74 / 3.71 / 6.04 / 10.33 | 0.58 / 0.77 / 1.14 / 1.65 | 1.48 / 1.88 / 2.00 / 2.66 |
+| a digit count in the tumbler | 0.58 / 0.78 / 1.22 / 1.79 | 2.48 / 3.38 / 5.45 / 9.38 | 0.54 / 0.72 / 1.04 / 1.49 | 1.46 / 1.80 / 1.88 / 2.41 |
+| `absadd()` in place | 0.58 / 0.77 / 1.19 / 1.63 | 2.47 / 3.26 / 5.16 / 8.48 | 0.52 / 0.67 / 0.96 / 1.35 | 1.37 / 1.68 / 1.77 / 2.22 |
+| a 2D crum keeps its `sonsbytes()` | 0.55 / 0.71 / 1.09 / 1.43 | 2.25 / 2.95 / 4.67 / 7.59 | 0.50 / 0.64 / 0.90 / 1.26 | 1.35 / 1.65 / 1.73 / 2.15 |
+
+The first was the long session's anomaly at 4 KB: `eatbrossubtreend()`
+called `setwisp()` on every son of the merged crum, each walking its own
+sons, 16, 45 and 64% of the CPU at 1, 2 and 4 KB, for nothing (a son's
+wisp is relative to its own sons, which a merge does not move).  It also
+read those sons in when they had been reaped, so that recombine could
+merge them later: with a 3 MB budget the long session at 2 KB read 86,239
+blocks and left a 3.5 MB `enf.enf`, and reads 3,134 and leaves 6.9 MB
+since (`docs/NOTES.md` note 1).  An `absadd()` in place first called
+`memmove()`, `memcpy()` and `memset()` for the digit or two it moves and
+saved nothing (the calls were 18% of the samples); with loops it saves 3
+to 10%.  The `tumblermin()`/`tumblermax()` change is within the noise.
+
+The figures of `docs/storage.md` 2.11 until then:
+
+**The current figures** (2026-12-31, commit d39de3a; macOS on Apple
+silicon, APFS; the ordinary build (the default, `DEBUG=none CHECK=none`,
+`-O1 -g`), low-water mark 98, the request log's default triggers;
+`tools/bench.py run --sizes small,medium,long --budgets 3,64 --blocks
+1024,2048,4096,8192`).  With 128 MB, the default budget,
+every figure is that of 64 MB: nothing is reaped.  "ckpts" is the number
+of checkpoints in the session, the one at its end included;
+"writes/ckpt" the blocks they wrote, divided among them.  At 2 KB, the
+default block size:
+
+| workload | budget | requests | ckpts | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB | segments MB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| medium load | 64 MB | 35,201 | 5 | 1.9 | 0 | 0.11 | 0 | 153 | 22.3 | 32.8 | 1.6 | 16.4 |
+| medium edit | 64 MB | 11,294 | 1 | 0.8 | 0 | 0.20 | 450 | 853 | 30.3 | 41.3 | 2.9 | 16.6 |
+| medium read-hot | 64 MB | 21,626 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 10.8 | 16.1 | 1.6 | 16.4 |
+| medium read-cold | 64 MB | 22,001 | 0 | 0.4 | 0 | 0.03 | 331 | -- | 11.5 | 17.0 | 1.6 | 16.4 |
+| medium links | 64 MB | 6,121 | 0 | 0.1 | 0 | 0.05 | 566 | -- | 22.8 | 29.9 | 1.6 | 16.4 |
+| long | 64 MB | 16,003 | 3 | 1.3 | 0 | 0.22 | 0 | 111 | 12.7 | 19.3 | 0.7 | 0.3 |
+| medium load | 3 MB | 35,201 | 51 | 1.9 | 1,585 (2.0 ms) | 0.11 | 1,478 | 91 | 3.5 | 17.2 | 1.3 | 16.4 |
+| medium edit | 3 MB | 11,294 | 215 | 0.9 | 4,446 (1.0 ms) | 0.89 | 9,950 | 86 | 4.3 | 13.0 | 2.5 | 16.6 |
+| medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 3,936 (0.0 ms) | 0.03 | 4,603 | -- | 3.0 | 8.9 | 1.3 | 16.4 |
+| long | 3 MB | 16,003 | 74 | 1.4 | 5,062 (1.3 ms) | 0.30 | 86,239 | 131 | 5.2 | 20.8 | 3.5 | 0.3 |
+
+**At each block size** (the same runs):
+
+| | 1 KB | 2 KB | 4 KB | 8 KB |
+|---|---|---|---|---|
+| medium load, CPU s (64 MB) | 1.5 | 1.9 | 2.0 | 2.6 |
+| medium edit, CPU s / p99 ms (64 MB) | 0.6 / 0.17 | 0.8 / 0.20 | 1.1 / 0.35 | 1.6 / 0.75 |
+| long, CPU s (64 MB / 3 MB) | 0.8 / 0.9 | 1.3 / 1.4 | 1.4 / 1.9 | 2.0 / 2.2 |
+| medium edit, 3 MB: checkpoints, block reads | 142, 29,519 | 215, 9,950 | 384, 4,035 | 668, 113 |
+| medium read-cold, block reads (3 MB / 64 MB) | 9,815 / 727 | 4,603 / 331 | 157 / 157 | 77 / 77 |
+| medium edit, 64 MB: blocks written by its checkpoint | 1,949 | 853 | 407 | 206 |
+| `enf.enf` after the medium edits, MB (64 MB) | 3.3 | 2.9 | 2.8 | 2.9 |
+| peak RSS, medium edit, MB (64 MB / 3 MB) | 41.5 / 12.2 | 41.3 / 13.0 | 41.8 / 16.5 | 42.3 / 12.3 |
+| medium edit, 3 MB: 4 KB pages / KB written per checkpoint | 146.0 / 184 | 80.5 / 175 | 45.0 / 180 | 25.5 / 204 |
+| tree heights after the medium edits: granfilade / spanfilade / tallest POOM (64 MB) | 3 / 4 / 3 | 3 / 3 / 2 | 2 / 3 / 2 | 2 / 2 / 2 |
+
+The block size sets the fan-out: wider nodes make shallower trees, fewer
+blocks to read and write (each larger), and more CPU per edit.  1 KB
+takes the least CPU and 8 KB the most, because several walks over all
+the sons of a node, on each node along the path of an edit, grow with
+the fan-out faster than the trees get shallower (TODO 69).  With 3 MB,
+larger blocks check memory more often (a node read brings more crums)
+and read far fewer blocks; with 64 MB the reads come from the operating
+system's cache and cost little.  `enf.enf` is about the same size at
+every block size.  2 KB stays the default: 4 KB, one block per page of
+most file systems and SSDs, costs about 40% more CPU in the edits until
+the walks of TODO 69 are cheaper.
+The small build (`WORD_BITS=32`, 2 KB blocks; the same date and commit,
+`--word-bits 32 --blocks 2048`), where it differs: peak crums with 64 MB
+13.6 MB (medium load), 18.4 (edit), 6.7 (read-hot), 7.1 (read-cold), 13.9
+(links), 7.6 (long); with 3 MB checkpoints 26 (medium load), 106 (edit),
+37 (long), and block reads 6,893 (medium edit), 2,880 (read-cold), 36,107
+(long).

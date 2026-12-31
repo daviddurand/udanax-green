@@ -373,6 +373,7 @@ void slicecbcpm(typecorecrum *ptr, typewid *offset, typecorecrum *new, tumbler *
      * ORGLRANGE width.  Cuts are now made only in POOMs (makecutsnd()). */
     for (i = 0; i < widsize(enftype); i++) {
         newwid.dsas[i].mantissa[0] = localcut.mantissa[0];
+        tumblersetdigits(&newwid.dsas[i]);
         tumblerjustify(&newwid.dsas[i]);
     }
     locksubtract((tumbler *)&ptr->cwid, (tumbler *)&newwid, (tumbler *)&new->cwid,
