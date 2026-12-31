@@ -24,8 +24,15 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
+| Logic errors | 1 |
 | Server robustness / security | 1 |
-| **Total** | **1** |
+| **Total** | **2** |
+
+## Logic errors (1)
+
+Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
+
+- `src/backup.c:872` -- m.highwater is xu.alloc.highwater at backupstart(), taken after the checkpoint's trimfile() (diskalloc.c) cut the free tail off the file, but the slot (copied as it is) holds the high-water mark from before the cut.
 
 ## Server robustness / security (1)
 

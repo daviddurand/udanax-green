@@ -869,6 +869,15 @@ int backupverify(const char *dir) {
         return verifyfail(dir, "cannot enter it");
     inithash();
     readcheckpoint(fd); /* (no valid slot: a partial copy -- gerror()) */
+    /* REVIEW(c17): m.highwater is xu.alloc.highwater at backupstart(), taken
+       after the checkpoint's trimfile() (diskalloc.c) cut the free tail off the
+       file, but the slot (copied as it is) holds the high-water mark from before
+       the cut.  Whenever the checkpoint cut a tail (usually: the space-map
+       blocks it replaced are the last ones), slotread.highwater is larger than
+       the manifest's and verify says BAD for a good copy, which opens and reads
+       back correctly (tests/unit/data/engine-backup.txt).  begincopy() should
+       take the slot's mark, or verify accept a slot mark at least the
+       manifest's. */
     if (xu.alloc.checkpointsequence != m.sequence ||
         memcmp(xu.alloc.storeid, m.storeid, STOREIDBYTES) != 0 ||
         xu.alloc.slotread.highwater != m.highwater)
