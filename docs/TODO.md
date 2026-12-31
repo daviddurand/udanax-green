@@ -54,11 +54,37 @@ and 2.13).
    make a fixed tumbler 144 bytes instead of 80 and crum memory 26 to 64%
    larger than the small build's (`docs/storage.md` 2.11), while a typical
    packed tumbler takes 5 to 15 bytes, which makes this more attractive.
+   Item 71 measures what it would save in CPU.
 10. **Settle the open questions** in `docs/tumblers.md` section 8: how an
    account's `node.0.account` separator is created (nodes and accounts are
    both allocated with depth 1); whether I-displacements can be negative;
    whether anything depends on `nstories(0)` being 1 and on
    `tumblerlength(0)`.
+71. **Would variable-length tumblers cut the CPU of wide nodes?**
+    (investigation, not scheduled; suggested by the user 2026-12-31 with
+    TODO 69 and 70.)  In a standard B-tree wide nodes cost little: most
+    operations are one sequential scan over compact, sorted keys.  Here
+    they are not: every edit walks all the sons of each node on its path
+    several times (TODO 69), and each walk handles whole fixed tumblers --
+    144 bytes with 64-bit digits, almost all of it zero places -- packing
+    and unpacking them (`tumblerfixedtoptr()`, `packedtumbler()`,
+    `tumblerpackedsize()`, `nstories()`), copying them (struct copies,
+    `movetumbler()`, `absadd()` and the other arithmetic, which copy the
+    whole mantissa) and comparing them place by place.  Measure, at each
+    block size (1 to 8 KB) and on the benchmarks of `docs/storage.md`
+    2.11, what share of the CPU goes to packing, unpacking, copying and
+    comparing tumblers (`sample` on macOS, `perf` on Linux; inclusive and
+    self time), and estimate what a variable-length in-memory form (TODO
+    9: a digit count with only the significant digits, inline up to a
+    small size; or the packed humber form itself) would save -- e.g. by
+    a micro-benchmark of the hot operations in both forms, and the
+    smaller crums' effect on the cache.  It would also remove the
+    `NPLACES` limit on tumbler length (deep version chains, long
+    addresses: the fixed-size checks of TODO 3 and 42).  The answer
+    decides the order of TODO 9, 69 and 70: whether the per-son walks
+    should first be made fewer (69) or each step cheaper (9), and whether
+    shorter packed keys (70) follow from the same representation.
+    Overlaps TODO 7 (typed tumblers), best designed with 9.
 
 ## Debugging and checks
 
@@ -220,7 +246,8 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     `docs/NOTES.md` note 2); keep a 2D crum's sons in V order, so that a
     cut or a search stops at the first son past it; a cheaper tumbler
     add (no copy of the whole mantissa).  Overlaps TODO 67 (editing by
-    descent would make fewer, not cheaper, walks).  Measure again at each
+    descent would make fewer, not cheaper, walks) and TODO 71 (cheaper
+    steps through a variable-length tumbler form).  Measure again at each
     block size afterwards: the default stays 2 KB (decided with the user
     2026-12-31) because 4 KB costs 30 to 60% more CPU in the edits today;
     4 KB (one block per page of most file systems and SSDs) is preferred
