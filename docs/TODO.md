@@ -175,7 +175,9 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     the same addresses under node 1.1 and the documents of two servers
     cannot be told apart.  Choose the node when a store is created -- a
     setting or option read only when `enf.enf` does not exist -- record it
-    in the checkpoint slot (a format change, `ENFFORMAT`), make the
+    in the checkpoint slot (a format change, `ENFFORMAT`; the slot has had
+    a random store id since TODO 48, `docs/storage.md` 2.3 -- a restored
+    backup takes a new id but must keep its node), make the
     default account under it (node.0.1), and use that account wherever
     `defaultaccount` is used now (`backend`, `xumain`, `backend -i`).  The
     setting given to an existing store with a different node is refused.
