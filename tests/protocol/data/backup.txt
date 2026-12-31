@@ -4,7 +4,8 @@
 # copied in steps between rounds of requests, backup.step_bytes each, so the
 # clients are served meanwhile; messages go to backenderror.  A copy is a store:
 # "verify" runs backend -V on it, and "cd" into it and "restart" runs a daemon
-# on it.
+# on it.  The sessions take backup.step_bytes=8192, the largest block size
+# (the setting's minimum is one block), so that they run at every size.
 
 # No backup.directory: the signal is ignored.
 session usr1-without-a-directory daemon
@@ -18,7 +19,7 @@ end
 
 # SIGUSR1 makes a backup of the checkpoint it starts with; changes made
 # after it are not in it.  A daemon started on the copy reads back the text.
-session backup-of-a-live-store daemon backup.directory=backups backup.step_bytes=2048 test.backup_copy=true
+session backup-of-a-live-store daemon backup.directory=backups backup.step_bytes=8192 test.backup_copy=true
     mkfile backups/.keep
     A open
     A req 11~ 11~0.1.1.0.1.0.1~
@@ -54,7 +55,7 @@ end
 # segment files of the first (test.segment_shift=5: 32-byte segments, six
 # sealed by 200 bytes), and both verify.  A daemon on the second copy reads
 # back its text.
-session incremental-backups daemon backup.directory=backups backup.step_bytes=2048 test.backup_copy=true test.segment_shift=5
+session incremental-backups daemon backup.directory=backups backup.step_bytes=8192 test.backup_copy=true test.segment_shift=5
     mkfile backups/.keep
     A open
     A req 11~ 11~0.1.1.0.1.0.1~
@@ -128,7 +129,7 @@ end
 # creates a document and edits it, is answered before the backup is done.  A
 # second SIGUSR1 meanwhile is ignored.  None of the second client's changes
 # is in the copy, which a daemon on it reads back (the first upload's end).
-session backup-serves-other-clients daemon timeout=60 backup.directory=backups backup.step_bytes=2048 test.backup_copy=true
+session backup-serves-other-clients daemon timeout=60 backup.directory=backups backup.step_bytes=8192 test.backup_copy=true
     mkfile backups/.keep
     A open
     A req 11~ 11~0.1.1.0.1.0.1~
@@ -189,7 +190,7 @@ end
 # neither the copy nor a partial copy is left; a daemon started again makes a
 # backup.  (SIGSTOP holds the daemon while SIGUSR1 and SIGINT are sent, so
 # that both are there when it goes on.)
-session sigint-abandons-a-backup daemon timeout=60 backup.directory=backups backup.step_bytes=2048 test.backup_copy=true
+session sigint-abandons-a-backup daemon timeout=60 backup.directory=backups backup.step_bytes=8192 test.backup_copy=true
     mkfile backups/.keep
     A open
     A req 11~ 11~0.1.1.0.1.0.1~
@@ -232,7 +233,7 @@ end
 
 # SIGTERM during a backup (it is started: backenderror says so, and 96 MiB
 # take longer than that): stopped at once, the backup abandoned, nothing left.
-session sigterm-abandons-a-backup daemon timeout=60 backup.directory=backups backup.step_bytes=2048 test.backup_copy=true
+session sigterm-abandons-a-backup daemon timeout=60 backup.directory=backups backup.step_bytes=8192 test.backup_copy=true
     mkfile backups/.keep
     A open
     A req 11~ 11~0.1.1.0.1.0.1~
