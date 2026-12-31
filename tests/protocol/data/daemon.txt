@@ -7,7 +7,7 @@
 session login daemon
     A connect
     A raw x\n\nP2~
-    A read \nP2~
+    A read \nP2~0.1.1.0.1~
     A req 34~0.1.1.0.1~ 34~
     A req 11~ 11~0.1.1.0.1.0.1~
     A req 35~0.1.1.0.1.0.1~7~1~ ?1~bad\sargument:\stype:\s7,\snot\s0\sto\s2
@@ -139,4 +139,30 @@ session restart-same-port daemon
     restart sameport
     A open
     A req 11~ 11~0.1.1.0.1.0.2~
+end
+
+# The store's node (store.node, TODO 65): the handshake's answer names the
+# store's default account, NODE.0.1; a client that logs in as that account
+# (open with no account: the one the handshake named) makes documents
+# under it.  The account 1.1.0.1 does not exist in such a store: its login
+# is refused (code 4).
+session store-node both store.node=1.7
+    A connect
+    A raw x\n\nP2~
+    A read \nP2~0.1.7.0.1~
+    A close
+    A connect
+    A handshake 0.1.7.0.1
+    A close
+    A open
+    A req 11~ 11~0.1.7.0.1.0.1~
+    A req 13~0.1.7.0.1.0.1~ 13~0.1.7.0.1.0.1.1~
+end
+session store-node-login daemon store.node=1.7
+    A connect
+    A handshake 0.1.7.0.1
+    A req 34~0.1.1.0.1~ ?4~*
+    A eof
+    B open 0.1.7.0.1
+    B req 11~ 11~0.1.7.0.1.0.1~
 end

@@ -257,6 +257,7 @@ bool initenffile(void) {
         xu.disk.enffileopen = TRUE;
         xu.disk.enffileread = TRUE;
         readcheckpoint(fd);
+        checkstorenode(); /* (store.node, if given, must be the store's) */
         readallocinfo(fd);
         diskrestored(fd); /* a copy of a backup: a store of its own from now on */
         return (TRUE);

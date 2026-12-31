@@ -138,10 +138,29 @@ void connwrite(typeconnection *c) {
 /*
  * The handshake (docs/protocol.md section 1), a byte at a time as it
  * arrives: a line (echoed to stderr), any newlines, then "P2~", answered
- * "\nP2~"; anything else is answered "\nP?~" and the connection closed.
+ * "\nP2~" and the store's default account; anything else is answered "\nP?~" and the connection closed.
  */
 enum { HANDSHAKELINE, HANDSHAKENEWLINES, HANDSHAKE2, HANDSHAKETILDE };
 _Static_assert(HANDSHAKEDONE == HANDSHAKETILDE + 1, "HANDSHAKEDONE follows the handshake states");
+
+/* A good handshake's answer: "\nP2~" and the store's default account
+   (puthandshake(), putfe.c), the account a client logs in as if it has no
+   other (docs/protocol.md section 1). */
+static void handshakeanswer(typeconnection *c) {
+    char *answer = NULL;
+    size_t n = 0;
+    FILE *f = open_memstream(&answer, &n);
+    tumbler account;
+
+    if (f == NULL)
+        gerror("open_memstream for the handshake\n");
+    defaultaccount(&account);
+    puthandshake(f, &account);
+    if (fclose(f) != 0)
+        gerror("the handshake's answer\n");
+    connoutput(c, answer, n);
+    free(answer);
+}
 
 static void handshakebyte(typeconnection *c, char ch) {
     bool ok = TRUE;
@@ -176,7 +195,7 @@ static void handshakebyte(typeconnection *c, char ch) {
         c->wantsout = TRUE;
     }
     else if (c->handshake == HANDSHAKEDONE)
-        connoutput(c, "\nP2~", 4);
+        handshakeanswer(c);
 }
 
 /*
@@ -549,6 +568,8 @@ static int openunix(void) {
 /* Open the listening sockets: TCP unless daemon.bind is empty, the
    Unix-domain socket if daemon.socket is set (at least one: settingscheck()). */
 void openlisteners(void) {
+    tumbler account;
+
     if ((connections = calloc((size_t)daemonmaxclients, sizeof(*connections))) == NULL) {
         fprintf(stderr, "no memory for %d connections\n", daemonmaxclients);
         exit(1);
@@ -559,6 +580,8 @@ void openlisteners(void) {
         listeners[UNIXLISTENER] = openunix();
     assert(listeners[TCPLISTENER] >= 0 || listeners[UNIXLISTENER] >= 0);
     /* clients may connect from here on (the protocol tests wait for this) */
-    fprintf(stderr, "accepting connections\n");
+    defaultaccount(&account);
+    fprintf(stderr, "accepting connections (the store's default account is %s)\n",
+            tumblerstring(&account));
     fflush(stderr);
 }

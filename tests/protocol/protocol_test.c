@@ -154,7 +154,7 @@ typedef struct {
 } opinfo;
 
 static const opinfo ops[] = {
-    {"open", 0, 1, true},      {"connect", 0, 0, true},        {"handshake", 0, 0, true},
+    {"open", 0, 1, true},      {"connect", 0, 0, true},        {"handshake", 0, 1, true},
     {"send", 1, 1, true},      {"expect", 1, 1, true},         {"req", 2, 2, true},
     {"raw", 1, 1, true},       {"read", 1, 1, true},           {"silent", 1, 1, true},
     {"eof", 0, 0, true},       {"close", 0, 0, true},          {"exit", 0, 1, true},
@@ -863,15 +863,17 @@ static bool needclient(run *r, int cl) {
     return true;
 }
 
+/* The handshake and the login: XACCOUNT of ACCOUNT, or (NULL) of the
+   default account the handshake's answer names. */
 static bool login(run *r, int cl, const char *account) {
-    char req[256];
-    int rc = febe_handshake(&r->conn[cl], r->tmo);
+    char req[FEBE_ACCOUNTMAX + 16], named[FEBE_ACCOUNTMAX];
+    int rc = febe_handshake(&r->conn[cl], named, sizeof(named), r->tmo);
 
     if (rc < 0) {
         failmsg(r, "handshake: %s", febe_strerror(rc));
         return false;
     }
-    snprintf(req, sizeof(req), "34~%s~", account);
+    snprintf(req, sizeof(req), "34~%s~", account ? account : named);
     if ((rc = febe_send(&r->conn[cl], req, strlen(req), r->tmo)) < 0) {
         failmsg(r, "login: %s", febe_strerror(rc));
         return false;
@@ -1011,7 +1013,7 @@ static bool runstep(run *r, const step *s) {
     const char *op = s->op;
 
     if (!strcmp(op, "open"))
-        return connectclient(r, cl) && login(r, cl, s->nargs ? s->arg[0] : "0.1.1.0.1");
+        return connectclient(r, cl) && login(r, cl, s->nargs ? s->arg[0] : NULL);
     if (!strcmp(op, "connect"))
         return connectclient(r, cl);
     if (!strcmp(op, "refused")) {
@@ -1447,8 +1449,14 @@ static bool runstep(run *r, const step *s) {
     if (!needclient(r, cl))
         return false;
     if (!strcmp(op, "handshake")) {
-        if ((rc = febe_handshake(c, r->tmo)) < 0) {
+        char named[FEBE_ACCOUNTMAX];
+
+        if ((rc = febe_handshake(c, named, sizeof(named), r->tmo)) < 0) {
             failmsg(r, "%s", febe_strerror(rc));
+            return false;
+        }
+        if (s->nargs && strcmp(named, s->arg[0])) {
+            failmsg(r, "the handshake named the account %s, not %s", named, s->arg[0]);
             return false;
         }
         return true;
@@ -1799,7 +1807,7 @@ static bool probe(run *r, const step *pr, int np, state *out) {
     out->p = NULL;
     out->n = 0;
     out->valid = false;
-    if (!connectclient(r, 0) || !login(r, 0, "0.1.1.0.1"))
+    if (!connectclient(r, 0) || !login(r, 0, NULL))
         return false;
     for (i = 0; i < np; ++i) {
         bytes b = reqbytes(&pr[i]);
@@ -1824,7 +1832,7 @@ static bool probe(run *r, const step *pr, int np, state *out) {
 static bool startup(run *r) {
     if (r->daemon && !startdaemon(r, 0))
         return false;
-    return connectclient(r, 0) && login(r, 0, "0.1.1.0.1");
+    return connectclient(r, 0) && login(r, 0, NULL);
 }
 
 /* A clean stop: QUIT, then the backend exits; the daemon goes on. */

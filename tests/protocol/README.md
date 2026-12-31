@@ -64,9 +64,9 @@ a session for both servers has one client at a time).  The steps:
 
 | Step | What it does |
 |------|--------------|
-| `open [ACCOUNT]` | connect (start a backend), do the handshake and log in: XACCOUNT of ACCOUNT, default `0.1.1.0.1`, answered `34~` |
+| `open [ACCOUNT]` | connect (start a backend), do the handshake and log in: XACCOUNT of ACCOUNT, by default the account the handshake's answer names (`0.1.1.0.1` unless the session sets `store.node`), answered `34~` |
 | `connect` | connect (start a backend), nothing sent |
-| `handshake` | send a line, a newline and `P2~`; expect `\nP2~` |
+| `handshake [ACCOUNT]` | send a line, a newline and `P2~`; expect `\nP2~` and an account (with ACCOUNT, that one: `0.1.7.0.1`) |
 | `req REQUEST REPLY` | send REQUEST framed, read one framed reply and match it |
 | `send REQUEST` | send REQUEST framed, read nothing |
 | `expect REPLY` | read one framed reply and match it |

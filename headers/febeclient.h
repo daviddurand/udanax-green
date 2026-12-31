@@ -46,8 +46,11 @@ int febe_spawn(febeconn *c, char *const argv[], const char *errfile);
 int febe_write(febeconn *c, const void *p, size_t n, int timeout_ms);
 /* Write a request framed: its length, a colon, the request. */
 int febe_send(febeconn *c, const void *req, size_t n, int timeout_ms);
-/* The handshake: a line, a newline and "P2~"; the answer must be "\nP2~". */
-int febe_handshake(febeconn *c, int timeout_ms);
+/* The handshake: a line, a newline and "P2~"; the answer must be "\nP2~"
+   and the server's default account, which goes to ACCOUNT (SIZE bytes) as
+   the protocol writes it, without its '~': "0.1.1.0.1". */
+#define FEBE_ACCOUNTMAX 400
+int febe_handshake(febeconn *c, char *account, size_t size, int timeout_ms);
 
 /* Read one framed reply: *REPLY points at its N bytes (not terminated),
    valid until the next read on C.  FEBE_EOF also when the connection ends

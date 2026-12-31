@@ -2828,3 +2828,20 @@ scenario restored-store-takes-a-new-id
     febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.201~0.100~ 35~0.1.1.0.1.0.1~5~1~t100~x\*98:yZ
 end
 
+
+# A restored backup keeps the store's node (TODO 65): it takes a new store
+# id, but every address in it is under the node, so the node is in the slot
+# the backup copies.  The restored store, opened with no store.node, makes
+# its next document under 1.7.
+scenario restored-backup-keeps-the-node
+    set store.node=1.7
+    init
+    febe 11~|35~0.1.7.0.1.0.1~2~1~|0~0.1.7.0.1.0.1~0.1.1~1~t5~hello 11~0.1.7.0.1.0.1~35~0.1.7.0.1.0.1~0~
+    backupall b1 - 4096 done
+    leave
+    verify b1 ok
+    enter b1
+    init
+    febe 11~ 11~0.1.7.0.1.0.2~
+    febe 35~0.1.7.0.1.0.1~1~1~|5~1~v~0.1.7.0.1.0.1~1~0.1.1~1.5~ 35~0.1.7.0.1.0.1~5~1~t5~hello
+end

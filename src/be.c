@@ -50,7 +50,7 @@ _Noreturn static void importmain(void) {
     task.outp = stdout;
     task.errp = stderr;
     initmagicktricks();
-    movetumbler(&defaultaccount, &task.account);
+    defaultaccount(&task.account);
     if (xu_runlocal(importlocal, &task) != XU_OK) {
         fprintf(stderr, "backend -i: %s\n", xu_failmessage());
         exit(1);
@@ -175,6 +175,9 @@ int main(int argc, char *argv[]) {
     setbuf(stdin, inputbuffer);
     setbuf(stdout, outputbuffer);
 
+    /* The handshake is read before the store is opened (a refused one makes
+       no enf.enf), and answered after: the answer names its default
+       account. */
     if (!establishprotocol(stdin, stdout))
         exit(1);
 
@@ -186,8 +189,14 @@ int main(int argc, char *argv[]) {
 
     initmagicktricks();
 
-    movetumbler(&defaultaccount, &task.account);
+    defaultaccount(&task.account);
     setbase(&task, &task.account);
+    puthandshake(stdout, &task.account);
+    fflush(stdout);
+    if (ferror(stdout)) { /* the front end is gone */
+        perror("output to the front end");
+        frontenddied();
+    }
 
     for (;;) {
         ntaskorcommand++;
@@ -250,6 +259,9 @@ void xanadu(typetask *taskptr) {
     /*lookatalloc();*/
 }
 
+/* Read the handshake (docs/protocol.md section 1).  A bad one is answered
+   "\nP?~" (FALSE); a good one is answered by main(), once the store is
+   open: "\nP2~" and the store's default account (puthandshake()). */
 bool establishprotocol(FILE *inp, FILE *outp) {
     char ch;
     typetask temptask;
@@ -276,8 +288,6 @@ bool establishprotocol(FILE *inp, FILE *outp) {
        "?CODE~MESSAGE".  Protocol 1, whose replies were not framed, is
        gone (docs/protocol.md section 1). */
     if (ch == 'P' && pullc(&temptask) == '2' && pullc(&temptask) == '~') {
-        xuputstring("\nP2~", temptask.outp);
-        sendresultoutput(&temptask);
         return TRUE;
     }
     else {

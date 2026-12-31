@@ -45,7 +45,7 @@ int main(void) /* inside temporary */
        0, not in the default account 1.1.0.1 as backend does: its first new
        document was 0.0.1 (not an I-address, docs/tumblers.md section 2.1),
        and documents made by backend were another account's. */
-    movetumbler(&defaultaccount, &task.account);
+    defaultaccount(&task.account);
     setbase(&task, &task.account);
     for (;;) {
         ntaskorcommand++;

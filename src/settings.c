@@ -34,6 +34,7 @@ int daemonlogintimeout = 30;
 char daemonbind[DAEMONBINDMAX] = "127.0.0.1";
 char daemonsocket[DAEMONSOCKETMAX];
 char daemonsocketmode[DAEMONSOCKETMODEMAX] = "0600";
+char storenode[STORENODEMAX];
 bool unsafenosync = FALSE;
 char statsfilename[STATSFILENAMEMAX];
 int testmaxsons = 0;
@@ -115,6 +116,8 @@ static const setting settings[] =
          "after an internal error in a request, backend and backenddaemon restart the engine in-process (the store read again, the connections kept) at most this many times within restart.window seconds; one more ends the process (0: an internal error always does)"},
         {"restart.window", S_INT, &restartwindow, sizeof(restartwindow), 1, 86400,
          "the seconds over which restart.max counts restarts"},
+        {"store.node", S_STRING, storenode, sizeof(storenode), 0, 0,
+         "the node a new store makes its addresses under (default 1.1; its default account is NODE.0.1): one field, at most NPLACES - 9 non-zero numbers (1.7); read when enf.enf is made, and another node for an existing store is refused"},
         {"daemon.port", S_INT, &portname, sizeof(portname), 1, 65535,
          "TCP port backenddaemon listens on (at daemon.bind)"},
         {"daemon.bind", S_STRING, daemonbind, sizeof(daemonbind), 0, 0,
@@ -139,14 +142,14 @@ static const setting settings[] =
          "for tests only: a backup copies segment files, never clones them (it still links those an earlier backup has)"},
         {"test.backup_fault", S_INT, &testbackupfault, sizeof(testbackupfault), 0, LLONG_MAX,
          "for tests only: the Nth write, link, clone, sync or rename of a backup fails as on a full disk (0: none)"},
-        {"test.backup_write_limit", S_INT, &backupwritelimit, sizeof(backupwritelimit), -1,
-         XU_INT_MAX,
-         "for tests only: after this many more writes, links, clones, syncs and renames of a backup the process ends at once (exit status 1), as in a crash (-1: never)"},
+        {"test.backup_write_limit", S_INT, &backupwritelimit, sizeof(backupwritelimit), -1, XU_INT_MAX, "for tests only: after this many more writes, links, clones, syncs and renames of a backup the process ends at once (exit status 1), as in a crash (-1: never)"},
         {"test.log_write_limit", S_INT, &logwritelimit, sizeof(logwritelimit), -1, XU_INT_MAX,
          "for tests only: after this many more appends and syncs of the request log the process ends at once (exit status 1), as in a crash (-1: never)"},
         {"test.internal_error", S_INT, &testinternalerror, sizeof(testinternalerror), -1, LLONG_MAX,
          "for tests only: the Nth request of the process (counted from 1) has an internal error at test.internal_error_at (-1: every request; 0: none)"},
-        {"test.internal_error_at", S_INT, &testinternalerrorat, sizeof(testinternalerrorat), -3, LLONG_MAX, "for tests only: where test.internal_error strikes: N >= 0 at the request's (N+1)th change to the enfilades; -1 once it is durable (logged or checkpointed); -2 once its reply is out; -3 at the first block its checkpoint writes"},
+        {"test.internal_error_at", S_INT, &testinternalerrorat, sizeof(testinternalerrorat), -3,
+         LLONG_MAX,
+         "for tests only: where test.internal_error strikes: N >= 0 at the request's (N+1)th change to the enfilades; -1 once it is durable (logged or checkpointed); -2 once its reply is out; -3 at the first block its checkpoint writes"},
         {"test.inline_bytes", S_INT, &testinlinebytes, sizeof(testinlinebytes), 0, INLINEAPEXBYTES,
          "for tests only: a POOM's apex node is kept inline in its orgl crum when the record takes at most this many bytes, instead of the built-in limit (0: the built-in limit; 1: never inline)"},
 };
@@ -374,9 +377,34 @@ bool parsesocketmode(const char *text, int *mode) {
     return TRUE;
 }
 
+/* store.node: numbers separated by dots, each at most XU_INT_MAX, making a
+   valid node (isvalidnode(), tumble.c). */
+bool parsenode(const char *text, tumbler *node) {
+    const char *p = text;
+    int n = 0;
+
+    tumblerclear(node);
+    for (;;) {
+        unsigned long long d = 0;
+        const char *start = p;
+
+        for (; *p >= '0' && *p <= '9' && d <= (unsigned long long)XU_INT_MAX; ++p)
+            d = d * 10 + (unsigned long long)(*p - '0');
+        if (p == start || d > (unsigned long long)XU_INT_MAX || n >= NPLACES)
+            return FALSE;
+        node->mantissa[n++] = (tdigit)d; /* at most XU_INT_MAX: checked */
+        if (*p == '\0')
+            break;
+        if (*p++ != '.')
+            return FALSE;
+    }
+    return isvalidnode(node);
+}
+
 bool settingscheck(char *errbuf, size_t errsize) {
     unsigned char addr[sizeof(struct in6_addr)];
     int mode;
+    tumbler node;
 
     if (testmaxsons > 0 && testmaxsons < 3)
         return fail(errbuf, errsize, "test.max_sons (%d) must be 0 or at least 3", testmaxsons);
@@ -397,6 +425,11 @@ bool settingscheck(char *errbuf, size_t errsize) {
     if (!parsesocketmode(daemonsocketmode, &mode))
         return fail(errbuf, errsize, "daemon.socket_mode (\"%s\") is not an octal mode up to 0777",
                     daemonsocketmode);
+    if (storenode[0] && !parsenode(storenode, &node))
+        return fail(errbuf, errsize,
+                    "store.node (\"%s\") is not a node address: one field (1.7), of at most %d "
+                    "non-zero numbers",
+                    storenode, NODEMAXDIGITS);
     return TRUE;
 }
 

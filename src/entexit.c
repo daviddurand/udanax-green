@@ -7,6 +7,7 @@
 * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
 */
 
+#include <assert.h>
 #include "xanadu.h"
 #include "reqlog.h"
 #include "enf.h"
@@ -37,21 +38,35 @@ struct xuengine xu = {
     .backup.enffd = -1,
 };
 
-tumbler defaultaccount = {NULL, 0, 0, 0, {1, 1, 0, 1}}; /* 1.1.0.1 */
+/* The store's default account, NODE.0.1 under the store's node (chosen
+   when the store was made: store.node, diskstorenode()): the account of
+   backend's session, of backend -i and of xumain, and the one the
+   handshake's answer names to a client (puthandshake(), putfe.c). */
+void defaultaccount(tumbler *account) {
+    INT n;
+
+    *account = *diskstorenode();
+    n = nstories(account); /* at most NODEMAXDIGITS: isvalidnode() */
+    assert(n + 2 <= NPLACES);
+    account->mantissa[n] = 0;
+    account->mantissa[n + 1] = 1;
+}
 
 /* A new enf.enf gets the granfilade entry of the default account, as
    CREATENODE_OR_ACCOUNT would make it, so that documents are allocated
-   under it (1.1.0.1.0.1, ...).
+   under it (NODE.0.1.0.1, ...).
    Fixed: without it the first document of a fresh enf.enf got the
    account's own address 1.1.0.1 (klugefindisatoinsertnonmolecule() in
    granf2.c gives a hint address that has no entry to the new orgl), and
    createnewversion of that document aborted. */
 static void createdefaultaccount(void) {
     typetask task;
+    tumbler account;
 
     inittask(&task);
-    if (!docreatenode_or_account(&task, &defaultaccount) ||
-        !isaexistsgr((typecuc *)xu.enf.granf, &defaultaccount))
+    defaultaccount(&account);
+    if (!docreatenode_or_account(&task, &account) ||
+        !isaexistsgr((typecuc *)xu.enf.granf, &account))
         gerror("cannot create the default account in a new enf.enf\n");
     tfree(&task);
 }
