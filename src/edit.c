@@ -207,33 +207,6 @@ INT rearrangecutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives
     return (0);
 }
 
-INT insertcutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives) {
-    INT i, cmp; /*hacked from delete*/
-
-    if (knives->nblades == 2) {
-        i = 1;
-        cmp = whereoncrum(ptr, offset, &knives->blades[i], knives->dimension);
-        if (/*FALSE&&*/ cmp == THRUME) {
-            dumpwid((typewid *)&ptr->cwid.dsas[i], ptr->cenftype);
-            return (-1);
-        }
-        else if (cmp <= ONMYLEFTBORDER) /* compare last to first */ {
-            return (2);
-        }
-    }
-    i = 0;
-    cmp = whereoncrum(ptr, offset, &knives->blades[i], knives->dimension);
-    if (cmp == THRUME) {
-        dumpwid((typewid *)&ptr->cwid.dsas[i], ptr->cenftype);
-        return (-1);
-    }
-    else if (cmp <= ONMYLEFTBORDER) /* compare last to first */ {
-        return (1);
-    }
-
-    return (0);
-}
-
 INT deletecutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives) {
     INT i, cmp;
 

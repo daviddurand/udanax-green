@@ -13,31 +13,31 @@ permanent: a removed note or question leaves a gap.
    `recombinend()` (`src/recombine.c`) merge only crums whose sons are in
    memory (`ishouldbother()` refuses a size of -1).  Under a small crum
    budget the brothers of a cut's fragments are often reaped, so the
-   fragments stay: at the end of the long benchmark (`tools/bench.py run
-   --sizes long`; 2026-12-31, after TODO 69) the POOM's leaves in memory
-   have 4.5 sons on average with a 3 MB budget against 22.8 with 64 MB at
-   1 KB blocks, and 6.7 against 48.3 at 2 KB (4 and 3 levels at 2 KB;
-   `docs/storage.md` section 2.11).  Until TODO 69 a merge refitted every
-   son of the merged crum, which read their sons in as a side effect, so
-   more fragments were merged later: at 2 KB, 3 MB, the session read
-   86,239 blocks, reaped 176,317 nodes and left a 3.5 MB `enf.enf` (11.2
-   sons a leaf); now 3,134 blocks, 7,407 nodes and 6.9 MB.  Reading the
-   sons in to merge would cost block reads now and save nodes, reads and
-   writes later; a policy decision.  (The `fanout-fragmented-poom` scenario in
+   fragments stay.  Only deletes and rearranges cut since inserts open
+   their gap by descent (TODO 67): the long benchmark, which only inserts,
+   ends with POOM leaves of 69 sons on average with a 3 MB budget and 66
+   with 64 MB at 2 KB blocks, and a 0.6 MB `enf.enf` with either
+   (`docs/storage.md` section 2.11; 2026-12-31; before, 6.7 sons against
+   48 and 6.7 MB, `docs/history/storage.md` section 19).  Reading the sons
+   in to merge would cost block reads now and save nodes, reads and writes
+   later; a policy decision, now for deletes and rearranges, until they
+   too work by descent.  (The `fanout-fragmented-poom` scenario in
    `tests/unit/data/engine.txt` sets a large budget because of this.)
 
 2. **Where the CPU of an insert goes.**  Checkpoints are rare (the request
    log, TODO 4) and under 1% of the CPU.  In the long session with 30,000
    inserts (64 MB, no syncs; profiled with macOS's `sample` on 2026-12-31,
-   after TODO 69), at 2 / 4 KB blocks: the inserts' cuts (`makecutsnd()`)
-   48 / 51% of the CPU -- `setwispupwards()` after each cut 25 / 28%,
-   `whereoncrum()` on every son 16 / 17% (a POOM's sons are not in V order,
-   so every one is tested against the knives), `cutcrumnd()` 12 / 11% --
-   and `recombinepm()` 15 / 17%; `sonsbytes()` is 8 / 10% (kept per crum).
-   Each is proportional to the fan-out.  Fewer walks are TODO 67 (edits by
-   descent, or one `setwispupwards()` per crum after all its cuts); a
-   2D crum's sons kept in V order would let a cut or a search stop at the
-   first son past it.
+   after inserts by descent, TODO 67), at 2 / 4 KB blocks: the gap's walk
+   (`makegapdownpm()`) 24 / 28% of the CPU, most of it `whereoncrum()` on
+   every son of the nodes on the path (a POOM's sons are not in V order,
+   so every one is tested against the knives) and `setwispnd()`'s refit of
+   each; the insertion (`doinsertnd()`) 24 / 30%, of which the split
+   tests after it (`splitcrumupwards()` -> `toomanysons()` ->
+   `sonsbytes()`, a node's size recounted once it has changed) 11 / 13%;
+   the retrievals 11 / 13%; the system (the request log's writes) about
+   30% at 2 KB.  Each of the engine's parts is proportional to the
+   fan-out.  The sons in V order (a binary search per knife, TODO 67) and
+   sizes kept incrementally would remove most of it.
 
 3. **Over-full crums during a cut are relieved one son at a time.**
    `makecutsbackuptohere()` (`src/ndcuts.c`) still calls
@@ -67,15 +67,15 @@ permanent: a removed note or question leaves a gap.
    barely edited; a workload with heavily edited, transcluded documents
    followed by I-lookups would show it.
 
-6. **The second cut of an insert.**  `makegappm()` cuts at the insertion
-   point and at the start of the next subspace (`2.1` for text,
-   `findaddressofsecondcutforinsert()`), so that links do not move.  In a
-   document without links nothing straddles `2.1`; with links, a crum
-   holding both text and links is split there at every insert until the
-   two are apart, and `recombinepm()` can merge a text crum with a link
-   crum that is its neighbour in V, which the next insert splits again.
-   Not measured: the benchmarks' link documents are not edited after the
-   links are made.
+6. **The second cut of an insert.**  `makegappm()` opens its gap between
+   the insertion point and the start of the next subspace (`2.1` for
+   text, `findaddressofsecondcutforinsert()`), so that links do not move.
+   In a document without links nothing straddles `2.1`; with links, the
+   gap's descent follows a second path, through the crums holding both
+   text and links, and classifies their sons too (`docs/algorithms.md`
+   3.5); `recombinepm()` can make such crums, merging a text crum with a
+   link crum that is its neighbour in V.  Not measured: the benchmarks'
+   link documents are not edited after the links are made.
 
 ## From TODO 36b (one node per block), 2026-12-26
 
@@ -134,10 +134,6 @@ come from the TODO 39 section, 11 from the TODO 18 section).
    a workload of heavily edited, transcluded documents followed by
    FOLLOWLINK and RETRIEVEENDSETS (note 5) before deciding whether
    POOMs need a different merge order.
-6. **Does the second cut of an insert need to split anything?**  Measure
-   editing documents that have links (note 6); if crums holding both text
-   and links keep being split and merged again, keep `recombinepm()` from
-   merging across the subspace boundary.
 11. **Keep or remove the paths no request takes** (note 18): the POOM
     branch of `retrieve()`, `takenephewnd()`, the non-apex branch of
     `makecutsdownnd()`?  (The homedoc restriction stays, for TODO 57.)

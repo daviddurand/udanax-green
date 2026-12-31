@@ -2014,3 +2014,126 @@ The small build (`WORD_BITS=32`, 2 KB blocks; the same date and commit,
 (links), 7.6 (long); with 3 MB checkpoints 26 (medium load), 106 (edit),
 37 (long), and block reads 6,893 (medium edit), 2,880 (read-cold), 36,107
 (long).
+
+## 19. Inserts by descent (TODO 67, 2026-12-31)
+
+Until then an insert opened its gap in a POOM by cutting it
+(`docs/algorithms.md` 3.4) at the insertion point and at the start of the
+next subspace, and the POOM was recombined after every insert to merge
+the halves the cuts left.  Since, the gap is opened by descent
+(`docs/algorithms.md` 3.5), and the insertion that follows refits only as
+far up as something changed.  Measured in two steps (`tools/bench.py run
+--sizes long,medium --budgets 64 --blocks 1024,2048,4096,8192`, and the
+long session with 30,000 inserts; CPU seconds at 1 / 2 / 4 / 8 KB, and
+sons touched per insert in the long session at 2 KB, from the work
+counters of `docs/storage.md` 2.11):
+
+| | long, 8,000 | long, 30,000 (2 / 4 KB) | medium edit | medium load | sons per insert |
+|---|---|---|---|---|---|
+| master 8b9fcc0 (cutting) | 0.56 / 0.72 / 1.11 / 1.50 | 3.01 / 4.77 | 0.50 / 0.65 / 0.93 / 1.29 | 1.37 / 1.64 / 1.74 / 2.15 | 2,020 |
+| the gap by descent | 0.35 / 0.43 / 0.60 / 0.86 | 1.69 / 2.49 | 0.43 / 0.55 / 0.79 / 1.04 | 1.35 / 1.66 / 1.72 / 2.15 | 781 |
+| no refit of every level on the way back up | 0.33 / 0.40 / 0.56 / 0.82 | 1.61 / 2.36 | 0.41 / 0.52 / 0.73 / 0.99 | 1.29 / 1.55 / 1.65 / 2.02 | 714 |
+
+With a 3 MB budget the long session at 2 KB read 3,014 blocks and left a
+6.7 MB `enf.enf` (the cuts' fragments whose brothers had been reaped were
+never merged, `docs/NOTES.md` note 1); since, it reads none and leaves
+0.6 MB.
+
+Where the CPU of an insert went before (`docs/NOTES.md` note 2 until
+then):
+
+**Where the CPU of an insert went.**  Checkpoints are rare (the request
+log, TODO 4) and under 1% of the CPU.  In the long session with 30,000
+inserts (64 MB, no syncs; profiled with macOS's `sample` on 2026-12-31,
+after TODO 69), at 2 / 4 KB blocks: the inserts' cuts (`makecutsnd()`)
+48 / 51% of the CPU -- `setwispupwards()` after each cut 25 / 28%,
+`whereoncrum()` on every son 16 / 17% (a POOM's sons are not in V order,
+so every one is tested against the knives), `cutcrumnd()` 12 / 11% --
+and `recombinepm()` 15 / 17%; `sonsbytes()` is 8 / 10% (kept per crum).
+Each is proportional to the fan-out.  Fewer walks are TODO 67 (edits by
+descent, or one `setwispupwards()` per crum after all its cuts); a
+2D crum's sons kept in V order would let a cut or a search stop at the
+first son past it.
+
+`docs/NOTES.md` note 1 until then:
+
+**Reaped fragments are never merged.**  `recombinepm()` and
+`recombinend()` (`src/recombine.c`) merge only crums whose sons are in
+memory (`ishouldbother()` refuses a size of -1).  Under a small crum
+budget the brothers of a cut's fragments are often reaped, so the
+fragments stay: at the end of the long benchmark (`tools/bench.py run
+--sizes long`; 2026-12-31, after TODO 69) the POOM's leaves in memory
+have 4.5 sons on average with a 3 MB budget against 22.8 with 64 MB at
+1 KB blocks, and 6.7 against 48.3 at 2 KB (4 and 3 levels at 2 KB;
+`docs/storage.md` section 2.11).  Until TODO 69 a merge refitted every
+son of the merged crum, which read their sons in as a side effect, so
+more fragments were merged later: at 2 KB, 3 MB, the session read
+86,239 blocks, reaped 176,317 nodes and left a 3.5 MB `enf.enf` (11.2
+sons a leaf); now 3,134 blocks, 7,407 nodes and 6.9 MB.  Reading the
+sons in to merge would cost block reads now and save nodes, reads and
+writes later; a policy decision.  (The `fanout-fragmented-poom` scenario in
+`tests/unit/data/engine.txt` sets a large budget because of this.)
+
+The figures of `docs/storage.md` 2.11 until then:
+
+**The current figures** (2026-12-31, commit 1bf4426, after TODO 69;
+macOS on Apple silicon, APFS; the ordinary build (the default,
+`DEBUG=none CHECK=none`, `-O1 -g`), low-water mark 98, the request log's
+default triggers; `tools/bench.py run --sizes small,medium,long --budgets
+3,64 --blocks 1024,2048,4096,8192`).  With 128 MB, the default budget,
+every figure is that of 64 MB: nothing is reaped.  "ckpts" is the number
+of checkpoints in the session, the one at its end included;
+"writes/ckpt" the blocks they wrote, divided among them.  At 2 KB, the
+default block size:
+
+| workload | budget | requests | ckpts | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB | segments MB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| medium load | 64 MB | 35,201 | 5 | 1.6 | 0 | 0.08 | 0 | 153 | 21.3 | 30.5 | 1.6 | 16.4 |
+| medium edit | 64 MB | 11,294 | 1 | 0.6 | 0 | 0.16 | 450 | 853 | 28.8 | 38.7 | 2.9 | 16.6 |
+| medium read-hot | 64 MB | 21,626 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 10.3 | 15.8 | 1.6 | 16.4 |
+| medium read-cold | 64 MB | 22,001 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 11.0 | 16.8 | 1.6 | 16.4 |
+| medium links | 64 MB | 6,121 | 0 | 0.1 | 0 | 0.05 | 566 | -- | 21.7 | 29.4 | 1.6 | 16.4 |
+| long | 64 MB | 16,003 | 3 | 0.7 | 0 | 0.10 | 0 | 111 | 12.1 | 17.1 | 0.7 | 0.3 |
+| medium load | 3 MB | 35,201 | 45 | 1.7 | 1,457 (2.9 ms) | 0.09 | 1,338 | 97 | 4.5 | 17.9 | 1.4 | 16.4 |
+| medium edit | 3 MB | 11,294 | 192 | 0.8 | 3,963 (1.0 ms) | 0.72 | 7,366 | 88 | 3.7 | 12.2 | 2.6 | 16.6 |
+| medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 3,703 (0.0 ms) | 0.03 | 4,674 | -- | 3.0 | 9.2 | 1.4 | 16.4 |
+| long | 3 MB | 16,003 | 59 | 0.8 | 842 (1.2 ms) | 0.11 | 3,014 | 177 | 3.1 | 14.9 | 6.7 | 0.3 |
+
+**At each block size** (the same runs):
+
+| | 1 KB | 2 KB | 4 KB | 8 KB |
+|---|---|---|---|---|
+| medium load, CPU s (64 MB) | 1.4 | 1.6 | 1.7 | 2.1 |
+| medium edit, CPU s / p99 ms (64 MB) | 0.5 / 0.11 | 0.6 / 0.16 | 0.9 / 0.27 | 1.3 / 0.61 |
+| long, CPU s (64 MB / 3 MB) | 0.6 / 0.6 | 0.7 / 0.8 | 1.1 / 1.2 | 1.4 / 1.7 |
+| long, 3 MB: block reads, `enf.enf` MB | 3,933, 4.4 | 3,014, 6.7 | 360, 3.5 | 0, 0.9 |
+| medium edit, 3 MB: checkpoints, block reads | 128, 15,705 | 192, 7,366 | 358, 3,962 | 619, 113 |
+| medium read-cold, block reads (3 MB / 64 MB) | 9,557 / 727 | 4,674 / 331 | 157 / 157 | 77 / 77 |
+| medium edit, 64 MB: blocks written by its checkpoint | 1,949 | 853 | 407 | 206 |
+| `enf.enf` after the medium edits, MB (64 MB) | 3.3 | 2.9 | 2.8 | 2.9 |
+| peak RSS, medium edit, MB (64 MB / 3 MB) | 39.0 / 11.8 | 38.7 / 12.2 | 39.1 / 11.6 | 39.7 / 12.7 |
+| medium edit, 3 MB: 4 KB pages / KB written per checkpoint | 157.9 / 211 | 81.6 / 179 | 47.4 / 189 | 26.6 / 213 |
+| tree heights after the medium edits: granfilade / spanfilade / tallest POOM (64 MB) | 3 / 4 / 3 | 3 / 3 / 2 | 2 / 3 / 2 | 2 / 2 / 2 |
+
+The block size sets the fan-out: wider nodes make shallower trees, fewer
+blocks to read and write (each larger), and more CPU per edit.  1 KB
+takes the least CPU and 8 KB the most: the walks over all the sons of a
+node, on each node along the path of an edit -- the cuts' `whereoncrum()`
+on every son and `setwispupwards()` after each cut, about half of an
+insert's CPU (`docs/NOTES.md` note 2) -- grow with the fan-out faster
+than the trees get shallower.  With 3 MB, larger blocks check memory
+more often (a node read brings more crums) and read far fewer blocks;
+with 64 MB the reads come from the operating system's cache and cost
+little.  `enf.enf` is about the same size at every block size with
+64 MB; with 3 MB the long session's depends on how many of the cuts'
+fragments recombine finds in memory to merge (`docs/NOTES.md` note 1).
+2 KB stays the default: 4 KB, one block per page of most file systems
+and SSDs, costs 40 to 60% more CPU in the edits (best of two runs:
+medium edit 0.90 s against 0.64, long 1.09 against 0.71; the medium load
+5% more).
+The small build (`WORD_BITS=32`, 2 KB blocks; the same date and commit,
+`--word-bits 32 --blocks 2048`), where it differs: peak crums with 64 MB
+12.1 MB (medium load), 16.3 (edit), 5.9 (read-hot), 6.3 (read-cold), 12.4
+(links), 6.8 (long); with 3 MB checkpoints 22 (medium load), 81 (edit),
+29 (long), and block reads 5,911 (medium edit), 2,486 (read-cold), 1,421
+(long).

@@ -869,6 +869,15 @@ static bool op_wispsteps(char **in, char **out) {
     return stepsatmost(in, &xustats.work[W_WISPSTEP], "sons visited by setwispnd()");
 }
 
+/* wheresteps REQUESTS MAX: run REQUESTS as febe does (replies not
+   checked); whereoncrum() is called at most MAX times in all
+   (xustats.work[W_WHERE], retrie.c): an insert classifies the sons of the
+   crums on its path, not those of every crum it would have cut (TODO 67). */
+static bool op_wheresteps(char **in, char **out) {
+    (void)out;
+    return stepsatmost(in, &xustats.work[W_WHERE], "whereoncrum() calls");
+}
+
 /* Run the FEBE requests REQ (framed as for febe) and expect one of the two
    outputs OUT1 and OUT2 (e.g. the state before or after a checkpoint that
    a crash may have cut off). */
@@ -2160,6 +2169,7 @@ static const tl_op ops[] = {
     {"blockwrites", 2, 0, op_blockwrites, FALSE},
     {"relationsteps", 2, 0, op_relationsteps, FALSE},
     {"wispsteps", 2, 0, op_wispsteps, FALSE},
+    {"wheresteps", 2, 0, op_wheresteps, FALSE},
     {"checktrees", 0, 0, op_checktrees, FALSE},
     {"extents", 1, 0, op_extents, FALSE},
     {"segsize", 1, 0, op_segsize, FALSE},

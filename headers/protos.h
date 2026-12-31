@@ -205,7 +205,6 @@ void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index);
 void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index);
 void makeoffsetsfor3or4cuts(typeknives *knives, tumbler diff[]);
 INT rearrangecutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives);
-INT insertcutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives);
 INT deletecutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives);
 void sortknives(typeknives *knifeptr);
 
@@ -398,7 +397,7 @@ void insertseq(typecuc *fullcrumptr, tumbler *address, typegranbottomcruminfo *i
 /* insertnd.c */
 bool insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, typewid *width,
               type2dbottomcruminfo *infoptr, INT index);
-void makegappm(typecuc *fullcrumptr, typewid *origin, typewid *width);
+bool makegappm(typecuc *fullcrumptr, typewid *origin, typewid *width);
 void findaddressofsecondcutforinsert(tumbler *position, tumbler *secondcut);
 INT doinsertnd(typecuc *father, typewid *origin, typewid *width, type2dbottomcruminfo *infoptr,
                INT index);

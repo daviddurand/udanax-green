@@ -752,7 +752,7 @@ minute.  `tools/bench.py relation` times SHOWRELATIONOF2VERSIONS of
 fragmented versions of N pieces (`--pieces 1000,4000,16000`;
 `--backend PATH` or `--build-dir TREE` as for `concurrent`).  The docstring of the script describes the workloads in full.  Re-run them after each change to allocation or layout,
 and replace the tables below; the series of earlier results is in
-`docs/history/storage.md` sections 7, 13.2, 15, 17 and 18.
+`docs/history/storage.md` sections 7, 13.2, 15, 17, 18 and 19.
 
 **Instrumentation.**  Two run-time settings, both off by default:
 `stats.file = "PATH"` makes `dorequest()` write one line per request --
@@ -799,66 +799,66 @@ each version with its original).  `long` is one document and 8,000 inserts
 of 40 characters at random places, each retrieved.  Every reply is
 checked.
 
-**The current figures** (2026-12-31, commit 1bf4426, after TODO 69;
-macOS on Apple silicon, APFS; the ordinary build (the default,
-`DEBUG=none CHECK=none`, `-O1 -g`), low-water mark 98, the request log's
-default triggers; `tools/bench.py run --sizes small,medium,long --budgets
-3,64 --blocks 1024,2048,4096,8192`).  With 128 MB, the default budget,
-every figure is that of 64 MB: nothing is reaped.  "ckpts" is the number
-of checkpoints in the session, the one at its end included;
-"writes/ckpt" the blocks they wrote, divided among them.  At 2 KB, the
-default block size:
+**The current figures** (2026-12-31, commit 5d42f27, after inserts by
+descent (TODO 67); macOS on Apple silicon, APFS; the ordinary build (the
+default, `DEBUG=none CHECK=none`, `-O1 -g`), low-water mark 98, the
+request log's default triggers; `tools/bench.py run --sizes
+small,medium,long --budgets 3,64 --blocks 1024,2048,4096,8192`).  With
+128 MB, the default budget, every figure is that of 64 MB: nothing is
+reaped.  "ckpts" is the number of checkpoints in the session, the one at
+its end included; "writes/ckpt" the blocks they wrote, divided among
+them.  At 2 KB, the default block size:
 
 | workload | budget | requests | ckpts | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB | segments MB |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| medium load | 64 MB | 35,201 | 5 | 1.6 | 0 | 0.08 | 0 | 153 | 21.3 | 30.5 | 1.6 | 16.4 |
-| medium edit | 64 MB | 11,294 | 1 | 0.6 | 0 | 0.16 | 450 | 853 | 28.8 | 38.7 | 2.9 | 16.6 |
+| medium load | 64 MB | 35,201 | 5 | 1.6 | 0 | 0.07 | 0 | 153 | 21.3 | 30.5 | 1.6 | 16.4 |
+| medium edit | 64 MB | 11,294 | 1 | 0.5 | 0 | 0.14 | 450 | 846 | 28.8 | 38.8 | 2.9 | 16.6 |
 | medium read-hot | 64 MB | 21,626 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 10.3 | 15.8 | 1.6 | 16.4 |
 | medium read-cold | 64 MB | 22,001 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 11.0 | 16.8 | 1.6 | 16.4 |
-| medium links | 64 MB | 6,121 | 0 | 0.1 | 0 | 0.05 | 566 | -- | 21.7 | 29.4 | 1.6 | 16.4 |
-| long | 64 MB | 16,003 | 3 | 0.7 | 0 | 0.10 | 0 | 111 | 12.1 | 17.1 | 0.7 | 0.3 |
-| medium load | 3 MB | 35,201 | 45 | 1.7 | 1,457 (2.9 ms) | 0.09 | 1,338 | 97 | 4.5 | 17.9 | 1.4 | 16.4 |
-| medium edit | 3 MB | 11,294 | 192 | 0.8 | 3,963 (1.0 ms) | 0.72 | 7,366 | 88 | 3.7 | 12.2 | 2.6 | 16.6 |
-| medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 3,703 (0.0 ms) | 0.03 | 4,674 | -- | 3.0 | 9.2 | 1.4 | 16.4 |
-| long | 3 MB | 16,003 | 59 | 0.8 | 842 (1.2 ms) | 0.11 | 3,014 | 177 | 3.1 | 14.9 | 6.7 | 0.3 |
+| medium links | 64 MB | 6,121 | 0 | 0.1 | 0 | 0.04 | 566 | -- | 21.7 | 29.3 | 1.6 | 16.4 |
+| long | 64 MB | 16,003 | 3 | 0.4 | 0 | 0.07 | 0 | 81 | 12.0 | 16.6 | 0.5 | 0.3 |
+| medium load | 3 MB | 35,201 | 45 | 1.6 | 1,457 (1.8 ms) | 0.08 | 1,338 | 97 | 4.5 | 17.5 | 1.4 | 16.4 |
+| medium edit | 3 MB | 11,294 | 195 | 0.7 | 3,955 (0.9 ms) | 0.71 | 7,304 | 87 | 3.7 | 12.3 | 2.5 | 16.6 |
+| medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 3,703 (0.0 ms) | 0.03 | 4,674 | -- | 3.0 | 8.9 | 1.4 | 16.4 |
+| long | 3 MB | 16,003 | 88 | 0.5 | 1,605 (0.7 ms) | 0.08 | 0 | 58 | 3.1 | 10.7 | 0.6 | 0.3 |
 
 **At each block size** (the same runs):
 
 | | 1 KB | 2 KB | 4 KB | 8 KB |
 |---|---|---|---|---|
-| medium load, CPU s (64 MB) | 1.4 | 1.6 | 1.7 | 2.1 |
-| medium edit, CPU s / p99 ms (64 MB) | 0.5 / 0.11 | 0.6 / 0.16 | 0.9 / 0.27 | 1.3 / 0.61 |
-| long, CPU s (64 MB / 3 MB) | 0.6 / 0.6 | 0.7 / 0.8 | 1.1 / 1.2 | 1.4 / 1.7 |
-| long, 3 MB: block reads, `enf.enf` MB | 3,933, 4.4 | 3,014, 6.7 | 360, 3.5 | 0, 0.9 |
-| medium edit, 3 MB: checkpoints, block reads | 128, 15,705 | 192, 7,366 | 358, 3,962 | 619, 113 |
+| medium load, CPU s (64 MB) | 1.3 | 1.6 | 1.7 | 2.1 |
+| medium edit, CPU s / p99 ms (64 MB) | 0.4 / 0.11 | 0.5 / 0.14 | 0.7 / 0.22 | 1.0 / 0.48 |
+| long, CPU s (64 MB / 3 MB) | 0.3 / 0.3 | 0.4 / 0.5 | 0.6 / 0.7 | 0.8 / 1.2 |
+| long, 3 MB: block reads, `enf.enf` MB | 1,574, 0.7 | 0, 0.6 | 0, 0.6 | 0, 0.7 |
+| medium edit, 3 MB: checkpoints, block reads | 131, 14,538 | 195, 7,304 | 366, 3,969 | 626, 113 |
 | medium read-cold, block reads (3 MB / 64 MB) | 9,557 / 727 | 4,674 / 331 | 157 / 157 | 77 / 77 |
-| medium edit, 64 MB: blocks written by its checkpoint | 1,949 | 853 | 407 | 206 |
+| medium edit, 64 MB: blocks written by its checkpoint | 1,923 | 846 | 408 | 208 |
 | `enf.enf` after the medium edits, MB (64 MB) | 3.3 | 2.9 | 2.8 | 2.9 |
-| peak RSS, medium edit, MB (64 MB / 3 MB) | 39.0 / 11.8 | 38.7 / 12.2 | 39.1 / 11.6 | 39.7 / 12.7 |
-| medium edit, 3 MB: 4 KB pages / KB written per checkpoint | 157.9 / 211 | 81.6 / 179 | 47.4 / 189 | 26.6 / 213 |
+| peak RSS, medium edit, MB (64 MB / 3 MB) | 38.7 / 12.0 | 38.8 / 12.3 | 39.0 / 11.2 | 40.0 / 12.9 |
+| medium edit, 3 MB: 4 KB pages / KB written per checkpoint | 149.7 / 191 | 81.2 / 178 | 47.2 / 189 | 26.6 / 213 |
 | tree heights after the medium edits: granfilade / spanfilade / tallest POOM (64 MB) | 3 / 4 / 3 | 3 / 3 / 2 | 2 / 3 / 2 | 2 / 2 / 2 |
 
 The block size sets the fan-out: wider nodes make shallower trees, fewer
 blocks to read and write (each larger), and more CPU per edit.  1 KB
 takes the least CPU and 8 KB the most: the walks over all the sons of a
-node, on each node along the path of an edit -- the cuts' `whereoncrum()`
-on every son and `setwispupwards()` after each cut, about half of an
-insert's CPU (`docs/NOTES.md` note 2) -- grow with the fan-out faster
-than the trees get shallower.  With 3 MB, larger blocks check memory
-more often (a node read brings more crums) and read far fewer blocks;
-with 64 MB the reads come from the operating system's cache and cost
-little.  `enf.enf` is about the same size at every block size with
-64 MB; with 3 MB the long session's depends on how many of the cuts'
-fragments recombine finds in memory to merge (`docs/NOTES.md` note 1).
-2 KB stays the default: 4 KB, one block per page of most file systems
-and SSDs, costs 40 to 60% more CPU in the edits (best of two runs:
-medium edit 0.90 s against 0.64, long 1.09 against 0.71; the medium load
-5% more).
+node, on each node along the path of an edit -- an insert classifies
+every son of the nodes on its path and refits and sizes them by a walk
+over their sons (`docs/NOTES.md` note 2); deletes and rearranges still
+cut (`docs/algorithms.md` 3.4) -- grow with the fan-out faster than the
+trees get shallower.  With 3 MB, larger blocks check memory more often
+(a node read brings more crums) and read far fewer blocks; with 64 MB the
+reads come from the operating system's cache and cost little.
+`enf.enf` is about the same size at every block size; the long session's
+POOM, which inserts no longer fragment, stays compact under a small
+budget too (0.6 MB at 2 KB with 3 MB).  2 KB stays the default: 4 KB, one
+block per page of most file systems and SSDs, costs about 40% more CPU in
+the edits (best of two runs: medium edit 0.73 s against 0.52, long 0.56
+against 0.40; the medium load 6% more).
 The small build (`WORD_BITS=32`, 2 KB blocks; the same date and commit,
 `--word-bits 32 --blocks 2048`), where it differs: peak crums with 64 MB
 12.1 MB (medium load), 16.3 (edit), 5.9 (read-hot), 6.3 (read-cold), 12.4
-(links), 6.8 (long); with 3 MB checkpoints 22 (medium load), 81 (edit),
-29 (long), and block reads 5,911 (medium edit), 2,486 (read-cold), 1,421
+(links), 6.7 (long); with 3 MB checkpoints 22 (medium load), 81 (edit),
+33 (long), and block reads 5,912 (medium edit), 2,486 (read-cold), 37
 (long).
 
 * **Syncs and wall time** (with the syncs, `--sync --sizes small,long
