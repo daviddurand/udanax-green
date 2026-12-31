@@ -830,6 +830,26 @@ static bool op_blockwrites(char **in, char **out) {
     return TRUE;
 }
 
+/* Run REQUESTS (in[0]) as febe does (replies not checked) and expect the
+   counter to grow by at most in[1]; what names its units in the message. */
+static bool stepsatmost(char **in, const uint64_t *counter, const char *what) {
+    char *noout[1] = {NULL};
+    INT max;
+    uint64_t before, steps;
+
+    if (!tl_parse_int(in[1], &max))
+        return FALSE;
+    before = *counter;
+    (void)runfebe(in, noout, FALSE);
+    tl_clearmessage();
+    steps = *counter - before;
+    if (steps > (uint64_t)max) {
+        tl_fail("%llu %s, expected at most %" XU_PRId, (unsigned long long)steps, what, max);
+        return FALSE;
+    }
+    return TRUE;
+}
+
 /* relationsteps REQUESTS MAX: run REQUESTS as febe does (replies not
    checked); the SHOWRELATIONOF2VERSIONS among them examine at most MAX
    pieces in their sweeps and look up at most MAX continuations in all
@@ -837,21 +857,16 @@ static bool op_blockwrites(char **in, char **out) {
    and the answer, not in their product (TODO 58). */
 static bool op_relationsteps(char **in, char **out) {
     (void)out;
-    char *noout[1] = {NULL};
-    INT max;
-    uint64_t before, steps;
+    return stepsatmost(in, &xustats.relationsteps, "relation steps");
+}
 
-    if (!tl_parse_int(in[1], &max))
-        return FALSE;
-    before = xustats.relationsteps;
-    (void)runfebe(in, noout, FALSE);
-    tl_clearmessage();
-    steps = xustats.relationsteps - before;
-    if (steps > (uint64_t)max) {
-        tl_fail("%llu relation steps, expected at most %" XU_PRId, (unsigned long long)steps, max);
-        return FALSE;
-    }
-    return TRUE;
+/* wispsteps REQUESTS MAX: run REQUESTS as febe does (replies not checked);
+   setwispnd() visits at most MAX sons in all (xustats.wispsteps, wisp.c):
+   an edit fits the crums on its path to their sons, not every crum below
+   them (TODO 69). */
+static bool op_wispsteps(char **in, char **out) {
+    (void)out;
+    return stepsatmost(in, &xustats.wispsteps, "sons visited by setwispnd()");
 }
 
 /* Run the FEBE requests REQ (framed as for febe) and expect one of the two
@@ -2144,6 +2159,7 @@ static const tl_op ops[] = {
     {"febeoneof", 1, 2, op_febeoneof, FALSE},
     {"blockwrites", 2, 0, op_blockwrites, FALSE},
     {"relationsteps", 2, 0, op_relationsteps, FALSE},
+    {"wispsteps", 2, 0, op_wispsteps, FALSE},
     {"checktrees", 0, 0, op_checktrees, FALSE},
     {"extents", 1, 0, op_extents, FALSE},
     {"segsize", 1, 0, op_segsize, FALSE},

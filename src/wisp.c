@@ -10,6 +10,7 @@
 
 #include "xanadu.h"
 #include "enf.h"
+#include "stats.h"
 
 /* GRAN dsps across, POOM and SPAN dsp down */
 void dspadd(typedsp *a,  /* adds a dsp */
@@ -176,6 +177,7 @@ bool setwispnd(typecuc *father) {
     /*  for change in the father */
     clear(&newwid, sizeof(newwid));
     for (ptr = findleftson(father); ptr; ptr = getrightbro(ptr)) {
+        ++xustats.wispsteps;
         if (!lockiszerop) {
             /* Fixed (TODO 39): this marked each son modified, which makes
                a checkpoint rewrite the son's own sons (reading them in
