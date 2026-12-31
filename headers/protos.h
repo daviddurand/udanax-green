@@ -65,7 +65,7 @@ typecrumcontext *createcrumcontext(typecorecrum *crumptr, typedsp *offsetptr);
 void crumcontextfree(typecrumcontext *context);
 bool contextsalive(void);
 void contextfreeall(void);
-void incontextlistnd(typecontext **clistptr, typecontext *c, INT index);
+void sortcontextlistnd(typecontext **clistptr, INT index);
 void oncontextlistseq(typecontext **clistptr, typecontext *c);
 INT whereoncontext(typecontext *ptr, tumbler *address, INT index);
 typecontext *makecontextfromcbc(typecbc *crumptr, typewid *offsetptr);
