@@ -131,10 +131,6 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     blocks it names, the sealed segments and the active segment up to its
     committed length; sealed segments never change, so incremental backup
     is simple.  A tool or a request to make one.
-49. **Large-scale tests**: synthetic imports and uploads of several
-    gigabytes on sparse files (`tools/bench.py`); memory and checkpoint
-    cost with many documents and versions.  (Digits and widths above 2^32
-    are in the unit tests since item 42.)
 
 ## Storage management
 

@@ -88,6 +88,20 @@ architectures (emulated, so slow):
     make check32                       # 32-bit addresses (i386)
     make check-be                      # big-endian (s390x)
 
+The large-scale tests (`tools/large.py`, Python 3) import and upload
+files of several gigabytes, make many documents and versions and run a
+long editing session, checking every reply and the content at known
+places, and print what they measure (`docs/storage.md` section 2.11):
+
+    make large                         # about 4 minutes; about 10 GiB of disk at the peak
+    make large TIER=small              # 4 GiB files, fewer documents
+    make large-linux                   # the small tier with gcc on Linux (Docker)
+
+They work in the system's temporary directory (`$TMPDIR`), which should
+be on a file system that can clone files -- APFS, btrfs or XFS -- and
+have room for about 10 GiB; elsewhere the imports are copied and the
+tests take longer.
+
 ## 4. A local server
 
 ### 4.1 The store

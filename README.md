@@ -31,6 +31,8 @@ a new machine from the prerequisites to a running local server.
     make check-linux     # gcc + all tests in a native Linux container (Docker)
     make check32         # the same with 32-bit addresses (i386, emulated: slow)
     make check-be        # the same on a big-endian host (s390x, emulated: slow)
+    make large           # the large-scale tests: GiB imports and uploads, many documents (minutes)
+    make large-linux     # the same, small tier, with gcc in the Linux container (Docker)
     make ADDRESS_BITS=32 # add -m32 (needs a platform that can link 32-bit)
     make compdb          # write compile_commands.json for clangd / clang tools
     make DEBUG=none CHECK=none   # without debugging output and checks
@@ -328,6 +330,7 @@ a full disk (`docs/storage.md` 2.1).
     .clang-format      formatting rules (`make format`)
     tools/             known_bugs.py (`make known-bugs`), operations.py
                        (`make operations`), tutorial.py (`make tutorial`),
+                       bench.py (benchmarks), large.py (`make large`),
                        comments-only.sh
                        (proof of comment-only commits), testgen/ (generators
                        of three engine-test data files)

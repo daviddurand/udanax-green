@@ -75,6 +75,16 @@
 #   check-be       the same on a big-endian host, in an s390x container:
 #                  emulated, slow; needs Docker.  Run it when the disk
 #                  format changes (enf.enf is little-endian everywhere).
+#   large          the large-scale tests (tools/large.py; not part of
+#                  check): imports and uploads of several GiB on sparse
+#                  files, many documents and versions, a long session,
+#                  with the timing build; TIER=small|medium (default
+#                  medium: about 10 GiB of disk at the peak, in $TMPDIR,
+#                  which should be on APFS, btrfs or XFS for clones).
+#                  Figures to large-results.json; docs/storage.md 2.11.
+#   large-linux    the same (default TIER=small) with gcc in the Linux
+#                  container of check-linux (imports copied: no clones in
+#                  the container's file system); needs Docker.
 #   compdb         write compile_commands.json (the flags of every source
 #                  and unit-test file, for clangd and other clang tools);
 #                  needs clang.  Honours WORD_BITS etc.; default 64-bit words.
@@ -274,7 +284,7 @@ PROTO_OBJS    := $(PROTO_OBJ_DIR)/protocol_test.o $(call obj,febeclient.c) \
 # Rules
 # ---------------------------------------------------------------------------
 
-.PHONY: all check check-all unit sanitize analyze coverage covreport check-linux check32 check-be compdb known-bugs operations tutorial format clean-config clean distclean
+.PHONY: all check check-all unit sanitize analyze coverage covreport check-linux check32 check-be large large-linux compdb known-bugs operations tutorial format clean-config clean distclean
 .DELETE_ON_ERROR:
 
 all: $(PROGRAMS)
@@ -519,6 +529,15 @@ check32:
 check-be:
 	$(DOCKER) build -q --platform linux/s390x -t $(S390X_IMAGE) -f tests/Dockerfile.s390x tests
 	$(call docker-check,$(S390X_IMAGE),--platform linux/s390x,,s390x big-endian)
+
+large:
+	KNOWN_BUGS_OK=$(KNOWN_BUGS_OK) python3 tools/large.py --tier $(or $(TIER),medium)
+
+large-linux:
+	$(DOCKER) build -q -t $(LINUX_IMAGE) -f tests/Dockerfile.linux tests
+	$(DOCKER) run --rm -v "$(CURDIR)":/src:ro $(LINUX_IMAGE) sh -c '\
+	    cp -R /src /xu && cd /xu && rm -rf build && \
+	    KNOWN_BUGS_OK=$(KNOWN_BUGS_OK) CC=gcc python3 tools/large.py --tier $(or $(TIER),small) --json /tmp/large-results.json'
 
 # compile_commands.json: clang's -MJ writes one database entry per
 # compilation; each file is compiled once with -fsyntax-only and the same

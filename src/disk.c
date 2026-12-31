@@ -170,9 +170,14 @@ bool readfully(int fd, off_t off, void *buf, size_t n) {
     char *p = buf;
     ssize_t got;
 
+    /* Fixed: pread() (and pwrite() in writefully()) was given all n bytes
+       at once, and macOS refuses a count above INT_MAX (EINVAL): a
+       retrieval of more than 2 GiB from one extent (segread()) was an
+       internal error, code 7 and the engine restarted.  Now at most IOMAX
+       at a time (tools/large.py, scenario H). */
     while (n > 0) {
         errno = 0;
-        got = pread(fd, p, n, off);
+        got = pread(fd, p, min(n, IOMAX), off);
         if (got < 0 && errno == EINTR)
             continue;
         if (got <= 0)
@@ -189,7 +194,7 @@ bool writefully(int fd, off_t off, const void *buf, size_t n) {
     ssize_t put;
 
     while (n > 0) {
-        put = pwrite(fd, p, n, off);
+        put = pwrite(fd, p, min(n, IOMAX), off);
         if (put < 0 && errno == EINTR)
             continue;
         if (put <= 0) {

@@ -1,7 +1,8 @@
 # Native-architecture Linux build/test environment for `make check-linux`
+# and `make large-linux` (python3: tools/large.py)
 # (gcc and glibc, 64-bit addresses; no emulation on the host's own
 # architecture -- arm64 on Apple silicon).
 FROM debian:bookworm-slim
 RUN apt-get update -qq \
-    && apt-get install -y -qq --no-install-recommends gcc libc6-dev libedit-dev make perl netcat-openbsd \
+    && apt-get install -y -qq --no-install-recommends gcc libc6-dev libedit-dev make perl netcat-openbsd python3 \
     && rm -rf /var/lib/apt/lists/*
