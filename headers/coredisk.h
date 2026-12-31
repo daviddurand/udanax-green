@@ -90,8 +90,9 @@ _Static_assert(SPACEMAXLEAFSPAN <= 0xFFFF && SPACEMAXFANOUT <= 0xFFFF,
  * checksum covers the fixed fields before it and the records.
  */
 #define ENFMAGIC 0x31475558u /* "XUG1" */
-#define ENFFORMAT 12         /* format version of enf.enf (12: the store id, TODO 48) */
-#define SLOTHEADERBYTES 108
+#define ENFFORMAT 12         /* format version of enf.enf (12: the store id and flags, TODO 48) */
+#define SLOTHEADERBYTES 112
+#define SLOTBACKUPCOPY 1u /* slot flag: written by a backup into its copy (backup.c) */
 #define STOREIDBYTES 16
 typedef struct {
     unsigned char magic[4];              /* u32: ENFMAGIC */
@@ -113,6 +114,7 @@ typedef struct {
     unsigned char tableroot[8];          /* i64: the segment table's root block */
     unsigned char lastrequest[8];        /* u64: the last logged request it includes (reqlog.c) */
     unsigned char storeid[STOREIDBYTES]; /* random, chosen when the store was made (backup.c) */
+    unsigned char flags[4];              /* u32: SLOTBACKUPCOPY; 0 in a store's own checkpoints */
     unsigned char checksum[4];           /* u32: of the bytes before it and roots[0 .. rootbytes) */
     unsigned char roots[NUMBYTESINLOAF - SLOTHEADERBYTES];
 } typecheckpointslot;
@@ -143,6 +145,7 @@ typedef struct {
     uint16_t mapfanout;
     uint64_t lastrequest;
     unsigned char storeid[STOREIDBYTES];
+    uint32_t flags;
 } typecheckpoint;
 
 /*
@@ -276,6 +279,7 @@ void storeidstring(const unsigned char *id, char *buf);
 const unsigned char *diskstoreid(void);
 unsigned char *diskinusecopy(INT *size, typediskloafptrdigit *highwater);
 void diskreadonly(int fd);
+void diskrestored(int fd);
 uint32_t slotchecksum(const typecheckpointslot *slot);
 bool readfully(int fd, off_t off, void *buf, size_t n);
 bool writefully(int fd, off_t off, const void *buf, size_t n);

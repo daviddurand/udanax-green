@@ -255,6 +255,27 @@ static void newstoreid(unsigned char *id) {
     close(fd);
 }
 
+/*
+ * After opening: if the checkpoint is a backup's copy (SLOTBACKUPCOPY,
+ * backup.c) -- a store restored from a backup -- give the store a new id
+ * and checkpoint at once.  From here on its history differs from the
+ * original's, whose later backups have the same segment file numbers with
+ * other bytes in them; with the old id, a backup of the restored store
+ * would hard-link such a file (backup.c links a sealed file an earlier
+ * backup of the same store has, by number and length).
+ */
+void diskrestored(int fd) {
+    char id[2 * STOREIDBYTES + 1];
+
+    if (!(xu.alloc.slotread.flags & SLOTBACKUPCOPY))
+        return;
+    newstoreid(xu.alloc.storeid);
+    storeidstring(xu.alloc.storeid, id);
+    fprintf(stderr, "enf.enf is a copy of a backup (checkpoint %llu): the store's new id is %s\n",
+            (unsigned long long)xu.alloc.checkpointsequence, id);
+    writecheckpoint(fd);
+}
+
 /* The store's id, as 32 hex digits and a NUL in buf. */
 void storeidstring(const unsigned char *id, char *buf) {
     int i;
@@ -339,6 +360,7 @@ static void slotpack(const typecheckpoint *cp, size_t rootbytes, typecheckpoints
     diskputi64(slot->tableroot, cp->tableroot);
     diskput64(slot->lastrequest, cp->lastrequest);
     memcpy(slot->storeid, cp->storeid, STOREIDBYTES);
+    diskput32(slot->flags, cp->flags);
     diskput32(slot->checksum, slotchecksum(slot));
 }
 
@@ -362,6 +384,7 @@ static bool readslot(int fd, int which, typecheckpointslot *slot, typecheckpoint
     cp->tableroot = diskgeti64(slot->tableroot);
     cp->lastrequest = diskget64(slot->lastrequest);
     memcpy(cp->storeid, slot->storeid, STOREIDBYTES);
+    cp->flags = diskget32(slot->flags);
     cp->highwater = diskgeti64(slot->highwater);
     cp->maproot = diskgeti64(slot->maproot);
     cp->maplevel = diskget32(slot->maplevel);

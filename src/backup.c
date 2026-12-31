@@ -466,7 +466,12 @@ static bool begincopy(char *err, size_t errsize) {
         (void)removepartial(xu.backup.partial);
         return FALSE;
     }
+    /* The blocks in use now are the checkpoint's; its high-water mark is the
+       slot's (taken before the checkpoint cut the file's free tail: the
+       blocks between are free, holes in the copy; the cast fits: the slot
+       was written from the high-water mark in memory). */
     xu.backup.snap = diskinusecopy(&xu.backup.snapsize, &xu.backup.highwater);
+    xu.backup.highwater = (typediskloafptrdigit)diskgeti64(xu.backup.slot.highwater);
     xu.backup.nfiles = segfileranges(&xu.backup.files);
     xu.backup.nextblock = FIRSTDATABLOCK;
     xu.backup.nextfile = 0;
@@ -550,12 +555,14 @@ bool backupstart(const char *dest, const char *prev, char *err, size_t errsize) 
  * backupstartin(dir, err) -- as backupstart(), into a new directory in dir
  * named by the time (UTC) and the checkpoint, YYYYMMDDTHHMMSSZ-N (SIGUSR1:
  * backup.directory).  Partial copies left in dir are removed first; the
- * newest complete backup there of this store is the previous one.
+ * complete backup there of this store with the latest checkpoint is the
+ * previous one.
  */
 bool backupstartin(const char *dir, char *err, size_t errsize) {
     DIR *d;
     struct dirent *e;
     char path[BACKUPPATHMAX + 300], best[BACKUPPATHMAX + 300] = "", name[64], why[256];
+    uint64_t bestseq = 0;
     size_t len;
     typemanifest m;
     time_t now;
@@ -583,10 +590,13 @@ bool backupstartin(const char *dir, char *err, size_t errsize) {
         if (!readmanifest(path, &m, why, sizeof(why)))
             continue;
         free(m.files);
-        /* the newest by name: the names begin with the time */
-        if (!memcmp(m.storeid, diskstoreid(), STOREIDBYTES) &&
-            (!best[0] || strcmp(path, best) > 0) && strlen(path) < BACKUPPATHMAX)
+        /* the newest: the latest checkpoint of this store (its checkpoint
+           numbers only grow; a store restored from a backup has a new id) */
+        if (!memcmp(m.storeid, diskstoreid(), STOREIDBYTES) && (!best[0] || m.sequence > bestseq) &&
+            strlen(path) < BACKUPPATHMAX) {
             snprintf(best, sizeof(best), "%s", path);
+            bestseq = m.sequence;
+        }
     }
     closedir(d);
     if (!takeprev(best, FALSE, err, errsize))
@@ -719,6 +729,8 @@ static bool stepfiles(int64_t *budget, bool *failed) {
             want = f->length - xu.backup.fileoff;
             if (want > BACKUPCHUNK)
                 want = BACKUPCHUNK;
+            if (want > *budget) /* a step copies about backup.step_bytes */
+                want = *budget;
             got = pread(xu.backup.srcfd, buf, (size_t)want, (off_t)xu.backup.fileoff);
             if (got < 0 && errno == EINTR)
                 continue;
@@ -770,7 +782,10 @@ static backupstatus finish(void) {
         return backupfail("cannot write %s", BACKUPMANIFEST);
     if (!joinpath(path, sizeof(path), xu.backup.partial, SEGDIR) || !syncdirectory(path))
         return backupfail("cannot sync %s", SEGDIR);
-    /* The slot: from now on the copy is a store. */
+    /* The slot, marked as a backup's (a store opened from it takes a new
+       id: diskrestored()): from now on the copy is a store. */
+    diskput32(xu.backup.slot.flags, diskget32(xu.backup.slot.flags) | SLOTBACKUPCOPY);
+    diskput32(xu.backup.slot.checksum, slotchecksum(&xu.backup.slot));
     if (!backuphook() ||
         !writefully(xu.backup.enffd, (off_t)(xu.backup.sequence & 1) * NUMBYTESINLOAF,
                     &xu.backup.slot, sizeof(xu.backup.slot)) ||
@@ -869,15 +884,13 @@ int backupverify(const char *dir) {
         return verifyfail(dir, "cannot enter it");
     inithash();
     readcheckpoint(fd); /* (no valid slot: a partial copy -- gerror()) */
-    /* REVIEW(c17): m.highwater is xu.alloc.highwater at backupstart(), taken
-       after the checkpoint's trimfile() (diskalloc.c) cut the free tail off the
-       file, but the slot (copied as it is) holds the high-water mark from before
-       the cut.  Whenever the checkpoint cut a tail (usually: the space-map
-       blocks it replaced are the last ones), slotread.highwater is larger than
-       the manifest's and verify says BAD for a good copy, which opens and reads
-       back correctly (tests/unit/data/engine-backup.txt).  begincopy() should
-       take the slot's mark, or verify accept a slot mark at least the
-       manifest's. */
+    /* Fixed: the manifest's high-water mark was the one in memory after the
+       checkpoint, which trimfile() (diskalloc.c) had lowered by cutting the
+       file's free tail, while the copied slot holds the mark from before the
+       cut: so verify said BAD for a good copy whenever the checkpoint cut a
+       tail (most small stores).  begincopy() takes the slot's mark. */
+    if (!(xu.alloc.slotread.flags & SLOTBACKUPCOPY))
+        return verifyfail(dir, "enf.enf's checkpoint is not a backup's (a store opened since?)");
     if (xu.alloc.checkpointsequence != m.sequence ||
         memcmp(xu.alloc.storeid, m.storeid, STOREIDBYTES) != 0 ||
         xu.alloc.slotread.highwater != m.highwater)

@@ -182,7 +182,7 @@ session backup-serves-other-clients daemon timeout=60 backup.directory=backups b
     signal INT
     exited 0
     cd ..
-    xfail NEW-backup.c:backupverify verify backups@1
+    verify backups@1
 end
 
 # SIGINT during a backup: the daemon stops, the backup is abandoned, and
