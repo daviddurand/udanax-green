@@ -170,6 +170,12 @@ typedef struct structtask {
    size of the largest request seen. */
 #define MAXREQUESTSIZE (10L << 20)
 
+/* Most bytes given to one read(), write(), pread() or pwrite(): macOS
+   refuses a count above INT_MAX (EINVAL) where Linux transfers part, so
+   the loops that move more (readfully(), writefully(), connwrite()) do it
+   in pieces of at most this. */
+#define IOMAX ((size_t)1 << 30)
+
 /* Request-level errors: xu_fail() etc. (needs typetask). */
 #include "xuerror.h"
 

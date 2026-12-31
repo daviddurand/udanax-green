@@ -55,10 +55,10 @@ Scenarios (sizes: small tier / medium tier):
      the same document refused
   H  retrievals of more than 2 GiB from one extent (an import of 4 GiB + 4
      KiB): 2^31 - 1 bytes and 2^31 + 16 bytes through the daemon, 2^31 + 16
-     through `backend`, each reply checked whole.  Known bugs on macOS
-     (REVIEW(c17) notes in socketbe.c and disk.c), so expected failures
-     there (XFAIL; a pass is an XPASS, which fails), as the unit tests'
-     xfail cases
+     through `backend`, each reply checked whole (on macOS each failed
+     until reads and writes were cut into pieces of at most IOMAX).  A case
+     listed in XFAIL is a known bug: its failure is expected (XFAIL; a pass
+     is an XPASS, which fails), as the unit tests' xfail cases
 Pass/fail: any wrong reply or content, a server that dies, or a bound
 broken (BOUNDS: generous limits, about three times the figures measured
 when they were set; the growth checks compare the two sizes of D and the
@@ -863,11 +863,9 @@ def scenario_small_build(ctx):
 # Known bugs (REVIEW(c17) notes) that H shows, by platform: an xfail case
 # as in the unit tests -- its failure is expected (XFAIL), a pass is an
 # XPASS (the note to be replaced by a fix).
-XFAIL = {
-    "daemon-reply": ("darwin", "NEW-socketbe.c:write-over-INT_MAX"),
-    "daemon-read": ("darwin", "NEW-disk.c:pread-over-INT_MAX"),
-    "backend-read": ("darwin", "NEW-disk.c:pread-over-INT_MAX"),
-}
+# None now (the transfers over INT_MAX bytes on macOS are fixed); an entry
+# is CASE: (sys.platform, REF).
+XFAIL = {}
 
 
 def check_big_reply(reply, n, size, offs, what):
@@ -1002,7 +1000,7 @@ def main():
                 if key == "H":  # known bugs: XFAIL / XPASS, as in the unit tests
                     res, cases, bad = {}, res, []
                     for case, why in cases.items():
-                        plat, ref = XFAIL[case]
+                        plat, ref = XFAIL.get(case, (None, None))
                         if why and plat == sys.platform:
                             res[case] = "XFAIL %s: %s" % (ref, why)
                             xfailed.append(ref)

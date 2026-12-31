@@ -25,18 +25,10 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 | Category | Count |
 |---|---|
 | Server robustness / security | 1 |
-| Portability | 2 |
-| **Total** | **3** |
+| **Total** | **1** |
 
 ## Server robustness / security (1)
 
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
-- `src/socketbe.c:451` -- the daemon has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the daemon can act as any account -- open, edit and create documents in it.
-
-## Portability (2)
-
-Code that depends on word size, ABI or platform details.
-
-- `src/disk.c:173` -- pread() (and pwrite() in writefully()) is given all n bytes at once; macOS refuses a count above INT_MAX with EINVAL (Linux transfers part, which the loop handles).  segread() reads an extent's bytes in one call, so a...
-- `src/socketbe.c:113` -- write() is given everything pending, which after a reply of more than 2 GiB (a RETRIEVEV of so much text) is more than INT_MAX bytes: macOS refuses such a count with EINVAL (Linux writes part), so the client is droppe...
+- `src/socketbe.c:448` -- the daemon has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the daemon can act as any account -- open, edit and create documents in it.
