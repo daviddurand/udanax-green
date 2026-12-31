@@ -37,7 +37,7 @@ void *eallocwithtag(unsigned nbytes, tagtype tag) {
  * one malloc() block holding one or more crums, each preceded by a HEADER
  * that names its slab, and the slab counts the crums in it not yet freed;
  * the last one freed frees the slab.  inloaf() (varunpackloaf()) reads a
- * node's sons into one slab sized for them and their text (slabopen(),
+ * node's sons into one slab sized for them and what they own (slabopen(),
  * slabclose()), so freeing a node that is as it was read -- what the reaper
  * does -- is one free().  Crums that move to another node keep their slab
  * alive; crums made otherwise are on their own: their own malloc() block,
@@ -69,7 +69,7 @@ typedef union slab {
         uint32_t bytes; /* of the malloc() block, this header included */
         uint32_t used;  /* bytes of crums handed out, this header included */
         uint32_t crumsend; /* the crums' room ends here (slabopen()) */
-        uint32_t extra;    /* text and apex records are handed out from here */
+        uint32_t extra;    /* apex records and inline nodes are handed out from here */
         INT live;          /* crums in it not yet freed */
     } s;
     ALIGN x;
@@ -150,14 +150,18 @@ static void *slabtake(size_t n) {
 
 static typeslab *crumslab(void *ptr);
 
-/* Take n bytes for the text or the apex record of the crum ptr from the
-   open slab, after the room for crums; NULL if there is no open slab, if
-   ptr is not in it (it did not fit: what it owns must go with it, not keep
+size_t slabextraunit(size_t n) {
+    return alignup(n);
+}
+
+/* Take n bytes for the apex record or the inline node of the crum ptr
+   from the open slab, after the room for crums; NULL if there is no open
+   slab, if ptr is not in it (it did not fit: what it owns must go with it, not keep
    another slab alive or be freed as if it were its own), or if it is full. */
 static void *slabtakeextra(void *ptr, size_t n) {
     char *p;
 
-    n = (n + sizeof(ALIGN) - 1) / sizeof(ALIGN) * sizeof(ALIGN);
+    n = slabextraunit(n);
     if (!xu.crum.openslab || crumslab(ptr) != xu.crum.openslab ||
         xu.crum.openslab->s.bytes - xu.crum.openslab->s.extra < n)
         return NULL;
@@ -168,11 +172,12 @@ static void *slabtakeextra(void *ptr, size_t n) {
 
 /*
  * slabopen(crums, crumbytes, extra) -- the next crums (up to crums of
- * crumbytes each, and extra bytes of their text and apex records) are a
- * node's sons, read together: allocate them from one slab until
- * slabclose(), the crums from the front, what they own after them.  A crum
- * that does not fit is on its own, and so is what it owns; text
- * or a record that does not fit gets its own allocation.  (No-op under
+ * crumbytes each, and extra bytes of their apex records and inline nodes,
+ * each slabextraunit()) are a node's sons, read together: allocate them
+ * from one slab until slabclose(), the crums from the front, what they own
+ * after them.  A crum that does not fit is on its own, and so is what it
+ * owns; a record or an inline node that does not fit gets its own
+ * allocation.  (No-op under
  * AddressSanitizer.)  memory.crum_max is checked here, for the whole node,
  * and not again until slabclose(): a node is read whole or not at all.
  * Fixed: a crum that did not fit the slab could hit the limit in the
@@ -336,6 +341,38 @@ void crumapexsetinline(typecbc *ptr, const char *node, unsigned n) {
     movmem(node, p, n);
     a->inlinenode = p;
     a->inlinebytes = n;
+}
+
+bool slabsinuse(void) {
+    return !XU_ASAN;
+}
+
+/* For the tests: whether father's sons, as read from disk (in one slab,
+   all of them, and nothing else, alive), fill their slab exactly: no room
+   left over, and the apex records and inline nodes of their orgl crums in
+   it.  1 if so, 0 if not, -1 if father's sons are not as read or there are
+   no slabs (AddressSanitizer: every crum on its own). */
+int slabfitsnode(typecuc *father) {
+    typecorecrum *son = father->leftson;
+    typeslab *slab;
+    typegranorgl *o;
+    INT n = 0;
+
+    if (XU_ASAN || !son || !(slab = crumslab(son)))
+        return -1;
+    for (; son; son = son->rightbro, ++n) {
+        if (crumslab(son) != slab)
+            return -1;
+        if (son->height == 0 && son->cenftype == GRAN &&
+            ((typecbc *)son)->cinfo.infotype == GRANORGL) {
+            o = &((typecbc *)son)->cinfo.granstuff.orglstuff;
+            if (!inslab(son, o->apex) || (o->apex->inlinenode && !inslab(son, o->apex->inlinenode)))
+                return 0;
+        }
+    }
+    if (n != slab->s.live || n != father->numberofsons)
+        return -1;
+    return slab->s.used == slab->s.crumsend && slab->s.extra == slab->s.bytes;
 }
 
 static void crumapexrelease(typecbc *ptr) {

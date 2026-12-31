@@ -136,6 +136,14 @@
 #                            and "inline." and a field of the first POOM
 #                            apex node inline in an orgl crum
 #   crummemory MAX           at most MAX bytes of crums in memory
+#   leafslabs LEAVES TEXTLEAVES INLINE
+#                            every granfilade leaf in memory as read from
+#                            disk fills its slab exactly (its crums, their
+#                            apex records and inline nodes, no more), and
+#                            there are at least LEAVES of them, TEXTLEAVES
+#                            without orgl crums, INLINE inline POOM nodes in
+#                            them (with AddressSanitizer there are no
+#                            slabs: nothing is checked)
 #   height WHICH MAX         the granfilade (granf), the spanfilade (spanf)
 #                            or a document's POOM (its address, 1.1.0.1.0.1
 #                            for 0.1.1.0.1.0.1) is at most MAX high, and
@@ -177,14 +185,16 @@ scenario slab-spills-a-crum-with-its-text
     slabspill 1024 abcdefghijklmnopqrstuvwxyz z
 end
 
-# A granfilade leaf read from disk gets room in its slab for an apex record
-# per son, though only orgl crums have one (since TODO 43 a text crum holds
-# only an extent): the leaf of a new store's one document -- four sons, one
-# of them an orgl crum -- takes three records more than it needs.  With
-# room for one record, crum memory after the retrieval is 7,012 bytes
-# (w64) and 4,348 (w32); with room for four it is 8,232 and 5,648.  (A
-# large crum budget, for make check's small-budget pass: nothing is reaped
-# after the retrieval.)
+# A granfilade leaf read from disk has room in its slab for what its sons
+# own: the apex records of its orgl crums and their inline POOM nodes,
+# nothing for text crums (since TODO 43 they hold only an extent).  It used
+# to get room for an apex record per son, and at least a block: the leaf of
+# a new store's one document -- four sons, one of them an orgl crum --
+# took three records more than it needs, 8,232 bytes of crum memory after
+# the retrieval (w64) and 5,648 (w32); with room for one record it is
+# 7,016 and 4,352 (with AddressSanitizer, every crum on its own, a little
+# less).  (A large crum budget, for make check's small-budget pass: nothing
+# is reaped after the retrieval.)
 scenario granfilade-leaf-slab-sized-for-its-orgl-crums
     set memory.crum_budget=67108864
     init
@@ -192,8 +202,39 @@ scenario granfilade-leaf-slab-sized-for-its-orgl-crums
     febe 0~0.1.1.0.1.0.1~0.1.1~1~t10~abcdefghij~ 0~
     reap 100000
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.10~ 5~1~t10~abcdefghij
-    w64 xfail corediskin.c:52 crummemory 7168
-    w32 xfail corediskin.c:52 crummemory 4608
+    w64 crummemory 7168
+    w32 crummemory 4608
+    leafslabs 1 0 1
+end
+
+# Leaves of text crums only (the texts of two documents, inserted in turn,
+# so that no two are one extent; four sons a node) get no room in their
+# slab besides the crums.  (A large crum budget in these, as above.)
+scenario granfilade-leaves-of-text-extents-have-no-extra-room
+    set test.max_sons=4
+    set memory.crum_budget=67108864
+    init
+    febe 11~|11~|35~0.1.1.0.1.0.1~2~1~|35~0.1.1.0.1.0.2~2~1~ 11~0.1.1.0.1.0.1~11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.1~35~0.1.1.0.1.0.2~
+    febe 0~0.1.1.0.1.0.1~0.1.1~1~t3~a00~|0~0.1.1.0.1.0.2~0.1.1~1~t3~b00~|0~0.1.1.0.1.0.1~0.1.1~1~t3~a11~|0~0.1.1.0.1.0.2~0.1.1~1~t3~b11~|0~0.1.1.0.1.0.1~0.1.1~1~t3~a22~|0~0.1.1.0.1.0.2~0.1.1~1~t3~b22~|0~0.1.1.0.1.0.1~0.1.1~1~t3~a33~|0~0.1.1.0.1.0.2~0.1.1~1~t3~b33~|0~0.1.1.0.1.0.1~0.1.1~1~t3~a44~|0~0.1.1.0.1.0.2~0.1.1~1~t3~b44~|0~0.1.1.0.1.0.1~0.1.1~1~t3~a55~|0~0.1.1.0.1.0.2~0.1.1~1~t3~b55~|0~0.1.1.0.1.0.1~0.1.1~1~t3~a66~|0~0.1.1.0.1.0.2~0.1.1~1~t3~b66~|0~0.1.1.0.1.0.1~0.1.1~1~t3~a77~|0~0.1.1.0.1.0.2~0.1.1~1~t3~b77~ 0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~
+    restart
+    set memory.crum_budget=67108864
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.24~|35~0.1.1.0.1.0.2~1~1~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~0.24~ 35~0.1.1.0.1.0.1~5~1~t24~a77a66a55a44a33a22a11a0035~0.1.1.0.1.0.2~5~1~t24~b77b66b55b44b33b22b11b00
+    leafslabs 3 2 0
+end
+
+# A leaf of orgl crums whose POOMs are inline (TODO 41) holds their apex
+# records and inline nodes in its slab: none gets an allocation of its own.
+# (They used to, once the room sized for a record per son ran out.)
+scenario granfilade-leaf-of-orgl-crums-holds-their-inline-nodes
+    set memory.crum_budget=67108864
+    init
+    febe 11~|35~0.1.1.0.1.0.1~2~1~|0~0.1.1.0.1.0.1~0.1.1~1~t2~d1~|11~|35~0.1.1.0.1.0.2~2~1~|0~0.1.1.0.1.0.2~0.1.1~1~t2~d2~|11~|35~0.1.1.0.1.0.3~2~1~|0~0.1.1.0.1.0.3~0.1.1~1~t2~d3~|11~|35~0.1.1.0.1.0.4~2~1~|0~0.1.1.0.1.0.4~0.1.1~1~t2~d4~|11~|35~0.1.1.0.1.0.5~2~1~|0~0.1.1.0.1.0.5~0.1.1~1~t2~d5~|11~|35~0.1.1.0.1.0.6~2~1~|0~0.1.1.0.1.0.6~0.1.1~1~t2~d6~ 11~0.1.1.0.1.0.1~35~0.1.1.0.1.0.1~0~11~0.1.1.0.1.0.2~35~0.1.1.0.1.0.2~0~11~0.1.1.0.1.0.3~35~0.1.1.0.1.0.3~0~11~0.1.1.0.1.0.4~35~0.1.1.0.1.0.4~0~11~0.1.1.0.1.0.5~35~0.1.1.0.1.0.5~0~11~0.1.1.0.1.0.6~35~0.1.1.0.1.0.6~0~
+    restart
+    set memory.crum_budget=67108864
+    init
+    febe 35~0.1.1.0.1.0.1~1~1~|5~1~v~0.1.1.0.1.0.1~1~0.1.1~0.2~|35~0.1.1.0.1.0.2~1~1~|5~1~v~0.1.1.0.1.0.2~1~0.1.1~0.2~|35~0.1.1.0.1.0.3~1~1~|5~1~v~0.1.1.0.1.0.3~1~0.1.1~0.2~|35~0.1.1.0.1.0.4~1~1~|5~1~v~0.1.1.0.1.0.4~1~0.1.1~0.2~|35~0.1.1.0.1.0.5~1~1~|5~1~v~0.1.1.0.1.0.5~1~0.1.1~0.2~|35~0.1.1.0.1.0.6~1~1~|5~1~v~0.1.1.0.1.0.6~1~0.1.1~0.2~ 35~0.1.1.0.1.0.1~5~1~t2~d135~0.1.1.0.1.0.2~5~1~t2~d235~0.1.1.0.1.0.3~5~1~t2~d335~0.1.1.0.1.0.4~5~1~t2~d435~0.1.1.0.1.0.5~5~1~t2~d535~0.1.1.0.1.0.6~5~1~t2~d6
+    leafslabs 1 0 6
 end
 
 # With nothing to reap, ealloc() used to fall through to grimlyreap(),
