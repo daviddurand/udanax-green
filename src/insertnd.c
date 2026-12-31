@@ -7,7 +7,6 @@
  * http://udanax.xanadu.com/license.html and http://www.udanax.com/license.html
  */
 
-#include <assert.h>
 #include "crum.h"
 #include "stats.h"
 
@@ -56,92 +55,13 @@ bool insertnd(typetask *taskptr, typecuc *fullcrumptr, typewid *origin, /* origi
     return (bothertorecombine || fullcrumptr->height != oldheight);
 }
 
-/* The bottom crums makegapdownpm() sliced have new brothers: their
-   fathers are split, if they must be, once the walk is over. */
-struct slicedfathers {
-    typecuc *father[MAXCUTS];
-    INT n;
-};
-
-/* Open the gap for an insert in the subtree of father, whose father's
-   grasp is offset, by descent (TODO 67; docs/algorithms.md 3.5): every
-   son of father is classified against the knives -- one a knife passes
-   through is descended into, or, a bottom crum, sliced at the knife (the
-   piece beyond it is the next son classified); one at or past the first
-   knife and before the second is shifted by width as a whole, its subtree
-   untouched; the others stay -- and father is then refitted to its sons.
-   Only the crums a knife passes through are visited: a POOM's levels are
-   disjoint in V, so a knife passes through at most one son of a node, and
-   the path is at most one crum per level and knife.  Nothing is split on
-   the way down, so nothing is left for recombine() to merge; the fathers
-   of sliced bottom crums are split afterwards (makegappm()), since a split
-   now would give the crums being walked new brothers. */
-static void makegapdownpm(typecuc *father, typewid *offset, typeknives *knives, tumbler *width,
-                          struct slicedfathers *sliced) {
-    typewid grasp;
-    typecorecrum *son, *new;
-    INT blade, where0, where1;
-    bool shifted = FALSE, slicedhere = FALSE;
-
-    prologuend((typecorecrum *)father, offset, &grasp, (typedsp *)NULL);
-    for (son = findleftson(father); son; son = findrightbro(son)) {
-        /* The first knife before the second: a bottom crum both pass
-           through is sliced at the first, and its piece beyond, the next
-           son, at the second. */
-        where1 = TOMYLEFT;
-        where0 = whereoncrum(son, &grasp, &knives->blades[0], V);
-        if (where0 == THRUME) {
-            blade = 0;
-        }
-        else if (where0 >= ONMYRIGHTBORDER) {
-            continue; /* wholly before the gap */
-        }
-        else {
-            where1 = whereoncrum(son, &grasp, &knives->blades[1], V);
-            blade = where1 == THRUME ? 1 : -1;
-        }
-        if (blade >= 0) {
-            if (son->height > 0) {
-                makegapdownpm((typecuc *)son, &grasp, knives, width, sliced);
-                continue;
-            }
-            new = createcrum(0, (INT)father->cenftype);
-            slicecbcpm(son, &grasp, new, &knives->blades[blade], V);
-            ivemodified(son);
-            ivemodified(new);
-            slicedhere = TRUE;
-            continue;
-        }
-        if (where1 >= ONMYRIGHTBORDER) {
-            /* from the first knife on and before the second (where0 is at
-               or before the son's start) */
-            tumbleradd(&son->cdsp.dsas[V], width, &son->cdsp.dsas[V]);
-            ++xustats.work[W_SHIFT];
-            shifted = TRUE;
-        }
-    }
-    if (slicedhere) {
-        assert(sliced->n < MAXCUTS);
-        sliced->father[sliced->n++] = father;
-    }
-    /* A shifted son's displacement is recorded in father's loaf (not
-       ivemodified(son), which would have the checkpoint rewrite son's own
-       sons, TODO 39); setwispnd() marks father only if its wisp changed. */
-    if (shifted)
-        ivemodified((typecorecrum *)father);
-    (void)setwispnd(father);
-}
-
 /* Open a gap of width's V width at origin in a POOM, for an insert there:
    the crums at or past origin in its subspace are moved on by the width,
    a bottom crum across origin is sliced there.  Returns whether a crum
    was split (the tree is then to be recombined, insertnd()). */
 bool makegappm(typecuc *fullcrumptr, typewid *origin, typewid *width) {
-    typeknives knives;
+    typedescent edit;
     typewid offset, grasp, reach;
-    struct slicedfathers sliced;
-    bool splitsomething = FALSE;
-    INT i;
 
 #if DEBUG_ENF
     foo("makegappm\n");
@@ -156,24 +76,18 @@ bool makegappm(typecuc *fullcrumptr, typewid *origin, typewid *width) {
         tumblercmp(&origin->dsas[V], &grasp.dsas[V]) == LESS ||
         tumblercmp(&origin->dsas[V], &reach.dsas[V]) != LESS)
         return (FALSE); /* this if for extensions to bc without calling cut*/
-    movetumbler(&origin->dsas[V], &knives.blades[0]);
-    findaddressofsecondcutforinsert(&origin->dsas[V], &knives.blades[1]);
-    knives.nblades = 2;
-    knives.dimension = V;
-    logbertmodifiedforcrum();
-    sliced.n = 0;
-    makegapdownpm(fullcrumptr, &offset, &knives, &width->dsas[V], &sliced);
-    for (i = 0; i < sliced.n; ++i) {
-        if (splitcrumupwards(sliced.father[i]))
-            splitsomething = TRUE;
-    }
-#if CHECK_ENF
-    asserttreeisok((typecorecrum *)fullcrumptr);
-#endif
-#if DEBUG_ENF
-    foo("leaving makegappm\n");
-#endif
-    return (splitsomething);
+    /* The crums from origin up to the start of the next subspace move on
+       by the width; a bottom crum across either knife is sliced there. */
+    movetumbler(&origin->dsas[V], &edit.knives.blades[0]);
+    findaddressofsecondcutforinsert(&origin->dsas[V], &edit.knives.blades[1]);
+    edit.knives.nblades = 2;
+    edit.knives.dimension = V;
+    edit.action[0] = SECTIONSTAYS;
+    edit.action[1] = SECTIONSHIFTS;
+    movetumbler(&width->dsas[V], &edit.shift[1]);
+    edit.action[2] = SECTIONSTAYS;
+    edit.closesgap = FALSE;
+    return (editbydescentpm(fullcrumptr, &edit));
 }
 
 void findaddressofsecondcutforinsert(

@@ -8,70 +8,192 @@
  */
 /* edit.d -  crum rearrange and deletion routines */
 
+#include <assert.h>
 #include "xanadu.h"
 #include "enf.h"
 #include "stats.h"
 
-/* use with SPAN and POOM */
-/* Fixed: when the deletion covered every son of the father (always the
-   fullcrum: newfindintersectionnd() returns it), e.g. DELETEVSPAN of a
-   document's whole text, case 1 freed them all and setwispupwards() then
-   aborted in setwispnd() ("in setwispnd null findleftson").  An emptied
-   fullcrum is now given the shape createenf() gives a new, empty
-   enfilade: height 1, one empty bottom crum. */
-void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index) {
-    typeknives knives;
-    typewid offset, grasp, reach;
-    typecuc *father, *ptr, *next;
-    typewid foffset, fgrasp;
+/* Edit the subtree of father by descent (docs/algorithms.md 3.5; TODO
+   67).  offset is the grasp of father's father, newoffset its grasp in
+   the edited dimension once edited.  Every son of father is classified
+   against the knives, the first knife first -- one a knife passes through
+   is descended into, or, a bottom crum, sliced at the knife (both pieces
+   are then classified in turn); any other lies wholly in a section between
+   the knives and stays, is shifted (its displacement only, its subtree
+   untouched) or is freed, as the section's action says -- and father is
+   then refitted to its sons.  Only the crums a knife passes through are
+   visited: a POOM's levels are disjoint in V, so a knife passes through
+   at most one son of a node.  Nothing is split on the way down, so the
+   only fragments are the sliced bottom crums; their fathers are split
+   afterwards (editbydescentpm()), since a split now would give the crums
+   being walked new brothers.  Only the apex can be left without sons
+   (every crum below it on the path has a part outside the sections
+   freed); it is not refitted then.
 
-    clear(&offset, sizeof(offset));
-    /* fullcrum alway has zero offset */
-    prologuend((typecorecrum *)fullcrumptr, &offset, &grasp, &reach);
-    movetumbler(origin, &knives.blades[0]);
-    tumbleradd(origin, width, &knives.blades[1]);
-    knives.nblades = 2;
-    knives.dimension = index;
-#if XU_MEASURE
-    measureedit(fullcrumptr, &knives);
-#endif
-    makecutsnd(fullcrumptr, &knives);
-    newfindintersectionnd(fullcrumptr, &father, &foffset);
-    prologuend((typecorecrum *)father, &foffset, &fgrasp, (typedsp *)NULL);
-    for (ptr = (typecuc *)findleftson(father); ptr; ptr = next) {
-        next = (typecuc *)findrightbro((typecorecrum *)ptr);
-        switch (deletecutsectionnd((typecorecrum *)ptr, &fgrasp, &knives)) {
-            case -1:
-                gerror("deletend can't classify crum\n");
-            case 0:
-                break;
-            case 1:
-                releaseorphans((typecorecrum *)ptr, TRUE); /* its loaves are orphans */
-                disown((typecorecrum *)ptr);
-                subtreefree((typecorecrum *)ptr);
-                break;
-            case 2:
-                tumblersub(&ptr->cdsp.dsas[index], width, &ptr->cdsp.dsas[index]);
+   A deletion (closesgap) moves what follows the span back by its width.
+   A crum on the path that starts inside the span, or after it, starts
+   after the deletion at the span's start, or that much earlier: its new
+   grasp.  Its sons are re-expressed relative to that, so that no
+   displacement becomes negative -- the sons that move back move by only
+   as much as their father has not -- and it is re-expressed relative to
+   its father's new grasp.  (A negative displacement would be undone
+   wrongly when the father is refitted: a son in another subspace has a
+   displacement one level up, "1.x", which absorbs a subtraction of "0.n"
+   but not the addition that would undo it.) */
+static void editdownpm(typecuc *father, typewid *offset, tumbler *newoffset, typedescent *edit) {
+    typeknives *knives = &edit->knives;
+    INT dim = knives->dimension;
+    typewid grasp;
+    tumbler newgrasp, back, moved;
+    typecorecrum *son, *next, *new;
+    INT where, section;
+    bool changed = FALSE, slicedhere = FALSE;
+
+    prologuend((typecorecrum *)father, offset, &grasp, (typedsp *)NULL);
+    movetumbler(&grasp.dsas[dim], &newgrasp);
+    tumblerclear(&back);
+    if (edit->closesgap) {
+        /* back = the width; father's new grasp: unchanged before the
+           span, its start inside it, the width earlier after it */
+        tumblersub(&knives->blades[1], &knives->blades[0], &back);
+        if (tumblercmp(&grasp.dsas[dim], &knives->blades[1]) != LESS)
+            tumblersub(&grasp.dsas[dim], &back, &newgrasp);
+        else if (tumblercmp(&grasp.dsas[dim], &knives->blades[0]) != LESS)
+            movetumbler(&knives->blades[0], &newgrasp);
+        /* the sons after the span move back by the width less what
+           father moves back */
+        tumblersub(&grasp.dsas[dim], &newgrasp, &moved);
+        tumblersub(&back, &moved, &back);
+    }
+    for (son = findleftson(father); son; son = next) {
+        next = findrightbro(son);
+        /* section: the first knife the son lies wholly before */
+        where = TOMYLEFT;
+        for (section = 0; section < knives->nblades; ++section) {
+            where = whereoncrum(son, &grasp, &knives->blades[section], dim);
+            if (where != TOMYLEFT && where != ONMYLEFTBORDER)
+                break; /* through the son, or at or past its end */
+        }
+        if (section < knives->nblades && where == THRUME) {
+            if (son->height > 0) {
+                editdownpm((typecuc *)son, &grasp, &newgrasp, edit);
+                continue;
+            }
+            new = createcrum(0, (INT)father->cenftype);
+            slicecbcpm(son, &grasp, new, &knives->blades[section], dim);
+            ivemodified(son);
+            ivemodified(new);
+            slicedhere = TRUE;
+            /* Both pieces are classified again: the one before the knife
+               (it may lie past an earlier knife, in a section of its
+               own) and then, its right brother, the one beyond. */
+            next = son;
+            continue;
+        }
+        if (edit->closesgap && section == 2) {
+            if (!iszerotumbler(&back)) {
+                tumblersub(&son->cdsp.dsas[dim], &back, &son->cdsp.dsas[dim]);
                 ++xustats.work[W_SHIFT];
-                /* This will get set to modified in setwisp */
+                changed = TRUE;
+            }
+            continue;
+        }
+        switch (edit->action[section]) {
+            case SECTIONSTAYS:
                 break;
-            default:
-                gerror("unexpected cutsection\n");
+            case SECTIONSHIFTS:
+                tumbleradd(&son->cdsp.dsas[dim], &edit->shift[section], &son->cdsp.dsas[dim]);
+                ++xustats.work[W_SHIFT];
+                changed = TRUE;
+                break;
+            case SECTIONFREED:
+                releaseorphans(son, TRUE); /* its loaves are orphans */
+                disown(son);
+                subtreefree(son);
+                changed = TRUE;
+                break;
         }
     }
-    if (father->numberofsons == 0 && isfullcrum((typecorecrum *)father)) {
-        father->height = 1;
-        clear(&father->cdsp, sizeof(father->cdsp));
-        clear(&father->cwid, sizeof(father->cwid));
-        /* RIGHTMOSTSON, not SON (LEFTMOSTSON): with no son in core, that
-           would read the sons just deleted back from father's (old)
-           sonorigin -- of the old height. */
-        adopt(createcrum(0, (INT)father->cenftype), RIGHTMOSTSON, (typecorecrum *)father);
+    if (slicedhere) {
+        assert(edit->nsliced < MAXCUTS);
+        edit->sliced[edit->nsliced++] = father;
+    }
+    /* father re-expressed relative to its father's new grasp */
+    if (!tumblereq(&newgrasp, &grasp.dsas[dim]) || !tumblereq(newoffset, &offset->dsas[dim])) {
+        tumblersub(&newgrasp, newoffset, &father->cdsp.dsas[dim]);
+        changed = TRUE;
+    }
+    /* A shifted son's displacement is recorded in father's loaf (not
+       ivemodified(son), which would have the checkpoint rewrite son's own
+       sons, TODO 39); setwispnd() marks father only if its wisp changed. */
+    if (changed)
         ivemodified((typecorecrum *)father);
+    if (father->numberofsons == 0) {
+        if (!isfullcrum((typecorecrum *)father))
+            gerror("editdownpm: a crum below the apex lost all its sons\n");
         return;
     }
-    setwispupwards(father, 1);
-    recombine(father);
+    (void)setwispnd(father);
+}
+
+/* Edit a POOM by descent (editdownpm(), from the apex).  Returns whether a
+   crum was split; the apex is left without sons if every one was freed
+   (the caller gives it its empty shape). */
+bool editbydescentpm(typecuc *fullcrumptr, typedescent *edit) {
+    typewid offset;
+    tumbler newoffset;
+    bool splitsomething = FALSE;
+    INT i;
+
+    if (fullcrumptr->cenftype != POOM)
+        gerror("editbydescentpm: edits by descent are made only in POOMs\n");
+    logbertmodifiedforcrum();
+    edit->nsliced = 0;
+    clear(&offset, sizeof(offset));
+    tumblerclear(&newoffset);
+    editdownpm(fullcrumptr, &offset, &newoffset, edit);
+    if (fullcrumptr->numberofsons == 0)
+        return (FALSE);
+    for (i = 0; i < edit->nsliced; ++i) {
+        if (splitcrumupwards(edit->sliced[i]))
+            splitsomething = TRUE;
+    }
+#if CHECK_ENF
+    asserttreeisok((typecorecrum *)fullcrumptr);
+#endif
+    return (splitsomething);
+}
+
+/* Fixed: when the deletion covered every son of the apex, e.g.
+   DELETEVSPAN of a document's whole text, they were all freed and
+   setwispupwards() then aborted in setwispnd() ("in setwispnd null
+   findleftson").  An emptied apex is now given the shape createenf()
+   gives a new, empty enfilade: height 1, one empty bottom crum. */
+void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index) {
+    typedescent edit;
+
+    movetumbler(origin, &edit.knives.blades[0]);
+    tumbleradd(origin, width, &edit.knives.blades[1]);
+    edit.knives.nblades = 2;
+    edit.knives.dimension = index;
+    edit.action[0] = SECTIONSTAYS;
+    edit.action[1] = SECTIONFREED;
+    edit.action[2] = SECTIONSHIFTS; /* back by the width: closesgap */
+    edit.closesgap = TRUE;
+    (void)editbydescentpm(fullcrumptr, &edit);
+    if (fullcrumptr->numberofsons == 0) {
+        fullcrumptr->height = 1;
+        clear(&fullcrumptr->cdsp, sizeof(fullcrumptr->cdsp));
+        clear(&fullcrumptr->cwid, sizeof(fullcrumptr->cwid));
+        /* RIGHTMOSTSON, not SON (LEFTMOSTSON): with no son in core, that
+           would read the sons just deleted back from the apex's (old)
+           sonorigin -- of the old height. */
+        adopt(createcrum(0, (INT)fullcrumptr->cenftype), RIGHTMOSTSON, (typecorecrum *)fullcrumptr);
+        ivemodified((typecorecrum *)fullcrumptr);
+        return;
+    }
+    /* The crums the deletion thinned out are merged with their brothers. */
+    recombine(fullcrumptr);
 }
 
 void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index) {
@@ -201,21 +323,6 @@ INT rearrangecutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives
             return (-1);
         }
         else if (cmp <= ONMYLEFTBORDER) {
-            return (i + 1);
-        }
-    }
-    return (0);
-}
-
-INT deletecutsectionnd(typecorecrum *ptr, typewid *offset, typeknives *knives) {
-    INT i, cmp;
-
-    for (i = knives->nblades - 1; i >= 0; --i) /* unique to delete */ {
-        cmp = whereoncrum(ptr, offset, &knives->blades[i], knives->dimension);
-        if (cmp == THRUME) {
-            return (-1);
-        }
-        else if (cmp <= ONMYLEFTBORDER) /* compare last to first */ {
             return (i + 1);
         }
     }

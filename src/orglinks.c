@@ -227,6 +227,12 @@ typevspan *makevspan(typetask *taskptr, typevspan *spanptr, typevspan *nextspan)
     return (ret);
 }
 
+/* REVIEW(c17): after merging a span with the next one, the loop steps to
+   the span after that without comparing it with the merged span, so of
+   three or more adjacent spans only pairs are merged: RETRIEVEDOCVSPANSET
+   returns a document's text as several adjacent V-spans (1.1+0.25 and
+   1.26+0.7 instead of 1.1+0.32), depending on the order in which
+   walkorglonvpm() meets the crums -- seen in documents with links. */
 void cleanupvspanlist(typevspanset *vspansetptr) {
     typevspan *ptr;
     tumbler spanend;

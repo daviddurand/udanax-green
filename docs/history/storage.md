@@ -2015,14 +2015,21 @@ The small build (`WORD_BITS=32`, 2 KB blocks; the same date and commit,
 37 (long), and block reads 6,893 (medium edit), 2,880 (read-cold), 36,107
 (long).
 
-## 19. Inserts by descent (TODO 67, 2026-12-31)
+## 19. Inserts and deletions by descent (TODO 67, 2026-12-31)
 
 Until then an insert opened its gap in a POOM by cutting it
 (`docs/algorithms.md` 3.4) at the insertion point and at the start of the
 next subspace, and the POOM was recombined after every insert to merge
 the halves the cuts left.  Since, the gap is opened by descent
 (`docs/algorithms.md` 3.5), and the insertion that follows refits only as
-far up as something changed.  Measured in two steps (`tools/bench.py run
+far up as something changed; then deletions, which had cut at the start
+and end of the span, worked by descent too (a deletion touches 235 sons
+at 2 KB in the medium edit, 927 when it cut).  The figures of
+`docs/storage.md` 2.11 were measured after the inserts (commit 5d42f27)
+and again after the deletions; between the two only the medium edit
+changed (CPU at 1 / 2 / 4 / 8 KB, 64 MB, 0.41 / 0.53 / 0.73 / 0.99 s,
+then 0.38 / 0.47 / 0.68 / 0.94; with 3 MB at 2 KB 7,304 block reads and
+a 2.5 MB `enf.enf`, then 7,186 and 2.4).  Measured in two steps (`tools/bench.py run
 --sizes long,medium --budgets 64 --blocks 1024,2048,4096,8192`, and the
 long session with 30,000 inserts; CPU seconds at 1 / 2 / 4 / 8 KB, and
 sons touched per insert in the long session at 2 KB, from the work
@@ -2033,6 +2040,7 @@ counters of `docs/storage.md` 2.11):
 | master 8b9fcc0 (cutting) | 0.56 / 0.72 / 1.11 / 1.50 | 3.01 / 4.77 | 0.50 / 0.65 / 0.93 / 1.29 | 1.37 / 1.64 / 1.74 / 2.15 | 2,020 |
 | the gap by descent | 0.35 / 0.43 / 0.60 / 0.86 | 1.69 / 2.49 | 0.43 / 0.55 / 0.79 / 1.04 | 1.35 / 1.66 / 1.72 / 2.15 | 781 |
 | no refit of every level on the way back up | 0.33 / 0.40 / 0.56 / 0.82 | 1.61 / 2.36 | 0.41 / 0.52 / 0.73 / 0.99 | 1.29 / 1.55 / 1.65 / 2.02 | 714 |
+| deletions by descent too (commit 12990c8) | 0.33 / 0.40 / 0.55 / 0.81 | | 0.37 / 0.47 / 0.68 / 0.92 | 1.29 / 1.56 / 1.66 / 2.11 | 714 |
 
 With a 3 MB budget the long session at 2 KB read 3,014 blocks and left a
 6.7 MB `enf.enf` (the cuts' fragments whose brothers had been reaped were

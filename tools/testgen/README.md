@@ -19,7 +19,9 @@ document's text as atoms with their I-addresses, from which it checks
 the text after each INSERT, DELETEVSPAN, REARRANGE, COPY and
 CREATENEWVERSION, `retrieve()` of the POOM (positions to I-addresses and
 back), and SHOWRELATIONOF2VERSIONS (of whole documents, and of specsets
-of several documents and V-spans).  Each script writes the file in place, or to the `.txt`
+of several documents and V-spans); documents with links have their text
+edited and the links' V-positions (2.x) checked (RETRIEVEV of the link subspace,
+RETRIEVEDOCVSPAN).  Each script writes the file in place, or to the `.txt`
 path given as its last argument.  Run from anywhere:
 
     python3 tools/testgen/gen_engine_crash.py
