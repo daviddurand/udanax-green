@@ -84,13 +84,15 @@ _Static_assert(SPACEMAXLEAFSPAN <= 0xFFFF && SPACEMAXFANOUT <= 0xFFFF,
  * A checkpoint slot (one per block, blocks 0 and 1): what a checkpoint
  * commits.  Opening enf.enf uses the valid slot with the higher sequence
  * number; a checkpoint writes the other one, last.  Fixed-width
- * little-endian fields (u32: unsigned 32 bits, i64: signed 64), then the apex records of
- * the granfilade and the spanfilade (rootbytes bytes; each a byte, 0 for
- * none yet, 1 followed by the record as hputapex() packs it).  The
+ * little-endian fields (u32: unsigned 32 bits, i64: signed 64), then
+ * rootbytes bytes of records: the store's node (a packed tumbler, as
+ * tumblerfixedtoptr() writes it; chosen when the store was made, store.node)
+ * and the apex records of the granfilade and the spanfilade (each a byte, 0
+ * for none yet, 1 followed by the record as hputapex() packs it).  The
  * checksum covers the fixed fields before it and the records.
  */
 #define ENFMAGIC 0x31475558u /* "XUG1" */
-#define ENFFORMAT 12         /* format version of enf.enf (12: the store id and flags, TODO 48) */
+#define ENFFORMAT 13         /* format version of enf.enf (13: the store's node, TODO 65) */
 #define SLOTHEADERBYTES 112
 #define SLOTBACKUPCOPY 1u /* slot flag: written by a backup into its copy (backup.c) */
 #define STOREIDBYTES 16
@@ -277,6 +279,8 @@ void diskfreeextents(void (*fn)(INT length, void *arg), void *arg);
 uint32_t enfchecksum(const void *p, size_t n);
 void storeidstring(const unsigned char *id, char *buf);
 const unsigned char *diskstoreid(void);
+void checkstorenode(void);
+const tumbler *diskstorenode(void);
 unsigned char *diskinusecopy(INT *size, typediskloafptrdigit *highwater);
 void diskreadonly(int fd);
 void diskrestored(int fd);

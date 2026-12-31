@@ -128,7 +128,7 @@ fr() {
 # framed like the requests.
 mkdir "$TMP/backend" && cd "$TMP/backend" || exit 1
 out=$(printf '\nP2~%s%s' "$(fr 11~)" "$(fr 16~)" | with_timeout 10 "$BUILD_DIR/backend" 2>&1)
-if [ "$out" = "$(printf '\nP2~%s%s' "$(fr 11~0.1.1.0.1.0.1~)" "$(fr 16~)")" ]; then
+if [ "$out" = "$(printf '\nP2~0.1.1.0.1~%s%s' "$(fr 11~0.1.1.0.1.0.1~)" "$(fr 16~)")" ]; then
     pass "backend completes FEBE handshake and creates a document"
 else
     fail "backend (got: $(printf '%s' "$out" | od -c | head -3))"
@@ -165,7 +165,7 @@ out=$({
     perl -e 'print "x" x (10485760 - 3)'
     printf '10485761:11~'
 } | with_timeout 20 "$BUILD_DIR/backend" 2>/dev/null)
-if [ "$out" = "$(printf '\nP2~%s' "$(fr 11~0.1.1.0.1.0.1~)")" ] &&
+if [ "$out" = "$(printf '\nP2~0.1.1.0.1~%s' "$(fr 11~0.1.1.0.1.0.1~)")" ] &&
     grep -q 'request too long' backenderror; then
     pass "backend reads a request of MAXREQUESTSIZE and drops one a byte longer"
 else
@@ -192,10 +192,37 @@ out=$(printf '\nP2~%s%s' "$(fr 35~0.1.1.0.1.0.1~1~1~)" "$(fr 5~1~v~0.1.1.0.1.0.1
 if [ $st1 -eq 0 ] && [ "$out1" = "1.1.0.1.0.1 21" ] && [ $st2 -eq 1 ] &&
     [ $st3 -eq 0 ] && [ "$out3" = "1.1.0.1.0.2 9" ] &&
     echo "$out2" | grep -q 'not found: file nosuch.txt' &&
-    [ "$out" = "$(printf '\nP2~%s%s' "$(fr 35~0.1.1.0.1.0.1~)" "$(fr '5~1~t21~hello, imported world')")" ]; then
+    [ "$out" = "$(printf '\nP2~0.1.1.0.1~%s%s' "$(fr 35~0.1.1.0.1.0.1~)" "$(fr '5~1~t21~hello, imported world')")" ]; then
     pass "backend -i imports a file into a new document"
 else
     fail "backend -i (status $st1: $out1; status $st2: $out2; status $st3: $out3; got: $(printf '%s' "$out" | od -c | head -3))"
+fi
+
+# --- store.node: the node a store is made with (TODO 65) ---------------------
+# A store made with store.node=1.7 imports under 1.7.0.1 and keeps its node
+# when opened with no store.node (backend -i in the default account); the
+# same store.node again is accepted, another is refused (status 1, nothing
+# done), and a store.node that is not a node is a configuration error
+# (status 2).
+mkdir "$TMP/node" && cd "$TMP/node" || exit 1
+printf 'node text' >f.txt
+out1=$("$BUILD_DIR/backend" -o store.node=1.7 -i f.txt 2>&1)
+st1=$?
+out2=$("$BUILD_DIR/backend" -i f.txt 2>&1)
+st2=$?
+out3=$("$BUILD_DIR/backend" -o store.node=1.7 -i f.txt 2>&1)
+st3=$?
+out4=$("$BUILD_DIR/backend" -o store.node=1.8 -i f.txt 2>&1)
+st4=$?
+out5=$("$BUILD_DIR/backend" -o store.node=1.0.1 -i f.txt 2>&1)
+st5=$?
+if [ $st1 -eq 0 ] && [ "$out1" = "1.7.0.1.0.1 9" ] && [ $st2 -eq 0 ] && [ "$out2" = "1.7.0.1.0.2 9" ] &&
+    [ $st3 -eq 0 ] && [ "$out3" = "1.7.0.1.0.3 9" ] && [ $st4 -eq 1 ] &&
+    echo "$out4" | grep -q "store.node is 1.8, but this store's node is 1.7" &&
+    [ $st5 -eq 2 ] && echo "$out5" | grep -q 'store.node ("1.0.1") is not a node address'; then
+    pass "store.node: a store keeps the node it was made with, another is refused"
+else
+    fail "store.node ($st1: $out1; $st2: $out2; $st3: $out3; $st4: $out4; $st5: $out5)"
 fi
 
 # --- backend -b DEST [-p PREV], -V DIR: back up a store and verify the copy (TODO 48) --
@@ -230,7 +257,7 @@ if [ $st1 -eq 0 ] && [ $st2 -eq 0 ] && echo "$out1" | grep -q 'backup b1 done:' 
     [ $sv2 -eq 0 ] && echo "$v2" | grep -q '^backup b2: OK: ' &&
     [ $st3 -eq 1 ] && echo "$out3" | grep -q 'exists' &&
     [ $st4 -eq 1 ] && echo "$out4" | grep -q '^backup nosuch: BAD: ' &&
-    [ "$out" = "$(printf '\nP2~%s%s' "$(fr 35~0.1.1.0.1.0.2~)" "$(fr '5~1~t20~EFGHIJKLMNOPQRSTUVWX')")" ]; then
+    [ "$out" = "$(printf '\nP2~0.1.1.0.1~%s%s' "$(fr 35~0.1.1.0.1.0.2~)" "$(fr '5~1~t20~EFGHIJKLMNOPQRSTUVWX')")" ]; then
     pass "backend -b makes a backup, -p links the previous one's sealed segments, -V verifies it"
 else
     fail "backend -b/-V (b1 $st1: $out1; b2 $st2: $out2; V1 $sv1: $v1; V2 $sv2: $v2; again $st3: $out3; V nosuch $st4: $out4; links $links; got: $(printf '%s' "$out" | od -c | head -3))"
@@ -306,7 +333,7 @@ fi
 printf '# a small crum budget\n[memory]\ncrum_budget = 65_536  # bytes\n' >small.toml
 out=$(printf '\nP2~%s%s' "$(fr 11~)" "$(fr 16~)" |
     with_timeout 10 "$BUILD_DIR/backend" -c small.toml -o memory.crum_max=1048576 2>&1)
-if [ "$out" = "$(printf '\nP2~%s%s' "$(fr 11~0.1.1.0.1.0.1~)" "$(fr 16~)")" ]; then
+if [ "$out" = "$(printf '\nP2~0.1.1.0.1~%s%s' "$(fr 11~0.1.1.0.1.0.1~)" "$(fr 16~)")" ]; then
     pass "backend runs with -c FILE and -o overrides"
 else
     fail "backend -c small.toml -o ... (got: $(printf '%s' "$out" | od -c | head -3))"
@@ -334,7 +361,7 @@ fi
 # sessions themselves are tested in tests/protocol/.
 mkdir "$TMP/backend-stats" && cd "$TMP/backend-stats" || exit 1
 d=0.1.1.0.1.0.1~
-expect=$(printf '\nP2~'
+expect=$(printf '\nP2~0.1.1.0.1~'
     fr "11~$d"; fr "35~$d"; fr 0~; fr "5~1~t4~llo "; fr 5~0~; fr "5~1~t11~hello world"
     fr '?1~bad argument: spec set, item 1: 0, which names nothing'; fr 16~)
 out=$( (printf '\nP2~'

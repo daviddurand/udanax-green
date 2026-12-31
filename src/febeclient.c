@@ -346,16 +346,32 @@ size_t febe_pending(const febeconn *c) {
     return c->len - c->taken;
 }
 
-int febe_handshake(febeconn *c, int timeout_ms) {
+int febe_handshake(febeconn *c, char *account, size_t size, int timeout_ms) {
     static const char hello[] = "febeclient\n\nP2~", answer[] = "\nP2~";
     const char *got;
+    size_t n = 0;
     int r = febe_write(c, hello, sizeof(hello) - 1, timeout_ms);
 
     if (r < 0)
         return r;
     if ((r = febe_readn(c, sizeof(answer) - 1, &got, timeout_ms)) < 0)
         return r;
-    return memcmp(got, answer, sizeof(answer) - 1) ? FEBE_MISMATCH : FEBE_OK;
+    if (memcmp(got, answer, sizeof(answer) - 1))
+        return FEBE_MISMATCH;
+    /* the server's default account, digits and dots up to a '~' */
+    for (;;) {
+        if ((r = febe_readn(c, 1, &got, timeout_ms)) < 0)
+            return r;
+        if (*got == '~')
+            break;
+        if (!((*got >= '0' && *got <= '9') || *got == '.') || n + 1 >= size)
+            return FEBE_MISMATCH;
+        account[n++] = *got;
+    }
+    if (n == 0)
+        return FEBE_MISMATCH;
+    account[n] = '\0';
+    return FEBE_OK;
 }
 
 void febe_close(febeconn *c) {

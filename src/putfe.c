@@ -86,6 +86,13 @@ void puttumbler(FILE *outfile, tumbler *tumblerptr) {
     xuputc(WORDELIM, outfile);
 }
 
+/* The answer to a good handshake (docs/protocol.md section 1): "\nP2~" and
+   the store's default account, 0.1.1.0.1~ (be.c, socketbe.c). */
+void puthandshake(FILE *outfile, tumbler *account) {
+    xuputstring("\nP2~", outfile);
+    puttumbler(outfile, account);
+}
+
 void putisa(typetask *taskptr, typeisa *isaptr) {
     puttumbler(taskptr->outp, isaptr);
 }

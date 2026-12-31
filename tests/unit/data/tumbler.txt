@@ -53,9 +53,10 @@
 #   is1story A BOOL, nstories A N, length A N, lastdigit A N
 #   check A BOOL                   tumblercheck (aborts on an invalid tumbler)
 #   iaddress A BOOL, vposition A BOOL, idisp A BOOL, vdisp A BOOL,
-#   spankey A BOOL                 the kind validators isvalidiaddress,
+#   spankey A BOOL, node A BOOL    the kind validators isvalidiaddress,
 #                                  isvalidvposition, isvalididisplacement,
-#                                  isvalidvdisplacement, isvalidspankey
+#                                  isvalidvdisplacement, isvalidspankey,
+#                                  isvalidnode (a store's node)
 #   subinverts A B BOOL            whether B + (A - B) == A is guaranteed
 #   humberput N HEX                humberput encoding (and its length)
 #   humber3put N HEX               humber3put (always 3 bytes)
@@ -448,6 +449,20 @@ vposition 1.0.1 false
 vposition 0.13 false
 vposition -1.1 false
 vposition @0:0.1.1 false
+node 1.1 true                                  # the default node
+node 1.7 true
+node 5 true                                    # one digit
+node 1.2.3 true                                # a field of several
+p16 node 1.2.3.4.5.6.7 true                    # NODEMAXDIGITS: NPLACES - 9
+p16 node 1.2.3.4.5.6.7.8 false
+p11 node 1.2 true
+p11 node 1.2.3 false
+node 0 false                                   # a store has a node
+node 1.1.0.1 false                             # an account, not a node
+node 1.0.1 false
+node 0.1 false                                 # leading zero: exp -1
+node -1.1 false
+w32 node 1.0x80000000 false                    # a digit negative as an INT
 idisp 0 true
 idisp 0.13 true
 idisp 0.0.0.0.0.0.0.0.13 true

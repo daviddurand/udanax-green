@@ -253,6 +253,23 @@ bool isvalidvposition(tumbler *t) {
 }
 
 /*
+ * isvalidnode(t) -- a store's node address (store.node, the checkpoint
+ * slot): one field of an I-address -- not negative, exp 0, no zero digit --
+ * with 1 to NODEMAXDIGITS digits.  Unlike the other validators it refuses
+ * zero: a store has a node.  The limit leaves 9 places under the node for
+ * an atom of a version of a version of a document of its default account
+ * (node.0.1.0.D.V.W.0.1.N, docs/tumblers.md section 2.1).
+ */
+bool isvalidnode(tumbler *t) {
+    bool adjacent;
+
+    if (!tumblerwellformed(t, FALSE) || iszerotumbler(t))
+        return (FALSE);
+    return (!t->sign && t->exp == 0 && zerodigits(t, &adjacent) == 0 &&
+            nstories(t) <= NODEMAXDIGITS);
+}
+
+/*
  * isvalididisplacement(t) -- an I-displacement (ID): any sign (whether an
  * I-displacement can be negative is open, docs/tumblers.md section 8),
  * leading zeros are its level; after its first significant digit, digits

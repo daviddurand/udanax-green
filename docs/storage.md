@@ -157,7 +157,7 @@ POOM's apex node there too (section 2.4).
 ### 2.3 Checkpoint slots
 
 A slot is a whole block of little-endian fields (section 2.1): a magic
-number (`ENFMAGIC`, "XUG1"), the format (`ENFFORMAT` = 12), a 64-bit
+number (`ENFMAGIC`, "XUG1"), the format (`ENFFORMAT` = 13), a 64-bit
 sequence number, the block size, the number of tumbler places, the
 high-water mark and the space map's root block (signed 64-bit), the
 map's level and geometry (section 2.7), the number of bytes of root
@@ -172,11 +172,28 @@ it tells one store's backups from another's, section 2.14), the flags
 checkpoints), and an FNV-1a checksum of the fixed fields and the records
 -- 112 bytes
 (`slotchecksum()` in
-`src/diskalloc.c`); then the apex records of the granfilade and the
-spanfilade (`packroot()`: a byte, 0 if there is none yet, else 1 and the
-record as `hputapex()` packs it).  With very long tumblers and small
-blocks the two records might not fit; that is checked before a checkpoint
-writes anything and refused as a limit (`xu_fail(XU_ELIMIT)`).
+`src/diskalloc.c`); then the records: the store's **node** (`packnode()`:
+a tumbler packed as `tumblerfixedtoptr()` writes it), and the apex
+records of the granfilade and the spanfilade (`packroot()`: a byte, 0 if
+there is none yet, else 1 and the record as `hputapex()` packs it).
+With very long tumblers and small blocks the records might not fit;
+that is checked before a checkpoint writes anything and refused as a
+limit (`xu_fail(XU_ELIMIT)`).
+
+The node is chosen when the store is made (`initheader()`): the setting
+`store.node`, 1.1 if it is not given -- one field of an I-address,
+1 to `NPLACES` - 9 non-zero digits (`isvalidnode()`,
+`docs/tumblers.md` 7.1), so that an atom of a version of a version of a
+document of its default account still fits.  It never changes: every
+address the store makes is under it, starting with its **default
+account** NODE.0.1, which a new store makes at once
+(`createdefaultaccount()`, `src/entexit.c`) and which is the account of
+`backend`'s session, of `backend -i` and of xumain and the one the
+handshake names (`docs/protocol.md` section 1).  Opening an existing
+store with a `store.node` that names another node is refused
+(`checkstorenode()`: a message and exit status 1, before anything is
+written); without `store.node` it opens with its own.  A slot whose node
+is not one is corrupt.
 
 `readcheckpoint()` reads both slots (`readslot()`).  A slot is valid if
 its magic, format and checksum are right; the valid one with the higher
@@ -1229,7 +1246,9 @@ keeps backups right: from the restore on, the store's history differs
 from the original's, whose later backups have segment files of the same
 numbers and lengths with other bytes in them, and with the old id a
 backup of the restored store could hard-link one.  So a restored store's
-first backup is a full one.  A store copied by hand (while no program
+first backup is a full one.  It keeps its **node** (section 2.3): the
+node is in the slot the backup copies, and every address in the store is
+under it.  A store copied by hand (while no program
 has it open) keeps its id: back such copies up into different
 directories.
 

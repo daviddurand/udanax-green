@@ -1492,15 +1492,16 @@ static void usage(void) {
             "  Starts BACKEND (default: the backend beside xufe) in the current directory,\n"
             "  or connects to backenddaemon on HOST (a numeric IPv4 or IPv6 address,\n"
             "  default 127.0.0.1) PORT, or on its Unix-domain socket SOCKET (a path), and\n"
-            "  logs in as ACCOUNT (default 1.1.0.1).  -q: do not show the framed bytes;\n"
+            "  logs in as ACCOUNT (default: the store's default account, which the\n"
+            "  handshake names).  -q: do not show the framed bytes;\n"
             "  -r: show the bytes of texts and frames with no escapes at all;\n"
             "  -t: the time limit of each reply (60).  Type help for the requests.\n");
     exit(2);
 }
 
 int main(int argc, char **argv) {
-    const char *host = "127.0.0.1", *account = "1.1.0.1", *backend = NULL, *socketpath = NULL;
-    char where[1100];
+    const char *host = "127.0.0.1", *account = NULL, *backend = NULL, *socketpath = NULL;
+    char where[1100], named[FEBE_ACCOUNTMAX];
     char *defaultbackend = NULL;
     int port = 0, opt, r;
 
@@ -1560,8 +1561,16 @@ int main(int argc, char **argv) {
             printf("xufe: %s: %s\n", where, febe_strerror(r));
             return 1;
         }
-        if ((r = febe_handshake(&conn, HANDSHAKE_MS)) < 0)
+        if ((r = febe_handshake(&conn, named, sizeof named, HANDSHAKE_MS)) < 0)
             lost(r);
+        if (account == NULL) {
+            /* the server's default account, 0.NODE.0.ACCOUNT: an exponent 0 */
+            if (strncmp(named, "0.", 2) != 0) {
+                printf("xufe: the server named the account %s, not an address\n", named);
+                return 1;
+            }
+            account = named + 2;
+        }
         bufnum(&req, XACCOUNT);
         if (!addressencode(&req, account, account + strlen(account))) {
             printf("xufe: -a %s: %s\n", account, errmsg);
@@ -1609,7 +1618,7 @@ int main(int argc, char **argv) {
             free(defaultbackend);
             return 1;
         }
-        if ((r = febe_handshake(&conn, HANDSHAKE_MS)) < 0)
+        if ((r = febe_handshake(&conn, named, sizeof named, HANDSHAKE_MS)) < 0)
             lost(r);
         printf("xufe: %s started, protocol 2\n",
                strrchr(backend, '/') ? strrchr(backend, '/') + 1 : backend);

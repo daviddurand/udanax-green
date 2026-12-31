@@ -43,6 +43,10 @@ bool settingscheck(char *errbuf, size_t errsize);
    not one. */
 bool parsesocketmode(const char *text, int *mode);
 
+/* store.node's text ("1.7": digits separated by dots) -> *node; FALSE if it
+   is not a node address (isvalidnode()). */
+bool parsenode(const char *text, tumbler *node);
+
 /* Print every setting with its value and description (TOML). */
 void settingsprint(FILE *f);
 
@@ -65,7 +69,9 @@ extern char daemonbind[DAEMONBINDMAX]; /* daemon.bind: numeric address; "" = no 
 extern char daemonsocket[DAEMONSOCKETMAX]; /* daemon.socket: Unix socket path; "" = none */
 #define DAEMONSOCKETMODEMAX 8
 extern char daemonsocketmode[DAEMONSOCKETMODEMAX]; /* daemon.socket_mode: octal */
-extern bool unsafenosync; /* disk.unsafe_nosync: skip the syncs (benchmarks only) */
+#define STORENODEMAX 128
+extern char storenode[STORENODEMAX]; /* store.node: a new store's node; "" = 1.1 */
+extern bool unsafenosync;            /* disk.unsafe_nosync: skip the syncs (benchmarks only) */
 #define STATSFILENAMEMAX 1024
 extern char statsfilename[STATSFILENAMEMAX]; /* stats.file: "" = no stats (stats.c) */
 #define IMPORTDIRECTORYMAX 1024

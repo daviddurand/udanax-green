@@ -752,3 +752,47 @@ scenario log-memory-checkpoints
     febe 35~0.1.1.0.1.0.1~1~1~ 35~0.1.1.0.1.0.1~
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.80~ 5~1~t80~doc\sround0\sxxxxxxxxxdoc\sround1\sxxxxxxxxxdoc\sround2\sxxxxxxxxxdoc\sround3\sxxxxxxxxx
 end
+
+# The store's node (store.node, TODO 65): a store made with node 1.7 makes
+# its default account 1.7.0.1 and its documents under it, 1.7.0.1.0.1 first;
+# the node is in the checkpoint slot, so the store keeps it after a replay of
+# the log (the new process sets store.node again, the same) and when it is
+# opened with no store.node at all.  The account 1.1.0.1 does not exist
+# there.
+scenario store-node-kept-across-replay-and-reopen
+    set store.node=1.7
+    set log.checkpoint_requests=100
+    init
+    febe 11~|35~0.1.7.0.1.0.1~2~1~ 11~0.1.7.0.1.0.1~35~0.1.7.0.1.0.1~
+    febe 0~0.1.7.0.1.0.1~0.1.1~1~t5~hello 0~
+    febe 13~0.1.7.0.1.0.1~ 13~0.1.7.0.1.0.1.1~
+    logged 3
+    checkpoints 0
+    kill
+    set store.node=1.7
+    set log.checkpoint_requests=100
+    init
+    logged 0
+    febe 35~0.1.7.0.1.0.1~1~1~|5~1~v~0.1.7.0.1.0.1~1~0.1.1~1.5~ 35~0.1.7.0.1.0.1~5~1~t5~hello
+    febe 11~ 11~0.1.7.0.1.0.2~
+    kill
+    init
+    febe 11~ 11~0.1.7.0.1.0.3~
+    febe 35~0.1.7.0.1.0.1.1~1~1~|5~1~v~0.1.7.0.1.0.1.1~1~0.1.1~1.5~ 35~0.1.7.0.1.0.1.1~5~1~t5~hello
+    febe 34~0.1.1.0.1~ ?4~
+    febe 34~0.1.7.0.1~ 34~
+end
+
+# A node of several digits (1.2.3, any field of non-zero numbers) and a
+# node of one digit (5): the default account is NODE.0.1.
+scenario store-node-of-several-digits
+    set store.node=1.2.3
+    init
+    febe 11~ 11~0.1.2.3.0.1.0.1~
+    febe 13~0.1.2.3.0.1.0.1~ 13~0.1.2.3.0.1.0.1.1~
+end
+scenario store-node-of-one-digit
+    set store.node=5
+    init
+    febe 11~ 11~0.5.0.1.0.1~
+end

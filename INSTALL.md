@@ -121,14 +121,26 @@ and run the programs from it:
 Only one process at a time can have a store open: a second one exits
 with a message.
 
-### 4.2 The server's node address (not yet available)
+### 4.2 The server's node address
 
-Every address in the store begins with the server's node: a new store
-makes the account `1.1.0.1` under node `1.1`, and its documents are
-`1.1.0.1.0.1`, `1.1.0.1.0.2`, and so on.  The node will be chosen once,
-when a store is created, and recorded in it, so that different servers
-make different addresses (`docs/TODO.md` item 65).  Until then every
-store uses node `1.1` and nothing needs to be set.
+Every address in the store begins with the server's node, chosen once,
+when the store is created, and recorded in it: the store's default
+account is NODE.0.1, and its documents NODE.0.1.0.1, NODE.0.1.0.2, and
+so on.  Give servers different nodes so that their addresses never meet.
+The node is the setting `store.node`, one field of non-zero numbers
+separated by dots (`1.7`, `5`, `1.2.3`; at most 7 numbers with the
+default 16 tumbler places); without it a new store gets node `1.1`
+(account `1.1.0.1`).  Set it before the first start, in `xanadu.toml`
+
+    [store]
+    node = "1.7"
+
+or with `-o store.node=1.7`; it is read only when `enf.enf` is created.
+Later it may be left out, but a `store.node` that names another node is
+refused: the program exits (status 1) saying which node the store has.
+A store restored from a backup keeps its node.  The server names its
+default account in its answer to the handshake (`docs/protocol.md`
+section 1), and `xufe` logs in as that account unless given `-a`.
 
 ### 4.3 Settings
 
@@ -142,6 +154,9 @@ value and what it does:
 A small settings file for a server:
 
     # ~/xanadu-store/xanadu.toml
+    [store]
+    node = "1.7"                # this server's node (section 4.2)
+
     [daemon]
     port = 55146                # the TCP port (this is the default)
     socket = "xanadu.sock"      # also listen on this Unix-domain socket
@@ -212,7 +227,7 @@ length, a colon and the request:
     fr() { printf '%d:%s' "${#1}" "$1"; }
 
     { printf 'hello\n\nP2~'                          # the handshake
-      fr '34~0.1.1.0.1~'                             # log in as account 1.1.0.1
+      fr '34~0.1.1.0.1~'                             # log in as account 1.1.0.1 (node 1.1)
       fr '11~'                                       # create a document
       fr '35~0.1.1.0.1.0.1~2~1~'                     # open it for writing
       fr '0~0.1.1.0.1.0.1~0.1.1~1~t11~hello world'   # insert text at 1.1
@@ -303,8 +318,9 @@ store, and would be replayed on top of the backup.
     mkdir ~/xanadu-store && cp -Rp /backups/xanadu/20261231T163002Z-3/. ~/xanadu-store/
     cp -p ~/xanadu-store.old/xanadu.toml ~/xanadu-store/   # the settings, if any
 
-The restored store gets a new id at its first start (`backenderror`
-says so), so its first backup is a full one, never sharing files with
+The restored store keeps its node (section 4.2; the `store.node` in the
+copied settings is the same) but gets a new id at its first start
+(`backenderror` says so), so its first backup is a full one, never sharing files with
 the backups of the store it replaced.  Copy, rather than start the
 server in the backup directory itself, so that the backup stays as it
 was (a backup that a server has opened no longer verifies).  A store (or a backup) can be moved

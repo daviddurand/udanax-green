@@ -17,7 +17,7 @@
 struct structcuc;
 #define typegranf struct structcuc *
 /* The account of backend's (single) user, 1.1.0.1 (entexit.c). */
-extern tumbler defaultaccount;
+void defaultaccount(tumbler *account); /* NODE.0.1 of the store's node (entexit.c) */
 #define typespanf struct structcuc *
 #define typeorgl struct structcuc *
 

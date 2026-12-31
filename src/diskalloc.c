@@ -288,9 +288,41 @@ const unsigned char *diskstoreid(void) {
     return xu.alloc.storeid;
 }
 
-/* A new enf.enf: no block in use. */
+/*
+ * At opening an existing store: refuse a store.node given that is not the
+ * store's node -- the node is chosen when the store is made, and every
+ * address in it is under that node.  Like bad settings, not a failure of a
+ * request: the program cannot start (exit status 1).
+ */
+void checkstorenode(void) {
+    tumbler given;
+
+    if (!storenode[0])
+        return;
+    if (!parsenode(storenode, &given))
+        gerror("store.node is not a node address\n"); /* (settingscheck()) */
+    if (!tumblereq(&given, &xu.alloc.storenode)) {
+        fprintf(stderr, "store.node is %s, but this store's node is %s: refusing to open it\n",
+                storenode, tumblerstring(&xu.alloc.storenode));
+        exit(1);
+    }
+}
+
+/* The store's node (chosen when the store was made). */
+const tumbler *diskstorenode(void) {
+    return &xu.alloc.storenode;
+}
+
+/* A new enf.enf: no block in use, its node store.node (default 1.1). */
 void initheader(void) {
     newstoreid(xu.alloc.storeid);
+    tumblerclear(&xu.alloc.storenode);
+    if (!storenode[0]) {
+        xu.alloc.storenode.mantissa[0] = xu.alloc.storenode.mantissa[1] = 1; /* 1.1 */
+    }
+    else if (!parsenode(storenode, &xu.alloc.storenode)) {
+        gerror("store.node is not a node address\n"); /* (settingscheck()) */
+    }
     resetinuse(FIRSTDATABLOCK);
     initincorealloctables();
     spacemapnew();
@@ -413,6 +445,33 @@ static bool packroot(const typeapexrecord *root, char **pp, const char *end) {
     return TRUE;
 }
 
+/* Pack the store's node at *pp (before end), as tumblerfixedtoptr() does.
+   FALSE if it does not fit. */
+static bool packnode(const tumbler *node, char **pp, const char *end) {
+    char buf[MAXPACKEDTUMBLER + 16];
+    tumbler t = *node;
+    INT n = tumblerfixedtoptr(&t, (humber)buf);
+
+    if (n > end - *pp)
+        return FALSE;
+    memcpy(*pp, buf, (size_t)n); /* (a few bytes: tumblerfixedtoptr()) */
+    *pp += n;
+    return TRUE;
+}
+
+/* Read the node packed by packnode() at *pp; a corrupt slot if it is not
+   a node address. */
+static void unpacknode(tumbler *node, char **pp, const char *end) {
+    typepackreader r;
+
+    r.p = *pp;
+    r.end = end;
+    packedtumbler(&r, node, "checkpoint slot (node)");
+    if (!isvalidnode(node))
+        gerror("enf.enf: bad checkpoint slot (node)\n");
+    *pp = r.p;
+}
+
 /* Read a root packed by packroot() at *pp (its enftype is set). */
 static void unpackroot(typeapexrecord *root, char **pp, const char *end) {
     typepackreader r;
@@ -479,6 +538,7 @@ bool readcheckpoint(int fd) {
 
         xu.alloc.granfroot.enftype = GRAN;
         xu.alloc.spanfroot.enftype = SPAN;
+        unpacknode(&xu.alloc.storenode, &p, end);
         unpackroot(&xu.alloc.granfroot, &p, end);
         unpackroot(&xu.alloc.spanfroot, &p, end);
     }
@@ -570,7 +630,8 @@ void writecheckpoint(int fd) {
            before anything is written, so the request is refused (an abort,
            since it has changed something) and the last checkpoint stays the
            one that opens. */
-        if (!packroot(&xu.alloc.granfroot, &p, end) || !packroot(&xu.alloc.spanfroot, &p, end))
+        if (!packnode(&xu.alloc.storenode, &p, end) || !packroot(&xu.alloc.granfroot, &p, end) ||
+            !packroot(&xu.alloc.spanfroot, &p, end))
             /* failure: any request */
             xu_fail(XU_ELIMIT,
                     "limit exceeded: the apexes of the granfilade and the spanfilade do not fit a "

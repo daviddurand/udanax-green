@@ -177,24 +177,6 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     checkpoint's pause, not time per request; the writes' share of the
     request time when every request checkpointed is in
     `docs/history/storage.md` section 7.
-65. **The server's node address, set once** (scheduled 2026-12-31; asked for
-    2026-12-30 with `INSTALL.md`, whose section 4.2 refers to it): every
-    new store makes the default account 1.1.0.1 (`defaultaccount`,
-    `createdefaultaccount()`, `src/entexit.c`), so every server allocates
-    the same addresses under node 1.1 and the documents of two servers
-    cannot be told apart.  Choose the node when a store is created -- a
-    setting or option read only when `enf.enf` does not exist -- record it
-    in the checkpoint slot (a format change, `ENFFORMAT`; the slot has had
-    a random store id since TODO 48, `docs/storage.md` 2.3 -- a restored
-    backup takes a new id but must keep its node), make the
-    default account under it (node.0.1), and use that account wherever
-    `defaultaccount` is used now (`backend`, `xumain`, `backend -i`).  The
-    setting given to an existing store with a different node is refused.
-    `INSTALL.md` section 4.2 then describes the step.  Tests: a store made
-    with node 1.7 makes 1.7.0.1.0.1 for its first document, and keeps the
-    node when reopened and after a replay of the request log; another node
-    for an existing store is refused; the protocol tests' default login
-    (`tests/protocol/README.md`, `open`).
 
 ## Enfilade algorithms
 

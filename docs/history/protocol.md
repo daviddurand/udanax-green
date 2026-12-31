@@ -387,3 +387,20 @@ changes in `docs/design/protocol-2.md`.
   in progress, so only the first opening in a process removes them; and
   closing `enf.enf` to reopen it would have dropped its lock, so the
   descriptor is kept.
+* **One node for every server** (until 2026-12-31, TODO 65).  Every
+  store made the account 1.1.0.1 (a global `defaultaccount`,
+  `src/entexit.c`), so every server allocated the same addresses under
+  node 1.1 and the documents of two servers could not be told apart.
+  The handshake was answered `\nP2~` alone, and clients assumed the
+  account: `xufe -a` defaulted to 1.1.0.1, the protocol tests' `open` to
+  `0.1.1.0.1`.  TODO 65 (asked for 2026-12-30 with `INSTALL.md`) chose
+  the node when a store is made and recorded it in the slot
+  (`docs/storage.md` 2.3).  Decided with the user (2026-12-31): a
+  setting, `store.node` (which `-o` also gives), defaulting to 1.1
+  rather than refusing to make a store without one, so that existing
+  examples and tests stay as they are; a node is one field of non-zero
+  numbers, at most `NPLACES` - 9 of them (room for an atom of a version
+  of a version), rather than any field or only nodes starting with 1;
+  the default account stays NODE.0.1; and clients learn it from the
+  handshake's answer (`\nP2~0.1.1.0.1~`) rather than assuming 1.1.0.1 or
+  logging in with a special XACCOUNT 0.

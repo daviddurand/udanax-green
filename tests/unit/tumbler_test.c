@@ -331,6 +331,11 @@ static bool op_vposition(char **in, char **out) {
     return want_bool("isvalidvposition", isvalidvposition(&a), out[0]);
 }
 
+static bool op_node(char **in, char **out) {
+    T(a, in[0]);
+    return want_bool("isvalidnode", isvalidnode(&a), out[0]);
+}
+
 static bool op_idisp(char **in, char **out) {
     T(a, in[0]);
     return want_bool("isvalididisplacement", isvalididisplacement(&a), out[0]);
@@ -698,6 +703,7 @@ static const tl_op ops[] = {
     {"is1story", 1, 1, op_is1story, FALSE},
     {"iaddress", 1, 1, op_iaddress, FALSE},
     {"vposition", 1, 1, op_vposition, FALSE},
+    {"node", 1, 1, op_node, FALSE},
     {"idisp", 1, 1, op_idisp, FALSE},
     {"vdisp", 1, 1, op_vdisp, FALSE},
     {"spankey", 1, 1, op_spankey, FALSE},

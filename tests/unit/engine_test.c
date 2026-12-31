@@ -352,7 +352,7 @@ static bool op_init(char **in, char **out) {
     init(1);
     inittask(&task);
     initmagicktricks();
-    movetumbler(&defaultaccount, &task.account);
+    defaultaccount(&task.account);
     setbase(&task, &task.account);
     lastcheckpoint = xu.alloc.checkpointsequence;
     engineup = TRUE;

@@ -136,7 +136,8 @@ struct allocstate {
     typediskloafptrdigit lowestfree;     /* no free block below this */
     typecheckpoint slotread;             /* the slot readcheckpoint() chose, for readallocinfo() */
     unsigned char storeid[STOREIDBYTES]; /* the store's id (the slot's; made with the store) */
-    INT sonptrbytesnow;                  /* sonptrbytes() (diskalloc.c) */
+    tumbler storenode;  /* the store's node (the slot's; chosen with the store: store.node) */
+    INT sonptrbytesnow; /* sonptrbytes() (diskalloc.c) */
 };
 
 /* diskspace.c: the space map (spacereset(), spacemapnew(), spacemapread()). */

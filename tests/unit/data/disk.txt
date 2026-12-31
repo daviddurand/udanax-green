@@ -413,13 +413,15 @@ end
 scenario map-byte-order
     mapgeometry 2 2
     open new
-    bytes 1 0 585547310c000000              # slot 1 of a new file: format 12, sequence 1
+    bytes 1 0 585547310d000000              # slot 1 of a new file: format 13, sequence 1
     bytes 1 8 0100000000000000
     bytes 1 32 ffffffffffffffff00000000    # no map yet: root DISKPTRNULL, level 0
     w64 bytes 1 50 4000                     # 64-bit digits
     w32 bytes 1 50 2000                     # 32-bit digits: the small build
     bytes 1 52 010000000000000000000000000000002000   # active segment 1, empty; segments of 2^32
     bytes 1 80 0000000000000000             # the last logged request: none
+    bytes 1 48 0600                         # rootbytes: the node and two empty roots
+    bytes 1 112 040001010000                # the node 1.1 packed (length 4, exp 0, 1, 1), no roots
     put A 600 2
     put B 600 3
     put C 600 4
@@ -429,7 +431,7 @@ scenario map-byte-order
     put G 600 8
     put H 600 9
     checkpoint
-    bytes 0 0 585547310c0000000200000000000000
+    bytes 0 0 585547310d0000000200000000000000
     p16 bytes 0 20 10000000
     bytes 0 24 140000000000000013000000000000000300000002000200
     bytes 10 4 00000000020000000000000003                         # leaf: level, first, bits

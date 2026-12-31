@@ -115,11 +115,11 @@ little-endian machines, but not between builds with another block size,
 number of tumbler places or word size: the ordinary build may store values
 the small one cannot read, so the slot records the digit width.
 
-`enf.enf` (format 12) starts with two checkpoint slots (blocks 0 and 1);
+`enf.enf` (format 13) starts with two checkpoint slots (blocks 0 and 1);
 each records the apexes of the granfilade and spanfilade, the root of
 the space map (which blocks are in use) and of the segment table, the
 active segment's committed length, the last logged request it
-includes and the store's random id, and carries a sequence number and
+includes, the store's random id and its node address, and carries a sequence number and
 checksum, and opening the file uses the newer valid one.  Every other
 block holds one node of an enfilade (the sons of one crum), a page of
 the space map or of the segment table; a small document's or link's POOM
@@ -182,7 +182,8 @@ request and reply and the reply decoded.  `help` lists the requests,
 `help REQUEST` describes one; `docs/xufe.md` has the rest.
 
 FEBE (protocol 2): after the handshake -- the front end sends a line,
-newlines and `P2~`, the backend answers `\nP2~` -- every request is sent as its
+newlines and `P2~`, the backend answers `\nP2~` and the store's default
+account (`0.1.1.0.1~`) -- every request is sent as its
 length in bytes, a colon and the request itself: `3:11~` creates a
 document.  Newlines between requests are ignored.  The backend reads a whole
 request before parsing it and discards whatever the request's handler does
@@ -201,7 +202,9 @@ changed nothing: each checks everything before its first change.  The debugging 
 (SETDEBUG, SHOWENFILADES, ...) are xumain's only.  An I-address argument
 (a document, link or account) may be given relative to the session's base
 address: `+` and the digits to append, so that with the base 1.1.0.1 (the
-account, where every session starts) `35~+.0.1~2~1~` opens 1.1.0.1.0.1;
+account, where every session starts: the store's default account, NODE.0.1
+under the node the store was made with, `store.node`, 1.1 by default)
+`35~+.0.1~2~1~` opens 1.1.0.1.0.1;
 BASE (`37~`) sets, clears or reports the base, and replies are always in
 full.  Every tumbler argument must be of its kind (an I-address, an
 account, a two-digit V-position to insert at, a span that ends at a point
@@ -209,7 +212,8 @@ of its space; `docs/tumblers.md` section 7.2), or the request fails with
 code 1.  Text is 8-bit clean (any bytes, counted); the rest of the
 syntax is ASCII, and a number above `XU_INT_MAX` is bad input (code 1).
 In `backenddaemon` a connection's first request after the handshake is
-its login, an XACCOUNT (`34~0.1.1.0.1~`, answered `34~`); anything else,
+its login, an XACCOUNT (`34~0.1.1.0.1~`, answered `34~`; a client that
+has no account of its own logs in as the one the handshake named); anything else,
 or an account that is refused or does not exist, gets a failure reply and
 the connection is closed.  There is no authentication: the daemon listens
 on the loopback interface by default, and optionally on a Unix-domain

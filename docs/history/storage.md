@@ -42,6 +42,7 @@ sections of this file.
 | | content outside the trees, in segment files; text crums hold extents; the segment table; GRANTEXTLENGTH gone (TODO 43, 46; section 11) | 10 |
 | | the request log: a changing request logged and synced instead of checkpointed; checkpoints every 10,000 requests, 64 MiB of log, 5 idle seconds, at exit, for memory; the slot records the last logged request (TODO 4; section 13) | 11 |
 | 2026-12-31 | backups of a live store: a random store id in the slot; `backend -b`, `-V`, SIGUSR1 (TODO 48; section 14) | 12 |
+| 2026-12-31 | the store's node in the slot, chosen when the store is made (`store.node`, TODO 65; `docs/history/protocol.md`) | 13 |
 
 ## 2. Earlier forms of today's mechanisms
 

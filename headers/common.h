@@ -47,6 +47,9 @@ typedef int bool;
 #define OK 0                      /* General purpose "no error" return value */
 #define MAXLINE 400               /* Longest line of input expected from the console */
 #define NPLACES XU_TUMBLER_PLACES /* places in mantissa of tumbler (headers/config.h) */
+/* The most digits of a store's node (isvalidnode(), tumble.c), leaving 9
+   places for an atom of a version of a version, node.0.1.0.D.V.W.0.1.N. */
+#define NODEMAXDIGITS (NPLACES - 9)
 #define RECURSIVE
 typedef unsigned char *humber;
 #define TUMBLERMINUS 129
