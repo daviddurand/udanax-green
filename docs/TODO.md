@@ -178,6 +178,24 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     request time when every request checkpointed is in
     `docs/history/storage.md` section 7.
 
+70. **Shorter packed keys** (investigation, not scheduled; suggested
+    2026-12-31 with TODO 29): how much of a node is the sons' tumblers,
+    and could they be packed shorter?  Every son stores its dsp and wid
+    in full in each dimension (length, exponent and every digit as a
+    humber, `tumblerfixedtoptr()`), and a POOM bottom crum also its home
+    document; brothers' keys share long prefixes (the V-dsps of a POOM's
+    sons, the I-addresses under one document, the home document repeated
+    in every son).  Candidates: each son's dsp as a difference from the
+    previous brother's (the sons then written in key order); a prefix shared by
+    all the sons stored once in the node header; the home document once
+    per node with an index per son; and, in memory, tumblers shorter than
+    `NPLACES` digits (TODO 9), which would also cheapen the copies of
+    TODO 69.  First measure what the bytes of a node are (a histogram of
+    field sizes over the benchmark databases, by tree and level), then
+    estimate the gain: fewer blocks and smaller checkpoints for the same
+    trees, or a larger fan-out at the same block size -- which costs CPU
+    until the per-son scans of TODO 69 are cheaper.  A format change.
+
 ## Enfilade algorithms
 
 67. **Cheaper edits than cutting** (not scheduled; decided 2026-12-31):
@@ -197,6 +215,38 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     and make them cheaper (one `setwispupwards()` per crum after all its
     cuts; a node's size computed once, note 2).  Profile again first, at 2
     KB blocks too.
+
+69. **Per-son scans that grow with the block size** (not scheduled;
+    found 2026-12-31 while measuring block sizes, TODO 29): an edit's CPU
+    grows with the fan-out, and so with the block size, much faster than
+    the trees get shallower.  In the long session (30,000 inserts of 40
+    characters at random places, each retrieved; 64 MB, no syncs; macOS's
+    `sample`, branch `todo-29-block-size`) 8 KB blocks took 10.5 s of CPU
+    against 3.5 at 1 KB, and the benchmarks of `docs/storage.md` 2.11 show
+    the same (medium edit 0.7, 0.8, 1.3 and 1.8 s from 1 to 8 KB; long 0.8,
+    1.5, 1.5, 2.4).  POOM leaves have about 10 sons at 1 KB and 180 at
+    8 KB, but the POOM is only 3 to 4 levels high at 1 KB and 2 at 8 KB.
+    Three walks over every son of a node, repeated on each node along the
+    path of every edit, take most of the time (inclusive shares, 1 KB /
+    8 KB): `sonsbytes()` 18% / 31% (`src/genf.c`: the packed size of all
+    the sons, recomputed whenever asked -- by `recombinepm()` for each
+    changed pair of brothers, by `toomanysons()` after each insert, by
+    `takeovernephewsnd()` after each merge -- each son packing 4 or 5
+    tumblers through `tumblerpackedsize()` and `nstories()`);
+    `cutsons()` and its `whereoncrum()` on every son 25% / 40% (a POOM's
+    sons are not in V order, so every one is tested against the knives);
+    `setwispnd()` 47% / 24% (a crum's wisp recomputed from all its sons,
+    with whole 16-place tumblers copied by `absadd()`).  Remedies, cheapest
+    first: keep each crum's `sonsbytes()` with it, adjusted when a son is
+    added, removed or changes size (or check the size while packing,
+    `docs/NOTES.md` note 2); keep a 2D crum's sons in V order, so that a
+    cut or a search stops at the first son past it; a cheaper tumbler
+    add (no copy of the whole mantissa).  Overlaps TODO 67 (editing by
+    descent would make fewer, not cheaper, walks).  Measure again at each
+    block size afterwards: the default stays 2 KB (decided with the user
+    2026-12-31) because 4 KB costs 30 to 60% more CPU in the edits today;
+    4 KB (one block per page of most file systems and SSDs) is preferred
+    once it costs little.
 
 ## Editing semantics
 
