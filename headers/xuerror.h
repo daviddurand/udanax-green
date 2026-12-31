@@ -67,7 +67,8 @@ typedef enum {
     XU_ELIMIT = 3,    /* some other size or address-space limit */
     XU_ENOTFOUND = 4, /* no such document, link or account */
     XU_EDENIED = 5,   /* not open, not open for writing, not permitted */
-    XU_EUNKNOWN = 6   /* no such request */
+    XU_EUNKNOWN = 6,  /* no such request */
+    XU_EINTERNAL = 7  /* an internal error; the request changed nothing, the backend restarted */
 } xu_status;
 
 /* Report an error (see above); printf-style message, no newline needed. */
@@ -76,6 +77,18 @@ _Noreturn void xu_fail(xu_status code, const char *fmt, ...) XU_PRINTF(2, 3);
 /* Answer the request with a failure reply (see above); returns. */
 void xu_refuse(xu_status code, const char *fmt, ...) XU_PRINTF(2, 3);
 
+/* An internal error (gerror(), xu_fail() outside a read phase) with its
+   message: in a request run by dorequest() in a front end that allows
+   restarts, it jumps back there, and the engine restarts; anywhere else
+   it aborts. */
+_Noreturn void xu_internalerror(const char *message);
+/* The front end restarts the engine after an internal error in a request
+   (backend, backenddaemon), within restart.max and restart.window. */
+void xu_allowrestarts(void);
+/* For tests (test.internal_error_at): a change to the enfilades
+   (ivemodified()) and a block written by a checkpoint (diskwritehook()). */
+void xu_testchange(void);
+void xu_testcheckpointwrite(void);
 /* Phase markers for request handlers. */
 void xu_readphase(void);
 bool xu_changephase(void);

@@ -247,19 +247,20 @@ static void statssummary(void) {
 #else
     rss = (long long)ru.ru_maxrss * 1024; /* kilobytes */
 #endif
-    fprintf(statsfp,
-            "# summary requests=%llu run_us=%llu ckpt_us=%llu reap_us=%llu"
-            " max_reap_us=%llu max_request_us=%llu reads=%lld writes=%lld syncs=%llu"
-            " visits=%llu reaps=%llu checkpoints=%llu logged=%llu logsyncs=%llu crum_peak=%zu"
-            " max_rss=%lld"
-            " user_s=%.3f sys_s=%.3f\n",
-            (unsigned long long)nrequests, (unsigned long long)totrun, (unsigned long long)totckpt,
-            (unsigned long long)totreap, (unsigned long long)maxreap,
-            (unsigned long long)maxrequest, (long long)xu.disk.nolread, (long long)xu.disk.nolwrote,
-            (unsigned long long)xustats.syncs, (unsigned long long)xustats.reapvisits,
-            (unsigned long long)xustats.reaps, (unsigned long long)xustats.checkpoints,
-            (unsigned long long)xustats.logged, (unsigned long long)xustats.logsyncs, maxcrum, rss,
-            tvsec(ru.ru_utime), tvsec(ru.ru_stime));
+    fprintf(
+        statsfp,
+        "# summary requests=%llu run_us=%llu ckpt_us=%llu reap_us=%llu"
+        " max_reap_us=%llu max_request_us=%llu reads=%lld writes=%lld syncs=%llu"
+        " visits=%llu reaps=%llu checkpoints=%llu logged=%llu logsyncs=%llu restarts=%llu crum_peak=%zu"
+        " max_rss=%lld"
+        " user_s=%.3f sys_s=%.3f\n",
+        (unsigned long long)nrequests, (unsigned long long)totrun, (unsigned long long)totckpt,
+        (unsigned long long)totreap, (unsigned long long)maxreap, (unsigned long long)maxrequest,
+        (long long)xu.disk.nolread, (long long)xu.disk.nolwrote, (unsigned long long)xustats.syncs,
+        (unsigned long long)xustats.reapvisits, (unsigned long long)xustats.reaps,
+        (unsigned long long)xustats.checkpoints, (unsigned long long)xustats.logged,
+        (unsigned long long)xustats.logsyncs, (unsigned long long)xustats.restarts, maxcrum, rss,
+        tvsec(ru.ru_utime), tvsec(ru.ru_stime));
     {
         freeextents f = {0, 0, 0, &hfreeend};
 

@@ -30,6 +30,8 @@ void reqlogcheckpointed(void);
    does not include, checkpoint it, and start the log afresh. */
 void reqlogopen(void);
 void reqlogclose(void);
+/* A restart: forget the log's state (entexit.c, enginerestart()). */
+void reqlogdiscard(void);
 
 /* The running request: what it must be logged with. */
 void reqlogbegin(typetask *taskptr);

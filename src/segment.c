@@ -517,6 +517,8 @@ static void removeorphans(void) {
         return;
     while ((e = readdir(d))) {
         if (!strncmp(e->d_name, "upload.", 7)) {
+            if (xu.seg.openedbefore) /* a restart (enginerestart(), entexit.c): */
+                continue;            /* a live connection's upload, arriving */
             /* an upload's staging file, left by a crash */
             snprintf(path, sizeof(path), "%s/%s", SEGDIR, e->d_name);
             fprintf(stderr, "removing %s: an upload that was never committed\n", path);
@@ -593,6 +595,7 @@ void segopen(int fd, const typecheckpoint *cp) {
             segfail("cannot cut the bytes past its committed length", segfile(n));
     }
     removeorphans();
+    xu.seg.openedbefore = TRUE;
 }
 
 void segclose(void) {

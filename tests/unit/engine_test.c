@@ -19,6 +19,7 @@
 #include "alloc.h"
 #include "settings.h"
 #include "reqlog.h"
+#include "stats.h"
 #include "engine.h"
 
 static typetask task;
@@ -508,6 +509,44 @@ static bool op_restart(char **in, char **out) {
     reqlogcheckpointnow();
     closediskfile();
     engineup = FALSE;
+    return TRUE;
+}
+
+/* reload: restart the engine in this process, as after an internal error
+   (enginerestart()): its memory discarded, the store read again from the
+   last checkpoint and the log replayed.  Crum memory must be empty between
+   the two. */
+static bool op_reload(char **in, char **out) {
+    (void)in;
+    (void)out;
+    if (!engineup) {
+        tl_fail("reload before init");
+        return FALSE;
+    }
+    enginerestart();
+    return TRUE;
+}
+
+/* restartable: dorequest() restarts the engine after an internal error, as
+   in backend and backenddaemon (xu_allowrestarts()); without it, it aborts. */
+static bool op_restartable(char **in, char **out) {
+    (void)in;
+    (void)out;
+    xu_allowrestarts();
+    return TRUE;
+}
+
+/* restarts N: the engine has restarted N times in this process. */
+static bool op_restarts(char **in, char **out) {
+    (void)out;
+    INT n;
+
+    if (!tl_parse_int(in[0], &n))
+        return FALSE;
+    if ((uint64_t)n != xustats.restarts) {
+        tl_fail("%llu restarts, expected %lld", (unsigned long long)xustats.restarts, (long long)n);
+        return FALSE;
+    }
     return TRUE;
 }
 
@@ -1634,6 +1673,9 @@ static const tl_op ops[] = {
     {"crash", 2, 0, op_crash, TRUE},
     {"segcrash", 2, 0, op_segcrash, TRUE},
     {"kill", 0, 0, op_kill, TRUE},
+    {"reload", 0, 0, op_reload, FALSE},
+    {"restartable", 0, 0, op_restartable, FALSE},
+    {"restarts", 1, 0, op_restarts, FALSE},
     {"logcrash", 2, 0, op_logcrash, TRUE},
     {"logged", 1, 0, op_logged, FALSE},
     {"idle", 1, 0, op_idle, FALSE},

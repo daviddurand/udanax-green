@@ -47,6 +47,10 @@ long long logcheckpointrequests = 10000; /* docs/storage.md 2.13 */
 long long logcheckpointbytes = 64LL << 20;
 int logcheckpointidle = 5;
 long long logrecordmax = 1LL << 20;
+int restartmax = 5;
+int restartwindow = 60;
+long long testinternalerror = 0;
+long long testinternalerrorat = 0;
 
 typedef enum { S_INT, S_BOOL, S_STRING } settingtype;
 
@@ -95,6 +99,10 @@ static const setting settings[] = {
      "checkpoint once no request has come for this many seconds after a logged one (0: never for idleness)"},
     {"log.record_max", S_INT, &logrecordmax, sizeof(logrecordmax), 0, LLONG_MAX,
      "a changing request longer than this many bytes is checkpointed instead of logged, so that its text is not written twice"},
+    {"restart.max", S_INT, &restartmax, sizeof(restartmax), 0, RESTARTMAXMAX,
+     "after an internal error in a request, backend and backenddaemon restart the engine in-process (the store read again, the connections kept) at most this many times within restart.window seconds; one more ends the process (0: an internal error always does)"},
+    {"restart.window", S_INT, &restartwindow, sizeof(restartwindow), 1, 86400,
+     "the seconds over which restart.max counts restarts"},
     {"daemon.port", S_INT, &portname, sizeof(portname), 1, 65535,
      "TCP port backenddaemon listens on (at daemon.bind)"},
     {"daemon.bind", S_STRING, daemonbind, sizeof(daemonbind), 0, 0,
@@ -117,6 +125,11 @@ static const setting settings[] = {
      "for tests only: an import fails as if 1: its file could not be opened, 2: read, 3: stored (a full disk); 0: no fault"},
     {"test.log_write_limit", S_INT, &logwritelimit, sizeof(logwritelimit), -1, XU_INT_MAX,
      "for tests only: after this many more appends and syncs of the request log the process ends at once (exit status 1), as in a crash (-1: never)"},
+    {"test.internal_error", S_INT, &testinternalerror, sizeof(testinternalerror), -1, LLONG_MAX,
+     "for tests only: the Nth request of the process (counted from 1) has an internal error at test.internal_error_at (-1: every request; 0: none)"},
+    {"test.internal_error_at", S_INT, &testinternalerrorat, sizeof(testinternalerrorat), -3,
+     LLONG_MAX,
+     "for tests only: where test.internal_error strikes: N >= 0 at the request's (N+1)th change to the enfilades; -1 once it is durable (logged or checkpointed); -2 once its reply is out; -3 at the first block its checkpoint writes"},
     {"test.inline_bytes", S_INT, &testinlinebytes, sizeof(testinlinebytes), 0, INLINEAPEXBYTES,
      "for tests only: a POOM's apex node is kept inline in its orgl crum when the record takes at most this many bytes, instead of the built-in limit (0: the built-in limit; 1: never inline)"},
 };

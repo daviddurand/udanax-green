@@ -42,6 +42,7 @@ void diskwritehook(typediskloafptrdigit block) {
         diskwriteobserver(block);
     if (xu.disk.diskwritesforbidden)
         gerror("enf.enf written in the middle of a request or by the reaper\n");
+    xu_testcheckpointwrite();
     if (diskwritelimit < 0)
         return;
     if (diskwritelimit == 0)
@@ -269,6 +270,19 @@ bool initenffile(void) {
     xu.alloc.checkpointsequence = 0;
     writecheckpoint(fd);
     return (FALSE);
+}
+
+/* A restart (enginerestart(), entexit.c): read enf.enf again at its last
+   checkpoint, through the descriptor that is open -- closing it would drop
+   the lock, and another process could take the store meanwhile.  What was
+   in memory is gone (the caller discarded it); what is on disk is as a
+   crash would have left it, and is read as at opening. */
+void reopenenffile(void) {
+    if (!xu.disk.enffileopen)
+        gerror("reopenenffile: enf.enf is not open\n");
+    initincorealloctables();
+    readcheckpoint(xu.disk.enffiledes);
+    (void)readallocinfo(xu.disk.enffiledes);
 }
 
 /* Close enf.enf.  Nothing is written: the last checkpoint (at the end of

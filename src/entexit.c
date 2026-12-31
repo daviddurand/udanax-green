@@ -12,6 +12,7 @@
 #include "enf.h"
 #include "coredisk.h"
 #include "engine.h"
+#include "segment.h"
 
 /* Was a tentative definition in coredisk.h. */
 int varcrums;
@@ -72,4 +73,40 @@ void initmagicktricks(void) {
         checkpointenfilades();
     }
     reqlogopen(); /* replay what the last checkpoint does not include */
+}
+
+/*
+ * enginerestart() -- after an internal error in a request (dorequest(),
+ * xuerror.c): discard the engine's state in memory and read the store
+ * again, as a new process would after a crash -- the last checkpoint, the
+ * segments cut to their committed lengths, the request log replayed -- but
+ * in this process, keeping its connections: their sessions (account,
+ * base, the request being read, an upload arriving) and their opens in
+ * bert are not the engine's trees, and outlive it.  Nothing in memory is
+ * trusted: the trees may be half changed, so the crums are freed by the
+ * ring of all crums (crumfreeall()), not by walking the trees.  Nothing is
+ * written before the reopening, which writes only what opening writes
+ * (the checkpoint after a replay).  An error from here on is not caught:
+ * the store cannot be opened, and the process ends (abort()) as before.
+ * Returns the sequence number of the checkpoint it reopened.
+ */
+uint64_t enginerestart(void) {
+    uint64_t slotsequence;
+
+    xu_resetrequest(); /* (disk writes allowed again) */
+    importdone();      /* an import's file closed, its bytes taken back */
+    contextfreeall();
+    crumfreeall();
+    xu.enf.granf = NULL;
+    xu.enf.spanf = NULL;
+    inithash(); /* the cached blocks, and the unwritten ones dropped */
+    reqlogdiscard();
+    segclose();
+    reopenenffile();
+    slotsequence = xu.alloc.checkpointsequence; /* (before the replay's checkpoint) */
+    if (xu.alloc.granfroot.sonorigin.diskblocknumber == DISKPTRNULL)
+        gerror("enginerestart: the last checkpoint has no roots\n"); /* (opening made them) */
+    initkluge((typecuc **)&xu.enf.granf, (typecuc **)&xu.enf.spanf);
+    reqlogopen(); /* replay what the last checkpoint does not include */
+    return slotsequence;
 }

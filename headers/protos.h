@@ -123,6 +123,7 @@ void testforreservedness(char *msg);
 INT unreserveall(void);
 void subtreefree(typecorecrum *ptr);
 void freecrum(typecorecrum *ptr);
+void crumfreeall(void);
 typeapexrecord *crumapexrecord(typecbc *ptr);
 void crumapexsetinline(typecbc *ptr, const char *node, unsigned n);
 void loaffree(typecuc *father);
@@ -137,6 +138,7 @@ void releaseorphans(typecorecrum *crum, bool subtree);
 /* disk.c */
 bool initenffile(void);
 void closediskfile(void);
+void reopenenffile(void);
 void warning(char *message);
 
 /* diskalloc.c */
@@ -220,6 +222,7 @@ int64_t uploadopen(typetask *taskptr);
 void uploaddone(typetask *taskptr);
 
 void initmagicktricks(void);
+uint64_t enginerestart(void);
 
 /* fns.c */
 void finddocscontaining(typetask *taskptr);

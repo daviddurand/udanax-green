@@ -182,6 +182,7 @@ struct segfd {
     bool dirty;
 };
 struct segstate {
+    bool openedbefore;    /* opened by this process: a restart keeps it (removeorphans()) */
     int segshift;         /* this store's: log2 of a segment's range */
     struct segment *segs; /* segs[n]: sealed segment n, if SEGPRESENT */
     int64_t nsegs;        /* segs[0 .. nsegs - 1] */
@@ -254,6 +255,13 @@ struct taskstate {
 
 /* xuerror.c: the request being run by xu_runrequest(), if any.  The backend
    is single threaded and runs one request at a time. */
+/* xuerror.c: a reply, collected while its request runs (dorequest()) */
+struct replystate {
+    FILE *client; /* where the reply goes */
+    char *bytes;  /* open_memstream()'s buffer */
+    size_t len;
+};
+
 struct requeststate {
     jmp_buf *requestjmp; /* NULL: no request */
     bool inreadphase;
@@ -264,6 +272,25 @@ struct requeststate {
     typetask *runningtask;         /* the task of the request being run */
     uint64_t modificationsatstart; /* enfmodifications then */
     bool modifiedatstart;          /* enfiladesmodified() then */
+    /* dorequest(): the request it runs, kept out of its frame, so that it
+       is known after an internal error has jumped back there
+       (restartrequest()) */
+    jmp_buf *restartjmp; /* dorequest()'s, while it runs a request */
+    char internalmessage[200];
+    struct {
+        typerequest request; /* -1 until getrequest() has accepted one */
+        struct replystate reply;
+        bool collecting;     /* taskptr->outp is the reply's memory stream */
+        bool committing;     /* being made durable (reqlogcommit()) */
+        bool replied;        /* its reply or failure reply is written */
+        uint64_t seqbefore;  /* reqloglast() before reqlogcommit() */
+        uint64_t ckptbefore; /* checkpointsequence then */
+    } running;
+    /* test.internal_error: the request it names is armed, and has its
+       internal error where test.internal_error_at says */
+    long long requestcount; /* requests accepted by getrequest() */
+    bool injectarmed;
+    long long injectchanges; /* the armed request's changes so far */
 };
 
 struct xuengine {

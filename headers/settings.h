@@ -78,7 +78,12 @@ extern long long logcheckpointrequests; /* log.checkpoint_requests (reqlog.c) */
 extern long long logcheckpointbytes;    /* log.checkpoint_bytes */
 extern int logcheckpointidle;           /* log.checkpoint_idle: seconds, 0 = never */
 extern long long logrecordmax;          /* log.record_max: longer requests are checkpointed */
-extern int testsegmentshift;            /* test.segment_shift: log2 of a new store's segment size */
+extern int restartmax;    /* restart.max: restarts after internal errors within restart.window */
+extern int restartwindow; /* restart.window: seconds */
+#define RESTARTMAXMAX 100
+extern long long testinternalerror;   /* test.internal_error: which request (xuerror.c) */
+extern long long testinternalerrorat; /* test.internal_error_at: where in it */
+extern int testsegmentshift;          /* test.segment_shift: log2 of a new store's segment size */
 extern int testmaxsons; /* test.max_sons: also split beyond this many sons; 0 = no limit */
 extern int
     testinlinebytes; /* test.inline_bytes: limit of an inline POOM apex record; 0 = INLINEAPEXBYTES */

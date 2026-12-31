@@ -9,6 +9,9 @@
 #include "alloc.h"
 #include "reqlog.h"
 #include "engine.h"
+#include "settings.h"
+#include "coredisk.h"
+#include <time.h>
 
 static const char *const statusnames[] = {
     [XU_OK] = "ok",
@@ -18,6 +21,7 @@ static const char *const statusnames[] = {
     [XU_ENOTFOUND] = "not found",
     [XU_EDENIED] = "not permitted",
     [XU_EUNKNOWN] = "unknown request",
+    [XU_EINTERNAL] = "internal error",
 };
 
 const char *xu_statusname(xu_status code) {
@@ -28,6 +32,78 @@ const char *xu_statusname(xu_status code) {
 
 const char *xu_failmessage(void) {
     return xu.request.failmessage;
+}
+
+/*
+ * Restarts (docs/protocol.md section 3).  An internal error -- gerror(),
+ * xu_fail() outside a read phase -- in a request that dorequest() runs, in
+ * a front end that allows restarts (backend, backenddaemon), jumps back to
+ * dorequest(), which restarts the engine (enginerestart(), entexit.c: its
+ * memory discarded, the store read again and the log replayed) and answers
+ * the request, unless more than restart.max restarts have come within
+ * restart.window seconds: then, as anywhere else, it aborts.
+ */
+/* Not engine state (headers/engine.h): the restarts outlive them. */
+static bool restartsallowed;
+static int64_t restarttimes[RESTARTMAXMAX]; /* the last restart.max restarts, a ring */
+static int restartnext, nrestarts;
+
+void xu_allowrestarts(void) {
+    restartsallowed = TRUE;
+}
+
+_Noreturn void xu_internalerror(const char *message) {
+    jmp_buf *j = xu.request.restartjmp;
+    size_t n;
+
+    if (j) {
+        xu.request.restartjmp = NULL; /* an error in the restart itself aborts */
+        snprintf(xu.request.internalmessage, sizeof(xu.request.internalmessage), "%s", message);
+        n = strlen(xu.request.internalmessage);
+        if (n > 0 && xu.request.internalmessage[n - 1] == '\n')
+            xu.request.internalmessage[n - 1] = '\0';
+        longjmp(*j, 1);
+    }
+    abort();
+}
+
+/* Whether one more restart is within restart.max per restart.window (and
+   if so, count it). */
+static bool restartpermitted(void) {
+    struct timespec ts;
+    int64_t now;
+
+    if (restartmax <= 0)
+        return FALSE;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
+        return FALSE;
+    now = (int64_t)ts.tv_sec;
+    if (nrestarts >= restartmax && now - restarttimes[restartnext] < restartwindow)
+        return FALSE;
+    restarttimes[restartnext] = now;
+    restartnext = (restartnext + 1) % restartmax;
+    if (nrestarts < restartmax)
+        ++nrestarts;
+    return TRUE;
+}
+
+/* test.internal_error: the request it names is armed (dorequest()), and
+   has its internal error where test.internal_error_at says. */
+
+_Noreturn static void inject(void) {
+    xu.request.injectarmed = FALSE;
+    gerror("test.internal_error: an injected internal error\n");
+}
+
+void xu_testchange(void) {
+    if (xu.request.injectarmed && testinternalerrorat >= 0 &&
+        xu.request.injectchanges++ == testinternalerrorat)
+        inject();
+}
+
+void xu_testcheckpointwrite(void) {
+    if (xu.request.injectarmed && testinternalerrorat == -3)
+        inject();
 }
 
 _Noreturn void xu_fail(xu_status code, const char *fmt, ...) {
@@ -44,7 +120,7 @@ _Noreturn void xu_fail(xu_status code, const char *fmt, ...) {
     }
     fprintf(stderr, "Error (%s%s): %s\n", xu_statusname(code),
             xu.request.requestjmp ? ", while changing state" : "", xu.request.failmessage);
-    abort();
+    xu_internalerror(xu.request.failmessage); /* a restart, or abort() */
 }
 
 void xu_refuse(xu_status code, const char *fmt, ...) {
@@ -143,11 +219,7 @@ bool isthisusersdocument(tumbler *tp) {
  * (taskptr->interactive) writes to its terminal as it goes, unframed: its
  * handlers prompt for their arguments.
  */
-typedef struct {
-    FILE *client; /* where the reply goes */
-    char *bytes;  /* open_memstream()'s buffer */
-    size_t len;
-} typereply;
+typedef struct replystate typereply;
 
 static void replybegin(typetask *taskptr, typereply *reply) {
     reply->client = taskptr->outp;
@@ -233,44 +305,36 @@ xu_status xu_runlocal(void (*fn)(typetask *), typetask *taskptr) {
     return code;
 }
 
-/*
- * Read the next request (getrequest()), run it and answer it: exactly one
- * reply per request.  The reply is the handler's when it ran to its end
- * without refusing; the failure reply -- the code and message given to
- * xu_refuse() or xu_fail() -- when getrequest() rejected the request, the
- * handler refused it (xu_refuse(): malformed arguments) or xu_fail() was
- * called in its read phase.  An
- * xu_fail() in the change phase, gerror() or a failed assert() aborts.  A
- * request that changed anything is made durable before its reply is sent --
- * appended to the request log and synced, or checkpointed (reqlogcommit();
- * docs/storage.md 2.10, 2.13) -- so that a reply means the change is
- * durable; then the orgls it pinned are released and the reaper frees crum
- * memory down to memory.crum_budget (only freeing: it leaves modified crums
- * alone), with a checkpoint if modified crums keep it over the budget
- * (reqlogmemory()).  Nothing is written to enf.enf while the request runs.  Every failure is also
- * logged to stderr.  Returns the request number, or -1 if the request was
- * rejected.  The caller flushes the client stream (sendresultoutput()).
- */
-typerequest dorequest(typetask *taskptr) {
+static void runone(typetask *taskptr) {
     typerequest request;
-    typereply reply;
     xu_status code;
 
+    xu.request.running.request = -1;
+    xu.request.running.reply.bytes = NULL;
+    xu.request.running.collecting = xu.request.running.committing = xu.request.running.replied =
+        FALSE;
     xu_clearfailure();
     xu_markrequeststart(); /* (changes are counted from here: xu_requestchanged()) */
     if (!getrequest(taskptr, &request)) {
         code = xu_refusal() != XU_OK ? xu_refusal() : XU_EINPUT;
         fprintf(stderr, "request rejected (%s): %s\n", xu_statusname(code), xu_failmessage());
-        reply.bytes = NULL;
-        replyfailed(taskptr, &reply, code);
+        replyfailed(taskptr, &xu.request.running.reply, code);
+        xu.request.running.replied = TRUE;
         uploaddone(taskptr); /* a body it sent is dropped */
-        return -1;
+        return;
     }
+    xu.request.running.request = request;
+    ++xu.request.requestcount;
+    xu.request.injectarmed =
+        testinternalerror == -1 || testinternalerror == xu.request.requestcount;
+    xu.request.injectchanges = 0;
     statsrequeststart();
     reqlogbegin(taskptr);
-    replybegin(taskptr, &reply);
+    replybegin(taskptr, &xu.request.running.reply);
+    xu.request.running.collecting = TRUE;
     code = xu_runrequest(requestfns[request], taskptr);
-    replyend(taskptr, &reply);
+    replyend(taskptr, &xu.request.running.reply);
+    xu.request.running.collecting = FALSE;
     if (code != XU_OK)
         readphasecleanup();
     else
@@ -285,13 +349,21 @@ typerequest dorequest(typetask *taskptr) {
            acknowledged as failed and not logged, yet stay in memory. */
         if (code != XU_OK)
             gerror("a refused request changed the enfilades\n");
+        xu.request.running.seqbefore = reqloglast();
+        xu.request.running.ckptbefore = xu.alloc.checkpointsequence;
+        xu.request.running.committing = TRUE;
         reqlogcommit(taskptr); /* durable: logged, or checkpointed */
     }
     statscheckpointed();
+    if (xu.request.injectarmed && testinternalerrorat == -1)
+        inject();
     if (code == XU_OK)
-        replysend(taskptr, &reply);
+        replysend(taskptr, &xu.request.running.reply);
     else
-        replyfailed(taskptr, &reply, code);
+        replyfailed(taskptr, &xu.request.running.reply, code);
+    xu.request.running.replied = TRUE;
+    if (xu.request.injectarmed && testinternalerrorat == -2)
+        inject();
     unpinorgls(taskptr);
     uploaddone(taskptr); /* a body the request did not take is dropped */
     reaptobudget();
@@ -304,5 +376,96 @@ typerequest dorequest(typetask *taskptr) {
         gerror("dorequest: a context outlived its request\n");
 #endif
     statsrequestend((INT)request);
-    return request;
+}
+
+/*
+ * After an internal error in the request (xu_internalerror()): restart the
+ * engine (enginerestart()) and answer the request, unless it has been
+ * answered.  The store then holds what the requests answered before had
+ * changed -- the round's records, not yet synced (group commit), are
+ * replayed with the rest -- and this request's change only if it reached
+ * the store before the error: if its record was appended, or its
+ * checkpoint's slot written (it was being made durable), the reopened
+ * store holds it, and the client gets the handler's reply; otherwise the
+ * failure reply, code 7, and the connection's opens (bert) are dropped,
+ * since the request may have been changing them.  The session goes on.
+ */
+static typerequest restartrequest(typetask *taskptr) {
+    uint64_t slotsequence;
+    bool durable;
+
+    xu.request.injectarmed = FALSE;
+    if (!restartpermitted()) {
+        fprintf(stderr,
+                "internal error: more than restart.max (%d) restarts within restart.window "
+                "(%d s): stopping\n",
+                restartmax, restartwindow);
+        abort();
+    }
+    fprintf(stderr, "internal error in request %" XU_PRId ": restarting the engine\n",
+            (INT)xu.request.running.request);
+    if (xu.request.running.collecting && !taskptr->interactive) {
+        (void)fclose(taskptr->outp); /* (the reply is dropped below, or sent) */
+        taskptr->outp = xu.request.running.reply.client;
+    }
+    xu.request.running.collecting = FALSE;
+    taskptr->npinned = 0; /* (the crums go with the engine) */
+    uploaddone(taskptr);
+    slotsequence = enginerestart();
+    ++xustats.restarts;
+    durable = xu.request.running.committing && (reqloglast() > xu.request.running.seqbefore ||
+                                                slotsequence > xu.request.running.ckptbefore);
+    if (!xu.request.running.replied) {
+        if (durable) {
+            replysend(taskptr, &xu.request.running.reply);
+        }
+        else {
+            free(xu.request.running.reply.bytes);
+            xu.request.running.reply.bytes = NULL;
+            dobertexit(taskptr->connection);
+            xu_clearfailure();
+            snprintf(xu.request.failmessage, sizeof(xu.request.failmessage), "internal error: %s",
+                     xu.request.internalmessage);
+            replyfailed(taskptr, &xu.request.running.reply, XU_EINTERNAL);
+        }
+        xu.request.running.replied = TRUE;
+    }
+    fprintf(stderr, "restarted (%llu restarts): the request %s\n",
+            (unsigned long long)xustats.restarts,
+            durable ? "was made durable before the error, and is answered" : "failed");
+    return xu.request.running.request;
+}
+
+/*
+ * Read the next request (getrequest()), run it and answer it: exactly one
+ * reply per request.  The reply is the handler's when it ran to its end
+ * without refusing; the failure reply -- the code and message given to
+ * xu_refuse() or xu_fail() -- when getrequest() rejected the request, the
+ * handler refused it (xu_refuse(): malformed arguments) or xu_fail() was
+ * called in its read phase.  An internal error -- xu_fail() in the change
+ * phase, gerror() -- restarts the engine in a front end that allows it
+ * (restartrequest()), and aborts otherwise, as a failed assert() always
+ * does.  A request that changed anything is made durable before its reply
+ * is sent -- appended to the request log and synced, or checkpointed
+ * (reqlogcommit(); docs/storage.md 2.10, 2.13) -- so that a reply means
+ * the change is durable; then the orgls it pinned are released and the
+ * reaper frees crum memory down to memory.crum_budget (only freeing: it
+ * leaves modified crums alone), with a checkpoint if modified crums keep it
+ * over the budget (reqlogmemory()).  Nothing is written to enf.enf while
+ * the request runs.  Every failure is also logged to stderr.  Returns the
+ * request number, or -1 if the request was rejected.  The caller flushes
+ * the client stream (sendresultoutput()).
+ */
+typerequest dorequest(typetask *taskptr) {
+    jmp_buf here;
+
+    if (setjmp(here)) {
+        xu.request.restartjmp = NULL;
+        return restartrequest(taskptr);
+    }
+    xu.request.restartjmp = restartsallowed ? &here : NULL;
+    runone(taskptr);
+    xu.request.restartjmp = NULL;
+    xu.request.injectarmed = FALSE;
+    return xu.request.running.request;
 }

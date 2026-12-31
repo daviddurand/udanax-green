@@ -525,6 +525,7 @@ void ivemodified(typecorecrum *ptr) {
     if (!ptr)
         return;
     ++xu.genf.enfmodifications;
+    xu_testchange();
 
     fatherflag = TRUE; /* not really, but the incoming ptr wants to get
      modified */
@@ -542,5 +543,5 @@ void ivemodified(typecorecrum *ptr) {
 
 _Noreturn void qerror(char *message) {
     fprintf(stderr, "Error: %s\n", message);
-    abort();
+    xu_internalerror(message); /* a restart, or abort() */
 }

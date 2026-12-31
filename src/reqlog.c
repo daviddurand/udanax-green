@@ -127,6 +127,20 @@ void reqlogclose(void) {
     xu.log.logfd = -1;
 }
 
+/* A restart (enginerestart()): forget the log's state, without writing
+   anything; reqlogopen() then replays the records the last checkpoint does
+   not include -- those appended unsynced in the round (group commit) among
+   them -- and checkpoints them. */
+void reqlogdiscard(void) {
+    if (xu.log.logfd >= 0)
+        (void)close(xu.log.logfd); /* (nothing to lose: nothing is buffered) */
+    xu.log.logfd = -1;
+    xu.log.unsynced = FALSE;
+    xu.log.reqlogreplaying = FALSE;
+    xu.log.forcecheckpoint = FALSE;
+    xu.log.flags = xu.log.replayflags = 0;
+}
+
 bool reqlogpending(void) {
     return (xu.log.lastseq != xu.log.checkpointed);
 }

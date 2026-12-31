@@ -738,6 +738,32 @@ void freecrum(typecorecrum *ptr) {
     efree((char *)ptr);
 }
 
+/* A restart (enginerestart(), entexit.c): free every crum in memory, and
+   what each owns, without looking at the trees -- an internal error may
+   have left them half changed -- only at the ring of all crums.  The
+   reaper's lists, the reservations and the open slab go with them; crum
+   memory is then empty. */
+void crumfreeall(void) {
+    typecorecrum *ptr;
+
+    slabclose(); /* the open slab, if any, is freed with its last crum */
+    while ((ptr = xu.crum.allcrums)) {
+        xu.crum.allcrums = ptr->nextcrum == ptr ? NULL : ptr->nextcrum;
+        ptr->nextcrum->prevcrum = ptr->prevcrum;
+        ptr->prevcrum->nextcrum = ptr->nextcrum;
+        if (ptr->height == 0 && ptr->cenftype == GRAN &&
+            ((typecbc *)ptr)->cinfo.infotype == GRANORGL)
+            crumapexrelease((typecbc *)ptr);
+        efree((char *)ptr);
+    }
+    xu.crum.crumnumber = 0;
+    xu.crum.reservnumber = 0;
+    xu.crum.ingrimreaper = FALSE;
+    initgrimreaper();
+    if (xu.crum.crumbytesinuse != 0)
+        gerror("crumfreeall: crum memory left after freeing every crum\n");
+}
+
 void loaffree(typecuc *father) {
     typecorecrum *ptr, *next;
 
