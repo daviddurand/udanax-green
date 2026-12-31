@@ -64,8 +64,8 @@ POOM, the document the content was taken from when it was copied by
 V-spec (zero when it came as I-spans, as inserted text does).  In a
 link's POOM it records which document each endset piece lives in.
 
-The granfilade and spanfilade are reached through the globals `granf` and
-`spanf`; a POOM through `findorgl()` (`src/granf1.c`), which looks the
+The granfilade and spanfilade are reached through `xu.enf.granf` and
+`xu.enf.spanf` (the engine's state, `headers/engine.h`); a POOM through `findorgl()` (`src/granf1.c`), which looks the
 address up in the granfilade (`fetchorglgr()`, reading the POOM from disk
 if needed) and pins it for the rest of the request.
 

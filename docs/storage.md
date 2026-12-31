@@ -15,6 +15,12 @@ Where something is inferred rather than read in the code, the text says
 so.  Sizes are given for the default configuration (2 KB blocks, 16
 tumbler places) unless stated otherwise.
 
+The in-core state of all of this -- the crums, the block cache, the
+blocks in use, the space map, the segment table, the request log -- is in
+one struct, `xu` (`headers/engine.h`), with a part per source file
+(`xu.crum` for `src/credel.c`, `xu.cache`, `xu.alloc`, `xu.space`,
+`xu.seg`, `xu.log`, ...); variables are named here with their part.
+
 ## 1. Vocabulary
 
 * **Crum** -- a node of an enfilade (a B-tree-like tree, see
@@ -224,7 +230,7 @@ every block it reaches.
 (`typeapexrecord`, `headers/enf.h`) -- a POOM's apex in its orgl crum in
 the granfilade, as its height, dsp and wid tumblers and the block of its
 sons (`hputapex()`, `hgetapex()`); the granfilade's and the spanfilade's
-in the checkpoint slot (`granfroot`, `spanfroot`, section 2.3).  So a
+in the checkpoint slot (`xu.alloc.granfroot`, `xu.alloc.spanfroot`, section 2.3).  So a
 document does not pay a block for a single crum, and opening one reads
 nothing until its sons are needed.
 
@@ -318,7 +324,7 @@ subtree, then records the apex in the orgl crum's apex record
 (`writeapex()`; the crum's `modified` flag stays set, so the granfilade
 leaf holding it is rewritten too).  `writeenfilades()` writes the
 granfilade and the spanfilade this way, through a temporary orgl crum
-whose apex record is `granfroot` or `spanfroot`, which the next
+whose apex record is `xu.alloc.granfroot` or `xu.alloc.spanfroot`, which the next
 checkpoint's slot records.
 
 So the write path is copy-on-write: a rewritten node always gets a new
@@ -435,7 +441,7 @@ A checkpoint is:
 
 1. `checkpointenfilades()` (or `writeenfilades()`): pack every modified
    node into a new block, in memory; record the apexes (in their orgl
-   crums, and in `granfroot` and `spanfroot`);
+   crums, and in `xu.alloc.granfroot` and `xu.alloc.spanfroot`);
 2. `writecheckpoint()`: pack the two root records into the slot (refusing
    the request if they do not fit, before anything is written); write each
    new node's block once, in the order of their numbers
@@ -519,7 +525,7 @@ allocation).  A text crum owns nothing: it holds an extent (section
 its own, so ASan sees each one freed.  Request-scoped memory (`talloc()`
 in `src/task.c`) is plain `malloc()` and is not counted.
 
-`crumbytesinuse` counts the slabs (whole, while any crum in them lives)
+`xu.crum.crumbytesinuse` counts the slabs (whole, while any crum in them lives)
 and the apex records and inline nodes outside them.  During a request it only
 grows: `ealloc()` never reaps, and beyond `memory.crum_max` (if set) the
 request fails with `xu_fail(XU_ELIMIT)` -- an abort once the request has
@@ -535,7 +541,7 @@ The reaper frees only unmodified crums (`isreapable()`), so reaping only
 frees memory; crums the logged requests changed stay until a checkpoint,
 and when they keep crum memory over the budget `dorequest()` checkpoints
 and reaps again (section 2.13).  A write to `enf.enf` while the reaper
-runs (or while a request runs) aborts (`diskwritesforbidden`, checked in
+runs (or while a request runs) aborts (`xu.disk.diskwritesforbidden`, checked in
 `diskwritehook()`).  The budget is thus the size of the cache kept
 between requests, not a limit.
 
@@ -558,7 +564,7 @@ apexes are never freed, only their sons.
   `orglfree()`; `freecrum()` takes a freed node off the list.  Under
   `CHECK_ALLOC`, `checkreapernodes()` recounts them all and checks the
   list before and after each `reaptobudget()`.  (The list of every crum,
-  `allcrums`, is kept for the consistency checks.)
+  `xu.crum.allcrums`, is kept for the consistency checks.)
 * **The order is a clock**: descending into a node (`findleftson()`,
   `getleftson()`) sets its reference bit; the reaper's hand goes round
   the candidates, clears a set bit and passes on (a second chance), and
@@ -567,7 +573,7 @@ apexes are never freed, only their sons.
   end the reap.  (Strict LRU would move a node on every descent.)
 * **The test is O(1)** between requests: a node is freed if its owner is
   neither modified nor reserved.  Only while something is reserved
-  (`reservnumber`, never between requests today) does the reaper also
+  (`xu.crum.reservnumber`, never between requests today) does the reaper also
   climb to the apex for a pinned orgl, look at the orgl crum of a POOM
   apex and scan the sons for a reserved one.  So a reap costs the nodes
   it frees, whatever the fan-out and the memory size.
@@ -656,7 +662,7 @@ refused request that changed something is an internal error too.
 
 A request that changes nothing writes nothing.  Nothing is written to
 `enf.enf` while a request runs: `xu_runrequest()` sets
-`diskwritesforbidden`, and `diskwritehook()` aborts a write then -- every
+`xu.disk.diskwritesforbidden`, and `diskwritehook()` aborts a write then -- every
 test runs with that check.  Between checkpoints the crums that the logged
 requests changed stay modified in memory; `enfiladesmodified()` (the
 apexes' flags) says whether there are any, and a checkpoint writes them
