@@ -23,7 +23,19 @@ would need an undo, and an undo bug is silent corruption).  The
 disk store is copy-on-write with atomic checkpoints, with no disk writes
 in the middle of a request, and each changing request is made durable by
 the request log before its reply (`docs/storage.md` sections 2.7, 2.10
-and 2.13).  Nothing is planned here.
+and 2.13).
+
+66. **Restart after internal errors outside a request** (not scheduled;
+    left over from item 5, 2026-12-31): the engine restarts in-process
+    only from `dorequest()`; an internal error in the daemon's main loop
+    -- the idle checkpoint, the log sync after a round of requests (group
+    commit), the checkpoint at the last client's departure -- still
+    aborts the process and drops every connection.  A restart point in
+    the event loop, with the same reset and replay; what the clients of
+    the round whose sync failed receive (their replies are not yet sent:
+    code 7, or a retry after the restart).  Tests: inject an internal
+    error at each such point (`test.internal_error_at`); the other
+    connections survive and see the state of the last answered request.
 
 ## Tumblers
 
@@ -95,7 +107,7 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     switch the table entry at the next checkpoint, delete the old file
     after that checkpoint commits.  Deduplication by content hash is
     possible later.
-64. **Log uploads by stream address** (not scheduled; split from item 61
+64. **Log uploads by stream address** (scheduled 2026-12-31; split from item 61
     on 2026-12-30): an upload (UPLOAD, UPLOADDOCUMENT) forces a checkpoint,
     as an import does, because its body is not in the request the log
     would record.  Instead: sync the staging file (or the segment it
@@ -114,7 +126,7 @@ into Xanadu's directory, never referenced in place (all built: items 42,
 
 ## Storage management
 
-29. **Block size per file**, chosen when `enf.enf` is made (a compile-time
+29. **Block size per file** (scheduled 2026-12-31), chosen when `enf.enf` is made (a compile-time
     setting like `PLACES`, recorded in the header and checked at open; a
     runtime value would need the arrays sized by `NUMBYTESINLOAF` to go).
     Larger blocks suit SSDs, which care more about write size than
@@ -155,7 +167,7 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     is much smaller (1.2 MB instead of 21.2 after the medium load,
     `docs/storage.md` 2.11), so the cost in file size matters less:
     re-measure.
-65. **The server's node address, set once** (not scheduled; asked for
+65. **The server's node address, set once** (scheduled 2026-12-31; asked for
     2026-12-30 with `INSTALL.md`, whose section 4.2 refers to it): every
     new store makes the default account 1.1.0.1 (`defaultaccount`,
     `createdefaultaccount()`, `src/entexit.c`), so every server allocates
