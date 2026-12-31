@@ -30,6 +30,7 @@
 #include <assert.h>
 
 #include "xanadu.h"
+#include "stats.h"
 /* EXTERNAL VARIABLE BEWARE!!*/
 tumbler ZEROTUMBLERvar;
 
@@ -111,6 +112,9 @@ bool tumbleraccounteq(tumbler *aptr, tumbler *bptr) {
  * under it, and everything under a field precedes the next sibling.
  */
 INT tumblercmp(register tumbler *aptr, register tumbler *bptr) {
+#if XU_MEASURE
+    measuretumblerop(0, aptr, bptr);
+#endif
 #if CHECK_TUMBLER
     assertdigitcount(aptr);
     assertdigitcount(bptr);
@@ -599,6 +603,9 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
                         register tumbler *aptr, register tumbler *bptr, register tumbler *cptr) {
     char asign, bsign;
 
+#if XU_MEASURE
+    measuretumblerop(1, aptr, bptr);
+#endif
 #if CHECK_TUMBLER
     assertdigitcount(aptr);
     assertdigitcount(bptr);
@@ -698,7 +705,12 @@ void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler
     char asign = aptr->sign;
 #if CHECK_TUMBLER
     tumbler a = *aptr, b = *bptr, back; /* cptr may alias either */
+#endif
 
+#if XU_MEASURE
+    measuretumblerop(2, aptr, bptr);
+#endif
+#if CHECK_TUMBLER
     assertdigitcount(aptr);
     assertdigitcount(bptr);
 #endif

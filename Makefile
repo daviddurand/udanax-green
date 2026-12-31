@@ -189,6 +189,19 @@ COV_TAG   := -cov
 COV_FLAGS := -fprofile-instr-generate -fcoverage-mapping -D_exit=xucov_exit
 endif
 
+# MEASURE=1: the measurement build (headers/config.h; TODO 67).  The
+# tumbler operations record their call sites through the frame pointers,
+# so the build keeps them and inlines and tail-calls nothing; its timings
+# are not the engine's.
+MEASURE ?=
+ifeq ($(MEASURE),)
+MEASURE_TAG   :=
+MEASURE_FLAGS :=
+else
+MEASURE_TAG   := -m
+MEASURE_FLAGS := -DXU_MEASURE=1 -fno-inline -fno-optimize-sibling-calls -fno-omit-frame-pointer
+endif
+
 # DEBUG / CHECK: 'all', 'none' or a comma- or space-separated list of areas.
 # The default build is quiet; compile_commands.json has everything on, so
 # that clangd sees the conditional code.
@@ -216,7 +229,7 @@ DBG_TAG := -d$(subst $(space),+,$(call areas_of,$(DEBUG)))-c$(subst $(space),+,$
 endif
 DBG_FLAGS := $(call switch_flags,DEBUG,$(DEBUG)) $(call switch_flags,CHECK,$(CHECK))
 
-BUILD_DIR := build/w$(WORD_BITS)-a$(ADDR_TAG)$(PLACES_TAG)$(BLOCK_TAG)$(SAN_TAG)$(COV_TAG)$(DBG_TAG)
+BUILD_DIR := build/w$(WORD_BITS)-a$(ADDR_TAG)$(PLACES_TAG)$(BLOCK_TAG)$(SAN_TAG)$(COV_TAG)$(MEASURE_TAG)$(DBG_TAG)
 OBJ_DIR   := $(BUILD_DIR)/obj
 
 SRC_DIR := src
@@ -249,7 +262,8 @@ CPPFLAGS += -I$(INC_DIR) -DXU_WORD_BITS=$(WORD_BITS) -DXU_TUMBLER_PLACES=$(PLACE
             -DXU_BLOCKSIZE=$(BLOCKSIZE) \
             -D_XOPEN_SOURCE=700 -D_FILE_OFFSET_BITS=64 \
             $(DBG_FLAGS)
-CFLAGS   += $(CSTD) -fno-common $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS) $(SAN_FLAGS) $(COV_FLAGS)
+CFLAGS   += $(CSTD) -fno-common $(OPTFLAGS) $(WARNINGS) $(ARCH_FLAGS) $(SAN_FLAGS) $(COV_FLAGS) \
+            $(MEASURE_FLAGS)
 LDFLAGS  += $(ARCH_FLAGS) $(SAN_FLAGS) $(if $(COVERAGE),-fprofile-instr-generate)
 DEPFLAGS  = -MMD -MP
 

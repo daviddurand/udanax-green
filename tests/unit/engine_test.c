@@ -861,12 +861,12 @@ static bool op_relationsteps(char **in, char **out) {
 }
 
 /* wispsteps REQUESTS MAX: run REQUESTS as febe does (replies not checked);
-   setwispnd() visits at most MAX sons in all (xustats.wispsteps, wisp.c):
+   setwispnd() visits at most MAX sons in all (xustats.work[W_WISPSTEP], wisp.c):
    an edit fits the crums on its path to their sons, not every crum below
    them (TODO 69). */
 static bool op_wispsteps(char **in, char **out) {
     (void)out;
-    return stepsatmost(in, &xustats.wispsteps, "sons visited by setwispnd()");
+    return stepsatmost(in, &xustats.work[W_WISPSTEP], "sons visited by setwispnd()");
 }
 
 /* Run the FEBE requests REQ (framed as for febe) and expect one of the two
