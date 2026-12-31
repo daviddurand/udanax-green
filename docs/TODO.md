@@ -206,7 +206,7 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     cuts; a node's size computed once, note 2).  Profile again first, at 2
     KB blocks too.
 
-69. **Per-son scans that grow with the block size** (not scheduled;
+69. **Per-son scans that grow with the block size** (scheduled 2026-12-31;
     found 2026-12-31 while measuring block sizes, TODO 29): an edit's CPU
     grows with the fan-out, and so with the block size, much faster than
     the trees get shallower.  In the long session (30,000 inserts of 40
