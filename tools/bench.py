@@ -757,7 +757,7 @@ def start_daemon(daemon, d, extra):
                                     stdout=subprocess.DEVNULL, stderr=errf)
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
-            if "listening on port" in readfile(os.path.join(d, "backenderror")):
+            if "listening on " in readfile(os.path.join(d, "backenderror")):
                 return proc, port
             if proc.poll() is not None:
                 break
