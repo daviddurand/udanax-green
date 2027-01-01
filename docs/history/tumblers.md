@@ -488,3 +488,73 @@ walks it counted on were mostly gone, and what the profile shows now is
 the compares and additions of the I-side walks on long absolute
 addresses (TODO 70).
 
+
+## Typed tumblers: role tags (TODO 7, 2027-01-01)
+
+TODO 7 asked for the roles of tumblers to be made explicit where the
+validators and assertions (`docs/tumblers.md` section 7) showed them
+certain: either a runtime tag in the `role` byte TODO 9 had reserved
+(always 0 until then, refused otherwise by `tumblerwellformed()`), or
+distinct C types at module boundaries with the enfilade core on raw
+tumblers behind conversion functions.
+
+**The survey.**  I- and V-spans are one C type (`typeispan` and
+`typevspan` are both `typespan`), in specsets that mix V-specs and
+I-spans and tell them apart by `itemid` at run time.  A crum's `cdsp`
+and `cwid` are arrays indexed by dimension, whose kind depends on the
+enfilade and the dimension (GRAN WIDTH ID; POOM I ID, V VD; SPAN
+ORGLRANGE SD, SPANRANGE ID), and the generic core (`lockadd()` and the
+other lock operations, `dspadd()`) handles every dimension alike.  The
+call sites: `movetumbler` 104, `tumblercmp` 66, `tumbleradd` 65,
+`tumblerclear` 44, `tumblerincrement` 42.  Only two places wrote a
+tumbler's header (`storedigits()` and `absadd()`'s fast path), so a tag
+could be passed on for the price of a byte store.  The conversions
+between spaces go through `INT` counts (`tumblerintdiff()` then
+`tumblerincrement()`: `context.c`, `correspond.c`, `insertpm()`).  No
+REVIEW note was about kinds.
+
+**Decided with the user:**
+
+* **A runtime tag**, not C types: C types could cover only a few
+  boundaries (the spans would have to be split, and nothing would follow
+  the crums' dimensions) at the cost of a refactor of some 300 sites,
+  while a tag follows every value.  It is always passed on by the
+  arithmetic; the checks are compiled under `CHECK_TUMBLER` only.
+* **Role 0 is "unknown"** and matches anything (gradual typing): tags
+  are added where the role is certain, and everything else works as
+  before.  Rejected: strict tagging, which would need a role at every
+  `tumblerclear()` and constructor.
+* **The boundaries and the crums** are tagged: request arguments, new
+  addresses, spans and the I/V conversion, and every crum's dsp and wid
+  by its dimension, so that the core's walks are checked too.
+* **Not stored on disk** (no format change): a crum's roles are rebuilt
+  from its enfilade and dimension when a node is read.
+
+Refinements made while building it: the role holds a space and a kind
+separately, either unknown, so that an untagged zero used as an origin,
+moved by a displacement, still gives a value of the right space; and the
+checks ignore zero's kind, since zero is both the origin and the null
+displacement (which the first run showed at once: a new crum's zero
+dsp, a displacement, plus an I-address).
+
+**The mismatches the checks found** were all arithmetic done across
+kinds on purpose, not bugs, and are now explicit: the "diagonal" sort
+key of 2-D crums, `dsp[0] + dsp[1]` across two spaces, in three places
+(`splitcrumnd()`, `shellsort()`, `comparecrumsdiagonally()`; now
+`diagonalkey()`); the root's width or dsp used as a point
+(`fetchorglgr()`, `retrieveinspan()`, `retrievevspanpm()`,
+`retrievedocumentpartofvspanpm()`; now `tumblerfromorigin()`);
+`spanarg()`'s computation of a client span's end, which is there to be
+refused, not asserted; `tumblersub()`'s round-trip check (P - D = P,
+then D + P); and the end of a span of span keys beyond the last span
+type (`4` + `1`), for which a span key's role takes any span type.
+`isvalidspankey()` could abort under `CHECK_TUMBLER` once
+`beheadtumbler()` asserted its answer's role; it beheads an untagged
+copy.
+
+The `CHECK_TUMBLER` cost measured before the tags and before TODO 9
+(2026-12-28, commit 6dd32b7, the same sessions, CPU seconds):
+`CHECK=none` / `CHECK=tumbler` 3.5 / 3.7 for the medium load, 1.5 / 1.6
+for the medium edit, 1.9 / 2.0 for the long session: the assertions then
+cost about 5%.  The current figures, with the role checks, are in
+`docs/tumblers.md` section 7.4.

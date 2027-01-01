@@ -69,9 +69,15 @@ void tl_clearmessage(void);
  *   @E:d.d.d    raw form: exp = E and the digits stored as given, without
  *               normalization (for non-normalized inputs), e.g. @0:0.5
  */
+/* Whether s starts with a role prefix ("ia:"; TODO 7). */
+bool tl_tumbler_has_role(const char *s);
+/* A role by its prefix's name ("ia", "none", "r<N>"). */
+bool tl_parse_role(const char *s, unsigned *role);
 bool tl_parse_tumbler(const char *s, tumbler *t);
 /* Format a tumbler in the same syntax (raw form only if not normalized). */
 const char *tl_fmt_tumbler(const tumbler *t, char *buf, size_t size);
+/* tl_fmt_tumbler() without the role prefix (the value only). */
+const char *tl_fmt_value(const tumbler *t, char *buf, size_t size);
 /* TRUE if sign, exp and all mantissa digits are equal. */
 bool tl_tumbler_same(const tumbler *a, const tumbler *b);
 

@@ -25,6 +25,61 @@ void dspsub(typedsp *a, typewisp *b, typedsp *c, INT enftype) {
     locksubtract(a->dsas, b->dsas, c->dsas, (unsigned)dspsize(enftype));
 }
 
+/*
+ * dimrole(enftype, dim) -- the role of a crum's dsp and wid in dimension
+ * dim of an enfilade of type enftype (docs/tumblers.md section 3; TODO
+ * 7): displacements of the dimension's space -- I-displacements in the
+ * granfilade, a POOM's I and the spanfilade's SPANRANGE, V-displacements
+ * in a POOM's V, span-key displacements in the spanfilade's ORGLRANGE.
+ */
+unsigned dimrole(INT enftype, INT dim) {
+    if (enftype == POOM && dim == V)
+        return (ROLE_VD);
+    if (enftype == SPAN && dim == ORGLRANGE)
+        return (ROLE_SD);
+    return (ROLE_ID);
+}
+
+/*
+ * originwisp(w, enftype) -- w = the origin of an enfilade of type enftype:
+ * zero in each dimension, tagged as a point of the dimension's space (an
+ * I-address, a V-position or a span key), where a walk from the root
+ * starts (TODO 7).
+ */
+void originwisp(typewisp *w, INT enftype) {
+    INT i;
+
+    clear(w, sizeof(*w));
+    for (i = 0; i < widsize(enftype); ++i)
+        tumblertag(&w->dsas[i], rolespace(dimrole(enftype, i)) | ROLE_POINT);
+}
+
+/*
+ * diagonalkey(c, key) -- the sum of 2-D crum c's dsps in its two
+ * dimensions, by which its brothers are sorted "diagonally" (the
+ * recombination and the split of POOMs and the spanfilade): an addition
+ * across two spaces (I and V, or span keys and I), so the key has no role
+ * (TODO 7).
+ */
+void diagonalkey(typecorecrum *c, tumbler *key) {
+    tumbler a = c->cdsp.dsas[0], b = c->cdsp.dsas[1];
+
+    a.role = b.role = ROLE_NONE;
+    tumbleradd(&a, &b, key);
+}
+
+/*
+ * tagwisp(w, enftype) -- tag the dimensions of dsp or wid w of an
+ * enfilade of type enftype with their roles (dimrole()): a new crum's,
+ * one read from disk (the roles are not stored).
+ */
+void tagwisp(typewisp *w, INT enftype) {
+    INT i;
+
+    for (i = 0; i < widsize(enftype); ++i)
+        tumblertag(&w->dsas[i], dimrole(enftype, i));
+}
+
 /*              These two routines are presently macros
  INT
  dspsize (enftype)

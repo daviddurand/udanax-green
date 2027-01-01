@@ -188,6 +188,60 @@ const char *tl_fmt_hex(const unsigned char *buf, int n, char *out, size_t size) 
     return out;
 }
 
+/* The role prefixes of tumblers (TODO 7): "ia:", ...; "none:" is
+   ROLE_NONE, written to say that a result has no role; "r<N>:" is role
+   N, any byte. */
+static const struct {
+    const char *name;
+    unsigned role;
+} roleprefixes[] = {{"none", ROLE_NONE},       {"i", ROLE_I}, {"ia", ROLE_IA},
+                    {"id", ROLE_ID},           {"v", ROLE_V}, {"vp", ROLE_VP},
+                    {"vd", ROLE_VD},           {"s", ROLE_S}, {"sk", ROLE_SK},
+                    {"sd", ROLE_SD},           {"k", ROLE_K}, {"dk", ROLE_DK},
+                    {"kd", ROLE_K | ROLE_DISP}};
+
+/* The length of s's role prefix ("ia:"), 0 if it has none; its role in
+   *role. */
+static size_t roleprefix(const char *s, unsigned *role) {
+    size_t n = strspn(s, "abcdefghijklmnopqrstuvwxyz0123456789"), i;
+    unsigned long r;
+    char *e;
+
+    if (n == 0 || s[n] != ':' || s[0] < 'a' || s[0] > 'z')
+        return 0;
+    if (s[0] == 'r' && n > 1) {
+        r = strtoul(s + 1, &e, 10);
+        if (e != s + n || r > UCHAR_MAX)
+            return 0;
+        *role = (unsigned)r;
+        return n + 1;
+    }
+    for (i = 0; i < sizeof(roleprefixes) / sizeof(roleprefixes[0]); ++i)
+        if (strlen(roleprefixes[i].name) == n && !strncmp(s, roleprefixes[i].name, n)) {
+            *role = roleprefixes[i].role;
+            return n + 1;
+        }
+    return 0;
+}
+
+bool tl_parse_role(const char *s, unsigned *role) {
+    char b[16];
+
+    if (strlen(s) + 2 > sizeof(b))
+        return FALSE;
+    snprintf(b, sizeof(b), "%s:", s);
+    if (roleprefix(b, role) == strlen(b))
+        return TRUE;
+    tl_fail("bad role '%s'", s);
+    return FALSE;
+}
+
+bool tl_tumbler_has_role(const char *s) {
+    unsigned role;
+
+    return roleprefix(s, &role) > 0;
+}
+
 bool tl_parse_tumbler(const char *s, tumbler *t) {
     const char *p = s, *e;
     unsigned long long x;
@@ -195,8 +249,10 @@ bool tl_parse_tumbler(const char *s, tumbler *t) {
     char *ee;
     int n = 0;
     bool raw = FALSE;
+    unsigned role = ROLE_NONE;
 
     tumblerclear(t);
+    p += roleprefix(p, &role);
     if (*p == '-') {
         t->sign = 1;
         ++p;
@@ -227,7 +283,8 @@ bool tl_parse_tumbler(const char *s, tumbler *t) {
             goto bad;
     }
     if (!raw && n == 0)
-        t->exp = 0; /* all zeros: the zero tumbler */
+        t->exp = 0;                /* all zeros: the zero tumbler */
+    t->role = (unsigned char)role; /* at most UCHAR_MAX: roleprefix() */
     return TRUE;
 bad:
     tl_fail("bad tumbler '%s'", s);
@@ -243,6 +300,17 @@ const char *tl_fmt_tumbler(const tumbler *t, char *buf, size_t size) {
     zero = n == 0;
     raw = zero ? t->exp != 0 : (tumblerdigit(t, 0) == 0 || t->exp > 0);
     buf[0] = '\0';
+    if (t->role != ROLE_NONE) {
+        size_t r;
+
+        for (r = 1; r < sizeof(roleprefixes) / sizeof(roleprefixes[0]); ++r)
+            if (roleprefixes[r].role == t->role)
+                break;
+        if (r < sizeof(roleprefixes) / sizeof(roleprefixes[0]))
+            len += (size_t)snprintf(buf + len, size - len, "%s:", roleprefixes[r].name);
+        else
+            len += (size_t)snprintf(buf + len, size - len, "r%d:", t->role);
+    }
     if (t->sign)
         len += (size_t)snprintf(buf + len, size - len, "-");
     if (raw) {
@@ -259,6 +327,13 @@ const char *tl_fmt_tumbler(const tumbler *t, char *buf, size_t size) {
     if ((n != t->ndigits || (n > 0 && tumblerdigit(t, n - 1) == 0)) && len < size)
         snprintf(buf + len, size - len, " [digit count %d]", t->ndigits);
     return buf;
+}
+
+const char *tl_fmt_value(const tumbler *t, char *buf, size_t size) {
+    tumbler v = *t;
+
+    v.role = ROLE_NONE;
+    return tl_fmt_tumbler(&v, buf, size);
 }
 
 bool tl_tumbler_same(const tumbler *a, const tumbler *b) {

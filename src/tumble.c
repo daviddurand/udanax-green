@@ -36,6 +36,9 @@
 tumbler ZEROTUMBLERvar;
 
 static INT abscmp(tumbler *aptr, tumbler *bptr);
+static INT rawcmp(tumbler *aptr, tumbler *bptr);
+static bool tumblerwellformed(tumbler *ptr, bool verbose);
+static bool spankeyshape(tumbler *t, bool maxtype);
 
 /* ---------------- The digits (TODO 69, TODO 9) -------------- */
 
@@ -109,7 +112,8 @@ static _Noreturn void digitsoverflow(INT n) {
  * zero), and the form is narrow unless a digit needs it wide.  m may be
  * the caller's scratch only (not t's own storage).  A result that does not
  * fit is xu_fail(XU_EOVERFLOW), and an exponent the short cannot hold
- * xu_fail(XU_ELIMIT), both before t is written.
+ * xu_fail(XU_ELIMIT), both before t is written.  t's role is ROLE_NONE:
+ * the public functions give their answers' roles afterwards.
  */
 static void storedigits(tumbler *t, const tdigit *m, INT n, INT exp, char sign) {
     INT first, i;
@@ -230,7 +234,8 @@ void assertdigitcount(tumbler *t) {
 /*
  * tumblereq(a, b) -- exact equality.
  * Kinds: X, X -> bool, both of the same kind.  Both must be normalized (see
- * tumblerjustify); sign counts.
+ * tumblerjustify); sign counts; the roles do not (CHECK_TUMBLER checks
+ * them as tumblercmp() does).
  */
 bool tumblereq(tumbler *a, tumbler *b) {
     return (tumblercmp(a, b) == EQUAL);
@@ -267,6 +272,9 @@ bool tumbleraccounteq(tumbler *aptr, tumbler *bptr) {
  * aligning by level (more leading zeros = smaller; missing digits are 0).
  * For addresses this is document order: an address precedes everything
  * under it, and everything under a field precedes the next sibling.
+ * Roles: CHECK_TUMBLER asserts one space and, where both are known, one
+ * kind (zero's kind is not checked: the origin and the null displacement;
+ * checkcmproles()).
  */
 INT tumblercmp(register tumbler *aptr, register tumbler *bptr) {
 #if XU_MEASURE
@@ -275,7 +283,15 @@ INT tumblercmp(register tumbler *aptr, register tumbler *bptr) {
 #if CHECK_TUMBLER
     assertdigitcount(aptr);
     assertdigitcount(bptr);
+    checkcmproles(aptr, bptr);
 #endif
+    return (rawcmp(aptr, bptr));
+}
+
+/* rawcmp(a, b) -- tumblercmp() without its checks: for the arithmetic
+   here, which compares operands of different kinds (a point with the
+   displacement it is moved by). */
+static INT rawcmp(tumbler *aptr, tumbler *bptr) {
     if (iszerotumbler(aptr)) {
         if (iszerotumbler(bptr))
             return (EQUAL);
@@ -350,6 +366,183 @@ INT intervalcmp(tumbler *left, tumbler *right, tumbler *address) {
         return (TOMYRIGHT);
 }
 
+/* ---------------- Role tags (TODO 7) -------------- */
+
+/*
+ * rolewellformed(r) -- is r a role (headers/common.h): ROLE_NONE, or a
+ * space with its kind point, displacement or unknown.
+ */
+static bool rolewellformed(unsigned r) {
+    return (r == ROLE_NONE || (r <= ROLE_MAX && rolespace(r) != 0 && rolekind(r) != 3));
+}
+
+/*
+ * rolename(r) -- a short name for role r, for messages: "IA", "I" (the
+ * I-space, kind unknown), "none", ...
+ */
+const char *rolename(unsigned r) {
+    static const char *const names[] = {"none", "?", "?", "?",  "I",  "IA", "ID", "?",  "V", "VP",
+                                        "VD",   "?", "S", "SK", "SD", "?",  "K",  "DK", "KD"};
+
+    return (r <= ROLE_MAX ? names[r] : "?");
+}
+
+/*
+ * tumblerrolefits(t, r) -- is t of role r: well formed, and, for a role of
+ * known space and kind, of that kind by the validators below (a span key
+ * of any span type, as the end of a span may be beyond the last; a
+ * span-key displacement as an I-displacement, one level deeper; a doc-V
+ * key not negative, exp 0).  Any tumbler fits ROLE_NONE and a role of
+ * unknown kind (I, V, S, K): they say nothing about the value.
+ */
+bool tumblerrolefits(tumbler *t, unsigned r) {
+    if (!rolewellformed(r))
+        return (FALSE);
+    if (rolekind(r) == 0)
+        return (TRUE); /* says nothing about the value */
+    if (!tumblerwellformed(t, FALSE))
+        return (FALSE);
+    switch (r) {
+        case ROLE_IA:
+            return (isvalidiaddress(t));
+        case ROLE_ID:
+        case ROLE_SD:
+            return (isvalididisplacement(t));
+        case ROLE_VP:
+            return (isvalidvposition(t));
+        case ROLE_VD:
+            return (isvalidvdisplacement(t));
+        case ROLE_SK:
+            return (spankeyshape(t, FALSE)); /* a span's end may be beyond DOCISPAN */
+        case ROLE_DK:
+            return (!t->sign && t->exp == 0);
+        default:
+            return (TRUE);
+    }
+}
+
+/*
+ * tumblertag(t, r) -- give t the role r, where the caller knows it (a
+ * request argument of its kind, a new address, a crum's dimension, a
+ * constructed span).  CHECK_TUMBLER asserts that t is of role r.
+ */
+void tumblertag(tumbler *t, unsigned r) {
+    assert(rolewellformed(r));
+    t->role = (unsigned char)r; /* at most ROLE_MAX */
+#if CHECK_TUMBLER
+    assertrole(t);
+#endif
+}
+
+/*
+ * tumblerfromorigin(d, r, c) -- c = the point of role r (a point role)
+ * that displacement d reaches from the origin of its space (section 6:
+ * the root of an enfilade starts at the origin, so its width is also its
+ * reach): d's value, with role r.  c may alias d.  CHECK_TUMBLER asserts
+ * that d is a displacement of r's space (or of unknown role) and that c is
+ * a point of role r.
+ */
+void tumblerfromorigin(tumbler *d, unsigned r, tumbler *c) {
+    tumbler origin;
+
+    assert(rolekind(r) == ROLE_POINT);
+    tumblerclear(&origin);
+    origin.role = (unsigned char)r; /* a role: asserted above */
+    tumbleradd(&origin, d, c);
+}
+
+/*
+ * rolesfailed(what, a, b) -- the roles of two operands do not
+ * go together (a CHECK_TUMBLER check): prints both and aborts with
+ * gerror(), an internal error.
+ */
+_Noreturn void rolesfailed(const char *what, tumbler *a, tumbler *b) {
+    fprintf(stderr, "tumbler role check failed: %s: ", what);
+    printtumbler(stderr, a);
+    fprintf(stderr, " (%s), ", rolename(a->role));
+    printtumbler(stderr, b);
+    fprintf(stderr, " (%s)\n", rolename(b->role));
+    gerror("tumbler role check failed\n");
+}
+
+/* Whether roles a and b can be of one space: equal or either unknown. */
+static inline bool samespace(unsigned a, unsigned b) {
+    return (rolespace(a) == rolespace(b) || rolespace(a) == 0 || rolespace(b) == 0);
+}
+
+/*
+ * addrole(a, d) -- the role of a + d (section 4: P + D -> P, D + D -> D):
+ * a's space (d's if a's is unknown), and a's kind; a point if d is a
+ * point and a is zero (the origin) or of unknown kind (only zero + P is
+ * valid then).
+ */
+static inline unsigned addrole(const tumbler *a, const tumbler *d) {
+    unsigned space = rolespace(a->role) ? rolespace(a->role) : rolespace(d->role);
+    unsigned kind = rolekind(a->role);
+
+    if ((kind == 0 || iszerotumbler(a)) && rolekind(d->role) == ROLE_POINT)
+        kind = ROLE_POINT; /* the origin moved to a point */
+    return (space | kind); /* a kind only with a space: d's point has one */
+}
+
+/*
+ * subrole(a, b) -- the role of a - b (P - P -> D, P - D -> P, D - D -> D):
+ * a's space (b's if unknown); a displacement if b is a point, a's kind if
+ * b is a displacement, and if b's kind is unknown a displacement only when
+ * a is one (D - P is invalid).
+ */
+static inline unsigned subrole(const tumbler *a, const tumbler *b) {
+    unsigned space = rolespace(a->role) ? rolespace(a->role) : rolespace(b->role);
+    unsigned kind;
+
+    if (rolekind(b->role) == ROLE_POINT)
+        kind = ROLE_DISP;
+    else if (rolekind(b->role) == ROLE_DISP || rolekind(a->role) == ROLE_DISP)
+        kind = rolekind(a->role);
+    else
+        kind = 0;
+    return (space ? space | kind : ROLE_NONE);
+}
+
+/* The kind of t's role as the checks see it: unknown for zero, which is
+   both the origin and the null displacement (section 2). */
+static inline unsigned checkedkind(const tumbler *t) {
+    return (iszerotumbler(t) ? 0 : rolekind(t->role));
+}
+
+/* CHECK_TUMBLER: the operands of a compare (X, X: one space, and one kind
+   where both are known), an addition (no space mixed, nothing + P but
+   zero or a tumbler of unknown kind) and a subtraction (no space mixed, no
+   D - P); a zero operand's kind is not checked. */
+void checkcmproles(tumbler *a, tumbler *b) {
+    if (!samespace(a->role, b->role) ||
+        (checkedkind(a) && checkedkind(b) && checkedkind(a) != checkedkind(b)))
+        rolesfailed("a compare of tumblers of different roles", a, b);
+}
+
+void checkaddroles(tumbler *a, tumbler *d) {
+    if (!samespace(a->role, d->role))
+        rolesfailed("an addition across spaces", a, d);
+    if (checkedkind(d) == ROLE_POINT && checkedkind(a) != 0)
+        rolesfailed("a point added to a point or a displacement", a, d);
+}
+
+void checksubroles(tumbler *a, tumbler *b) {
+    if (!samespace(a->role, b->role))
+        rolesfailed("a subtraction across spaces", a, b);
+    if (checkedkind(a) == ROLE_DISP && checkedkind(b) == ROLE_POINT)
+        rolesfailed("a point subtracted from a displacement", a, b);
+}
+
+/* CHECK_TUMBLER: an answer of the arithmetic is of the role it was given
+   (a point stays a point of its space, section 4). */
+void assertrole(tumbler *c) {
+    if (!tumblerrolefits(c, c->role)) {
+        fprintf(stderr, "not of its role %s: ", rolename(c->role));
+        tumblerassertfailed("a tumbler of its role", c, __FILE__, __LINE__);
+    }
+}
+
 /* Whether *ptr is well formed; if verbose (and DEBUG_TUMBLER), say on
    stderr what is wrong.  Never aborts. */
 /*
@@ -358,9 +551,10 @@ INT intervalcmp(tumbler *left, tumbler *right, tumbler *address) {
  * or NWIDEPLACES wide, the last not 0, wide exactly when a digit needs it:
  * TODO 69, 9), normalized (the first digit not 0 unless zero), exp <= 0,
  * no negative zero, no digit that is negative as an INT (above
- * XU_INT_MAX), and the role byte 0 (reserved for TODO 7).  Says nothing
- * about the kind; the kind validators (isvalidiaddress() and the others,
- * below) build on this.
+ * XU_INT_MAX), and a role byte that is a role (rolewellformed(); it
+ * need not fit the value: tumblerrolefits()).  Says nothing about the
+ * kind; the kind validators (isvalidiaddress() and the others, below)
+ * build on this.
  */
 static bool tumblerwellformed(tumbler *ptr, bool verbose) {
     bool wrong;
@@ -402,7 +596,7 @@ static bool tumblerwellformed(tumbler *ptr, bool verbose) {
             wrong = TRUE;
         }
     }
-    if (ptr->role != 0) {
+    if (!rolewellformed(ptr->role)) {
         if (verbose)
             fprintf(stderr, "role %d", ptr->role);
         wrong = TRUE;
@@ -522,7 +716,10 @@ bool isvalidvdisplacement(tumbler *t) {
  * I-address following without a separator; the span type alone is the
  * start of its range.
  */
-bool isvalidspankey(tumbler *t) {
+/* Whether t has the shape of a span key: zero, or not negative, exp 0, a
+   first digit from 1 (up to DOCISPAN if maxtype), then nothing or an
+   I-address (no separator after the span type). */
+static bool spankeyshape(tumbler *t, bool maxtype) {
     tumbler rest;
 
     if (!tumblerwellformed(t, FALSE))
@@ -530,14 +727,20 @@ bool isvalidspankey(tumbler *t) {
     if (iszerotumbler(t))
         return (TRUE);
     if (t->sign || t->exp != 0 || tumblerdigit(t, 0) < LINKFROMSPAN ||
-        tumblerdigit(t, 0) > DOCISPAN)
+        (maxtype && tumblerdigit(t, 0) > DOCISPAN))
         return (FALSE);
     if (nstories(t) == 1)
         return (TRUE);
     if (tumblerdigit(t, 1) == 0)
         return (FALSE); /* a separator after the span type */
-    beheadtumbler(t, &rest);
+    rest = *t;
+    rest.role = ROLE_NONE; /* so that beheadtumbler() asserts no role */
+    beheadtumbler(&rest, &rest);
     return (isvalidiaddress(&rest));
+}
+
+bool isvalidspankey(tumbler *t) {
+    return (spankeyshape(t, TRUE));
 }
 
 /*
@@ -737,7 +940,8 @@ void tumblercopy(tumbler *fromptr, tumbler *toptr) {
 
 /*
  * tumblermax(a, b, c) / tumblermin(a, b, c) -- c = the larger / smaller of
- * a and b (b if equal).  Kinds: X, X -> X, same kind.  c may alias a or b;
+ * a and b (b if equal).  Kinds: X, X -> X, same kind; the answer is a
+ * copy, with its role (tumblercmp()'s checks).  c may alias a or b;
  * c is written only if it does not already hold the answer (lockmax() and
  * lockmin() fold a son into a running max or min with c == a, wisp.c: a
  * copy of the whole tumbler for every son, TODO 69).
@@ -768,12 +972,17 @@ void tumblermin(register tumbler *aptr, register tumbler *bptr, register tumbler
  * x with x + d = a (weaksub(): 1.5 + -0.3 = 1.2, 0.2 + -0.13 = -0.11), and
  * if there is no such x (1.5 + -1.2, 1.2 + -0.5) it is
  * xu_fail(XU_EINPUT).  c may alias a or d.  Result normalized; a result
- * that does not fit is xu_fail(XU_EOVERFLOW).
+ * that does not fit is xu_fail(XU_EOVERFLOW).  Role: a's space (d's if
+ * a's is unknown) and a's kind, a point if d is a point and a is zero or
+ * of unknown kind (addrole()); CHECK_TUMBLER asserts that the operands
+ * are of one space and d is no point unless a is zero or of unknown kind
+ * (checkaddroles()), and that c is of its role.
  */
 void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
                         /*tightened somewhat */
                         register tumbler *aptr, register tumbler *bptr, register tumbler *cptr) {
     char asign, bsign;
+    unsigned role = addrole(aptr, bptr); /* before c, which may alias, is written */
 
 #if XU_MEASURE
     measuretumblerop(1, aptr, bptr);
@@ -781,13 +990,21 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
 #if CHECK_TUMBLER
     assertdigitcount(aptr);
     assertdigitcount(bptr);
+    checkaddroles(aptr, bptr);
 #endif
     if (iszerotumbler(bptr)) {
-        movetumbler(aptr, cptr);
+        if (cptr != aptr)
+            movetumbler(aptr, cptr);
+        cptr->role = (unsigned char)role; /* a role: rolewellformed() */
         return;
     }
     else if (iszerotumbler(aptr)) {
-        movetumbler(bptr, cptr);
+        if (cptr != bptr)
+            movetumbler(bptr, cptr);
+        cptr->role = (unsigned char)role;
+#if CHECK_TUMBLER
+        assertrole(cptr);
+#endif
         return;
     }
     /* Fixed: the result's sign was copied from aptr / bptr after
@@ -817,6 +1034,10 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
         weaksub(bptr, aptr, cptr); /* not zero: |d| > |a| */
         cptr->sign = bsign;
     }
+    cptr->role = (unsigned char)role;
+#if CHECK_TUMBLER
+    assertrole(cptr);
+#endif
 /*  tumblercheck (cptr);*/
 /*
  if (cptr->sign) {
@@ -834,7 +1055,11 @@ void functiontumbleradd(/* tumbler add is ~50% of cpu so has been */
  * of the same sign and |a| >= |b|, tumbleradd(b, c) == a; for |a| < |b| it
  * holds when a has no digits below the first place where it differs from b
  * (docs/tumblers.md section 4; subinverts()), and CHECK_TUMBLER asserts it
- * wherever it holds.  c may alias a or b.  Result normalized.
+ * wherever it holds.  c may alias a or b.  Result normalized.  Role: a's
+ * space (b's if a's is unknown); a displacement if b is a point, a's kind
+ * if b is a displacement, and if b's kind is unknown a displacement only
+ * when a is one (subrole()); CHECK_TUMBLER asserts one space and no
+ * D - P (checksubroles()), and that c is of its role.
  */
 /* Fixed: this computed a + (-b), which went through weaksub() (then
    wrong) for |a| < |b|, so 1.2 - 1.5 gave 0; and with a + -d now a move
@@ -865,8 +1090,9 @@ bool subinverts(tumbler *aptr, tumbler *bptr) {
 
 void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler *cptr) {
     char asign = aptr->sign;
+    unsigned role = subrole(aptr, bptr); /* before c, which may alias, is written */
 #if CHECK_TUMBLER
-    tumbler a = *aptr, b = *bptr, back; /* cptr may alias either */
+    tumbler a = *aptr, b = *bptr, d, back; /* cptr may alias either */
 #endif
 
 #if XU_MEASURE
@@ -875,11 +1101,12 @@ void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler
 #if CHECK_TUMBLER
     assertdigitcount(aptr);
     assertdigitcount(bptr);
+    checksubroles(aptr, bptr);
 #endif
 
     if (iszerotumbler(bptr))
         movetumbler(aptr, cptr);
-    else if (tumblereq(aptr, bptr))
+    else if (rawcmp(aptr, bptr) == EQUAL)
         tumblerclear(cptr);
     else if (iszerotumbler(aptr)) {
         movetumbler(bptr, cptr);
@@ -898,10 +1125,15 @@ void tumblersub(register tumbler *aptr, register tumbler *bptr, register tumbler
         cptr->sign = !asign;
     }
     tumblerjustify(cptr);
+    cptr->role = (unsigned char)role; /* a role: rolewellformed() */
 #if CHECK_TUMBLER
-    /* the round trip b + (a - b) == a, where it holds */
+    assertrole(cptr);
+    /* the round trip b + (a - b) == a, where it holds; on untagged
+       copies, as P - D = P and then D + P has no role */
     if (subinverts(&a, &b)) {
-        tumbleradd(&b, cptr, &back);
+        d = *cptr;
+        a.role = b.role = d.role = ROLE_NONE;
+        tumbleradd(&b, &d, &back);
         asserttumbler(tumblereq(&back, &a), cptr, "b + (a - b) == a");
     }
 #endif
@@ -918,7 +1150,7 @@ static tdigit digitsum(tdigit x, tdigit y) {
 /*
  * absadd(a, d, c) -- |a| moved by |d| (internal; the unsigned core of
  * tumbleradd).  Same digit rule as tumbleradd; result positive and
- * normalized.  A result that needs more than NPLACES digits, or a digit
+ * normalized, of no role (the callers give it).  A result that needs more than NPLACES digits, or a digit
  * that does not fit, is xu_fail(XU_EOVERFLOW).
  */
 void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
@@ -1006,14 +1238,15 @@ void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
  * |b| + d = |a| (internal; used by tumblersub()).  If b is at a lower level than a's first
  * digit the result is a (b + a = a).  Otherwise the common leading digits
  * are skipped (each makes the result one level lower), the first differing
- * digit is subtracted, and a's remaining digits follow.  Result positive.
+ * digit is subtracted, and a's remaining digits follow.  Result positive;
+ * its role is tumblersub()'s to give.
  */
 void strongsub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
     tdigit m[NPLACES];
     register INT i, j;
     INT an;
 
-    if (tumblereq(aptr, bptr)) {
+    if (rawcmp(aptr, bptr) == EQUAL) {
         tumblerclear(cptr);
         return;
     }
@@ -1050,7 +1283,8 @@ void strongsub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
  * x + d takes from d -- must equal d's and are dropped: 1.5 - 0.3 -> 1.2,
  * 2.1 - 1.1 -> 1, 0.13 - 0.2 -> 0.11.  If there is no such x (a's lower
  * digits differ from d's, or a's digit at L is smaller than d's) it is
- * xu_fail(XU_EINPUT).  Result positive and normalized.
+ * xu_fail(XU_EINPUT).  Result positive and normalized; its role is
+ * tumbleradd()'s to give.
  */
 /* Fixed: weaksub() subtracted d's first digit and silently dropped a's and
    d's lower digits whatever they were, and a digit that went below zero
@@ -1061,7 +1295,7 @@ void weaksub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
     register INT i;
     INT expdiff;
 
-    if (tumblereq(aptr, bptr)) {
+    if (rawcmp(aptr, bptr) == EQUAL) {
         tumblerclear(cptr);
         return;
     }
@@ -1088,7 +1322,7 @@ void weaksub(register tumbler *aptr, register tumbler *bptr, tumbler *cptr) {
  * Kinds: P, P -> count (or D, D).  Meaningful only when a - b is one-story,
  * i.e. a and b differ at a single level (two positions in one text span,
  * or I-width minus zero); otherwise the lower digits would be lost, and
- * CHECK_TUMBLER asserts it.
+ * CHECK_TUMBLER asserts it (and the roles, as tumblersub()).
  */
 INT tumblerintdiff(tumbler *aptr, tumbler *bptr) {
     tumbler c;
@@ -1114,11 +1348,14 @@ INT tumblerintdiff(tumbler *aptr, tumbler *bptr) {
  *       tumbler2spanset())
  * The target level must be in 0..NPLACES-1 and the digit must stay within
  * 0 .. XU_INT_MAX; otherwise xu_fail(XU_EOVERFLOW).  The kinds are the callers' to check (the new
- * addresses in findisatoinsertgr(), makegappm()'s shift -1).
+ * addresses in findisatoinsertgr(), makegappm()'s shift -1).  Role: t's
+ * (a displacement made from zero takes zero's, usually none: the callers
+ * tag it); CHECK_TUMBLER asserts that c is of it.
  */
 void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register tumbler *cptr) {
     tdigit m[NPLACES];
     register INT idx, i;
+    unsigned char role = aptr->role;
 
     if (iszerotumbler(aptr)) {
         /* Fixed: neither check of the non-zero case below was made here
@@ -1138,6 +1375,7 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
             xu_fail(XU_EOVERFLOW, "tumbler overflow: a digit beyond its range");
         m[0] = (tdigit)bint;                     /* >= 0: checked */
         storedigits(cptr, m, 1, -rightshift, 0); /* zero if bint is 0 */
+        cptr->role = role;
         return;
     }
     idx = aptr->ndigits - 1; /* the last digit (aptr is not zero) */
@@ -1184,27 +1422,35 @@ void tumblerincrement(register tumbler *aptr, INT rightshift, INT bint, register
     /* a digit added past the last, or the last now 0; normalized */
     storedigits(cptr, m, rightshift > 0 ? idx + rightshift + 1 : aptr->ndigits, aptr->exp,
                 aptr->sign);
+    cptr->role = role;
+#if CHECK_TUMBLER
+    assertrole(cptr);
+#endif
 }
 
 /*
  * tumblertruncate(t, n, c) -- keep the first n digit positions of t
  * (counting leading zeros) and zero the rest; zero if n <= the number of
  * leading zeros.  Kinds: IA -> IA (address allocation cuts a found address
- * back to hint length + depth).
+ * back to hint length + depth).  Role: t's.
  */
 void tumblertruncate(tumbler *aptr, INT bint, tumbler *cptr) {
     tdigit m[NPLACES];
     INT keep; /* the digits kept: n positions less the leading zeros */
+
+    unsigned char role = aptr->role;
 
     keep = bint + aptr->exp;
     if (keep > aptr->ndigits)
         keep = aptr->ndigits;
     if (keep <= 0) {
         tumblerclear(cptr);
-        return;
     }
-    loaddigits(aptr, m);
-    storedigits(cptr, m, keep, aptr->exp, aptr->sign);
+    else {
+        loaddigits(aptr, m);
+        storedigits(cptr, m, keep, aptr->exp, aptr->sign);
+    }
+    cptr->role = role;
 }
 
 /*
@@ -1213,9 +1459,26 @@ void tumblertruncate(tumbler *aptr, INT bint, tumbler *cptr) {
  * LINKTHREESPAN, DOCISPAN); D -> D with n = 0 (the displacement one level
  * deeper, for widths in the SK dimension).  Zero t gives n.  Built by
  * adding n to t shifted down a level: a construction, not arithmetic.
+ * Role: with n > 0 a span key (SK) if t is a point, otherwise the
+ * span-key space of unknown kind (S); with n = 0 the span-key space with
+ * t's kind (an I-displacement gives SD), none if t has none.
+ * CHECK_TUMBLER asserts that t is of the I-space or unknown, and no
+ * displacement when n > 0.
  */
 void prefixtumbler(tumbler *aptr, INT bint, tumbler *cptr) {
     tumbler temp1, temp2;
+    unsigned role;
+
+#if CHECK_TUMBLER
+    if ((rolespace(aptr->role) != 0 && rolespace(aptr->role) != ROLE_I) ||
+        (bint != 0 && rolekind(aptr->role) == ROLE_DISP))
+        rolesfailed("a prefix of a tumbler not an I-address (or, with 0, an I-displacement)", aptr,
+                    aptr);
+#endif
+    if (bint != 0)
+        role = rolekind(aptr->role) == ROLE_POINT ? ROLE_SK : ROLE_S;
+    else
+        role = aptr->role ? ROLE_S | rolekind(aptr->role) : ROLE_NONE;
 
     /* Fixed: n.t needs one digit more than t, and when t already had
        NPLACES digits the addition below silently dropped t's last digit:
@@ -1226,9 +1489,14 @@ void prefixtumbler(tumbler *aptr, INT bint, tumbler *cptr) {
     if (!tumblersetdigit(&temp1, 0, (tdigit)bint)) /* >= 0 (see above); one digit fits */
         assert(FALSE);
     movetumbler(aptr, &temp2);
+    temp2.role = ROLE_NONE;
     if (!iszerotumbler(&temp2)) /* yuckh! */
         temp2.exp = justifiedexp(&temp2, 1);
     tumbleradd(&temp1, &temp2, cptr);
+    cptr->role = (unsigned char)role; /* a role */
+#if CHECK_TUMBLER
+    assertrole(cptr);
+#endif
 }
 
 /*
@@ -1238,7 +1506,7 @@ void prefixtumbler(tumbler *aptr, INT bint, tumbler *cptr) {
  * Kinds: IA (not zero, exp 0), the digits of a relative address -> IA; a
  * zero b gives a.  Used for relative addresses (the session's base address,
  * task.c).  A construction, not arithmetic.  Returns FALSE, leaving c
- * alone, when the result would need more than NPLACES digits.
+ * alone, when the result would need more than NPLACES digits.  Role: a's.
  */
 bool tumblerappend(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
     tdigit m[NPLACES];
@@ -1262,32 +1530,47 @@ bool tumblerappend(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
     if (!digitsfit(m, alen + blen, &wide))
         return (FALSE);
     storedigits(cptr, m, alen + blen, 0, 0);
+    cptr->role = aptr->role; /* cptr is not aptr: m holds a's digits */
     return (TRUE);
 }
 
 /*
  * beheadtumbler(t, c) -- drop the first digit (or, if t has leading zeros,
  * one leading zero).  Kinds: SK -> IA (removes the span type); VP -> count
- * at level 0 (makegappm(): 1.5 -> 5); D -> D one level higher.
+ * at level 0 (makegappm(): 1.5 -> 5); D -> D one level higher.  Role: of
+ * a span-key role the I-space's with its kind (SK -> IA, SD -> ID, S ->
+ * I), otherwise none; CHECK_TUMBLER asserts that c is of it.
  */
 void beheadtumbler(tumbler *aptr, tumbler *bptr) {
     tdigit m[NPLACES];
+    unsigned role = rolespace(aptr->role) == ROLE_S ? ROLE_I | rolekind(aptr->role) : ROLE_NONE;
 
     loaddigits(aptr, m);
     if (aptr->exp == 0 && aptr->ndigits > 0)
         m[0] = 0;
     storedigits(bptr, m, aptr->ndigits, aptr->exp + 1, aptr->sign); /* normalized */
+    bptr->role = (unsigned char)role;                               /* a role */
+#if CHECK_TUMBLER
+    assertrole(bptr);
+#endif
 }
 
 /*
  * docidandvstream2tumbler(doc, vp, c) -- c = doc.0.vp.
  * Kinds: IA, VP -> DK (correspond.c).  xu_fail(XU_EOVERFLOW) if doc.0.vp
- * needs more than NPLACES digits.
+ * needs more than NPLACES digits.  Role: DK; CHECK_TUMBLER asserts that
+ * doc is of the I-space and vp of the V-space (or unknown), no
+ * displacements.
  */
 void docidandvstream2tumbler(tumbler *docid, tumbler *vstream, tumbler *tumbleptr) {
     tdigit m[NPLACES];
     INT i, n;
 
+#if CHECK_TUMBLER
+    if (!samespace(docid->role, ROLE_I) || rolekind(docid->role) == ROLE_DISP ||
+        !samespace(vstream->role, ROLE_V) || rolekind(vstream->role) == ROLE_DISP)
+        rolesfailed("a doc-V key not of an I-address and a V-position", docid, vstream);
+#endif
     /* Fixed: the test was "i < NPLACES" but the store used ++i, so it wrote
        mantissa[NPLACES], one past the end of the tumbler, for every non-zero
        docid shorter than NPLACES digits. */
@@ -1304,4 +1587,5 @@ void docidandvstream2tumbler(tumbler *docid, tumbler *vstream, tumbler *tumblept
     for (i = 0; i < vstream->ndigits; ++i)
         m[n + i] = dig(vstream, i);
     storedigits(tumbleptr, m, n + vstream->ndigits, docid->exp, docid->sign);
+    tumbleptr->role = ROLE_DK;
 }

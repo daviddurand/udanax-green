@@ -24,6 +24,12 @@
 # tumbler, a leading "-" makes a negative tumbler (-0.3).  "@E:d.d.d" is a
 # raw tumbler: exponent E and the mantissa exactly as given, not normalized
 # (e.g. @0:0.5 is mantissa {0,5}, exp 0).  Results print in the same syntax.
+# A ROLE prefix tags a tumbler (TODO 7; docs/tumblers.md section 7.4):
+# ia: id: (I-address, I-displacement), vp: vd: (V-position,
+# V-displacement), sk: sd: (span key and its displacement), dk: (doc-V
+# key), i: v: s: k: (the space only, kind unknown), none: (no role),
+# r<N>: (role byte N, valid or not).  A tumbler without a prefix has no
+# role; an expected result without one is compared without its role.
 # Numbers are decimal (or 0x... hex); HEX byte strings are pairs of hex
 # digits, optionally separated by '.' (8280 = 82.80 = bytes 0x82 0x80).
 #
@@ -61,6 +67,12 @@
 #                                  isvalidvdisplacement, isvalidspankey,
 #                                  isvalidnode (a store's node)
 #   subinverts A B BOOL            whether B + (A - B) == A is guaranteed
+#   tag A ROLE C                   tumblertag(A, ROLE) (aborts if A is not
+#                                  of the role); ROLE as a prefix, no colon
+#   rolefits A ROLE BOOL           tumblerrolefits: is A of role ROLE
+#   fromorigin D ROLE C            tumblerfromorigin: the point of role ROLE
+#                                  that D reaches from the origin (also in
+#                                  place)
 #   humberput N HEX                humberput encoding (and its length)
 #   humber3put N HEX               humber3put (always 3 bytes)
 #   humber64put N HEX              humber64put: any value 0 .. 2^64 - 1
@@ -606,6 +618,121 @@ check -0 abort                      # negative zero
 check @-1:0 abort                   # zero with an exponent
 check @0:0.5 abort                  # not normalized
 w32 check 2147483648 abort          # a digit that is negative as INT
+
+# ------------------------------------------------- role tags (TODO 7)
+# The answer's role (docs/tumblers.md section 4's kind rules): P + D -> P,
+# D + D -> D, P - P -> D, P - D -> P, D - D -> D, within one space; an
+# operand of unknown role (no prefix) matches anything, zero's kind is not
+# checked (the origin and the null displacement), and a role of unknown
+# kind keeps its space.  CHECK_TUMBLER refuses a mismatch with an abort
+# (an internal error: the front ends refuse clients' tumblers of the
+# wrong kind before they get here).
+add ia:1.1.0.1.0.1.0.1.5 id:0.0.0.0.0.0.0.0.3 ia:1.1.0.1.0.1.0.1.8
+add id:0.0.0.0.0.0.0.0.3 id:0.0.0.0.0.0.0.0.2 id:0.0.0.0.0.0.0.0.5
+add vp:1.1 vd:0.13 vp:1.14
+add vd:0.13 vd:0.2 vd:0.15
+add vp:1.5 vd:-0.3 vp:1.2           # moving back keeps the role
+add 1.1 vd:0.13 v:1.14              # unknown kind: the space only
+add vp:1.1 0.13 vp:1.14             # an untagged displacement
+add1 0 vp:1.1 vp:1.1                # the origin moved to a point
+add1 vd:0 vp:1.1 vp:1.1             # zero's kind is not checked
+add vp:1.1 vd:0 vp:1.1
+add1 1.1 vp:0.1 vp:1.2              # unknown + P: P (valid only for zero)
+add1 ia:1.1.0.1 vd:0.1 abort role check failed: an addition across spaces
+add1 vp:1.1 vp:0.1 abort role check failed: a point added
+add1 vd:0.1 vp:1.1 abort role check failed: a point added
+add1 ia:1.1.0.1 id:0.0.0.0.0.0.1 abort not of its role IA   # 1.1.0.1.0.0.1 is no IA
+add1 ia:1.1.0.1 0.0.0.0.0.0.1 abort tumbler assertion failed
+sub1 ia:1.1.0.1.0.1.0.1.8 ia:1.1.0.1.0.1.0.1.5 id:0.0.0.0.0.0.0.0.3
+sub1 vp:1.14 vp:1.1 vd:0.13
+sub1 vp:1.2 vp:1.5 vd:-0.3
+sub1 vp:1.5 vd:0.3 vp:1.5           # 0.3 + 1.5 = 1.5: the round trip is checked untagged
+sub1 vd:0.5 vd:0.2 vd:0.3
+sub1 vp:1.5 1.1 v:0.4               # P - ?: P or D, the space only
+sub1 vd:0.5 0.2 vd:0.3              # D - ?: D
+sub1 1.5 vp:1.1 vd:0.4              # ? - P: D
+sub1 vp:1.5 0 v:1.5                 # an untagged zero: origin or null
+sub1 vp:1.5 vp:1.5 vd:0
+sub1 vp:1.5 vd:0 vp:1.5
+sub1 vd:0.5 vp:1.1 abort role check failed: a point subtracted from a displacement
+sub1 ia:1.1.0.1 vp:1.1 abort role check failed: a subtraction across spaces
+cmp ia:1.1.0.1 ia:1.1.0.2 LESS
+cmp vd:0.1 vd:0.2 LESS
+cmp 1.1 vp:1.2 LESS                 # untagged
+cmp v:1.1 vp:1.2 LESS               # kind unknown
+cmp id:0 ia:1.1 LESS                # zero's kind is not checked
+cmp ia:1.1 vp:1.2 abort role check failed: a compare of tumblers of different roles
+cmp id:0.1 ia:1.1 abort role check failed: a compare of tumblers of different roles
+eq vp:1.1 vd:0.1 abort role check failed
+interval vp:1.1 vp:1.5 vp:1.3 THRUME
+interval vp:1.1 vp:1.5 vd:0.3 abort role check failed
+max vp:1.1 vp:1.2 vp:1.2
+min vd:0.1 vd:0.2 vd:0.1
+max vp:1.1 ia:1.2 abort role check failed
+incr ia:1.1.0.1 2 1 ia:1.1.0.1.0.1
+incr ia:1.1.0.1.0.1 1 1 ia:1.1.0.1.0.1.1
+incr vp:1 1 1 vp:1.1
+incr vp:1.5 -1 1 vp:2.5
+incr vp:1.5 0 13 vp:1.18
+incr 0 1 5 none:0.5                 # from zero: the callers tag it
+incr ia:1.1.0.1 1 0 ia:1.1.0.1
+truncate ia:1.1.0.1.0.1 4 ia:1.1.0.1
+truncate ia:1.1.0.1 0 ia:0
+prefix ia:1.1.0.1 2 sk:2.1.1.0.1
+prefix 1.1.0.1 2 s:2.1.1.0.1        # untagged: the space only
+prefix id:0.0.5 0 sd:0.0.0.5
+prefix 0.0.5 0 none:0.0.0.5
+prefix vp:1.1 2 abort role check failed: a prefix
+prefix id:0.1 2 abort role check failed: a prefix
+behead sk:2.1.1.0.1 ia:1.1.0.1
+behead sd:0.0.0.5 id:0.0.5
+behead s:2.1.1.0.1 i:1.1.0.1
+behead vp:1.5 none:5                # a count
+append ia:1.1.0.1 0.2 ia:1.1.0.1.0.2
+append ia:1.1.0.1 0 ia:1.1.0.1
+docvstream ia:1.1.0.1.0.1 vp:1.1 dk:1.1.0.1.0.1.0.1.1
+docvstream 1.1.0.1.0.1 1.1 dk:1.1.0.1.0.1.0.1.1
+docvstream vp:1.1 vp:1.1 abort role check failed: a doc-V key
+docvstream ia:1.1.0.1.0.1 vd:0.1 abort role check failed: a doc-V key
+tag 1.1.0.1 ia ia:1.1.0.1
+tag 0 vp vp:0
+tag 0.0.13 vd vd:0.0.13
+tag 5 sk sk:5                       # a span's end: any span type
+tag 2.1.1.0.1 sk sk:2.1.1.0.1
+tag 1.1.0.1 i i:1.1.0.1
+tag ia:1.1 none none:1.1
+tag 1.1.0.0.1 ia abort not of its role IA
+tag 0.5 vp abort not of its role VP
+tag -1.1 vp abort not of its role VP
+tag 1.0.1 vd abort not of its role VD
+tag 2.0.1 sk abort not of its role SK
+tag -1.1.0.1 dk abort not of its role DK
+rolefits 5 sk true
+spankey 5 false                     # but no span type
+rolefits 1.1.0.0.1 ia false
+rolefits 0.0.0.1.0.1 id true
+rolefits 0.0.0.1.0.0.1 id false
+rolefits 1.0.0.1 v true             # kind unknown: any value
+rolefits @0:0.1 v true
+rolefits @0:0.1 vp false
+rolefits 1.1 none true
+rolefits 1.1 r3 false               # a kind without a space
+fromorigin id:1.1.0.1.0.1 ia ia:1.1.0.1.0.1
+fromorigin vd:1.13 vp vp:1.13
+fromorigin 1.13 vp vp:1.13
+fromorigin vd:0 vp vp:0
+fromorigin vd:0.13 vp abort not of its role VP
+fromorigin vd:1.1 ia abort role check failed: an addition across spaces
+check ia:1.1.0.1 true
+check v:1.1 true
+check kd:1.1 true
+check ia:1.0.0.1 true               # a role that does not fit is still well formed
+check r3:1.1 abort                  # a kind without a space
+check r2:1.1 abort
+check r7:1.1 abort                  # kind 3
+check r19:1.1 abort                 # beyond ROLE_MAX
+check r255:1.1 abort
+iaddress r3:1.1 false               # the validators refuse a bad role byte
 
 # ------------------------------------- narrow and wide digits (TODO 9)
 # A tumbler holds NPLACES digits of 32 bits, or NWIDEPLACES (NPLACES / 2) of

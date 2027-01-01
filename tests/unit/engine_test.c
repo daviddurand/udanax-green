@@ -1621,10 +1621,10 @@ static void fmtcontexts(typecontext *c, char *buf, size_t size) {
     for (; c && n < size; c = c->nextcontext) {
         n += (size_t)snprintf(
             buf + n, size - n, "%s%s/%s/%s/%s", n ? ";" : "",
-            tl_fmt_tumbler(&c->totaloffset.dsas[V], v, sizeof(v)),
-            tl_fmt_tumbler(&c->totaloffset.dsas[I], i, sizeof(i)),
-            tl_fmt_tumbler(&c->contextwid.dsas[V], w, sizeof(w)),
-            tl_fmt_tumbler(&((type2dcontext *)c)->context2dinfo.homedoc, h, sizeof(h)));
+            tl_fmt_value(&c->totaloffset.dsas[V], v, sizeof(v)),
+            tl_fmt_value(&c->totaloffset.dsas[I], i, sizeof(i)),
+            tl_fmt_value(&c->contextwid.dsas[V], w, sizeof(w)),
+            tl_fmt_value(&((type2dcontext *)c)->context2dinfo.homedoc, h, sizeof(h)));
     }
 }
 
@@ -1666,7 +1666,7 @@ static bool op_retrievend(char **in, char **out) {
     else {
         n = tumblerintdiff(&address, &c->totaloffset.dsas[index]);
         tumblerincrement(&c->totaloffset.dsas[index == V ? I : V], 0, n, &other);
-        tl_fmt_tumbler(&other, got, sizeof(got));
+        tl_fmt_value(&other, got, sizeof(got));
         contextfree(c);
     }
     return want_str("retrieve", got, strlen(got), out[0]);

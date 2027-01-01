@@ -87,6 +87,8 @@ bool link2sporglset(typetask *taskptr, typeisa *linkisa, typesporglset *sporglse
     tumblerclear(&zero);
     tumblerincrement(&zero, 0, whichend, &vspan.stream);
     tumblerincrement(&zero, 0 /*1*/, 1, &vspan.width);
+    tumblertag(&vspan.stream, ROLE_VP); /* the end's subspace, all of it (TODO 7) */
+    tumblertag(&vspan.width, ROLE_VD);
     /* Fixed: an end with no pieces (e.g. a link made without a three-end)
      * was a failure, the same as a link that does not exist, so FOLLOWLINK
      * of it replied "?"; it is now an empty set (behaviour change). */

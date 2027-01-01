@@ -73,11 +73,12 @@ typedef UINT tdigit;
    ndigits on) and writes them with tumblersetdigit(), never through the
    union.  tumblerwellformed() checks the form, and CHECK_TUMBLER asserts
    the digit count on the operands of tumblercmp(), tumbleradd() and
-   tumblersub() (docs/tumblers.md sections 1 and 7). */
+   tumblersub() (docs/tumblers.md sections 1 and 7).  role is the
+   tumbler's role tag (TODO 7; below). */
 typedef struct structtumbler {
     unsigned char ndigits; /* 0 .. NPLACES narrow, .. NWIDEPLACES wide */
     char sign BIT;         /* 1 if negative, otherwise 0 */
-    unsigned char role;    /* reserved for TODO 7's role tag; always 0 */
+    unsigned char role;    /* the role tag: ROLE_NONE (unknown) or a ROLE_ */
     unsigned char wide;    /* 1: the digits are d.w[], otherwise d.n[] */
     short exp;
     union {
@@ -105,10 +106,41 @@ static inline tdigit tumblerdigit(const tumbler *t, INT i) {
 extern tumbler ZEROTUMBLERvar; /* EXTERNAL BEWARE */
 
 /*
+ * Role tags (TODO 7; docs/tumblers.md section 7.4).  A tumbler's role byte
+ * says what it is, where that is certain: a space (bits 2 and up) and a
+ * kind within it (bits 0 and 1), either of them possibly unknown.  0,
+ * ROLE_NONE, is the role of a tumbler nobody has tagged (zeroed memory,
+ * tumblerclear(), the packed form on disk): it matches anything.  The
+ * arithmetic of tumble.c gives its answers the role section 4's kind rules
+ * say; the request readers, address allocation, the crums and the spans
+ * tag their tumblers; CHECK_TUMBLER checks the roles of the operands of
+ * the compares and the arithmetic, and that a tagged value is of its kind.
+ * Never stored on disk.
+ */
+#define ROLE_NONE 0u
+#define ROLE_POINT 1u /* kinds */
+#define ROLE_DISP 2u
+#define ROLE_I (1u << 2)              /* spaces, kind unknown: I-space */
+#define ROLE_V (2u << 2)              /* V-space (of one document) */
+#define ROLE_S (3u << 2)              /* span keys, the spanfilade's ORGLRANGE */
+#define ROLE_K (4u << 2)              /* doc-V keys (correspond.c) */
+#define ROLE_IA (ROLE_I | ROLE_POINT) /* an I-address */
+#define ROLE_ID (ROLE_I | ROLE_DISP)  /* an I-displacement */
+#define ROLE_VP (ROLE_V | ROLE_POINT) /* a V-position */
+#define ROLE_VD (ROLE_V | ROLE_DISP)  /* a V-displacement */
+#define ROLE_SK (ROLE_S | ROLE_POINT) /* a span key */
+#define ROLE_SD (ROLE_S | ROLE_DISP)  /* a span-key displacement */
+#define ROLE_DK (ROLE_K | ROLE_POINT) /* a doc-V key */
+#define ROLE_MAX (ROLE_K | ROLE_DISP)
+#define rolespace(r) ((r) & ~3u) /* ROLE_NONE if unknown */
+#define rolekind(r) ((r) & 3u)   /* ROLE_POINT, ROLE_DISP or 0 (unknown) */
+
+/*
  * Tumbler macros (kinds as in docs/tumblers.md and src/tumble.c):
- *   tumblerclear(t)     t = zero: the origin point or the null displacement
+ *   tumblerclear(t)     t = zero: the origin point or the null displacement,
+ *                       of no role (ROLE_NONE)
  *   iszerotumbler(t)    is t zero (no digits)
- *   movetumbler(a, b)   *b = *a, any kind
+ *   movetumbler(a, b)   *b = *a, any kind, with its role
  *   tumbleradd(a, d, c) functiontumbleradd(): point/displacement + displacement
  */
 /*

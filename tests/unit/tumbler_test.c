@@ -23,7 +23,14 @@ static bool want_tumbler(const char *what, const tumbler *got, const char *expec
 
     if (!tl_parse_tumbler(expect, &e))
         return FALSE;
-    if (tl_tumbler_same(got, &e))
+    if (!tl_tumbler_has_role(expect)) {
+        tumbler g = *got; /* no role expected: the role is not compared */
+
+        g.role = ROLE_NONE;
+        if (tl_tumbler_same(&g, &e))
+            return TRUE;
+    }
+    else if (tl_tumbler_same(got, &e))
         return TRUE;
     tl_fail("%s: got %s, expected %s", what, tl_fmt_tumbler(got, b1, sizeof(b1)),
             tl_fmt_tumbler(&e, b2, sizeof(b2)));
@@ -304,6 +311,38 @@ static bool op_docvstream(char **in, char **out) {
     T(v, in[1]);
     docidandvstream2tumbler(&d, &v, &c);
     return want_tumbler("docidandvstream2tumbler", &c, out[0]);
+}
+
+/* ---------------- roles (TODO 7) ---------------- */
+
+static bool op_tag(char **in, char **out) {
+    unsigned r;
+    T(a, in[0]);
+    if (!tl_parse_role(in[1], &r))
+        return FALSE;
+    tumblertag(&a, r);
+    return want_tumbler("tumblertag", &a, out[0]);
+}
+
+static bool op_rolefits(char **in, char **out) {
+    unsigned r;
+    T(a, in[0]);
+    if (!tl_parse_role(in[1], &r))
+        return FALSE;
+    return want_bool("tumblerrolefits", tumblerrolefits(&a, r), out[0]);
+}
+
+static bool op_fromorigin(char **in, char **out) {
+    unsigned r;
+    tumbler c;
+    T(d, in[0]);
+    if (!tl_parse_role(in[1], &r))
+        return FALSE;
+    tumblerfromorigin(&d, r, &c);
+    if (!want_tumbler("tumblerfromorigin", &c, out[0]))
+        return FALSE;
+    tumblerfromorigin(&d, r, &d); /* in place */
+    return want_tumbler("tumblerfromorigin in place", &d, out[0]);
 }
 
 /* ---------------- shape ---------------- */
@@ -697,6 +736,9 @@ static const tl_op ops[] = {
     {"append", 2, 1, op_append, FALSE},
     {"behead", 1, 1, op_behead, FALSE},
     {"docvstream", 2, 1, op_docvstream, FALSE},
+    {"tag", 2, 1, op_tag, FALSE},
+    {"rolefits", 2, 1, op_rolefits, FALSE},
+    {"fromorigin", 2, 1, op_fromorigin, FALSE},
     {"is1story", 1, 1, op_is1story, FALSE},
     {"iaddress", 1, 1, op_iaddress, FALSE},
     {"vposition", 1, 1, op_vposition, FALSE},

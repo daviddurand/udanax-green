@@ -168,8 +168,10 @@ bool lookuparg(tumbler *t) {
    base, a version, the last link of FINDNEXTNLINKSFROMTOTHREE); zero is
    accepted (the requests that look it up fail on it). */
 bool iaddressarg(tumbler *t) {
-    if (isvalidiaddress(t))
+    if (isvalidiaddress(t)) {
+        tumblertag(t, ROLE_IA); /* TODO 7 */
         return (TRUE);
+    }
     /* failure: any request */
     refusearg(XU_EINPUT, "not an I-address");
     return (FALSE);
@@ -253,8 +255,10 @@ bool openmodearg(INT mode) {
    exactly two digits, subspace.position, neither zero; the same rule as
    for the cuts of REARRANGE (checkcuts(), do1.c). */
 bool vpositionarg(tumbler *t) {
-    if (isvalidvposition(t) && !iszerotumbler(t) && nstories(t) == 2)
+    if (isvalidvposition(t) && !iszerotumbler(t) && nstories(t) == 2) {
+        tumblertag(t, ROLE_VP); /* TODO 7 */
         return (TRUE);
+    }
     /* failure: any request */
     refusearg(XU_EINPUT, "not subspace.position (two digits, neither zero)");
     return (FALSE);
@@ -282,13 +286,18 @@ bool spanarg(typespan *spanptr) {
         refusearg(XU_EOVERFLOW, "a span whose end needs more than %d digits", NPLACES);
         return (FALSE);
     }
-    tumbleradd(&spanptr->stream, &spanptr->width, &end);
+    /* on an untagged copy: the end is to be checked, not asserted */
+    end = spanptr->stream;
+    end.role = ROLE_NONE;
+    tumbleradd(&end, &spanptr->width, &end);
     if (!(ispan ? isvalidiaddress(&end) : isvalidvposition(&end))) {
         /* failure: any request */
         refusearg(XU_EINPUT, "%s that ends between %s", ispan ? "an I-span" : "a V-span",
                   ispan ? "I-addresses" : "V-positions");
         return (FALSE);
     }
+    tumblertag(&spanptr->stream, ispan ? ROLE_IA : ROLE_VP); /* TODO 7 */
+    tumblertag(&spanptr->width, ispan ? ROLE_ID : ROLE_VD);
     return (TRUE);
 }
 

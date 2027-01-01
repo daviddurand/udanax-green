@@ -69,7 +69,7 @@ bool makegappm(typecuc *fullcrumptr, typewid *origin, typewid *width) {
 #if CHECK_ENF
     checkwholesubtree(fullcrumptr);
 #endif
-    clear(&offset, sizeof(offset));
+    originwisp(&offset, POOM);
     /* fullcrum alway has zero offset */
     prologuend((typecorecrum *)fullcrumptr, &offset, &grasp, &reach);
     if (iszerotumbler(&fullcrumptr->cwid.dsas[V]) ||
@@ -125,7 +125,7 @@ INT doinsertnd(typecuc *father, typewid *origin, typewid *width, type2dbottomcru
         firstinsertionnd(father, origin, width, infoptr);
         return (FALSE);
     }
-    clear(&offset, sizeof(typedsp));
+    originwisp(&offset, (INT)father->cenftype);
     return (insertmorend(father, &offset, origin, width, infoptr, index));
 }
 
