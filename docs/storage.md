@@ -771,7 +771,9 @@ totals, the longest reap and request, peak crum memory, the peak RSS, the
 CPU time, histograms of the runs, of the gaps between them and of the free
 stretches (`# layout`), the shape of the trees in memory (`# trees`) and the
 sizes of the tumblers their crums hold (`# tumblers`: significant digits
-by tree, field and level; `tools/tumblersizes.py` summarizes them),
+by tree, field and level; `tools/tumblersizes.py` summarizes them), the
+bytes of the nodes in memory as they are packed (`# nodebytes`: by tree,
+son and field, with the nodes by how full they are; `tools/nodebytes.py`),
 and for each request type the work its requests did (`# work`: the
 edits' `whereoncrum()` calls, sons visited by `setwispnd()` and
 `sonsbytes()`, displacements shifted, crums split, sliced and merged)
@@ -803,8 +805,8 @@ each version with its original).  `long` is one document and 8,000 inserts
 of 40 characters at random places, each retrieved.  Every reply is
 checked.
 
-**The current figures** (2027-01-01, commit e086d62, after the inline
-tumblers of TODO 9: 88 bytes each, 20 places; macOS on Apple silicon,
+**The current figures** (2027-01-01, commit 85c1b48, after the I-side
+walks made relative to the node, TODO 70; macOS on Apple silicon,
 APFS; the ordinary build (the default, `DEBUG=none CHECK=none`, `-O1 -g`),
 low-water mark 98, the request log's default triggers; `tools/bench.py
 run --sizes small,medium,long --budgets 3,64 --blocks
@@ -815,30 +817,31 @@ they wrote, divided among them.  At 2 KB, the default block size:
 
 | workload | budget | requests | ckpts | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB | segments MB |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| medium load | 64 MB | 35,201 | 5 | 1.5 | 0 | 0.06 | 0 | 152 | 14.8 | 24.7 | 1.6 | 16.4 |
-| medium edit | 64 MB | 11,294 | 1 | 0.4 | 0 | 0.09 | 447 | 823 | 20.0 | 30.5 | 2.9 | 16.6 |
-| medium read-hot | 64 MB | 21,626 | 0 | 0.4 | 0 | 0.02 | 330 | -- | 7.2 | 12.0 | 1.6 | 16.4 |
-| medium read-cold | 64 MB | 22,001 | 0 | 0.4 | 0 | 0.02 | 330 | -- | 7.8 | 12.6 | 1.6 | 16.4 |
-| medium links | 64 MB | 6,121 | 0 | 0.1 | 0 | 0.05 | 562 | -- | 15.2 | 21.1 | 1.6 | 16.4 |
+| medium load | 64 MB | 35,201 | 5 | 1.2 | 0 | 0.05 | 0 | 152 | 14.8 | 24.5 | 1.6 | 16.4 |
+| medium edit | 64 MB | 11,294 | 1 | 0.3 | 0 | 0.09 | 447 | 823 | 20.0 | 30.6 | 2.9 | 16.6 |
+| medium read-hot | 64 MB | 21,626 | 0 | 0.3 | 0 | 0.01 | 330 | -- | 7.2 | 11.9 | 1.6 | 16.4 |
+| medium read-cold | 64 MB | 22,001 | 0 | 0.3 | 0 | 0.01 | 330 | -- | 7.8 | 12.6 | 1.6 | 16.4 |
+| medium links | 64 MB | 6,121 | 0 | 0.1 | 0 | 0.04 | 562 | -- | 15.2 | 21.2 | 1.6 | 16.4 |
 | long | 64 MB | 16,003 | 3 | 0.3 | 0 | 0.05 | 0 | 80 | 8.2 | 14.7 | 0.5 | 0.3 |
-| medium load | 3 MB | 35,201 | 32 | 1.5 | 12,337 (1.5 ms) | 0.07 | 1,448 | 130 | 3.3 | 16.1 | 1.4 | 16.4 |
-| medium edit | 3 MB | 11,294 | 126 | 0.5 | 16,335 (1.7 ms) | 0.84 | 7,346 | 122 | 3.9 | 13.0 | 2.3 | 16.6 |
-| medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 27,735 (0.0 ms) | 0.03 | 3,483 | -- | 3.0 | 8.4 | 1.4 | 16.4 |
-| long | 3 MB | 16,003 | 50 | 0.3 | 2,399 (1.3 ms) | 0.05 | 9 | 79 | 3.1 | 12.5 | 0.6 | 0.3 |
+| medium load | 3 MB | 35,201 | 32 | 1.3 | 12,337 (1.5 ms) | 0.06 | 1,448 | 130 | 3.3 | 16.0 | 1.4 | 16.4 |
+| medium edit | 3 MB | 11,294 | 126 | 0.5 | 16,335 (1.6 ms) | 0.84 | 7,346 | 122 | 3.9 | 13.2 | 2.3 | 16.6 |
+| medium read-cold | 3 MB | 22,001 | 0 | 0.4 | 27,735 (0.0 ms) | 0.03 | 3,483 | -- | 3.0 | 8.4 | 1.4 | 16.4 |
+| long | 3 MB | 16,003 | 50 | 0.3 | 2,399 (1.3 ms) | 0.05 | 9 | 79 | 3.1 | 13.6 | 0.6 | 0.3 |
 
 **At each block size** (the same runs):
 
 | | 1 KB | 2 KB | 4 KB | 8 KB |
 |---|---|---|---|---|
-| medium load, CPU s (64 MB) | 1.2 | 1.5 | 1.4 | 1.8 |
-| medium edit, CPU s / p99 ms (64 MB) | 0.3 / 0.05 | 0.4 / 0.09 | 0.5 / 0.13 | 0.6 / 0.33 |
-| long, CPU s (64 MB / 3 MB) | 0.2 / 0.3 | 0.3 / 0.3 | 0.3 / 0.4 | 0.4 / 0.6 |
+| medium load, CPU s (64 MB) | 1.1 | 1.2 | 1.2 | 1.4 |
+| medium edit, CPU s / p99 ms (64 MB) | 0.3 / 0.05 | 0.3 / 0.09 | 0.4 / 0.14 | 0.6 / 0.38 |
+| medium read-hot, CPU s (64 MB / 3 MB) | 0.3 / 0.3 | 0.3 / 0.3 | 0.3 / 0.4 | 0.3 / 0.4 |
+| long, CPU s (64 MB / 3 MB) | 0.2 / 0.2 | 0.3 / 0.3 | 0.3 / 0.4 | 0.4 / 0.6 |
 | long, 3 MB: block reads, `enf.enf` MB | 1,276, 0.7 | 9, 0.6 | 0, 0.6 | 0, 0.7 |
 | medium edit, 3 MB: checkpoints, block reads | 79, 11,292 | 126, 7,346 | 218, 3,512 | 385, 115 |
 | medium read-cold, block reads (3 MB / 64 MB) | 7,479 / 671 | 3,483 / 330 | 154 / 154 | 76 / 76 |
 | medium edit, 64 MB: blocks written by its checkpoint | 1780 | 823 | 406 | 214 |
 | `enf.enf` after the medium edits, MB (64 MB) | 3.0 | 2.9 | 2.8 | 2.9 |
-| peak RSS, medium edit, MB (64 MB / 3 MB) | 30.3 / 11.3 | 30.5 / 13.0 | 31.5 / 14.7 | 32.5 / 12.2 |
+| peak RSS, medium edit, MB (64 MB / 3 MB) | 30.4 / 11.4 | 30.6 / 13.2 | 31.3 / 12.2 | 32.3 / 16.3 |
 | medium edit, 3 MB: 4 KB pages / KB written per checkpoint | 183.5 / 243 | 111.6 / 246 | 65.6 / 262 | 35.7 / 285 |
 | tree heights after the medium edits: granfilade / spanfilade / tallest POOM (64 MB) | 3 / 4 / 3 | 3 / 3 / 2 | 2 / 3 / 2 | 2 / 2 / 2 |
 
@@ -854,12 +857,14 @@ grow with the fan-out faster than the trees get shallower.  With 3 MB, larger bl
 reads come from the operating system's cache and cost little.
 `enf.enf` is about the same size at every block size; the long session's
 POOM, which inserts no longer fragment, stays compact under a small
-budget too (0.6 MB at 2 KB with 3 MB).  2 KB stays the default: 4 KB, one
-block per page of most file systems and SSDs, costs 20 to 30% more CPU in
-the edits (medium edit 0.47 s against 0.37, long 0.32 against 0.27; the
-medium load the same).
-The small build (`WORD_BITS=32`, 2 KB blocks; the same date and commit,
-`--word-bits 32 --blocks 2048`) holds the same tumblers (32-bit digits,
+budget too (0.6 MB at 2 KB with 3 MB).  2 KB stays the default (decided with
+the user, 2027-01-01): 4 KB, one block per page of most file systems and
+SSDs, reads 7 to 20 times fewer blocks when memory is short and costs
+the same in the load and the reads, but 30 to 45% more CPU in the edits,
+whose walks in V grow with the fan-out (request time, best of two runs:
+the medium edit 0.33 s against 0.23, long 0.21 against 0.16).
+The small build (`WORD_BITS=32`, 2 KB blocks; 2027-01-01, commit
+e086d62, `--word-bits 32 --blocks 2048`) holds the same tumblers (32-bit digits,
 20 places) and so takes the same crum memory as the ordinary build --
 peak crums with 64 MB 14.7 MB (medium load), 19.9 (edit), 7.2
 (read-hot), 7.7 (read-cold), 15.1 (links), 8.2 (long) -- and about the

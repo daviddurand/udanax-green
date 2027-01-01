@@ -134,49 +134,23 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     request time when every request checkpointed is in
     `docs/history/storage.md` section 7.
 
-70. **Shorter keys** (scheduled 2026-12-31;
-    suggested 2026-12-31 with TODO 29): how much of a node is the sons' tumblers,
-    and could they be packed shorter?  Every son stores its dsp and wid
-    in full in each dimension (length, exponent and every digit as a
-    humber, `tumblerfixedtoptr()`), and a POOM bottom crum also its home
-    document; brothers' keys share long prefixes (the V-dsps of a POOM's
-    sons, the I-addresses under one document, the home document repeated
-    in every son).  Candidates: each son's dsp as a difference from the
-    previous brother's (the sons then written in key order); a prefix shared by
-    all the sons stored once in the node header; the home document once
-    per node with an index per son.  First measure what the bytes of a node are (a histogram of
-    field sizes over the benchmark databases, by tree and level), then
-    estimate the gain: fewer blocks and smaller checkpoints for the same
-    trees, or a larger fan-out at the same block size -- which costs CPU
-    while the per-son walks grow with the fan-out (`docs/history/tumblers.md`,
-    the TODO 71 study, section 9).  A format change.
-    Measured 2026-12-31 (`docs/history/tumblers.md`, the TODO 71 study,
-    section 5):
-    the dsps of bottom crums are short (relative to the father: a POOM's
-    1 to 4 digits, widths 1), the long keys are absolute addresses (an
-    upper POOM crum's I-dsp, 9 digits; a spanfilade crum's document dsp,
-    4 to 10, and homedoc, 6 to 7), and a quarter of all tumblers are zero
-    (each packed in 3 bytes, `nstories(0)` being 1).  Shorter keys do not
-    follow from the inline in-memory form (TODO 9, built): the packed form
-    lost on the walks, so memory and disk stay different forms.
-    Measured 2026-12-31 (`docs/history/algorithms.md` section 5.4): the
-    tumbler operations of the I-side walks -- the granfilade's
-    `whereoncrum()` and `intervalcmp()` (retrieving text, allocating
-    addresses), `dspadd()`, the spanfilade's insertion -- handle 6 to 9
-    digits each, 50 to 73% of them a prefix both operands share, because
-    they build each son's absolute address and compare it with an
-    absolute target; the edits' own operations in V are short (1.4 to 1.9
-    digits).  So the CPU side of this item comes first and needs no format
-    change: subtract a node's offset from the target once per node and
-    compare the sons' relative values (*estimate*: 50 to 70% of the digits
-    those walks handle), and a prefix shared by a node's sons in the
-    inline form (`docs/tumblers.md` section 1: the compare of a narrow
-    pair is a loop over 32-bit digits, the most of what the I-side walks
-    still cost after TODO 9 -- `tumblercmp()` under `intervalcmp()` and
-    the additions of `dspadd()` and `whereoncrum()`: tumbler compares and
-    additions are 30% of the medium load's CPU and 35 to 50% of the
-    reads', `docs/history/tumblers.md`); the packed form after, where the node
-    histogram says it pays.
+70. **Shorter keys on disk** (suggested 2026-12-31 with TODO 29; the
+    in-memory part, the I-side walks relative to the node, built
+    2027-01-01, `docs/history/tumblers.md`): pack a node's sons'
+    tumblers shorter -- a format change.  Measured 2027-01-01
+    (`# nodebytes`, `tools/nodebytes.py`; the medium edit, 2 KB): a POOM
+    bottom son takes 21 bytes, 16% of it zero tumblers (3 bytes each:
+    `nstories(0)` is 1) and 13% a homedoc equal to the previous
+    brother's; a spanfilade bottom son 32 bytes, a third of it the
+    homedoc and 28% dsp0 (an absolute document address); a granfilade
+    leaf's sons 51 bytes, 87% of it text extents and apex records, not
+    keys.  Candidates: a 1-byte mark for zero, the homedoc once per node
+    with an index per son, each son's dsp as a difference from the
+    previous brother's.  *Estimate*: 10 to 25% off the POOM and
+    spanfilade sons, at most about 10% off `enf.enf` (1.5 to 2.9 MB in
+    the medium sessions); a larger fan-out costs the edits CPU (their
+    walks over a node's sons).  Worth it when the trees' size or the
+    checkpoints' writes matter more than they do now.
 
 ## Editing semantics
 

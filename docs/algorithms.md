@@ -151,7 +151,14 @@ dimensions with `tumblerintdiff()`.
 crum's interval `[grasp, reach)` in one dimension and answers
 `TOMYLEFT`, `ONMYLEFTBORDER` (= grasp), `THRUME` (strictly inside),
 `ONMYRIGHTBORDER` (= reach) or `TOMYRIGHT`.  Every search and every cut
-is built on it.  A search result is a *context* (`typecontext`,
+is built on it, but the walks over a node's sons do not call it on each
+son: they make the address relative to the node once and compare it with
+the sons' own displacements (`whereonson()`: the edits, the 2-D
+retrievals' `sonqualifies2d()`), or, in the granfilade, whose sons lie
+end to end, with the running sum of their widths (`findsonseq()`,
+`findpreviousisagr()`, `findcbcinspanseq()`, which also stops at the
+first son past the span) -- the same answers on short operands instead
+of absolute addresses (`docs/tumblers.md` section 4; TODO 70).  A search result is a *context* (`typecontext`,
 `src/context.c`): a copy of a bottom crum's widths and info with its
 absolute position (`totaloffset`), so the caller does not hold pointers
 into a tree the reaper may change (between requests, or mid-request if
@@ -641,11 +648,6 @@ internal error.
   `retrieveinspan()` -> `findcbcinspanseq()`) -> text clipped to the span
   (`context2vtext()`), or, for an orgl in the span (a link in the link
   subspace), its address.
-
-Deviation: `findcbcinspanseq()` gives every bottom crum after the first
-in a sibling list the first one's offset; harmless only because a
-granfilade height-1 crum has a single bottom crum (REVIEW note in
-`retrie.c`).
 
 ### 5.8 Links
 

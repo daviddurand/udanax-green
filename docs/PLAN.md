@@ -8,14 +8,6 @@ changes how storage is allocated or laid out, re-run the production-size
 benchmarks, replace the figures in `docs/storage.md` section 2.11 (the old
 ones go to `docs/history/storage.md`) and revisit the default sizes.
 
-Edits and tumblers (scheduled 2026-12-31; measurements in
-`docs/history/algorithms.md` section 5 and `docs/history/tumblers.md`):
-fewer operations first (editing by descent, done), then cheaper ones
-(the inline tumblers, done), then shorter ones, each sized by measuring
-again (`tools/bench.py run --measure`):
-
-1. Shorter keys: the I-side walks compare relative to the node, shared prefixes in memory, then on disk (TODO 70)
-
 Large data (scheduled 2026-12-27; design in `docs/design/large-data.md`):
 
 2. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)

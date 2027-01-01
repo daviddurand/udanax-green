@@ -258,8 +258,16 @@ displacement that takes `g` to `p`; so `g + d` compares with a point `p`
 as `d` with `p - g`.  The edits use this to compare a node's sons with a
 position once made relative to the node's grasp, instead of adding the
 grasp to every son's displacement (`whereonson()`, `src/retrie.c`;
-`editdownpm()`, `findsontoinsertundernd()`, `isanextensionnd()`); under
-`CHECK_ENF` each such comparison is checked against the absolute one.
+`editdownpm()`, `findsontoinsertundernd()`, `isanextensionnd()`), and
+so do the retrievals (TODO 70): the 2-D ones compare each son with an
+area made relative to the node once (`relativearea()`,
+`sonqualifies2d()`), and the granfilade's walks, whose sons lie end to
+end, compare the target made relative to the node's first son
+(`seqstart()`) with the running sum of the sons' widths -- addition of
+displacements being associative, `g + s` is the son's grasp, and the
+sums are as short as the widths, where the absolute addresses are
+`doc.0.1.N`.  Under `CHECK_ENF` each such comparison is checked against
+the absolute one.
 
 The functions give their answers the roles of this table where the
 operands' roles say it (section 7.4), and `CHECK_TUMBLER` refuses the
