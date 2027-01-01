@@ -39,7 +39,7 @@ and 2.13).
 
 ## Tumblers
 
-7. **Typed tumblers**, where the validators and assertions
+7. **Typed tumblers** (scheduled 2027-01-01, after item 9), where the validators and assertions
    (`docs/tumblers.md` section 7) show the roles are certain: either a
    runtime role tag (a byte of the tumbler's header, next to the digit
    count, is free) or distinct C types at module boundaries (requests,

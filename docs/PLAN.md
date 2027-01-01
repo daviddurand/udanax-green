@@ -15,8 +15,10 @@ then shorter ones, each sized by measuring again (`tools/bench.py run
 --measure`):
 
 1. Variable-length tumblers in memory, sized to the operations left after editing by descent (TODO 9)
-2. Shorter keys: the I-side walks compare relative to the node, shared prefixes in memory, then on disk (TODO 70)
+2. Typed tumblers, on the variable-length form (TODO 7)
+3. Fix: RETRIEVEDOCVSPANSET merges only pairs of adjacent spans (the `src/orglinks.c` note in `docs/KNOWN_BUGS.md`)
+4. Shorter keys: the I-side walks compare relative to the node, shared prefixes in memory, then on disk (TODO 70)
 
 Large data (scheduled 2026-12-27; design in `docs/design/large-data.md`):
 
-3. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
+5. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
