@@ -304,54 +304,50 @@ nephew.
 
 ### 3.4 Cutting
 
-Rearranging works on whole subtrees, so first the tree is cut so that no
-crum straddles a cut ("knife", `typeknives`: up to
-`MAXCUTS` = 4 V-positions).  Only POOMs are cut (`makecutsnd()` checks).
-`makecutsnd()` (`src/ndcuts.c`) works down from the apex:
+A rearrangement moves whole sections, so first the tree is cut so that no
+crum straddles a knife (`typeknives`: up to `MAXCUTS` = 4 V-positions);
+then every son of the apex lies between two knives and moves by its
+section's offset (section 5.5).  Only POOMs are cut.  The cut is made by
+descent (TODO 67; `cutdownpm()`, `src/edit.c`), visiting only the crums a
+knife passes through, as the other edits do (section 3.5):
 
-* a bottom crum that a cut passes through (`THRUME`) is sliced in two by
-  `slicecbcpm()`: both dimensions are cut at the same count, which the
-  POOM invariant makes valid.  Example: crum A above (`V 1.1`, width
-  `0.6`) cut at `1.4` becomes `(0, 0)` width `0.3` and `(0.0.0.0.0.0.0.0.3,
-  0.3)` width `0.3`.
-* an upper crum that a cut passes through, once none of its sons is cut
-  (`cutsons()`, recursively), is cut in two (`cutcrumnd()`): the
-  sons beyond the cut move, as one batch, to a new right brother, which
-  takes the crum's displacement so that theirs stay valid, and both are
-  then fitted to their sons once (`setwispupwards()`).  The move is
-  `transfersons()` (`src/genf.c`), one pass over the sons that keeps the
-  reaper's per-node counts exact as `adopt()` and `disown()` do (each of
-  those walks the brothers to find the father).  This repeats until no
-  crum at any level straddles a cut; the halves are merged with their
-  neighbours again by the `recombine()` that follows every edit of a POOM
-  (section 3.3).  Overfull crums are relieved one son at a time
-  (`peeloffcorrectson()`, `newpeelcrumoffnd()`: to a brother with room or
-  to a new one), with a `levelpush()` at the apex if needed --
-  but only while the apex has more sons than there are sections between
-  the cuts (at most `MAXCUTS` + 1 = 5), since after the cuts it needs one
-  son per section; an apex with fewer is left over-full and split after
-  the edit (otherwise the cutting would push a level and cut again for
-  ever).  Moving sons can lengthen their tumblers, re-expressed for their
-  new father, so the crum that takes them can end up too big; it is split
-  before it is written (`fitsubtree()`, section 3.1).
+* a bottom crum that a knife passes through (`THRUME`) is sliced in two
+  by `slicecbcpm()` (`src/ndcuts.c`): both dimensions are cut at the same
+  count, which the POOM invariant makes valid.  Example: crum A above
+  (`V 1.1`, width `0.6`) cut at `1.4` becomes `(0, 0)` width `0.3` and
+  `(0.0.0.0.0.0.0.0.3, 0.3)` width `0.3`.  Both pieces are then
+  classified in turn (a crum several knives pass through is sliced at
+  each).
+* an upper crum that a knife passes through is cut below first, so that
+  each of its sons lies between two knives, and is then split at each
+  knife that passes through it, the last first: the sons beyond the knife
+  move, as one batch, to a new right brother, which takes the crum's
+  displacement so that theirs stay valid, and each piece is fitted to its
+  sons once (`setwispnd()`).  The move is `transfersons()`
+  (`src/genf.c`), one pass over the sons that keeps the reaper's per-node
+  counts exact as `adopt()` and `disown()` do (each of those walks the
+  brothers to find the father).
 
-After the cuts, every son of the apex lies entirely between two cuts, so
-the edit can simply classify the apex's sons -- which is why
-`newfindintersectionnd()` (`src/ndinters.c`) just returns the apex (its
-older version, kept in a comment, looked for the lowest crum containing
-all cuts).
+The crums above keep their extent, so they are not refitted.  Those that
+gained sons (pieces or slices) are split after the moves if they are too
+big (`splitcrumupwards()`; before the moves a level pushed at the apex
+would have put sons of different sections under one crum); the pieces
+are merged with their neighbours again by the `recombine()` that follows
+(section 3.3).  Moving sons can lengthen their tumblers, re-expressed for
+their new father, so a crum can end up too big without gaining a son; it
+is split before it is written (`fitsubtree()`, section 3.1).
 
 Deviation: `slicecbcpm()` sets every dimension's width to the cut count
 measured in the cut's dimension, which is valid only when both dimensions
 have equal one-story widths -- true for POOMs, the only enfilade that is
-cut; and `makecutsbackuptohere()`'s granfilade case would not split the
-text (REVIEW notes in `ndcuts.c`; the granfilade is never cut).
+cut (the Fixed note in `ndcuts.c`).
 
 ### 3.5 Editing by descent
 
-Inserts and deletions edit a POOM by descent (TODO 67), not by cutting
-(section 3.4): `editbydescentpm()` (`src/edit.c`) goes down from the apex
-only through the crums a knife passes through.  An edit is its knives
+Inserts and deletions edit a POOM by descent (TODO 67), without cutting
+it (section 3.4, which rearrangements do, by descent too):
+`editbydescentpm()` (`src/edit.c`) goes down from the apex only through
+the crums a knife passes through.  An edit is its knives
 and an action for each section between them (`typedescent`,
 `headers/enf.h`): the section stays, is shifted, or is freed.  At each
 node on the way (`editdownpm()`) every son is classified against the
@@ -410,13 +406,15 @@ inserts at random places) an insert touches 407 sons (sons classified,
 sons visited by `setwispnd()` and by `sonsbytes()`, displacements
 shifted) at 2 KB blocks against 2,020 when its gap was cut, 1,039 against
 5,163 at 8 KB; in the medium edit a deletion 235 against 927 at 2 KB,
-491 against 1,932 at 8 KB (`docs/design/edit-by-descent.md` section 6).
+491 against 1,932 at 8 KB (`docs/history/algorithms.md` section 5).
 What remains is linear in the fan-out: every son of a node on the path is
 classified (an insert's again by `findsontoinsertundernd()`), the sons
 after the insertion point or the span shifted, and the leaf that gained
 a son re-sized for the split test by a walk over its sons.  A crum's sons
 are a linked list, so keeping them in V order would not allow a binary
-search (TODO 67).  Rearrangements are still cut.
+search; below linear would take an array of sons per node, or V
+displacements relative to the left brother (a shift in O(1), every
+lookup a running sum).
 
 ## 4. Address allocation
 
@@ -782,7 +780,7 @@ section 4.
 | tree walking, adopt/disown, levelpush | `src/genf.c` |
 | searches and contexts | `src/retrie.c`, `src/context.c` |
 | granfilade | `src/insert.c`, `src/granf1.c`, `src/granf2.c` |
-| 2D insert, cut, split, recombine | `src/insertnd.c`, `src/makeroom.c`, `src/ndcuts.c`, `src/ndinters.c`, `src/split.c`, `src/recombine.c` |
+| 2D insert, edits by descent, cut, split, recombine | `src/insertnd.c`, `src/edit.c`, `src/makeroom.c`, `src/ndcuts.c`, `src/split.c`, `src/recombine.c` |
 | delete, rearrange | `src/edit.c` |
 | POOM operations, V/I conversion | `src/orglinks.c` |
 | spanfilade, links | `src/spanf1.c`, `src/spanf2.c`, `src/sporgl.c` |

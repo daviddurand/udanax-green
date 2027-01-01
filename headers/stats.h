@@ -23,15 +23,13 @@
 #include <stdint.h>
 #include "xanadu.h"
 
-/* The work of the edits, counted to compare cutting with editing by
-   descent (TODO 67): xustats.work[], summed per request type in the stats
-   file ("# work").  The W_M* counters are a model of editing by descent,
-   run before each edit's cuts in the measurement build (XU_MEASURE,
-   measureedit(), ndcuts.c); W_T* count tumbler operations there. */
+/* The work of the edits (TODO 67): xustats.work[], summed per request
+   type in the stats file ("# work").  W_T* count tumbler operations in
+   the measurement build (XU_MEASURE). */
 enum {
-    W_WHERE,    /* whereoncrum() calls */
-    W_CUTSPLIT, /* upper crums split by a cut (cutcrumnd()) */
-    W_SLICE,    /* bottom crums sliced by a cut (slicecbcpm()) */
+    W_WHERE,    /* sons classified (whereoncrum(), whereonson()) */
+    W_CUTSPLIT, /* upper crums split at a knife (cutdownpm()) */
+    W_SLICE,    /* bottom crums sliced at a knife (slicecbcpm()) */
     W_SPLIT,    /* crums split for size (splitcrum()) */
     W_MERGE,    /* brothers merged (eatbrossubtreend(), eatbrossubtreeseq()) */
     W_NEPHEW,   /* sons taken over from a brother (takenephewnd(), takeovernephewsseq()) */
@@ -40,15 +38,6 @@ enum {
     W_SIZEWALK, /* sonsbytes() computed (not kept) */
     W_SIZESTEP, /* sons visited by those */
     W_SHIFT,    /* displacements shifted by an edit's gap or move */
-    W_MEDITS,   /* edits modelled */
-    W_MNODES,   /* nodes the descent visits (those a knife passes through) */
-    W_MSONS,    /* sons it classifies there */
-    W_MLOG2,    /* the same with the sons in V order (a binary search per knife) */
-    W_MSECT1,   /* sons wholly in the first section past a knife (an insert's shift) */
-    W_MSECT2,   /* sons wholly in a later section */
-    W_MSLICES,  /* bottom crums a knife passes through */
-    W_MOVERLAP, /* nodes where a knife passes through more than one son */
-    W_MUNREAD,  /* nodes on the descent whose sons are not in memory (not modelled) */
     W_TCMP,     /* tumblercmp() calls (measurement build) */
     W_TADD,     /* tumbleradd() calls (measurement build) */
     W_TSUB,     /* tumblersub() calls (measurement build) */
@@ -79,9 +68,8 @@ void statscheckpointed(void);
 void statsrequestend(INT request);
 
 /* The measurement build (XU_MEASURE): an operation of tumble.c on a and b
-   (op 0 compare, 1 add, 2 subtract), and a pause around a model. */
+   (op 0 compare, 1 add, 2 subtract). */
 void measuretumblerop(int op, tumbler *a, tumbler *b);
-void measurepause(bool on);
 
 /* disk.c: block n (a node or a page of the space map) is being written. */
 void statsblockwritten(INT n);

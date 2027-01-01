@@ -22,7 +22,7 @@ per report:
 
 --table prints one row per report instead: the categories' shares, the
 tumbler total, and the inclusive shares of the per-son walks of TODO 69
-(setwispnd, makecutsnd, sonsbytes, recombinepm) and of insertnd and
+(setwispnd, editdownpm, sonsbytes, recombinepm) and of insertnd and
 retrievecrums.
 
 Categories go by function, except that a self sample on a source line
@@ -233,7 +233,7 @@ def pct(n, d):
     return "%5.1f%%" % (100.0 * n / d) if d else "  -  "
 
 
-WALKS = ["setwispnd", "makecutsnd", "sonsbytes", "recombinepm", "insertnd", "retrievecrums"]
+WALKS = ["setwispnd", "editdownpm", "sonsbytes", "recombinepm", "insertnd", "retrievecrums"]
 
 
 def table(out):

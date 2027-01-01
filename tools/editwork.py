@@ -11,10 +11,7 @@ the backend's path in NAME.backend).  For each file it prints:
   * the work per request, by request type ("# work" lines, xustats.work[],
     headers/stats.h): what cutting does -- whereoncrum() calls, sons visited
     by setwispnd() and by sonsbytes(), displacements shifted, crums split,
-    sliced and merged -- and the model of editing by descent run before
-    each edit's cuts -- nodes visited, sons classified (and with the sons in
-    V order, a binary search per knife), sons wholly past a knife, slices,
-    nodes where a knife passed through more than one son;
+    sliced and merged;
   * the tumbler operations per request type (compares, additions,
     subtractions);
   * with --sites, the tumbler operations by call site ("# tumblerop"
@@ -95,11 +92,9 @@ def summarize(path, top, sites):
     work, ops, anchor = read(path)
     print("## %s" % os.path.basename(path))
     print()
-    print("Work per request (cutting; then the model of editing by descent):")
+    print("Work per request:")
     print()
-    cols = ["where", "wispstep", "sizestep", "shift", "cutsplit", "slice", "merge", "split",
-            "m_nodes", "m_sons", "m_log2", "m_sect1", "m_sect2", "m_slices", "m_overlap",
-            "m_unread"]
+    cols = ["where", "wispstep", "sizestep", "shift", "cutsplit", "slice", "merge", "split"]
     print("| request | n | " + " | ".join(cols) + " |")
     print("|---|---|" + "---|" * len(cols))
     for r in sorted(work):
@@ -110,24 +105,18 @@ def summarize(path, top, sites):
         print("| %s | %d | " % (REQUESTS.get(r, r), n) +
               " | ".join("%.1f" % per(w.get(c, 0), n) for c in cols) + " |")
     print()
-    print("Sons touched per edit: by cutting (whereoncrum + setwispnd + sonsbytes + shifts)")
-    print("and by descent (classified + wholly past a knife + slices + one wisp per node;")
-    print("with V order a binary search per knife instead of classifying every son):")
+    print("Sons touched per edit (classified + sons visited by setwispnd() and by")
+    print("sonsbytes() + displacements shifted):")
     print()
-    print("| request | cutting | descent | descent, V order | ratio | ratio, V order |")
-    print("|---|---|---|---|---|---|")
+    print("| request | sons |")
+    print("|---|---|")
     for r in EDITS:
         w = work.get(r)
-        if not w or not w.get("m_edits"):
+        if not w or not w.get("requests"):
             continue
         n = w["requests"]
-        cut = w["where"] + w["wispstep"] + w["sizestep"] + w["shift"]
-        moved = w["m_sect1"] + w["m_sect2"] + w["m_slices"] + w["m_nodes"]
-        desc = w["m_sons"] + moved
-        descv = w["m_log2"] + moved
-        print("| %s | %.0f | %.0f | %.0f | %.1f | %.1f |" % (
-            REQUESTS.get(r, r), per(cut, n), per(desc, n), per(descv, n), per(cut, desc),
-            per(cut, descv)))
+        print("| %s | %.0f |" % (REQUESTS.get(r, r),
+                                 per(w["where"] + w["wispstep"] + w["sizestep"] + w["shift"], n)))
     print()
     print("Tumbler operations per request:")
     print()

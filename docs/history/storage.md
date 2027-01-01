@@ -2015,7 +2015,7 @@ The small build (`WORD_BITS=32`, 2 KB blocks; the same date and commit,
 37 (long), and block reads 6,893 (medium edit), 2,880 (read-cold), 36,107
 (long).
 
-## 19. Inserts and deletions by descent (TODO 67, 2026-12-31)
+## 19. Editing by descent (TODO 67, 2026-12-31 to 2027-01-01)
 
 Until then an insert opened its gap in a POOM by cutting it
 (`docs/algorithms.md` 3.4) at the insertion point and at the start of the
@@ -2032,7 +2032,12 @@ then 0.38 / 0.47 / 0.68 / 0.94; with 3 MB at 2 KB 7,304 block reads and
 a 2.5 MB `enf.enf`, then 7,186 and 2.4).  Then (2027-01-01) the inserts'
 remaining walks were made cheaper (the last three rows of the table),
 and the figures measured again (commit 3a179cf); the medium edit's and
-load's CPU and the long session's changed, the rest within the noise.  Measured in two steps (`tools/bench.py run
+load's CPU and the long session's changed, the rest within the noise.
+Last the rearrangements were cut by descent (`docs/history/algorithms.md`
+section 5), and the figures measured once more (commit 67c5ffd): the
+medium edit's CPU again, and its 99th percentile, 0.11 / 0.15 / 0.21 /
+0.49 ms at 1 / 2 / 4 / 8 KB before, 0.05 / 0.08 / 0.16 / 0.41 after (the
+rearrangements were its slowest requests).  Measured in two steps (`tools/bench.py run
 --sizes long,medium --budgets 64 --blocks 1024,2048,4096,8192`, and the
 long session with 30,000 inserts; CPU seconds at 1 / 2 / 4 / 8 KB, and
 sons touched per insert in the long session at 2 KB, from the work
@@ -2047,6 +2052,7 @@ counters of `docs/storage.md` 2.11):
 | an insert's wisps refitted by growth; its gap does not size the leaf | 0.28 / 0.34 / 0.43 / 0.60 | 1.35 / 1.87 | 0.35 / 0.45 / 0.64 / 0.85 | 1.24 / 1.48 / 1.56 / 1.92 | 407 |
 | the walk compares sons with knives relative to the node | 0.27 / 0.32 / 0.41 / 0.55 | 1.26 / 1.71 | 0.35 / 0.44 / 0.63 / 0.84 | 1.26 / 1.48 / 1.57 / 1.94 | 407 |
 | the insertion compares relative to the node too (commit 3a179cf) | 0.25 / 0.30 / 0.36 / 0.47 | 1.21 / 1.56 | 0.34 / 0.43 / 0.60 / 0.81 | 1.22 / 1.42 / 1.54 / 1.95 | 407 |
+| rearrangements cut by descent in one pass (commit b9a62e2) | | | 0.31 / 0.39 / 0.55 / 0.75 | 1.21 / 1.44 / 1.53 / 1.91 | 407 |
 
 With a 3 MB budget the long session at 2 KB read 3,014 blocks and left a
 6.7 MB `enf.enf` (the cuts' fragments whose brothers had been reaped were

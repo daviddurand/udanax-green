@@ -9,14 +9,14 @@ benchmarks, replace the figures in `docs/storage.md` section 2.11 (the old
 ones go to `docs/history/storage.md`) and revisit the default sizes.
 
 Edits and tumblers (scheduled 2026-12-31; measurements in
-`docs/design/edit-by-descent.md` and `docs/design/tumblers.md`): fewer
-operations first, then cheaper ones, then shorter ones, each sized by
-measuring again (`tools/bench.py run --measure`):
+`docs/history/algorithms.md` section 5 and `docs/design/tumblers.md`):
+fewer operations first (editing by descent, done), then cheaper ones,
+then shorter ones, each sized by measuring again (`tools/bench.py run
+--measure`):
 
-1. Editing by descent: rearranges (inserts and deletes done; TODO 67)
-2. Variable-length tumblers in memory, sized to the operations left after 67 (TODO 9)
-3. Shorter keys: the I-side walks compare relative to the node, shared prefixes in memory, then on disk (TODO 70)
+1. Variable-length tumblers in memory, sized to the operations left after editing by descent (TODO 9)
+2. Shorter keys: the I-side walks compare relative to the node, shared prefixes in memory, then on disk (TODO 70)
 
 Large data (scheduled 2026-12-27; design in `docs/design/large-data.md`):
 
-4. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
+3. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
