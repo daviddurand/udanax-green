@@ -355,18 +355,27 @@ only through the crums a knife passes through.  An edit is its knives
 and an action for each section between them (`typedescent`,
 `headers/enf.h`): the section stays, is shifted, or is freed.  At each
 node on the way (`editdownpm()`) every son is classified against the
-knives (`whereoncrum()`, the first knife first): one a knife passes
+knives, the first knife first (`whereonson()`: each knife is made
+relative to the node's grasp once, and compared with the sons' own
+displacements, `docs/tumblers.md` section 4): one a knife passes
 through is descended into, or, if it is a bottom crum, sliced at the
 knife (`slicecbcpm()`), both pieces then classified in turn; any other
 lies wholly in a section and gets its action as a whole -- a shift
 changes its displacement only, its subtree untouched.  On the way back
-up each node on the path is fitted to its sons once (`setwispnd()`), and
-marked modified (its node holds the shifted displacements).  A POOM's
+up each node on the path is fitted to its sons once, and marked modified
+(its node holds the shifted displacements): by growth when the edit only
+moves sons forward and a son stays or the first knife passes through one
+(an insert's gap: the node's displacement stays, and it widens to the
+furthest reach of the sons that moved or grew, gathered on the way), by
+a walk over its sons otherwise (`setwispnd()`).  A POOM's
 levels are disjoint in V (section 3.3), so a knife passes through at most
 one son of a node, and the path is at most one crum per level and knife.
 No upper crum is split; the fathers of sliced bottom crums, which gained
 a son, are split after the walk if they must be (`splitcrumupwards()`;
-not during it, which would give the crums being walked new brothers).
+not during it, which would give the crums being walked new brothers) --
+except in an insert's gap, whose leaf the insertion then adds to and
+splits (a leaf left over-full otherwise is split before it is written,
+`fitsubtree()`).
 
 * **Insert** (`makegappm()`, `src/insertnd.c`): two knives, the insertion
   point and the start of the next subspace
@@ -375,11 +384,14 @@ not during it, which would give the crums being walked new brothers).
   between them is shifted by the inserted width.  Nothing is left for
   `recombine()` to merge, so a POOM is recombined after an insert only
   if something was split (section 3.3).  Then `doinsertnd()` puts the
-  new content into the gap (section 5.2).  It descends again, by V, and
-  `insertcbcnd()` refits the crums above the new or extended bottom
-  crum, up to the first whose wisp does not change;
-  `makeroomonleftnd()` keeps the wisps it widens consistent itself, so
-  no other refit is needed.
+  new content into the gap (section 5.2).  It descends again, by V
+  (`findsontoinsertundernd()`, comparing relative to each node's grasp
+  too), and `insertcbcnd()` refits the crums above the new or extended
+  bottom crum by growth (`growwispupwards()`: a 2D crum's least son
+  displacement is zero and the new one's is not negative, so each crum
+  above keeps its displacement and widens to its son's reach, up to the
+  first that does not grow); `makeroomonleftnd()` keeps the wisps it
+  widens consistent itself, so no other refit is needed.
 * **Delete** (`deletend()`, `src/edit.c`): two knives, the start and the
   end of the span; the section between them is freed, and what follows
   moves back by the width.  A crum on the path that starts inside the
@@ -393,17 +405,18 @@ not during it, which would give the crums being walked new brothers).
   then given the shape of a new, empty enfilade.  The crums the deletion
   thinned out are merged with their brothers (`recombine()`).
 
-Per edit (64 MB; 2026-12-31): in the long benchmark (one document, 8,000
-inserts at random places) an insert touches 714 sons (`whereoncrum()`
-calls, sons visited by `setwispnd()` and by `sonsbytes()`, displacements
-shifted) at 2 KB blocks against 2,020 when its gap was cut, 1,247 against
-3,773 at 4 KB; in the medium edit a deletion 235 against 927 at 2 KB,
+Per edit (64 MB; 2027-01-01): in the long benchmark (one document, 8,000
+inserts at random places) an insert touches 407 sons (sons classified,
+sons visited by `setwispnd()` and by `sonsbytes()`, displacements
+shifted) at 2 KB blocks against 2,020 when its gap was cut, 1,039 against
+5,163 at 8 KB; in the medium edit a deletion 235 against 927 at 2 KB,
 491 against 1,932 at 8 KB (`docs/design/edit-by-descent.md` section 6).
 What remains is linear in the fan-out: every son of a node on the path is
-classified (an insert's again by `findsontoinsertundernd()`), and the
-nodes on the path are refitted and re-sized by a walk over their sons.
-Keeping a 2D crum's sons in V order would let a binary search find the
-son a knife passes through (TODO 67).  Rearrangements are still cut.
+classified (an insert's again by `findsontoinsertundernd()`), the sons
+after the insertion point or the span shifted, and the leaf that gained
+a son re-sized for the split test by a walk over its sons.  A crum's sons
+are a linked list, so keeping them in V order would not allow a binary
+search (TODO 67).  Rearrangements are still cut.
 
 ## 4. Address allocation
 

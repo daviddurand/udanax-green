@@ -2029,7 +2029,10 @@ at 2 KB in the medium edit, 927 when it cut).  The figures of
 and again after the deletions; between the two only the medium edit
 changed (CPU at 1 / 2 / 4 / 8 KB, 64 MB, 0.41 / 0.53 / 0.73 / 0.99 s,
 then 0.38 / 0.47 / 0.68 / 0.94; with 3 MB at 2 KB 7,304 block reads and
-a 2.5 MB `enf.enf`, then 7,186 and 2.4).  Measured in two steps (`tools/bench.py run
+a 2.5 MB `enf.enf`, then 7,186 and 2.4).  Then (2027-01-01) the inserts'
+remaining walks were made cheaper (the last three rows of the table),
+and the figures measured again (commit 3a179cf); the medium edit's and
+load's CPU and the long session's changed, the rest within the noise.  Measured in two steps (`tools/bench.py run
 --sizes long,medium --budgets 64 --blocks 1024,2048,4096,8192`, and the
 long session with 30,000 inserts; CPU seconds at 1 / 2 / 4 / 8 KB, and
 sons touched per insert in the long session at 2 KB, from the work
@@ -2041,6 +2044,9 @@ counters of `docs/storage.md` 2.11):
 | the gap by descent | 0.35 / 0.43 / 0.60 / 0.86 | 1.69 / 2.49 | 0.43 / 0.55 / 0.79 / 1.04 | 1.35 / 1.66 / 1.72 / 2.15 | 781 |
 | no refit of every level on the way back up | 0.33 / 0.40 / 0.56 / 0.82 | 1.61 / 2.36 | 0.41 / 0.52 / 0.73 / 0.99 | 1.29 / 1.55 / 1.65 / 2.02 | 714 |
 | deletions by descent too (commit 12990c8) | 0.33 / 0.40 / 0.55 / 0.81 | | 0.37 / 0.47 / 0.68 / 0.92 | 1.29 / 1.56 / 1.66 / 2.11 | 714 |
+| an insert's wisps refitted by growth; its gap does not size the leaf | 0.28 / 0.34 / 0.43 / 0.60 | 1.35 / 1.87 | 0.35 / 0.45 / 0.64 / 0.85 | 1.24 / 1.48 / 1.56 / 1.92 | 407 |
+| the walk compares sons with knives relative to the node | 0.27 / 0.32 / 0.41 / 0.55 | 1.26 / 1.71 | 0.35 / 0.44 / 0.63 / 0.84 | 1.26 / 1.48 / 1.57 / 1.94 | 407 |
+| the insertion compares relative to the node too (commit 3a179cf) | 0.25 / 0.30 / 0.36 / 0.47 | 1.21 / 1.56 | 0.34 / 0.43 / 0.60 / 0.81 | 1.22 / 1.42 / 1.54 / 1.95 | 407 |
 
 With a 3 MB budget the long session at 2 KB read 3,014 blocks and left a
 6.7 MB `enf.enf` (the cuts' fragments whose brothers had been reaped were

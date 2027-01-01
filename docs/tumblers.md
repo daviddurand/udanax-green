@@ -233,6 +233,14 @@ Kind rules (P = point, D = displacement of the same space):
 | -D | D | `edit.c` negates offsets by flipping `sign` |
 | P + P, D - P, -P | **invalid** | |
 
+Addition is monotonic in the displacement, and `p - g` is the
+displacement that takes `g` to `p`; so `g + d` compares with a point `p`
+as `d` with `p - g`.  The edits use this to compare a node's sons with a
+position once made relative to the node's grasp, instead of adding the
+grasp to every son's displacement (`whereonson()`, `src/retrie.c`;
+`editdownpm()`, `findsontoinsertundernd()`, `isanextensionnd()`); under
+`CHECK_ENF` each such comparison is checked against the absolute one.
+
 Points of different spaces never mix (I with V) except through the POOM
 mapping and `insertpm()`'s explicit width conversion.  Comparisons
 (`tumblercmp`, `tumblereq`, max/min, `intervalcmp`) take two tumblers of the

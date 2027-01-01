@@ -26,18 +26,19 @@ permanent: a removed note or question leaves a gap.
 
 2. **Where the CPU of an insert goes.**  Checkpoints are rare (the request
    log, TODO 4) and under 1% of the CPU.  In the long session with 30,000
-   inserts (64 MB, no syncs; profiled with macOS's `sample` on 2026-12-31,
-   after inserts by descent, TODO 67), at 2 / 4 KB blocks: the gap's walk
-   (`editdownpm()`) 24 / 28% of the CPU, most of it `whereoncrum()` on
-   every son of the nodes on the path (a POOM's sons are not in V order,
-   so every one is tested against the knives) and `setwispnd()`'s refit of
-   each; the insertion (`doinsertnd()`) 24 / 30%, of which the split
-   tests after it (`splitcrumupwards()` -> `toomanysons()` ->
-   `sonsbytes()`, a node's size recounted once it has changed) 11 / 13%;
-   the retrievals 11 / 13%; the system (the request log's writes) about
-   30% at 2 KB.  Each of the engine's parts is proportional to the
-   fan-out.  The sons in V order (a binary search per knife, TODO 67) and
-   sizes kept incrementally would remove most of it.
+   inserts (64 MB, no syncs; profiled with macOS's `sample` on 2027-01-01,
+   after inserts by descent, TODO 67), at 2 / 4 KB blocks: the inserts
+   32 / 45% of the CPU -- the gap's walk (`editdownpm()`) 18 / 25%, most of
+   it classifying every son of the nodes on the path (`whereonson()`) and
+   shifting those after the insertion point; the insertion
+   (`doinsertnd()`) 14 / 19%, of which the split test of the leaf it adds
+   to (`splitcrumupwards()` -> `toomanysons()` -> `sonsbytes()`, the
+   leaf's size recounted once it has changed) 8 / 16% -- the retrievals
+   20%; the system (the request log's writes) about 40% at 2 KB.  Each of
+   the engine's parts is proportional to the fan-out.  A crum's sons are a
+   linked list, so V order would not allow a binary search; a size kept
+   up to date as sons change, or an array of sons, would be next
+   (TODO 67).
 
 3. **Over-full crums during a cut are relieved one son at a time.**
    `makecutsbackuptohere()` (`src/ndcuts.c`) still calls
