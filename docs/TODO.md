@@ -39,21 +39,10 @@ and 2.13).
 
 ## Tumblers
 
-7. **Typed tumblers** (scheduled 2027-01-01), where the validators and assertions
-   (`docs/tumblers.md` section 7) show the roles are certain: either a
-   runtime role tag (the tumbler's `role` byte, next to the digit count
-   and the width flag, is reserved for it: always 0 now, and
-   `tumblerwellformed()` refuses anything else) or distinct C types at
-   module boundaries (requests, allocation, I/V conversion, link/span
-   code) with the generic enfilade core on raw tumblers behind conversion
-   functions.  A tag must survive the arithmetic: the functions of
-   `src/tumble.c` write the header of their answers (`storedigits()`,
-   `absadd()`'s fast path set it to 0), so each would have to say which
-   operand's role the answer takes (section 4's kind rules).  See
-   `docs/tumblers.md`.
 10. **Settle the open questions** in `docs/tumblers.md` section 8: how an
    account's `node.0.account` separator is created (nodes and accounts are
-   both allocated with depth 1); whether I-displacements can be negative;
+   both allocated with depth 1); whether I-displacements can be negative
+   (none was seen in the tests' tagged operands, 2027-01-01: section 8);
    whether anything else depends on `nstories(0)` being 1 and on
    `tumblerlength(0)` (the packed form does: zero is written with one
    digit).
