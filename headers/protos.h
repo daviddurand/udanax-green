@@ -784,6 +784,7 @@ void setmem(char *addr, unsigned count, int byte);
 void dspadd(typedsp *a, typewisp *b, typedsp *c, INT enftype);
 void dspsub(typedsp *a, typewisp *b, typedsp *c, INT enftype);
 int setwispupwards(typecuc *ptr, INT testflag);
+void growwispupwards(typecorecrum *son);
 void setwispsofsons(typecuc *ptr);
 bool setwisp(typecorecrum *ptr);
 bool setwidseq(typecuc *father);

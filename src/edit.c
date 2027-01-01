@@ -44,13 +44,14 @@ static void editdownpm(typecuc *father, typewid *offset, tumbler *newoffset, typ
     typeknives *knives = &edit->knives;
     INT dim = knives->dimension;
     typewid grasp;
-    tumbler newgrasp, back, moved;
+    tumbler newgrasp, back, moved, reach, furthest;
     typecorecrum *son, *next, *new;
     INT where, section;
-    bool changed = FALSE, slicedhere = FALSE;
+    bool changed = FALSE, slicedhere = FALSE, anchored = FALSE, freed = FALSE;
 
     prologuend((typecorecrum *)father, offset, &grasp, (typedsp *)NULL);
     movetumbler(&grasp.dsas[dim], &newgrasp);
+    movetumbler(&father->cwid.dsas[dim], &furthest);
     tumblerclear(&back);
     if (edit->closesgap) {
         /* back = the width; father's new grasp: unchanged before the
@@ -74,9 +75,13 @@ static void editdownpm(typecuc *father, typewid *offset, tumbler *newoffset, typ
             if (where != TOMYLEFT && where != ONMYLEFTBORDER)
                 break; /* through the son, or at or past its end */
         }
+        if (section == 0)
+            anchored = TRUE; /* before the first knife, or through it */
         if (section < knives->nblades && where == THRUME) {
             if (son->height > 0) {
                 editdownpm((typecuc *)son, &grasp, &newgrasp, edit);
+                tumbleradd(&son->cdsp.dsas[dim], &son->cwid.dsas[dim], &reach);
+                tumblermax(&furthest, &reach, &furthest);
                 continue;
             }
             new = createcrum(0, (INT)father->cenftype);
@@ -105,12 +110,15 @@ static void editdownpm(typecuc *father, typewid *offset, tumbler *newoffset, typ
                 tumbleradd(&son->cdsp.dsas[dim], &edit->shift[section], &son->cdsp.dsas[dim]);
                 ++xustats.work[W_SHIFT];
                 changed = TRUE;
+                tumbleradd(&son->cdsp.dsas[dim], &son->cwid.dsas[dim], &reach);
+                tumblermax(&furthest, &reach, &furthest);
                 break;
             case SECTIONFREED:
                 releaseorphans(son, TRUE); /* its loaves are orphans */
                 disown(son);
                 subtreefree(son);
                 changed = TRUE;
+                freed = TRUE;
                 break;
         }
     }
@@ -122,6 +130,22 @@ static void editdownpm(typecuc *father, typewid *offset, tumbler *newoffset, typ
     if (!tumblereq(&newgrasp, &grasp.dsas[dim]) || !tumblereq(newoffset, &offset->dsas[dim])) {
         tumblersub(&newgrasp, newoffset, &father->cdsp.dsas[dim]);
         changed = TRUE;
+    }
+    /* An edit that only moves sons forward (an insert's gap), with a son
+       that stays where it was or that the first knife passes through,
+       leaves father's displacement as it is (that son, or one before it,
+       is the least in the edited dimension, and nothing moves in the
+       others) and can only widen it, to the reach of a son that moved or
+       grew: the furthest of those, gathered above, replaces the walk
+       over all the sons in all dimensions (setwispnd()). */
+    if (!edit->closesgap && anchored && !freed) {
+        if (tumblercmp(&furthest, &father->cwid.dsas[dim]) == GREATER) {
+            movetumbler(&furthest, &father->cwid.dsas[dim]);
+            changed = TRUE;
+        }
+        if (changed)
+            ivemodified((typecorecrum *)father);
+        return;
     }
     /* A shifted son's displacement is recorded in father's loaf (not
        ivemodified(son), which would have the checkpoint rewrite son's own
@@ -155,7 +179,7 @@ bool editbydescentpm(typecuc *fullcrumptr, typedescent *edit) {
     if (fullcrumptr->numberofsons == 0)
         return (FALSE);
     for (i = 0; i < edit->nsliced; ++i) {
-        if (splitcrumupwards(edit->sliced[i]))
+        if (!edit->insertfollows && splitcrumupwards(edit->sliced[i]))
             splitsomething = TRUE;
     }
 #if CHECK_ENF
@@ -180,6 +204,7 @@ void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index) 
     edit.action[1] = SECTIONFREED;
     edit.action[2] = SECTIONSHIFTS; /* back by the width: closesgap */
     edit.closesgap = TRUE;
+    edit.insertfollows = FALSE;
     (void)editbydescentpm(fullcrumptr, &edit);
     if (fullcrumptr->numberofsons == 0) {
         fullcrumptr->height = 1;

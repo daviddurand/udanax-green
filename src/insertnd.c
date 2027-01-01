@@ -87,6 +87,11 @@ bool makegappm(typecuc *fullcrumptr, typewid *origin, typewid *width) {
     movetumbler(&width->dsas[V], &edit.shift[1]);
     edit.action[2] = SECTIONSTAYS;
     edit.closesgap = FALSE;
+    /* The content goes into the gap, in the leaf whose crum was sliced at
+       origin as a rule, and insertcbcnd() splits that leaf if it must; so
+       the gap does not (a sons' size is a walk over them).  A leaf left
+       over-full otherwise is split before it is written (fitsubtree()). */
+    edit.insertfollows = TRUE;
     return (editbydescentpm(fullcrumptr, &edit));
 }
 
@@ -176,8 +181,9 @@ INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin, typewid *width
             /* Fixed (TODO 67): this then refitted father's father again,
                and returned whether that changed its wisp -- which, after
                the refit of father and the crums above it, it cannot -- as
-               whether something was split. */
-            setwispupwards(father, 1);
+               whether something was split.  The crums above only grow
+               (growwispupwards()). */
+            growwispupwards(ptr);
             return (FALSE);
         }
     }
@@ -201,8 +207,9 @@ INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin, typewid *width
     movewisp(width, &new->cwid);
     move2dinfo(infoptr, &((type2dcbc *)new)->c2dinfo);
     ivemodified(new);
-    setwispupwards((typecuc *)new /*father*/, 0);
-    setwispupwards(father, 1);
+    /* The crums above only grow: makeroomonleftnd() has widened them
+       leftwards to origin, so new's displacement is not negative. */
+    growwispupwards(new);
     splitsomething = splitcrumupwards(father);
     unreserve(new);
     if (!fatherwasreserved)

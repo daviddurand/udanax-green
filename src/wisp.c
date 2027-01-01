@@ -8,6 +8,7 @@
  */
 /* inwisp.d - integrated wid and dsp arithmetic routines */
 
+#include <assert.h>
 #include "xanadu.h"
 #include "enf.h"
 #include "stats.h"
@@ -90,6 +91,37 @@ int setwispupwards(typecuc *ptr, INT testflag) {
     }
 #endif
     return /**/ (0 != ntimeschanged) /**/;
+}
+
+/* son has grown -- a new bottom crum, or one whose width grew -- and
+   nothing has moved towards the left: refit the crums above it by growth
+   alone (TODO 67).  A 2D crum's sons have a least displacement of zero
+   in each dimension (setwispnd()), and son's is not negative, so its
+   father's displacement stays; its width grows to son's reach where that
+   is further, and so on up while a crum grows.  One addition and one
+   comparison per dimension and level, instead of a walk over all the sons
+   of each crum (setwispupwards()). */
+void growwispupwards(typecorecrum *son) {
+    typecuc *father;
+    typewid reach;
+    bool grown;
+    unsigned i, n;
+
+    n = (unsigned)widsize(son->cenftype);
+    for (; (father = findfather(son)) != NULL; son = (typecorecrum *)father) {
+        lockadd(son->cdsp.dsas, son->cwid.dsas, reach.dsas, n);
+        grown = FALSE;
+        for (i = 0; i < n; ++i) {
+            assert(!son->cdsp.dsas[i].sign);
+            if (tumblercmp(&reach.dsas[i], &father->cwid.dsas[i]) == GREATER) {
+                movetumbler(&reach.dsas[i], &father->cwid.dsas[i]);
+                grown = TRUE;
+            }
+        }
+        if (!grown)
+            break;
+        ivemodified((typecorecrum *)father);
+    }
 }
 
 void setwispsofsons(typecuc *ptr) {

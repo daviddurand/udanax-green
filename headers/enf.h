@@ -339,9 +339,13 @@ typedef struct {
     typeknives knives;                     /* sorted */
     typesectionaction action[MAXCUTS + 1]; /* for each section */
     tumbler shift[MAXCUTS + 1];            /* by how much, if it shifts */
-    bool closesgap;                        /* a deletion: section 1 is freed and what follows
-                       it moves back to its start (shift[2] is ignored) */
-    typecuc *sliced[MAXCUTS];              /* fathers of the bottom crums sliced */
+    /* a deletion: section 1 is freed and what follows it moves back to
+       its start (shift[2] is ignored) */
+    bool closesgap;
+    /* an insert's gap: the fathers of sliced crums are not split, the
+       insertion into them splits them (makegappm()) */
+    bool insertfollows;
+    typecuc *sliced[MAXCUTS]; /* fathers of the bottom crums sliced */
     INT nsliced;
 } typedescent;
 
