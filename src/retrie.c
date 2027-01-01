@@ -283,53 +283,135 @@ typecontext *findcbcnd(typecorecrum *father, typewid *offsetptr, tumbler *addres
     return (retr);
 }
 
+/* An area of a 2-D enfilade relative to the grasp of a node's sons (the
+   node's offset): its bounds less the offset in their dimensions, once
+   for all the sons, as whereonson() (TODO 70); an end of zero is no
+   bound. */
+typedef struct {
+    tumbler start1, end1, start2, end2;
+    bool bounded1, bounded2;
+} typerelarea;
+
+static void relativearea(typerelarea *a, typedsp *offset, tumbler *span1start, tumbler *span1end,
+                         INT index1, tumbler *span2start, tumbler *span2end, INT index2) {
+    tumblersub(span1start, &offset->dsas[index1], &a->start1);
+    a->bounded1 = !iszerotumbler(span1end);
+    if (a->bounded1)
+        tumblersub(span1end, &offset->dsas[index1], &a->end1);
+    tumblersub(span2start, &offset->dsas[index2], &a->start2);
+    a->bounded2 = !iszerotumbler(span2end);
+    if (a->bounded2)
+        tumblersub(span2end, &offset->dsas[index2], &a->end2);
+}
+
+/* Does son lie in area a (relative to the grasp of son's father,
+   relativearea())?  crumqualifies2d() without the addition of the grasp
+   to son's displacement, and with son's reach computed once per
+   dimension: the area's end must be after son's grasp in the first
+   dimension, and not before it in the second; its start before son's
+   reach, or at son's grasp if son is empty. */
+static bool sonqualifies2d(typecorecrum *son, typerelarea *a, INT index1, INT index2,
+                           type2dbottomcruminfo *infoptr) {
+    tumbler reach;
+
+    if ((son->height == 0) && infoptr &&
+        !tumblereq(&infoptr->homedoc, &(((type2dcbc *)son)->c2dinfo.homedoc)))
+        return (FALSE);
+    if (a->bounded1) {
+        ++xustats.work[W_WHERE];
+        if (tumblercmp(&a->end1, &son->cdsp.dsas[index1]) != GREATER)
+            return (FALSE);
+    }
+    ++xustats.work[W_WHERE];
+    tumbleradd(&son->cdsp.dsas[index1], &son->cwid.dsas[index1], &reach);
+    if (tumblercmp(&a->start1, &reach) != LESS &&
+        tumblercmp(&a->start1, &son->cdsp.dsas[index1]) == GREATER)
+        return (FALSE);
+    if (a->bounded2) {
+        ++xustats.work[W_WHERE];
+        if (tumblercmp(&a->end2, &son->cdsp.dsas[index2]) == LESS)
+            return (FALSE);
+    }
+    ++xustats.work[W_WHERE];
+    tumbleradd(&son->cdsp.dsas[index2], &son->cwid.dsas[index2], &reach);
+    if (tumblercmp(&a->start2, &reach) != LESS &&
+        tumblercmp(&a->start2, &son->cdsp.dsas[index2]) == GREATER)
+        return (FALSE);
+    return (TRUE);
+}
+
+/* Put the contexts of the bottom crums under crumptr, at offsetptr, in
+   the area at the head of *headptr (findcbcinarea2d()). */
+static void findcbcinarea2dcrum(typecorecrum *crumptr, typedsp *offsetptr, tumbler *span1start,
+                                tumbler *span1end, INT index1, tumbler *span2start,
+                                tumbler *span2end, INT index2, typecontext **headptr,
+                                typebottomcruminfo *infoptr) {
+    typedsp localoffset;
+    typecontext *context;
+
+    if (crumptr->height != 0) {
+        dspadd(offsetptr, &crumptr->cdsp, &localoffset, (INT)crumptr->cenftype);
+        findcbcinarea2d(findleftson((typecuc *)crumptr), &localoffset, span1start, span1end, index1,
+                        span2start, span2end, index2, headptr, infoptr);
+    }
+    else {
+        context = makecontextfromcbc((typecbc *)crumptr, (typewid *)offsetptr);
+        context->nextcontext = *headptr; /* sorted by retrieveinarea() */
+        *headptr = context;
+    }
+}
+
 /* Put a context for each bottom crum under crumptr (and its right
    brothers) in the area at the head of *headptr, in no particular order:
-   the caller sorts them (retrieveinarea()). */
+   the caller sorts them (retrieveinarea()).  The area is made relative
+   to the brothers' grasp once (relativearea()). */
 void findcbcinarea2d(typecorecrum *crumptr, typedsp *offsetptr, tumbler *span1start,
                      tumbler *span1end, INT index1, tumbler *span2start, tumbler *span2end,
                      INT index2, typecontext **headptr, typebottomcruminfo *infoptr) {
 
-    typedsp localoffset;
-    typecontext *context;
+    typerelarea area;
+    bool qualifies;
 
-#if DEBUG_ENF
-    /*foo(" entering findcbcinarea2d\n");*/
-    /*footumbler("span1start = ",span1start);*/
-    /*footumbler("span1end = ",span1end);*/
-    /*footumbler("span2start = ",span2start);*/
-    /*footumbler("span2end = ",span2end);*/
-    /*foodsp("offset = ",offsetptr,crumptr->cenftype);*/
-#endif
     /* Fixed: any non-NULL infoptr aborted the server here (both build modes),
      * yet retrieverestricted() turns any non-NULL docisaptr into one.  No
      * current caller passes one (sporgl.c's homedoc restriction is disabled
      * with "FALSE &&"), but re-enabling that would have been a hard crash.
-     * The restriction is implemented: crumqualifies2d() skips bottom crums
+     * The restriction is implemented: sonqualifies2d() skips bottom crums
      * whose homedoc differs from infoptr->homedoc. */
-    for (; crumptr; crumptr = getrightbro(crumptr)) {
-        if (!crumqualifies2d(crumptr, offsetptr, span1start, span1end, index1, span2start, span2end,
-                             index2, (type2dbottomcruminfo *)infoptr)) {
-            continue;
-        }
-        /*foocrum("crumqualifies in findcbcinarea2d\n",crumptr);*/
-        if (crumptr->height != 0) {
-            dspadd(offsetptr, &crumptr->cdsp, &localoffset, (INT)crumptr->cenftype);
-            findcbcinarea2d(findleftson((typecuc *)crumptr), &localoffset, span1start, span1end,
-                            index1, span2start, span2end, index2, headptr, infoptr);
-        }
-        else {
-            /*foo("make context in findcbcinarea2d\n");*/
-            context = makecontextfromcbc((typecbc *)crumptr, (typewid *)offsetptr);
-            context->nextcontext = *headptr; /* sorted by retrieveinarea() */
-            *headptr = context;
-        }
+    /* The apex, which has no brothers, is compared absolutely (at the
+       origin the two are the same): its dsp may carry a point's role (the
+       note in firstinsertionnd(), insertnd.c), which a compare with a
+       relative bound would refuse. */
+    if (isfullcrum(crumptr)) {
+        if (crumqualifies2d(crumptr, offsetptr, span1start, span1end, index1, span2start, span2end,
+                            index2, (type2dbottomcruminfo *)infoptr))
+            findcbcinarea2dcrum(crumptr, offsetptr, span1start, span1end, index1, span2start,
+                                span2end, index2, headptr, infoptr);
+        return;
     }
-    /*foo("leaving findcbcinarea2d\n");*/
+    relativearea(&area, offsetptr, span1start, span1end, index1, span2start, span2end, index2);
+    for (; crumptr; crumptr = getrightbro(crumptr)) {
+        qualifies = sonqualifies2d(crumptr, &area, index1, index2, (type2dbottomcruminfo *)infoptr);
+#if CHECK_ENF
+        {
+            uint64_t where = xustats.work[W_WHERE];
+
+            if (qualifies != crumqualifies2d(crumptr, offsetptr, span1start, span1end, index1,
+                                             span2start, span2end, index2,
+                                             (type2dbottomcruminfo *)infoptr))
+                gerror("findcbcinarea2d: relative to the grasp is elsewhere\n");
+            xustats.work[W_WHERE] = where; /* the check's calls */
+        }
+#endif
+        if (qualifies)
+            findcbcinarea2dcrum(crumptr, offsetptr, span1start, span1end, index1, span2start,
+                                span2end, index2, headptr, infoptr);
+    }
 }
 
-bool crumqualifies2d(/* NOTE in retrieves this is ---40% -- of cpu*/
-                     typecorecrum *crumptr, typedsp *offset, tumbler *span1start, tumbler *span1end,
+/* Whether crumptr, at offset, lies in the area (absolutely; the check of
+   findcbcinarea2d()'s relative sonqualifies2d() under CHECK_ENF). */
+bool crumqualifies2d(typecorecrum *crumptr, typedsp *offset, tumbler *span1start, tumbler *span1end,
                      INT index1, tumbler *span2start, tumbler *span2end, INT index2,
                      type2dbottomcruminfo *infoptr) {
     INT startcmp, endcmp;
