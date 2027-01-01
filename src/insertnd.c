@@ -134,6 +134,16 @@ void firstinsertionnd(typecuc *father, typewid *origin, typewid *width,
     typecorecrum *ptr;
 
     ptr = findleftson(father);
+    /* REVIEW(c17): origin is a point of each dimension's space (an
+       I-address, a V-position or a span key), copied with its role into a
+       crum's displacement, which docs/tumblers.md 7.4 says is tagged a
+       displacement (dimrole()).  The value is right (the father, the apex,
+       is at the origin), but the point role spreads to the apex's dsp
+       when it is refitted (setwispnd(): the father's dsp plus the sons'
+       minimum), so a POOM's or the spanfilade's apex often has a dsp
+       tagged IA, VP or SK, and comparing the apex's dsp with a
+       displacement fails CHECK_TUMBLER's role check.  Nothing wrong is
+       computed: only the tags. */
     movewisp(origin, &ptr->cdsp);
     movewisp(width, &ptr->cwid);
     move2dinfo(infoptr, &((type2dcbc *)ptr)->c2dinfo);

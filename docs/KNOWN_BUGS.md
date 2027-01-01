@@ -24,9 +24,16 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
+| Logic errors | 1 |
 | Server robustness / security | 1 |
 | Error handling / crash consistency | 1 |
-| **Total** | **2** |
+| **Total** | **3** |
+
+## Logic errors (1)
+
+Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
+
+- `src/insertnd.c:137` -- origin is a point of each dimension's space (an I-address, a V-position or a span key), copied with its role into a crum's displacement, which docs/tumblers.md 7.4 says is tagged a displacement (dimrole()).
 
 ## Server robustness / security (1)
 
