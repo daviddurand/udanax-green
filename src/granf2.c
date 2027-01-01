@@ -19,6 +19,7 @@ static void findisatoinsertnonmolecule(typecuc *fullcrumptr, typehint *hintptr, 
 typeorgl fetchorglgr(typegranf fullcrumptr, typeisa *address) {
     typecrumcontext *context;
     typecuc *ret;
+    tumbler reach; /* of the whole granfilade */
 
 #if DEBUG_GRANF
     if (debug) {
@@ -28,7 +29,8 @@ typeorgl fetchorglgr(typegranf fullcrumptr, typeisa *address) {
     }
 #endif
 
-    if (tumblercmp(&((typecuc *)fullcrumptr)->cwid.dsas[WIDTH], address) == LESS)
+    tumblerfromorigin(&((typecuc *)fullcrumptr)->cwid.dsas[WIDTH], ROLE_IA, &reach);
+    if (tumblercmp(&reach, address) == LESS)
         return (NULL);
 
     if ((context = retrievecrums((typecuc *)fullcrumptr, address)) == NULL)
@@ -236,6 +238,7 @@ bool findisatoinsertgr(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr)
     else
         findisatoinsertnonmolecule(fullcrumptr, hintptr, isaptr);
     tumblerjustify(isaptr);
+    tumblertag(isaptr, ROLE_IA); /* a new address (TODO 7) */
 #if CHECK_TUMBLER
     {
         tumbler prefix;

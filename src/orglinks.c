@@ -28,15 +28,17 @@ void findvsatoappend(typecorecrum *ptr, tumbler *vsaptr) {
     tumbler linkspacevstart;
     typewid offset, grasp, reach;
 
-    clear(&offset, sizeof(offset));
+    originwisp(&offset, POOM);
     tumblerclear(vsaptr);
     tumblerclear(&linkspacevstart);
     tumblerincrement(&linkspacevstart, 0, 2, &linkspacevstart);
+    tumblertag(&linkspacevstart, ROLE_VP); /* 2, the link subspace (TODO 7) */
     prologuend(ptr, &offset, &grasp, &reach);
     if (iszerolock((tumbler *)&ptr->cwid, widsize(POOM)) ||
         (tumblercmp(&grasp.dsas[V], &linkspacevstart) != LESS)) {
         tumblerincrement(vsaptr, 0, 1, vsaptr); /* no text in doc */
         tumblerincrement(vsaptr, 1, 1, vsaptr);
+        tumblertag(vsaptr, ROLE_VP);
     }
     else if (tumblercmp(&reach.dsas[V], &linkspacevstart) == LESS) {
         movetumbler(&reach.dsas[V], vsaptr);
@@ -118,15 +120,19 @@ bool insertpm(typetask *taskptr, tumbler *orglisa, typeorgl orgl, tumbler *vsapt
          * a width across several levels; docopy() and docreatelink() now
          * refuse those (ispanwidthsok()).  Widths from V-specs come from POOM
          * crums and are one-story. */
+        /* the new crum's roles (TODO 7; CHECK_TUMBLER asserts that each
+           is of its role) */
+        tumblertag(&crumorigin.dsas[V], ROLE_VP);
+        tumblertag(&crumorigin.dsas[I], ROLE_IA);
+        tumblertag(&crumwidth.dsas[I], ROLE_ID);
 #if CHECK_TUMBLER
-        asserttumbler(isvalidvposition(vsaptr) && tumblerlength(vsaptr) == 2, vsaptr,
+        asserttumbler(tumblerlength(vsaptr) == 2, vsaptr,
                       "insertpm: a V-position subspace.position");
-        asserttumbler(isvalidiaddress(&lstream), &lstream, "insertpm: an I-address");
-        asserttumbler(isvalididisplacement(&lwidth) && !lwidth.sign && is1story(&lwidth), &lwidth,
-                      "insertpm: a one-story I-width");
+        asserttumbler(!lwidth.sign && is1story(&lwidth), &lwidth, "insertpm: a one-story I-width");
 #endif
         inc = tumblerintdiff(&lwidth, &zero);
         tumblerincrement(&zero, shift, inc, &crumwidth.dsas[V]);
+        tumblertag(&crumwidth.dsas[V], ROLE_VD);
 #if CHECK_TUMBLER
         /* the POOM invariant: as many positions as atoms */
         asserttumbler(lastdigitintumbler(&crumwidth.dsas[I]) ==
@@ -172,7 +178,8 @@ bool deletevspanpm(typetask *taskptr, tumbler *docisaptr, typeorgl docorgl, type
 bool retrievedocumentpartofvspanpm(typeorgl orgl, typevspan *vspanptr) { /* this is a kluge*/
     vspanptr->next = NULL;
     vspanptr->itemid = VSPANID;
-    movetumbler(&((typecuc *)orgl)->cdsp.dsas[V], &vspanptr->stream);
+    /* the root's dsp from the origin: a V-position (TODO 7) */
+    tumblerfromorigin(&((typecuc *)orgl)->cdsp.dsas[V], ROLE_VP, &vspanptr->stream);
     movetumbler(&((typecuc *)orgl)->cwid.dsas[V], &vspanptr->width);
     return (TRUE);
 }
@@ -180,7 +187,8 @@ bool retrievedocumentpartofvspanpm(typeorgl orgl, typevspan *vspanptr) { /* this
 bool retrievevspanpm(typeorgl orgl, typevspan *vspanptr) {
     vspanptr->next = NULL;
     vspanptr->itemid = VSPANID;
-    movetumbler(&((typecuc *)orgl)->cdsp.dsas[V], &vspanptr->stream);
+    /* the root's dsp from the origin: a V-position (TODO 7) */
+    tumblerfromorigin(&((typecuc *)orgl)->cdsp.dsas[V], ROLE_VP, &vspanptr->stream);
     movetumbler(&((typecuc *)orgl)->cwid.dsas[V], &vspanptr->width);
     return (TRUE);
 }
@@ -189,6 +197,7 @@ bool retrievevspansetpm(typetask *taskptr, typeorgl orgl, typevspanset *vspanset
     tumbler voffset;
 
     tumblerclear(&voffset);
+    tumblertag(&voffset, ROLE_VP); /* the origin (TODO 7) */
     *vspansetptr = NULL;
     walkorglonvpm(taskptr, (typecorecrum *)orgl, &voffset, vspansetptr);
     cleanupvspanlist(vspansetptr);

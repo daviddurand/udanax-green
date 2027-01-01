@@ -61,6 +61,8 @@ bool tumbler2spanset(typetask *taskptr, typeisa *tumblerptr, typespanset *spanse
     movetumbler(tumblerptr, &spanptr->stream);
     tumblerclear(&spanptr->width);
     tumblerincrement(&spanptr->width, tumblerlength(tumblerptr) - 1 /*zzzzz*/, 1, &spanptr->width);
+    tumblertag(&spanptr->stream, ROLE_IA); /* TODO 7 */
+    tumblertag(&spanptr->width, ROLE_ID);
     *spansetptr = spanptr;
     return (TRUE);
 }
@@ -163,6 +165,7 @@ bool findnextlinkvsa(typetask *taskptr, typeisa *docisaptr, tumbler *vsaptr) {
     tumblerclear(&firstlink);
     tumblerincrement(&firstlink, 0, 2, &firstlink);
     tumblerincrement(&firstlink, 1, 1, &firstlink);
+    tumblertag(&firstlink, ROLE_VP); /* 2.1 (TODO 7) */
 
     /* Fixed: doretrievedocvspan()'s failure was ignored and the
        uninitialized vspan used. */
@@ -183,10 +186,13 @@ bool setlinkvsas(tumbler *fromvsaptr, tumbler *tovsaptr, tumbler *threevsaptr) {
     tumblerclear(tovsaptr);
     tumblerincrement(tovsaptr, 0, 2, tovsaptr);
     tumblerincrement(tovsaptr, 1, 1, tovsaptr);
+    tumblertag(fromvsaptr, ROLE_VP); /* TODO 7 */
+    tumblertag(tovsaptr, ROLE_VP);
     if (threevsaptr) {
         tumblerclear(threevsaptr);
         tumblerincrement(threevsaptr, 0, 3, threevsaptr);
         tumblerincrement(threevsaptr, 1, 1, threevsaptr);
+        tumblertag(threevsaptr, ROLE_VP);
     }
     return (TRUE);
 }

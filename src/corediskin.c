@@ -248,6 +248,8 @@ void hgetapex(typepackreader *r, typeapexrecord *apex) {
         packedtumbler(r, &apex->cdsp.dsas[i], "apex record (dsp)");
     for (i = 0; i < nstreams; ++i)
         packedtumbler(r, &apex->cwid.dsas[i], "apex record (wid)");
+    tagwisp(&apex->cdsp, apex->enftype); /* the roles are not stored (TODO 7) */
+    tagwisp(&apex->cwid, apex->enftype);
     apex->sonorigin.diskblocknumber = packedhumber(r, "apex record (son block)");
     apex->inlinenode = NULL;
     apex->inlinebytes = 0;
@@ -277,6 +279,8 @@ static void hgetwiddsp(typecuc *ptr, typepackreader *r) {
         packedtumbler(r, &ptr->cdsp.dsas[i], "node (dsp)");
     for (i = 0; i < nstreams; ++i)
         packedtumbler(r, &ptr->cwid.dsas[i], "node (wid)");
+    tagwisp(&ptr->cdsp, ptr->cenftype); /* the roles are not stored (TODO 7) */
+    tagwisp(&ptr->cwid, ptr->cenftype);
 }
 
 /* Read the info of bottom crum ptr (all but its info is read) at r: a
@@ -325,5 +329,6 @@ void hgetinfo(typecbc *ptr, typepackreader *r) {
     }
     else if (ptr->height == 0) {
         packedtumbler(r, &((type2dcbc *)ptr)->c2dinfo.homedoc, "node (home document)");
+        tumblertag(&((type2dcbc *)ptr)->c2dinfo.homedoc, ROLE_IA); /* not stored (TODO 7) */
     }
 }

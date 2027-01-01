@@ -181,7 +181,7 @@ bool editbydescentpm(typecuc *fullcrumptr, typedescent *edit) {
         gerror("editbydescentpm: edits by descent are made only in POOMs\n");
     logbertmodifiedforcrum();
     edit->nsliced = 0;
-    clear(&offset, sizeof(offset));
+    originwisp(&offset, POOM);
     tumblerclear(&newoffset);
     editdownpm(fullcrumptr, &offset, &newoffset, edit);
     if (fullcrumptr->numberofsons == 0)

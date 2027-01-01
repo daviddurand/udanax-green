@@ -189,7 +189,7 @@ void splitcrumnd(typecuc *father) {
         if (father->cenftype == POOM)
             movetumbler(&ptr->cdsp.dsas[V], &keys[i].key);
         else
-            tumbleradd(&ptr->cdsp.dsas[0], &ptr->cdsp.dsas[1], &keys[i].key);
+            diagonalkey(ptr, &keys[i].key);
         keys[i].index = i;
         keys[i].son = ptr;
     }

@@ -44,6 +44,7 @@ static void checkcuts(typecutseq *cutseqptr) {
                     "bad argument: cuts, item %" XU_PRId ": not a V-position subspace.position "
                     "in the first cut's subspace",
                     i + 1);
+        tumblertag(c, ROLE_VP); /* TODO 7 */
     }
 }
 

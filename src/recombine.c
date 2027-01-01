@@ -428,7 +428,7 @@ void shellsort(typecorecrum *v[], INT n) {
         gerror("shellsort: out of memory\n");
     for (i = 0; i < n; i++) { /* build up a list of sumps of disp[0] and dsp[1]*/
         /* for compare crums diagonally hack */
-        tumbleradd(&v[i]->cdsp.dsas[0], &v[i]->cdsp.dsas[1], &tarray[i]);
+        diagonalkey(v[i], &tarray[i]);
         tarrayp[i] = &tarray[i];
     }
     for (gap = n / 2; gap > 0; gap /= 2)
@@ -449,8 +449,8 @@ void shellsort(typecorecrum *v[], INT n) {
 INT comparecrumsdiagonally(typecorecrum *a, typecorecrum *b) {
     tumbler amagnitude, bmagnitude;
 
-    tumbleradd(&a->cdsp.dsas[0], &a->cdsp.dsas[1], &amagnitude);
-    tumbleradd(&b->cdsp.dsas[0], &b->cdsp.dsas[1], &bmagnitude);
+    diagonalkey(a, &amagnitude);
+    diagonalkey(b, &bmagnitude);
     return (tumblercmp(&amagnitude, &bmagnitude));
 }
 void fixincoresubtreewids(typecuc *ptr) {

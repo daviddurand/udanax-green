@@ -914,6 +914,8 @@ typecorecrum *createcruminternal(INT crumheight, INT enftype, typecorecrum *allo
     ptr->rightbro = NULL;
     clear(&ptr->cdsp, sizeof(ptr->cdsp));
     clear(&ptr->cwid, sizeof(ptr->cwid));
+    tagwisp(&ptr->cdsp, enftype); /* their roles (TODO 7) */
+    tagwisp(&ptr->cwid, enftype);
     if (crumheight > 0) {
         ((typecuc *)ptr)->numberofsons = 0;
         ((typecuc *)ptr)->leftson = NULL;

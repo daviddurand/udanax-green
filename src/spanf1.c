@@ -204,6 +204,8 @@ bool finddocscontainingsp(typetask *taskptr, typespanset ispanset, typelinkset *
     clear(&docspace, sizeof(typespan));
     tumblerincrement(&docspace.stream, 0, DOCISPAN, &docspace.stream);
     tumblerincrement(&docspace.width, 0, 1, &docspace.width);
+    tumblertag(&docspace.stream, ROLE_SK); /* all of DOCISPAN (TODO 7) */
+    tumblertag(&docspace.width, ROLE_SD);
     for (; ispanset; ispanset = ispanset->next) {
         context = retrieverestricted((typecuc *)xu.enf.spanf, &docspace, ORGLRANGE, ispanset,
                                      SPANRANGE, (typeisa *)NULL);

@@ -15,7 +15,7 @@
 
 typecrumcontext *retrievecrums(typecuc *fullcrumptr, tumbler *address) {
     typedsp offset;
-    clear(&offset, sizeof(typedsp));
+    originwisp(&offset, (INT)fullcrumptr->cenftype);
     if (fullcrumptr->cenftype == GRAN)
         return (findcbcseqcrum((typecorecrum *)fullcrumptr, &offset, address));
     else {
@@ -29,7 +29,7 @@ typecontext *retrieve(typecuc *fullcrumptr, tumbler *address,
 ) {
     typedsp offset;
 
-    clear(&offset, sizeof(typedsp));
+    originwisp(&offset, (INT)fullcrumptr->cenftype);
     switch (fullcrumptr->cenftype) {
         case GRAN:
             return (findcbcseq((typecorecrum *)fullcrumptr, &offset, address));
@@ -85,7 +85,7 @@ typecontext *retrieveinarea(typecuc *fullcrumptr, tumbler *span1start, tumbler *
     typedsp offset;
     typecontext *context;
     /*foo("entering retrieveinarea\n");*/
-    clear(&offset, sizeof(offset));
+    originwisp(&offset, (INT)fullcrumptr->cenftype);
     context = NULL;
     switch (fullcrumptr->cenftype) {
         case SPAN:
@@ -117,14 +117,16 @@ static typecontext *reversecontextlist(typecontext *c) {
 typecontext *retrieveinspan(typecuc *fullcrumptr, tumbler *spanstart, tumbler *spanend) {
     typedsp offset;
     typecontext *context, *c;
+    tumbler reach; /* of the whole granfilade */
 
-    clear(&offset, sizeof(offset));
+    originwisp(&offset, (INT)fullcrumptr->cenftype);
     context = NULL;
     switch (fullcrumptr->cenftype) {
         case GRAN:
             findcbcinspanseq((typecorecrum *)fullcrumptr, &offset, spanstart, spanend, &context);
             context = reversecontextlist(context);
-            if (tumblercmp(spanend, &fullcrumptr->cwid.dsas[WIDTH]) == GREATER) {
+            tumblerfromorigin(&fullcrumptr->cwid.dsas[WIDTH], ROLE_IA, &reach);
+            if (tumblercmp(spanend, &reach) == GREATER) {
                 c = findlastcbcseq((typecorecrum *)fullcrumptr);
                 oncontextlistseq(&context, c);
             }
@@ -143,7 +145,7 @@ typecontext *findlastcbcseq(typecorecrum *fullcrumptr) {
        overrunning this stack variable (found by AddressSanitizer on
        re-open).  The granf uses just the first dimension. */
     typewid offset;
-    clear(&offset, sizeof(offset));
+    originwisp(&offset, (INT)fullcrumptr->cenftype);
     for (ptr = fullcrumptr; ptr; ptr = findleftson((typecuc *)ptr)) {
         for (; getrightbro(ptr); ptr = ptr->rightbro)
             tumbleradd(&offset.dsas[WIDTH], &ptr->cwid.dsas[WIDTH], &offset.dsas[WIDTH]);
