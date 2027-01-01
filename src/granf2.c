@@ -204,6 +204,15 @@ bool createorglgr(typegranf fullcrumptr, typehint *hintptr, typeisa *isaptr) {
        7, or an abort) where the request should have been refused.  Such a
        document is now refused when it is made (code 2): a behaviour
        change, documents of NPLACES - 3 digits can no longer be created. */
+    /* REVIEW(c17): the limit counts NPLACES places, but an address with a
+       digit of 2^32 or more holds only NWIDEPLACES (docs/tumblers.md
+       section 1).  In an account such as 1.1.0.4294967296 a document of
+       up to NPLACES - 4 digits is made, and its content's keys do not fit:
+       a version of 10 digits (NWIDEPLACES) is made, and copying its
+       content overflows the spanfilade key 4.doc in insertspanf()'s
+       prefixtumbler() -- XU_EOVERFLOW in CREATENEWVERSION's change phase,
+       an internal error (a restart, code 7, or an abort) where the
+       version should have been refused (code 2) when it was allocated. */
     if (hintptr->subtype == DOCUMENT && tumblerlength(isaptr) > NPLACES - 4)
         xu_fail(XU_EOVERFLOW,
                 "tumbler overflow: a new document of %" XU_PRId " digits, more than %d, would "
