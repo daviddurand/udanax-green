@@ -378,17 +378,6 @@ void findcbcinarea2d(typecorecrum *crumptr, typedsp *offsetptr, tumbler *span1st
      * with "FALSE &&"), but re-enabling that would have been a hard crash.
      * The restriction is implemented: sonqualifies2d() skips bottom crums
      * whose homedoc differs from infoptr->homedoc. */
-    /* The apex, which has no brothers, is compared absolutely (at the
-       origin the two are the same): its dsp may carry a point's role (the
-       note in firstinsertionnd(), insertnd.c), which a compare with a
-       relative bound would refuse. */
-    if (isfullcrum(crumptr)) {
-        if (crumqualifies2d(crumptr, offsetptr, span1start, span1end, index1, span2start, span2end,
-                            index2, (type2dbottomcruminfo *)infoptr))
-            findcbcinarea2dcrum(crumptr, offsetptr, span1start, span1end, index1, span2start,
-                                span2end, index2, headptr, infoptr);
-        return;
-    }
     relativearea(&area, offsetptr, span1start, span1end, index1, span2start, span2end, index2);
     for (; crumptr; crumptr = getrightbro(crumptr)) {
         qualifies = sonqualifies2d(crumptr, &area, index1, index2, (type2dbottomcruminfo *)infoptr);
