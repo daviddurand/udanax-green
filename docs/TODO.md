@@ -39,38 +39,18 @@ and 2.13).
 
 ## Tumblers
 
-7. **Typed tumblers** (scheduled 2027-01-01, after item 9), where the validators and assertions
+7. **Typed tumblers** (scheduled 2027-01-01), where the validators and assertions
    (`docs/tumblers.md` section 7) show the roles are certain: either a
-   runtime role tag (a byte of the tumbler's header, next to the digit
-   count, is free) or distinct C types at module boundaries (requests,
-   allocation, I/V conversion, link/span code) with the generic enfilade core on raw
-   tumblers behind conversion functions.  See `docs/tumblers.md`.
-9. **Variable-length tumblers** (long term; the original struct's unused
-   `xvartumbler` / `varandnotfixed` fields suggested this was planned).  Best
-   combined with 7.  In memory only: on disk tumblers are already packed
-   as humbers of variable length.  One option to explore: keep tumblers
-   packed in memory too (humbers, as on disk), with arithmetic on the
-   packed form or unpacked on demand.  64-bit digits (the ordinary build)
-   make a fixed tumbler 136 bytes instead of 68 and crum memory about 75%
-   larger than the small build's (`docs/storage.md` 2.11), while a typical
-   packed tumbler takes 5 to 15 bytes, which makes this more attractive.
-   Measured 2026-12-31 (`docs/design/tumblers.md` section 9, after the
-   per-son walks were made fewer and cheaper, with a digit count in the
-   tumbler): tumbler handling is still 60 to 77% of an edit's CPU, mostly
-   the compares and additions of the walks and `absadd()` clearing the
-   places past its answer; an inline form -- a count and the significant digits, 32 bits each,
-   inline up to 8 to 12 (8 hold 95 to 99% of the tumblers held, 12 all
-   those seen, the deepest a version chain's 13) -- does the per-son walks
-   in 0.3 to 0.6 of the time (*estimate*: 25 to 35% less CPU per edit
-   on top of what the digit count saved, crum memory about 13 MB instead
-   of 29 in the medium edit), and would replace the `NPLACES` limit by a
-   limit in bytes from node fit (section 7 there).  The packed form loses
-   on the walks (compare and add 1.5 to 2.7 times slower) and is not a
-   good in-memory form.  Do it with TODO 7 (a role tag in the same header
-   word), and size it to the operations that remain after editing by
-   descent
-   (`tools/bench.py run --measure`; `docs/history/algorithms.md` section
-   5.4 has the operand lengths before 67).
+   runtime role tag (the tumbler's `role` byte, next to the digit count
+   and the width flag, is reserved for it: always 0 now, and
+   `tumblerwellformed()` refuses anything else) or distinct C types at
+   module boundaries (requests, allocation, I/V conversion, link/span
+   code) with the generic enfilade core on raw tumblers behind conversion
+   functions.  A tag must survive the arithmetic: the functions of
+   `src/tumble.c` write the header of their answers (`storedigits()`,
+   `absadd()`'s fast path set it to 0), so each would have to say which
+   operand's role the answer takes (section 4's kind rules).  See
+   `docs/tumblers.md`.
 10. **Settle the open questions** in `docs/tumblers.md` section 8: how an
    account's `node.0.account` separator is created (nodes and accounts are
    both allocated with depth 1); whether I-displacements can be negative;
@@ -165,7 +145,7 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     request time when every request checkpointed is in
     `docs/history/storage.md` section 7.
 
-70. **Shorter keys** (scheduled 2026-12-31, after TODO 9;
+70. **Shorter keys** (scheduled 2026-12-31;
     suggested 2026-12-31 with TODO 29): how much of a node is the sons' tumblers,
     and could they be packed shorter?  Every son stores its dsp and wid
     in full in each dimension (length, exponent and every digit as a
@@ -175,21 +155,21 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     in every son).  Candidates: each son's dsp as a difference from the
     previous brother's (the sons then written in key order); a prefix shared by
     all the sons stored once in the node header; the home document once
-    per node with an index per son; and, in memory, tumblers shorter than
-    `NPLACES` digits (TODO 9), which would also cheapen the per-son
-    walks.  First measure what the bytes of a node are (a histogram of
+    per node with an index per son.  First measure what the bytes of a node are (a histogram of
     field sizes over the benchmark databases, by tree and level), then
     estimate the gain: fewer blocks and smaller checkpoints for the same
     trees, or a larger fan-out at the same block size -- which costs CPU
-    while the per-son walks grow with the fan-out (`docs/design/tumblers.md`
-    section 9).  A format change.
-    Measured 2026-12-31 (`docs/design/tumblers.md` section 5, TODO 71):
+    while the per-son walks grow with the fan-out (`docs/history/tumblers.md`,
+    the TODO 71 study, section 9).  A format change.
+    Measured 2026-12-31 (`docs/history/tumblers.md`, the TODO 71 study,
+    section 5):
     the dsps of bottom crums are short (relative to the father: a POOM's
     1 to 4 digits, widths 1), the long keys are absolute addresses (an
     upper POOM crum's I-dsp, 9 digits; a spanfilade crum's document dsp,
     4 to 10, and homedoc, 6 to 7), and a quarter of all tumblers are zero
     (each packed in 3 bytes, `nstories(0)` being 1).  Shorter keys do not
-    follow from TODO 9: the in-memory form should not be the packed one.
+    follow from the inline in-memory form (TODO 9, built): the packed form
+    lost on the walks, so memory and disk stay different forms.
     Measured 2026-12-31 (`docs/history/algorithms.md` section 5.4): the
     tumbler operations of the I-side walks -- the granfilade's
     `whereoncrum()` and `intervalcmp()` (retrieving text, allocating
@@ -201,7 +181,12 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     change: subtract a node's offset from the target once per node and
     compare the sons' relative values (*estimate*: 50 to 70% of the digits
     those walks handle), and a prefix shared by a node's sons in the
-    in-memory form TODO 9 chooses; the packed form after, where the node
+    inline form (`docs/tumblers.md` section 1: the compare of a narrow
+    pair is a loop over 32-bit digits, the most of what the I-side walks
+    still cost after TODO 9 -- `tumblercmp()` under `intervalcmp()` and
+    the additions of `dspadd()` and `whereoncrum()`: tumbler compares and
+    additions are 30% of the medium load's CPU and 35 to 50% of the
+    reads', `docs/history/tumblers.md`); the packed form after, where the node
     histogram says it pays.
 
 ## Editing semantics

@@ -19,36 +19,50 @@ built from, are in `docs/history/tumblers.md`.
 ## 1. Representation
 
 A tumbler (`struct structtumbler`, `headers/common.h`) is a digit count,
-a sign, an exponent and up to `NPLACES` digits (16 by default, 11
-originally; `headers/config.h`):
+a sign, an exponent and its significant digits, held inline in one of two
+widths: up to `NPLACES` digits of 32 bits (*narrow*), or, when one of
+them is 2^32 or more, up to `NWIDEPLACES` = `NPLACES` / 2 digits of 64
+bits (*wide*).  `NPLACES` is the Makefile's `PLACES`, an even number from
+12 to 32, 20 by default (11 originally; `headers/config.h`):
 
     ndigits   the digits up to the last non-zero one (0 for zero)
     sign      0 or 1 (negative)
+    role      0; reserved for a role tag (TODO 7)
+    wide      1 if the digits are 64-bit (d.w[]), 0 if 32-bit (d.n[])
     exp       <= 0: the number of leading zero digits, negated (a short)
-    mantissa  digits (tdigit); mantissa[0] is the first significant digit
+    d         the digits; digit 0 is the first significant one
 
-so `0.0.5` is `exp -2, mantissa {5}`, and `1.1.0.1` is
-`exp 0, mantissa {1,1,0,1}`.  A normalized tumbler has `mantissa[0] != 0`
-unless it is zero (`tumblerjustify()` normalizes).  The zero tumbler (all
-digits 0, `exp 0`) is written `0`.  A digit is 64 bits in the ordinary
-build and 32 in the small one (`WORD_BITS=32`, `headers/config.h`), and in
-a valid tumbler at most `XU_INT_MAX` (2^63 - 1, or 2^31 - 1): the client
+so `0.0.5` is `exp -2, digits {5}`, and `1.1.0.1` is
+`exp 0, digits {1,1,0,1}`.  A normalized tumbler has a first digit that is
+not 0 unless it is zero (`tumblerjustify()` normalizes).  The zero tumbler
+(no digits, `exp 0`) is written `0`.  In a valid tumbler a digit is at
+most `XU_INT_MAX` (2^63 - 1 in the ordinary build, 2^31 - 1 in the small
+one, `WORD_BITS=32`, whose digits are therefore always narrow): the client
 arguments are refused beyond it, the kind validators refuse it, and on
 disk a digit is a humber of 1 to 9 bytes holding any such value (the
-table of section 5; `docs/storage.md` 2.4).
+table of section 5; `docs/storage.md` 2.4).  A tumbler is wide exactly
+when one of its digits needs it -- in practice an atom or V-position
+beyond 2^32 - 1, in a document of more than 4 GB of text -- and the
+operations return narrow answers whenever the digits fit.
 
 Throughout, a *level* (or *story*) is a digit position counted from the
 first digit: digit 0 is level 0.  `tumblerlength(t)` is the index of the
 last significant digit plus one (`nstories(t) - exp`).
 
-The digit count lets `nstories()` answer without scanning, and the
-compares, additions and justifications stop at the last digit; the digits
-from `ndigits` on are 0.  The functions of `src/tumble.c` and
-`src/tumbleari.c` keep it; code that writes `mantissa[]` itself (the front
-ends' readers, constants built in place) calls `tumblersetdigits()`
-afterwards.  It is checked by `tumblerwellformed()` and asserted on the
-operands of the compare and the arithmetic (section 7).  A tumbler takes
-136 bytes with 64-bit digits and 68 with 32-bit ones.
+Only the first `ndigits` digits are part of the value; the storage after
+them is not kept zero.  So `nstories()` answers without scanning, and the
+compares, additions and justifications touch only the significant digits
+and clear nothing.  The common case -- both operands narrow -- is handled
+on the 32-bit digits directly; a wide operand or a wide answer goes
+through an array of 64-bit digits (`storedigits()`, which also
+normalizes).  The functions of `src/tumble.c` and `src/tumbleari.c` keep
+the count and the width right; code elsewhere reads a digit with
+`tumblerdigit(t, i)` (0 from `ndigits` on) and writes one with
+`tumblersetdigit(t, i, d)`, which keeps them right too (the front ends'
+readers, constants built in place), never through the digits themselves.
+`tumblerwellformed()` checks both, and they are asserted on the operands
+of the compare and the arithmetic (section 7).  A tumbler takes 8 + 4 x
+`NPLACES` bytes in either build: 88 with 20 places.
 
 ## 2. Spaces and kinds
 
@@ -196,7 +210,8 @@ So `1.1 + 0.13 = 1.14`, `1.5 + 1.1 = 2.1`, `1.5 + 1 = 2`, `1.5.3 + 0.2 = 1.7`.
 
 A result that needs more than `NPLACES` digits (the displacement's first
 digit at or beyond `a`'s last place, or its lower digits running past it),
-or a digit that does not fit in a `tdigit`, is an **overflow**:
+more than `NWIDEPLACES` digits with one of 2^32 or more (section 1), or a
+digit that does not fit in a `tdigit`, is an **overflow**:
 `xu_fail(XU_EOVERFLOW)` (`headers/xuerror.h`).  The same holds for
 `prefixtumbler()`, `docidandvstream2tumbler()` and `tumblerincrement()`,
 which also refuses a digit stepped beyond `XU_INT_MAX` (the address
@@ -277,7 +292,10 @@ e.g. applying rearrangement offsets.
 | `is1story` | D -> bool | is the displacement a single digit |
 | `nstories`, `tumblerlength`, `lastdigitintumbler` | any -> count | digit-position queries; `lastdigitintumbler` of a one-story D is its count |
 | `tumblerjustify`, `partialtumblerjustify` | any | normalization after construction |
-| `tumblersetdigits` | any | set the digit count from the digits, after writing `mantissa[]` directly (section 1) |
+| `tumblerdigit(t, i)` | any -> digit | digit `i`, 0 from the digit count on (section 1) |
+| `tumblersetdigit(t, i, d)` | any | set digit `i`, keeping the digit count and width; FALSE if the digits would not fit (section 1) |
+| `tumblerrawdigits(t)` | any -> count | the digits that can be read from `t` even if it is not well formed (printing) |
+| `tumblerdigitroom(t)` | IA -> count | how far `t`'s last digit can grow: to `XU_INT_MAX`, or below 2^32 if `t` has more than `NWIDEPLACES` digits (a document's room for text, `inserttextgr()`) |
 | `tumbleraccounteq(doc, account)` | IA, IA -> bool | same node and account fields |
 | `tumblertruncate(t, n)` | IA -> IA | keep the first `n` digits (address allocation) |
 | `prefixtumbler(t, n)` | IA -> SK; D -> D (`n` = 0) | prepend digit `n`; implemented by addition, but it is construction |
@@ -339,9 +357,10 @@ client request reaches them, so one that fails is an internal error.
 
 In `src/tumble.c`; each accepts zero (the origin and the null
 displacement), rejects a tumbler that is not well formed
-(`tumblerwellformed()`: normalized, no negative zero, no digit negative as
-an `INT`, the digit count that of the digits), and never aborts.  Zero digits are counted among the
-significant digits only; leading zeros are the exponent.
+(`tumblerwellformed()`: the digit count and width those of the digits,
+normalized, no negative zero, no digit negative as an `INT`, the role byte
+0), and never aborts.  Zero digits are counted among the significant
+digits only; leading zeros are the exponent.
 
 | Predicate | Checks |
 |---|---|
@@ -350,7 +369,7 @@ significant digits only; leading zeros are the exponent.
 | `isvalididisplacement(t)` | ID: any sign (section 8), at most 3 zeros after the first significant digit, never two adjacent |
 | `isvalidvdisplacement(t)` | VD: any sign, no zero after the first significant digit |
 | `isvalidspankey(t)` | SK: not negative, `exp == 0`, first digit 1..4, then nothing or a valid IA (no separator after the span type) |
-| `isvalidnode(t)` | a store's node (`store.node`, `docs/storage.md` 2.3): not zero (unlike the others), not negative, `exp == 0`, no zero digits, at most `NODEMAXDIGITS` (`NPLACES` - 9) digits |
+| `isvalidnode(t)` | a store's node (`store.node`, `docs/storage.md` 2.3): not zero (unlike the others), not negative, `exp == 0`, no zero digits, at most `NODEMAXDIGITS` (`NPLACES` - 9) digits, each below 2^32 |
 | `is1story(t)` | a single significant digit |
 
 The cases are in `tests/unit/data/tumbler.txt` (operations `iaddress`,
@@ -373,7 +392,8 @@ the wrong kind is refused with `xu_refuse()` (section 3 of
 | a document to make addresses under: INSERT, CREATELINK, CREATENEWVERSION | an IA of at most 3 fields, not zero | `documentarg()` | 1 |
 | the V-position of INSERT and COPY | a VP of exactly two digits | `vpositionarg()` | 1 |
 | an I-span / a V-span | start IA / VP, width ID / VD and not negative, end (start + width) IA / VP | `spanarg()` | 1 |
-| a span whose end needs more than `NPLACES` digits | | `spanarg()` (`tumbleraddfits()`) | 2 |
+| a tumbler of more than `NPLACES` digits, or more than `NWIDEPLACES` with one of 2^32 or more | | `gettumbler()`, `getisa()` | 2 |
+| a span whose end needs more than `NPLACES` digits (`NWIDEPLACES` wide) | | `spanarg()` (`tumbleraddfits()`) | 2 |
 
 The limits on fields keep every new address an I-address: a document
 under an account of at most two fields has at most three, and its atoms
@@ -393,7 +413,7 @@ expected and `t`, and aborts with `gerror()`.  Under `CHECK_TUMBLER`:
 
 | Where | Asserts |
 |---|---|
-| `tumblercmp()`, `tumbleradd()`, `tumblersub()` | the operands' digit counts are those of their digits (`assertdigitcount()`) |
+| `tumblercmp()`, `tumbleradd()`, `tumblersub()` | the operands' digit counts and widths are those of their digits (`assertdigitcount()`) |
 | `tumblersub()` | `b + (a - b) == a` where section 4 guarantees it (`subinverts()`) |
 | `tumblerintdiff()` | `a - b` is one-story |
 | `findisatoinsertgr()` (`granf2.c`) | a new address is a valid IA, under and not equal to the hint's address; a new node or account at a missing address is a valid IA |
@@ -448,7 +468,7 @@ does).
   packed form depends on it: `tumblerfixedtoptr()` and
   `tumblerpackedsize()` write zero with one digit, 0 (three bytes where
   two would do; a quarter of the tumblers held are zero,
-  `docs/design/tumblers.md` section 5), and `enf.enf` holds that form;
+  `docs/history/tumblers.md` (the TODO 71 study) section 5), and `enf.enf` holds that form;
   other callers appear not to depend on either for the zero tumbler.
 * The node/account boundary is not marked in an address (both are made
   with depth 1); `tumbleraccounteq()` treats the first zero as the

@@ -27,7 +27,7 @@ a new machine from the prerequisites to a running local server.
     make coverage        # the unit tests with clang's source coverage: report for src/
     make tumbler-bench   # micro-benchmark of tumbler forms (tests/bench/, docs/design/tumblers.md)
     make WORD_BITS=32    # the small build: 32-bit INT and digits
-    make PLACES=11       # tumblers of 11 digits (default 16)
+    make PLACES=16       # tumblers of 16 digits (even, 12 to 32; default 20)
     make BLOCKSIZE=4096  # 4 KB disk blocks (1024, 2048, 4096 or 8192; default 2048)
     make check-linux     # gcc + all tests in a native Linux container (Docker)
     make check32         # the same with 32-bit addresses (i386, emulated: slow)
@@ -44,7 +44,7 @@ a new machine from the prerequisites to a running local server.
 
 Each configuration builds into its own directory,
 `build/w<WORD_BITS>-a<ADDRESS_BITS|native>/` (with `-p<PLACES>` unless
-`PLACES` is 16, `-b<BLOCKSIZE>` unless `BLOCKSIZE` is 2048, a `-san` suffix for `SANITIZE=1`, which `make sanitize` sets, `-cov` for `COVERAGE=1`, which `make coverage` sets, and `-d<DEBUG>-c<CHECK>` unless
+`PLACES` is 20, `-b<BLOCKSIZE>` unless `BLOCKSIZE` is 2048, a `-san` suffix for `SANITIZE=1`, which `make sanitize` sets, `-cov` for `COVERAGE=1`, which `make coverage` sets, and `-d<DEBUG>-c<CHECK>` unless
 both are `none`), so they can coexist.  A directory's objects are rebuilt
 when its compiler or flags change (`OPTFLAGS`, `CPPFLAGS`); `make -s
 build-dir` prints the configuration's directory.
@@ -86,12 +86,14 @@ unexpected results, add `KNOWN_BUGS_OK=1`:
 * **Word size** (`XU_WORD_BITS`, set by `WORD_BITS=64|32`, default 64): the
   width of `INT`/`UINT`, the engine's general integer type (counts, disk block
   numbers, tumbler digits).  64 is the ordinary build: digits, widths and
-  block numbers up to 2^63 - 1.  32 is the small build: 26 to 64% less
-  crum memory, with the limits of 2^31 - 1 (docs/storage.md sections 2.1
-  and 2.11).  Format strings for `INT` use the `XU_PRId`, `XU_PRIu` and
+  block numbers up to 2^63 - 1.  32 is the small build: 32-bit `INT`, with
+  the limits of 2^31 - 1; its tumblers, and so its crum memory, are the
+  ordinary build's (docs/storage.md sections 2.1 and 2.11).  Format strings for `INT` use the `XU_PRId`, `XU_PRIu` and
   `XU_PRIx` macros.
-* **Tumbler places** (`XU_TUMBLER_PLACES`, set by `PLACES=11..32`, default
-  16): `NPLACES`, the number of digits a tumbler holds; longer addresses are
+* **Tumbler places** (`XU_TUMBLER_PLACES`, set by `PLACES=12..32`, an even
+  number, default 20): `NPLACES`, the number of digits a tumbler holds
+  inline, 32 bits each -- or half as many of 64 bits in a tumbler with a
+  digit of 2^32 or more (`docs/tumblers.md` section 1); longer addresses are
   an overflow error.  The original was 11, which a link in a version of a
   version already exceeds.  `enf.enf` files are not portable between
   values.  Unit-test cases for a particular value carry a `pN` prefix

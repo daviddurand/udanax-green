@@ -81,9 +81,8 @@ Built (TODO 42): `docs/storage.md` 2.1, 2.3, 2.4 and 2.7,
 `docs/history/storage.md` section 10.  What remains for the later steps:
 stream addresses (section 3.2) need the full range from the start, and
 granfilade crums carry two tumblers they do not use (every crum is sized
-for two dimensions: 288 of a 664-byte granfilade bottom crum), so a
-one-dimensional crum type would win back some of the 26 to 64% more crum
-memory that 64-bit digits cost (`docs/storage.md` 2.11).
+for two dimensions: 176 of a 440-byte granfilade bottom crum), so a
+one-dimensional crum type would save that.
 
 ### 3.2 Content outside the trees
 

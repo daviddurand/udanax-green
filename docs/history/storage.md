@@ -1930,7 +1930,7 @@ The small build (`WORD_BITS=32`, 2 KB blocks; 2026-12-29, commit
 ## 18. Per-son walks (TODO 69, 2026-12-31)
 
 TODO 71 had measured tumbler handling at two thirds to four fifths of an
-edit's CPU (`docs/design/tumblers.md`).  TODO 69 made the per-son walks
+edit's CPU (`docs/history/tumblers.md` (the TODO 71 study)).  TODO 69 made the per-son walks
 fewer and cheaper without changing the representation, one remedy per
 commit, each measured (`tools/bench.py run --sizes long,medium --budgets
 64 --blocks 1024,2048,4096,8192`, best of two runs, and the long session
@@ -2156,4 +2156,83 @@ The small build (`WORD_BITS=32`, 2 KB blocks; the same date and commit,
 12.1 MB (medium load), 16.3 (edit), 5.9 (read-hot), 6.3 (read-cold), 12.4
 (links), 6.8 (long); with 3 MB checkpoints 22 (medium load), 81 (edit),
 29 (long), and block reads 5,911 (medium edit), 2,486 (read-cold), 1,421
+(long).
+
+## 20. Tumblers inline in two widths (TODO 9, 2027-01-01)
+
+TODO 9 replaced the fixed tumbler (a digit count and 16 digits of 64
+bits, 136 bytes) by an inline form of two widths: 20 digits of 32 bits,
+or 10 of 64 bits when one needs it, 88 bytes (`docs/tumblers.md`
+section 1; the design study and the measurements behind the choice in
+`docs/history/tumblers.md`).  Crum memory fell by about 30% in every
+session (medium edit 28.8 to 20.0 MB, load 21.3 to 14.8, long 12.0 to
+8.2, at 2 KB with 64 MB), and CPU by 0 to 15%, most at 4 and 8 KB
+(medium edit 0.39 / 0.54 / 0.75 s at 2 / 4 / 8 KB to 0.37 / 0.47 /
+0.64; long 0.30 / 0.36 / 0.48 to 0.27 / 0.32 / 0.41).  With 3 MB, more
+crums fit the budget: the medium edit at 2 KB made 126 checkpoints
+instead of 195.  The small build lost its advantage: its tumblers are
+the ordinary build's.  The figures of `docs/storage.md` 2.11 before it
+(`tools/bench.py run --sizes small,medium,long --budgets 3,64 --blocks
+1024,2048,4096,8192`):
+
+The figures (2027-01-01, commit 67c5ffd, after editing by
+descent (TODO 67); macOS on Apple silicon, APFS; the ordinary build (the
+default, `DEBUG=none CHECK=none`, `-O1 -g`), low-water mark 98, the
+request log's default triggers; `tools/bench.py run --sizes
+small,medium,long --budgets 3,64 --blocks 1024,2048,4096,8192`).  With
+128 MB, the default budget, every figure is that of 64 MB: nothing is
+reaped.  "ckpts" is the number of checkpoints in the session, the one at
+its end included; "writes/ckpt" the blocks they wrote, divided among
+them.  At 2 KB, the default block size:
+
+| workload | budget | requests | ckpts | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB | segments MB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| medium load | 64 MB | 35,201 | 5 | 1.4 | 0 | 0.07 | 0 | 153 | 21.3 | 30.7 | 1.6 | 16.4 |
+| medium edit | 64 MB | 11,294 | 1 | 0.4 | 0 | 0.08 | 450 | 845 | 28.8 | 38.8 | 2.9 | 16.6 |
+| medium read-hot | 64 MB | 21,626 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 10.3 | 15.8 | 1.6 | 16.4 |
+| medium read-cold | 64 MB | 22,001 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 11.0 | 16.8 | 1.6 | 16.4 |
+| medium links | 64 MB | 6,121 | 0 | 0.1 | 0 | 0.04 | 566 | -- | 21.7 | 29.3 | 1.6 | 16.4 |
+| long | 64 MB | 16,003 | 3 | 0.3 | 0 | 0.06 | 0 | 81 | 12.0 | 16.5 | 0.5 | 0.3 |
+| medium load | 3 MB | 35,201 | 45 | 1.5 | 1,457 (2.3 ms) | 0.07 | 1,338 | 97 | 4.5 | 17.6 | 1.4 | 16.4 |
+| medium edit | 3 MB | 11,294 | 195 | 0.6 | 4,012 (0.9 ms) | 0.70 | 7,080 | 86 | 3.6 | 12.5 | 2.3 | 16.6 |
+| medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 3,703 (0.0 ms) | 0.03 | 4,674 | -- | 3.0 | 8.9 | 1.4 | 16.4 |
+| long | 3 MB | 16,003 | 89 | 0.4 | 1,616 (1.1 ms) | 0.07 | 0 | 58 | 3.1 | 10.5 | 0.6 | 0.3 |
+
+**At each block size** (the same runs):
+
+| | 1 KB | 2 KB | 4 KB | 8 KB |
+|---|---|---|---|---|
+| medium load, CPU s (64 MB) | 1.2 | 1.4 | 1.6 | 1.9 |
+| medium edit, CPU s / p99 ms (64 MB) | 0.3 / 0.05 | 0.4 / 0.08 | 0.5 / 0.16 | 0.7 / 0.41 |
+| long, CPU s (64 MB / 3 MB) | 0.3 / 0.3 | 0.3 / 0.4 | 0.4 / 0.5 | 0.5 / 0.8 |
+| long, 3 MB: block reads, `enf.enf` MB | 1,586, 0.7 | 0, 0.6 | 0, 0.6 | 0, 0.7 |
+| medium edit, 3 MB: checkpoints, block reads | 132, 13,941 | 195, 7,080 | 371, 3,904 | 620, 113 |
+| medium read-cold, block reads (3 MB / 64 MB) | 9,557 / 727 | 4,674 / 331 | 157 / 157 | 77 / 77 |
+| medium edit, 64 MB: blocks written by its checkpoint | 1,917 | 845 | 408 | 207 |
+| `enf.enf` after the medium edits, MB (64 MB) | 3.3 | 2.9 | 2.8 | 2.9 |
+| peak RSS, medium edit, MB (64 MB / 3 MB) | 38.8 / 11.7 | 38.8 / 12.5 | 39.0 / 11.0 | 39.7 / 12.2 |
+| medium edit, 3 MB: 4 KB pages / KB written per checkpoint | 143.2 / 181 | 79.9 / 175 | 46.8 / 187 | 26.7 / 214 |
+| tree heights after the medium edits: granfilade / spanfilade / tallest POOM (64 MB) | 3 / 4 / 3 | 3 / 3 / 2 | 2 / 3 / 2 | 2 / 2 / 2 |
+
+The block size sets the fan-out: wider nodes make shallower trees, fewer
+blocks to read and write (each larger), and more CPU per edit.  1 KB
+takes the least CPU and 8 KB the most: the walks over all the sons of a
+node, on each node along the path of an edit -- an insert classifies
+every son of the nodes on its path, shifts those after it and sizes the
+leaf it adds to by a walk over its sons (`docs/NOTES.md` note 2); a
+rearrangement refits the pieces it cuts (`docs/algorithms.md` 3.4) --
+grow with the fan-out faster than the trees get shallower.  With 3 MB, larger blocks check memory more often
+(a node read brings more crums) and read far fewer blocks; with 64 MB the
+reads come from the operating system's cache and cost little.
+`enf.enf` is about the same size at every block size; the long session's
+POOM, which inserts no longer fragment, stays compact under a small
+budget too (0.6 MB at 2 KB with 3 MB).  2 KB stays the default: 4 KB, one
+block per page of most file systems and SSDs, costs 20 to 40% more CPU in
+the edits (best of two runs: medium edit 0.55 s against 0.39, long 0.36
+against 0.30; the medium load 6% more).
+The small build (`WORD_BITS=32`, 2 KB blocks; the same date and commit,
+`--word-bits 32 --blocks 2048`), where it differs: peak crums with 64 MB
+12.1 MB (medium load), 16.3 (edit), 5.9 (read-hot), 6.3 (read-cold), 12.4
+(links), 6.7 (long); with 3 MB checkpoints 22 (medium load), 82 (edit),
+33 (long), and block reads 5,843 (medium edit), 2,486 (read-cold), 48
 (long).
