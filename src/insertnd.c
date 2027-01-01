@@ -134,7 +134,16 @@ void firstinsertionnd(typecuc *father, typewid *origin, typewid *width,
     typecorecrum *ptr;
 
     ptr = findleftson(father);
+    /* Fixed: origin, points of each dimension's space (an I-address, a
+       V-position or a span key), was copied with its roles into the
+       crum's displacement, which is tagged a displacement (dimrole(),
+       docs/tumblers.md 7.4); the point roles spread to the apex's dsp when
+       it was refitted (setwispnd()), so comparing it with a displacement
+       failed CHECK_TUMBLER's role check.  The values were right (the
+       father, the apex, is at the origin): the dsp is now tagged as a
+       displacement, as createcruminternal() tags a new crum's. */
     movewisp(origin, &ptr->cdsp);
+    tagwisp(&ptr->cdsp, (INT)father->cenftype);
     movewisp(width, &ptr->cwid);
     move2dinfo(infoptr, &((type2dcbc *)ptr)->c2dinfo);
     ivemodified(ptr);

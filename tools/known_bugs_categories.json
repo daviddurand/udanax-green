@@ -140,6 +140,8 @@
   "with WORD_BITS=64 a client can make the backend store a digit of 2^31 ": "Error handling / crash consistency",
   "only a digit that wraps around the tdigit is refused, not one above XU": "Overflow / silent truncation",
   "since TODO 43 a text crum holds no bytes (an extent into the segments)": "Use-after-free / leaks / stale data",
-  "after merging a span with the next one, the loop steps to the span aft": "Logic errors"
+  "after merging a span with the next one, the loop steps to the span aft": "Logic errors",
+  "the limit counts NPLACES places, but an address with a digit of 2^32 o": "Error handling / crash consistency",
+  "origin is a point of each dimension's space (an I-address, a V-positio": "Logic errors"
  }
 }

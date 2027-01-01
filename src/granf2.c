@@ -12,6 +12,7 @@
 #include "enf.h"
 #include "segment.h"
 #include "reqlog.h"
+#include "stats.h"
 
 static void klugefindisatoinsertnonmolecule(typehint *hintptr, typeisa *isaptr);
 static void findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr);
@@ -188,18 +189,38 @@ bool createorglgr(typegranf fullcrumptr, typehint *hintptr, typeisa *isaptr) {
 
     if (!findisatoinsertgr((typecuc *)fullcrumptr, hintptr, isaptr))
         return (FALSE);
-    /* A new document needs 3 places for its content's I-addresses
-       (doc.0.1.N, doc.0.2.N) and its spanfilade key (one digit before
-       doc): one with more than NPLACES - 3 digits could hold nothing, and
-       an INSERT, COPY or link into it would fail, or a version of it be
-       made and abort while its content is copied (insertspanf()).  So it
-       is refused when it is allocated, before anything changes (decided
-       2026-12-27, docs/history/protocol.md). */
-    if (hintptr->subtype == DOCUMENT && tumblerlength(isaptr) > NPLACES - 3)
+    /* A new document needs 4 places for its content's addresses: its
+       text's and its links' I-addresses (doc.0.1.N, doc.0.2.N) and the
+       spanfilade keys, one digit before the document (its content) and
+       before each link (its endsets, doc.0.2.N).  One with more than
+       NPLACES - 4 digits (NWIDEPLACES - 4 with a digit of 2^32 or more,
+       tumblerplaces()) could not hold them all, so it is refused when it
+       is allocated, before anything changes (decided 2026-12-27,
+       docs/history/protocol.md; 4 places since 2027-01-01). */
+    /* Fixed: the limit was NPLACES - 3, which left no room for a link's
+       key: in a document of NPLACES - 3 digits a link has NPLACES digits
+       and its endsets' key NPLACES + 1, so CREATELINK's prefixtumbler()
+       (insertspanf()) failed with XU_EOVERFLOW in its change phase, after
+       the link's orgl was inserted -- an internal error (a restart, code
+       7, or an abort) where the request should have been refused.  Such a
+       document is now refused when it is made (code 2): a behaviour
+       change, documents of NPLACES - 3 digits can no longer be created. */
+    /* Fixed: the limit counted NPLACES places even when the address has a
+       digit of 2^32 or more, and so holds only NWIDEPLACES: in an account
+       such as 1.1.0.4294967296 a version of NWIDEPLACES digits was made,
+       and copying its content overflowed its spanfilade key in
+       insertspanf()'s prefixtumbler() -- XU_EOVERFLOW in CREATENEWVERSION's
+       change phase, an internal error (a restart, code 7, or an abort).
+       The limit is now the places of the address's width
+       (tumblerplaces()) less 4: such a version is refused (code 2) when it
+       is allocated.  A behaviour change: in an account with a wide digit,
+       documents of more than NWIDEPLACES - 4 digits can no longer be
+       made. */
+    if (hintptr->subtype == DOCUMENT && tumblerlength(isaptr) > tumblerplaces(isaptr) - 4)
         xu_fail(XU_EOVERFLOW,
-                "tumbler overflow: a new document of %" XU_PRId " digits, more than %d, would "
-                "have no room for its content's addresses",
-                tumblerlength(isaptr), NPLACES - 3);
+                "tumbler overflow: a new document of %" XU_PRId " digits, more than %" XU_PRId
+                ", would have no room for its content's addresses",
+                tumblerlength(isaptr), tumblerplaces(isaptr) - 4);
     (void)xu_changephase(); /* the new address is known; now insert it */
     locinfo.infotype = GRANORGL;
     locinfo.granstuff.orglstuff.orglptr = createenf(POOM);
@@ -327,23 +348,49 @@ bool isaexistsgr(typecuc *crumptr, typeisa *isaptr) {
     return (ret);
 }
 
+/* The address of the last thing before upperbound under crumptr, whose
+   grasp is *offset, in *offset.  Each node's sons are compared with
+   upperbound relative to the node, by the running sum of their widths
+   (seqstart(), src/retrie.c). */
 void findpreviousisagr(typecorecrum *crumptr, typeisa *upperbound, typeisa *offset) {
-    RECURSIVE /* findpreviousisagr*/ INT tmp;
     typecorecrum *ptr;
+    tumbler rel, sums[2];
+    bool in;
+    tumbler *sum = &sums[0], *next = &sums[1], *t;
 
     if (crumptr->height == 0) {
         findlastisaincbcgr((typecbc *)crumptr, offset);
         return;
     }
+    seqstart(&rel, sum, offset, upperbound);
     for (ptr = findleftson((typecuc *)crumptr); ptr; ptr = findrightbro(ptr)) {
-        if ((tmp = whereoncrum(ptr, (typewid *)offset, upperbound, WIDTH)) == THRUME ||
-            tmp == /*ONMYLEFTBORDER*/ ONMYRIGHTBORDER || !ptr->rightbro) {
+        ++xustats.work[W_WHERE];
+        tumbleradd(sum, &ptr->cwid.dsas[WIDTH], next);
+        /* upperbound THRUME or ONMYRIGHTBORDER (not ONMYLEFTBORDER): in
+           (grasp, reach]; most sons end before it, so the reach first */
+        in = tumblercmp(&rel, next) != GREATER && tumblercmp(&rel, sum) == GREATER;
+#if CHECK_ENF
+        {
+            typewid grasp;
+            INT where;
+
+            clear(&grasp, sizeof(grasp));
+            tumbleradd(offset, sum, &grasp.dsas[WIDTH]);
+            where = whereoncrum(ptr, &grasp, upperbound, WIDTH);
+            if ((where == THRUME || where == ONMYRIGHTBORDER) != in)
+                gerror("findpreviousisagr: relative to the node is elsewhere\n");
+            --xustats.work[W_WHERE]; /* the check's call */
+        }
+#endif
+        if (in || !ptr->rightbro) {
+            if (!iszerotumbler(sum))
+                tumbleradd(offset, sum, offset);
             findpreviousisagr(ptr, upperbound, offset);
             return;
         }
-        else {
-            tumbleradd(offset, &ptr->cwid.dsas[WIDTH], offset);
-        }
+        t = sum;
+        sum = next;
+        next = t;
     }
 }
 

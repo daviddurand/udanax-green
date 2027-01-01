@@ -258,8 +258,16 @@ displacement that takes `g` to `p`; so `g + d` compares with a point `p`
 as `d` with `p - g`.  The edits use this to compare a node's sons with a
 position once made relative to the node's grasp, instead of adding the
 grasp to every son's displacement (`whereonson()`, `src/retrie.c`;
-`editdownpm()`, `findsontoinsertundernd()`, `isanextensionnd()`); under
-`CHECK_ENF` each such comparison is checked against the absolute one.
+`editdownpm()`, `findsontoinsertundernd()`, `isanextensionnd()`), and
+so do the retrievals (TODO 70): the 2-D ones compare each son with an
+area made relative to the node once (`relativearea()`,
+`sonqualifies2d()`), and the granfilade's walks, whose sons lie end to
+end, compare the target made relative to the node's first son
+(`seqstart()`) with the running sum of the sons' widths -- addition of
+displacements being associative, `g + s` is the son's grasp, and the
+sums are as short as the widths, where the absolute addresses are
+`doc.0.1.N`.  Under `CHECK_ENF` each such comparison is checked against
+the absolute one.
 
 The functions give their answers the roles of this table where the
 operands' roles say it (section 7.4), and `CHECK_TUMBLER` refuses the
@@ -307,6 +315,7 @@ e.g. applying rearrangement offsets.
 | `tumblerdigit(t, i)` | any -> digit | digit `i`, 0 from the digit count on (section 1) |
 | `tumblersetdigit(t, i, d)` | any | set digit `i`, keeping the digit count and width; FALSE if the digits would not fit (section 1) |
 | `tumblerrawdigits(t)` | any -> count | the digits that can be read from `t` even if it is not well formed (printing) |
+| `tumblerplaces(t)` | any -> count | the digits a tumbler of `t`'s width holds: `NPLACES`, or `NWIDEPLACES` if a digit of `t` is 2^32 or more (a new document's room for its content's addresses, `createorglgr()`) |
 | `tumblerdigitroom(t)` | IA -> count | how far `t`'s last digit can grow: to `XU_INT_MAX`, or below 2^32 if `t` has more than `NWIDEPLACES` digits (a document's room for text, `inserttextgr()`) |
 | `tumbleraccounteq(doc, account)` | IA, IA -> bool | same node and account fields |
 | `tumblertruncate(t, n)` | IA -> IA | keep the first `n` digits (address allocation) |

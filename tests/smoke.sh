@@ -371,7 +371,7 @@ out=$( (printf '\nP2~'
     fr 5~1~v~0~1~0.1.1~1.13~; fr 16~) |
     with_timeout 10 "$BUILD_DIR/backend" -o stats.file=stats.tsv -o disk.unsafe_nosync=true \
         -o log.checkpoint_requests=1 2>&1)
-if [ "$out" = "$expect" ] && [ "$(grep -vc '^# work ' stats.tsv)" -eq 14 ] &&
+if [ "$out" = "$expect" ] && [ "$(grep -vc '^# work ' stats.tsv)" -eq 15 ] &&
     head -1 stats.tsv | grep -q '^# xanadu stats: .*unsafe_nosync=1' &&
     sed -n 2p stats.tsv | grep -q '^seq	req	run_us' &&
     sed -n 5p stats.tsv | grep -q '^3	0	' &&
@@ -380,6 +380,7 @@ if [ "$out" = "$expect" ] && [ "$(grep -vc '^# work ' stats.tsv)" -eq 14 ] &&
     sed -n 12p stats.tsv | grep -q '^# layout highwater=[0-9]* .* wrun_1=[1-9]' &&
     sed -n 13p stats.tsv | grep -q '^# trees gran_height=[0-9]* .* poom_leaf_sons=[1-9]' &&
     sed -n 14p stats.tsv | grep -q '^# tumblers places=[0-9]* digits=[1-9][0-9]* .* poom\.bottom\.wid0\.1=[1-9]' &&
+    sed -n 15p stats.tsv | grep -q '^# nodebytes payload=[1-9][0-9]* .* poom\.bottom\.sons=[1-9][0-9]* poom\.bottom\.bytes=[1-9]' &&
     grep -q '^# work req=0 requests=1 where=[1-9][0-9]* .* wispstep=[1-9]' stats.tsv; then
     pass "backend writes per-request counters to stats.file"
 else

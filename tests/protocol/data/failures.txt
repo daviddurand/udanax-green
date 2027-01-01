@@ -70,7 +70,7 @@ session no-length both
 end
 
 # Versions of versions until a new document would have more than
-# NPLACES - 3 digits: refused with code 2 (tumbler overflow), in the
+# NPLACES - 4 digits: refused with code 2 (tumbler overflow), in the
 # request's read phase, and the backend goes on.
 p16 session overflow-p16 both
     A open
@@ -81,8 +81,7 @@ p16 session overflow-p16 both
     A req 13~0.1.1.0.1.0.1.1.1.1~ 13~0.1.1.0.1.0.1.1.1.1.1~
     A req 13~0.1.1.0.1.0.1.1.1.1.1~ 13~0.1.1.0.1.0.1.1.1.1.1.1~
     A req 13~0.1.1.0.1.0.1.1.1.1.1.1~ 13~0.1.1.0.1.0.1.1.1.1.1.1.1~
-    A req 13~0.1.1.0.1.0.1.1.1.1.1.1.1~ 13~0.1.1.0.1.0.1.1.1.1.1.1.1.1~
-    A req 13~0.1.1.0.1.0.1.1.1.1.1.1.1.1~ ?2~tumbler\soverflow:*
+    A req 13~0.1.1.0.1.0.1.1.1.1.1.1.1~ ?2~tumbler\soverflow:*
     errlog request 13 failed (tumbler overflow)
     A req 11~ 11~0.1.1.0.1.0.2~
     A req 16~ 16~

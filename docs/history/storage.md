@@ -2236,3 +2236,58 @@ The small build (`WORD_BITS=32`, 2 KB blocks; the same date and commit,
 (links), 6.7 (long); with 3 MB checkpoints 22 (medium load), 82 (edit),
 33 (long), and block reads 5,843 (medium edit), 2,486 (read-cold), 48
 (long).
+
+## 21. The I-side walks relative to the node (TODO 70, 2027-01-01)
+
+TODO 70's CPU part made the granfilade's sequential walks and the 2-D
+retrievals compare relative to the node (`docs/tumblers.md` section 4,
+`docs/algorithms.md` section 5.1; the measurements in
+`docs/history/tumblers.md`): the same trees, the same block reads, less
+CPU in the load and the reads.  Request time (the stats file's run time,
+best of two runs, 64 MB) at 1 / 2 / 4 / 8 KB: the medium load 0.51 /
+0.78 / 0.80 / 1.13 s to 0.41 / 0.56 / 0.55 / 0.75; read-hot 0.23 / 0.29
+/ 0.37 / 0.34 to 0.17 / 0.19 / 0.21 / 0.20; the edit 0.19 / 0.28 / 0.41
+/ 0.59 to 0.17 / 0.23 / 0.33 / 0.52; links 0.05 / 0.07 / 0.08 / 0.08 to
+0.04 / 0.04 / 0.05 / 0.05; long 0.14 / 0.18 / 0.23 / 0.33 to 0.13 / 0.16
+/ 0.21 / 0.29.  The figures of `docs/storage.md` 2.11 before it
+(`tools/bench.py run --sizes small,medium,long --budgets 3,64 --blocks
+1024,2048,4096,8192`):
+
+The figures (2027-01-01, commit e086d62, after the inline
+tumblers of TODO 9: 88 bytes each, 20 places; macOS on Apple silicon,
+APFS; the ordinary build (the default, `DEBUG=none CHECK=none`, `-O1 -g`),
+low-water mark 98, the request log's default triggers; `tools/bench.py
+run --sizes small,medium,long --budgets 3,64 --blocks
+1024,2048,4096,8192`).  With 128 MB, the default budget, every figure is
+that of 64 MB: nothing is reaped.  "ckpts" is the number of checkpoints
+in the session, the one at its end included; "writes/ckpt" the blocks
+they wrote, divided among them.  At 2 KB, the default block size:
+
+| workload | budget | requests | ckpts | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB | segments MB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| medium load | 64 MB | 35,201 | 5 | 1.5 | 0 | 0.06 | 0 | 152 | 14.8 | 24.7 | 1.6 | 16.4 |
+| medium edit | 64 MB | 11,294 | 1 | 0.4 | 0 | 0.09 | 447 | 823 | 20.0 | 30.5 | 2.9 | 16.6 |
+| medium read-hot | 64 MB | 21,626 | 0 | 0.4 | 0 | 0.02 | 330 | -- | 7.2 | 12.0 | 1.6 | 16.4 |
+| medium read-cold | 64 MB | 22,001 | 0 | 0.4 | 0 | 0.02 | 330 | -- | 7.8 | 12.6 | 1.6 | 16.4 |
+| medium links | 64 MB | 6,121 | 0 | 0.1 | 0 | 0.05 | 562 | -- | 15.2 | 21.1 | 1.6 | 16.4 |
+| long | 64 MB | 16,003 | 3 | 0.3 | 0 | 0.05 | 0 | 80 | 8.2 | 14.7 | 0.5 | 0.3 |
+| medium load | 3 MB | 35,201 | 32 | 1.5 | 12,337 (1.5 ms) | 0.07 | 1,448 | 130 | 3.3 | 16.1 | 1.4 | 16.4 |
+| medium edit | 3 MB | 11,294 | 126 | 0.5 | 16,335 (1.7 ms) | 0.84 | 7,346 | 122 | 3.9 | 13.0 | 2.3 | 16.6 |
+| medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 27,735 (0.0 ms) | 0.03 | 3,483 | -- | 3.0 | 8.4 | 1.4 | 16.4 |
+| long | 3 MB | 16,003 | 50 | 0.3 | 2,399 (1.3 ms) | 0.05 | 9 | 79 | 3.1 | 12.5 | 0.6 | 0.3 |
+
+**At each block size** (the same runs):
+
+| | 1 KB | 2 KB | 4 KB | 8 KB |
+|---|---|---|---|---|
+| medium load, CPU s (64 MB) | 1.2 | 1.5 | 1.4 | 1.8 |
+| medium edit, CPU s / p99 ms (64 MB) | 0.3 / 0.05 | 0.4 / 0.09 | 0.5 / 0.13 | 0.6 / 0.33 |
+| long, CPU s (64 MB / 3 MB) | 0.2 / 0.3 | 0.3 / 0.3 | 0.3 / 0.4 | 0.4 / 0.6 |
+| long, 3 MB: block reads, `enf.enf` MB | 1,276, 0.7 | 9, 0.6 | 0, 0.6 | 0, 0.7 |
+| medium edit, 3 MB: checkpoints, block reads | 79, 11,292 | 126, 7,346 | 218, 3,512 | 385, 115 |
+| medium read-cold, block reads (3 MB / 64 MB) | 7,479 / 671 | 3,483 / 330 | 154 / 154 | 76 / 76 |
+| medium edit, 64 MB: blocks written by its checkpoint | 1780 | 823 | 406 | 214 |
+| `enf.enf` after the medium edits, MB (64 MB) | 3.0 | 2.9 | 2.8 | 2.9 |
+| peak RSS, medium edit, MB (64 MB / 3 MB) | 30.3 / 11.3 | 30.5 / 13.0 | 31.5 / 14.7 | 32.5 / 12.2 |
+| medium edit, 3 MB: 4 KB pages / KB written per checkpoint | 183.5 / 243 | 111.6 / 246 | 65.6 / 262 | 35.7 / 285 |
+| tree heights after the medium edits: granfilade / spanfilade / tallest POOM (64 MB) | 3 / 4 / 3 | 3 / 3 / 2 | 2 / 3 / 2 | 2 / 2 / 2 |

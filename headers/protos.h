@@ -545,6 +545,7 @@ void findcbcinspanseq(typecorecrum *crumptr, typewid *offsetptr, tumbler *spanst
 void prologuend(typecorecrum *ptr, typedsp *offset, typedsp *grasp, typedsp *reach);
 INT whereoncrum(typecorecrum *ptr, typewid *offset, tumbler *address, INT index);
 INT whereonson(typecorecrum *son, tumbler *knife, INT dim);
+void seqstart(tumbler *rel, tumbler *sum, tumbler *offset, tumbler *address);
 bool crumintersectsspanseq(typecorecrum *crumptr, tumbler *offsetptr, tumbler *spanstart,
                            tumbler *spanend);
 
@@ -728,6 +729,7 @@ _Noreturn void tumblerassertfailed(const char *what, tumbler *t, const char *fil
 INT nstories(tumbler *tumblerptr);
 bool tumblersetdigit(tumbler *t, INT i, tdigit v);
 INT tumblerrawdigits(const tumbler *t);
+INT tumblerplaces(const tumbler *t);
 INT tumblerdigitroom(tumbler *t);
 void assertdigitcount(tumbler *t);
 INT tumblerlength(tumbler *tumblerptr);

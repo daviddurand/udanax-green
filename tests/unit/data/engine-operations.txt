@@ -131,8 +131,8 @@ scenario CREATENEWDOCUMENT
     # example
     febe 11~ 11~0.1.1.0.1.0.1~
     # failures
-    p20 febe 38~0.1.1.1.1.1.1.1.1.1.1.1.1.1.1.0.1~|34~0.1.1.1.1.1.1.1.1.1.1.1.1.1.1.0.1~ 38~0.1.1.1.1.1.1.1.1.1.1.1.1.1.1.0.1~34~
-    p20 feberaw 3:11~ 110:?2~tumbler\soverflow:\sa\snew\sdocument\sof\s18\sdigits,\smore\sthan\s17,\swould\shave\sno\sroom\sfor\sits\scontent's\saddresses
+    p20 febe 38~0.1.1.1.1.1.1.1.1.1.1.1.1.1.0.1~|34~0.1.1.1.1.1.1.1.1.1.1.1.1.1.0.1~ 38~0.1.1.1.1.1.1.1.1.1.1.1.1.1.0.1~34~
+    p20 feberaw 3:11~ 110:?2~tumbler\soverflow:\sa\snew\sdocument\sof\s17\sdigits,\smore\sthan\s16,\swould\shave\sno\sroom\sfor\sits\scontent's\saddresses
 end
 
 scenario DELETEVSPAN

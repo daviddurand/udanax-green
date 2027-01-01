@@ -151,7 +151,14 @@ dimensions with `tumblerintdiff()`.
 crum's interval `[grasp, reach)` in one dimension and answers
 `TOMYLEFT`, `ONMYLEFTBORDER` (= grasp), `THRUME` (strictly inside),
 `ONMYRIGHTBORDER` (= reach) or `TOMYRIGHT`.  Every search and every cut
-is built on it.  A search result is a *context* (`typecontext`,
+is built on it, but the walks over a node's sons do not call it on each
+son: they make the address relative to the node once and compare it with
+the sons' own displacements (`whereonson()`: the edits, the 2-D
+retrievals' `sonqualifies2d()`), or, in the granfilade, whose sons lie
+end to end, with the running sum of their widths (`findsonseq()`,
+`findpreviousisagr()`, `findcbcinspanseq()`, which also stops at the
+first son past the span) -- the same answers on short operands instead
+of absolute addresses (`docs/tumblers.md` section 4; TODO 70).  A search result is a *context* (`typecontext`,
 `src/context.c`): a copy of a bottom crum's widths and info with its
 absolute position (`totaloffset`), so the caller does not hold pointers
 into a tree the reaper may change (between requests, or mid-request if
@@ -617,10 +624,12 @@ gaps), each to the same V-address -- text at `1.x`, link references at
 the original, so SHOWRELATIONOF2VERSIONS and FINDDOCSCONTAINING relate
 them.
 
-A new document's address must leave 3 places for its content's
-addresses (`doc.0.1.N`, `doc.0.2.N`, and the spanfilade key one digit
-longer than `doc`): `createorglgr()` refuses a deeper one (code 2), so a
-chain of versions from 1.1.0.1.0.1 ends at the 7th, of 13 digits.  The
+A new document's address must leave 4 places for its content's
+addresses (`doc.0.1.N`, `doc.0.2.N`) and the spanfilade keys, one digit
+longer than `doc` and than each link's `doc.0.2.N`, in the places a
+tumbler of its width holds (`tumblerplaces()`: `NWIDEPLACES` with a digit
+of 2^32 or more): `createorglgr()` refuses a deeper one (code 2), so with 20 places (the default) a chain
+of versions from 1.1.0.1.0.1 ends at the 10th, of 16 digits.  The
 copy cannot fail once the version is made; if it does, that is an
 internal error.
 
@@ -640,11 +649,6 @@ internal error.
   `retrieveinspan()` -> `findcbcinspanseq()`) -> text clipped to the span
   (`context2vtext()`), or, for an orgl in the span (a link in the link
   subspace), its address.
-
-Deviation: `findcbcinspanseq()` gives every bottom crum after the first
-in a sibling list the first one's offset; harmless only because a
-granfilade height-1 crum has a single bottom crum (REVIEW note in
-`retrie.c`).
 
 ### 5.8 Links
 

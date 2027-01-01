@@ -558,3 +558,66 @@ The `CHECK_TUMBLER` cost measured before the tags and before TODO 9
 for the medium edit, 1.9 / 2.0 for the long session: the assertions then
 cost about 5%.  The current figures, with the role checks, are in
 `docs/tumblers.md` section 7.4.
+
+## Shorter keys: the I-side walks relative to the node (TODO 70, 2027-01-01)
+
+TODO 70 asked whether the keys could be shorter: in memory, by comparing
+relative to the node and by a prefix shared by a node's sons; on disk, by
+packing the sons' tumblers shorter (a format change).  Measured first on
+master a7b602f (`tools/bench.py run --measure`, `tools/editwork.py
+--sites`, 2 KB, 64 MB): the granfilade's sequential walks --
+`findcbcseqcrum()`, `findcbcseq()`, `findpreviousisagr()` and
+`findcbcinspanseq()`, through `whereoncrum()`, `intervalcmp()` and
+`dspadd()` -- were 75 to 95% of the tumbler operations of the medium
+load, the reads and the links session, on 7 to 8 digits of which 5 were
+shared (absolute addresses `doc.0.1.N`), two additions and two compares
+per son, one of each redundant; by the profile 25 to 35% of the load's
+and the reads' CPU at 2 KB, 35 to 45% at 4 KB.  The 2-D retrievals
+(`crumqualifies2d()`) came next: 8 digits, 2 to 3 shared, in the links
+session and 30% of the long session's operations.  The spanfilade's
+insertion already compared relative to the node (TODO 67).
+
+Decided with the user: the granfilade's walks first, then the 2-D
+retrievals, each measured; the rest after measuring again.  Built:
+
+* **The granfilade's walks** (0238b20): the target made relative to the
+  node's first son once (`seqstart()`), each son compared by the running
+  sum of its brothers' widths, one addition and one compare per son
+  (`findsonseq()`; `findpreviousisagr()` with its reach compared first);
+  `findcbcinspanseq()` stops at the first son past the span's end.  The
+  load's compares 37.6 to 24.9 million, additions 34.8 to 19.4 million;
+  request time (best of two) at 1 / 2 / 4 / 8 KB: the load 0.51 / 0.78 /
+  0.80 / 1.13 s to 0.41 / 0.56 / 0.55 / 0.75, read-hot 0.23 / 0.29 /
+  0.37 / 0.34 to 0.17 / 0.19 / 0.21 / 0.20, the edit 0.19 / 0.28 / 0.41
+  / 0.59 to 0.17 / 0.23 / 0.33 / 0.52.
+* **The 2-D retrievals** (85c1b48): the area made relative to the
+  brothers' grasp once (`relativearea()`), each son's reach computed
+  once per dimension (`sonqualifies2d()`).  The links session's 2-D
+  operations 1.5 million on 8.2 digits to 0.67 million on 5.2; the long
+  session's 5.0 million on 2.1 digits to 2.2 million on 1.1; request time
+  long 0.18 to 0.16 s and links 0.05 to 0.04 at 2 KB (7 to 20%).
+
+After both, the reads handle 2.6 to 4.7 digits an operation (about 1
+shared), the long session 1.4; only the load's granfilade walk keeps 5 to
+6 (3.4 shared), at the upper levels whose sons are whole documents.
+Tumbler handling fell from 25 to 47% to 11 to 20% of the load's and the
+reads' CPU (`findsonseq()` 15% of the load).  **A shared prefix in
+memory** would save perhaps a third of that, about 5% of the load, at the
+cost of a per-node prefix in the inline form: dropped (decided with the
+user).  **The default block size** stays 2 KB (decided with the user):
+4 KB now costs the same in the load and the reads, but 30 to 45% more in
+the edits, whose walks in V this did not touch (`docs/storage.md` 2.11).
+
+**The bytes of a node** (`# nodebytes`, `tools/nodebytes.py`; the medium
+edit, 2 KB, 64 MB; nearly the same at every block size): a granfilade
+leaf's sons take 51 bytes each, 87% of it text extents and orgl apex
+records (inline POOMs), 6% zero dsps; its upper sons 10 bytes.  POOM
+bottom sons 21 bytes: dsp0 31%, dsp1 22%, the widths 17% each, the
+homedoc 14%; zero tumblers 16% (3 bytes each), a homedoc equal to the
+previous brother's 13%.  Spanfilade bottom sons 32 bytes: dsp0 28%, dsp1
+23%, the homedoc 30%, zeros 10%.  So a 1-byte mark for zero and the
+homedoc once per node would take 10 to 25% off the POOM and spanfilade
+sons and at most about 10% off `enf.enf`, while the larger fan-out would
+cost the edits CPU: the on-disk part is left as TODO 70 (decided with
+the user).
+
