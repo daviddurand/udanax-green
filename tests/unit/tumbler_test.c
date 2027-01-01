@@ -364,6 +364,11 @@ static bool op_lastdigit(char **in, char **out) {
     return want_int("lastdigitintumbler", lastdigitintumbler(&a), out[0]);
 }
 
+static bool op_digitroom(char **in, char **out) {
+    T(a, in[0]);
+    return want_int("tumblerdigitroom", tumblerdigitroom(&a), out[0]);
+}
+
 static bool op_check(char **in, char **out) {
     bool r;
     T(a, in[0]);
@@ -703,6 +708,7 @@ static const tl_op ops[] = {
     {"nstories", 1, 1, op_nstories, FALSE},
     {"length", 1, 1, op_length, FALSE},
     {"lastdigit", 1, 1, op_lastdigit, FALSE},
+    {"digitroom", 1, 1, op_digitroom, FALSE},
     {"check", 1, 1, op_check, FALSE},
     {"humberput", 1, 1, op_humberput, FALSE},
     {"humber3put", 1, 1, op_humber3put, FALSE},

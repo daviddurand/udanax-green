@@ -120,9 +120,11 @@ deeper trees, more splits), large ones the wide nodes.
 **The ordinary and the small build.**  `WORD_BITS=64` (the default) makes
 `INT` and tumbler digits 64 bits: digits, widths, counts and block numbers
 go up to `XU_INT_MAX`, 2^63 - 1 (block numbers to `XU_BLOCK_MAX`, so that
-a block's offset fits a 64-bit `off_t`).  `WORD_BITS=32`, the small build,
-keeps them 32 bits, for less crum memory (section 2.11), with the limits
-of 2^31 - 1.  The two write the same encodings -- the slots and the
+a block's offset fits a 64-bit `off_t`; a tumbler keeps its digits in 32
+bits unless one needs more, `docs/tumblers.md` section 1).
+`WORD_BITS=32`, the small build, keeps them 32 bits, with the limits of
+2^31 - 1; its tumblers are those of the ordinary build, so it takes the
+same crum memory (section 2.11).  The two write the same encodings -- the slots and the
 space-map blocks use fixed-width 64-bit fields for block numbers whatever
 the build, everything else is humbers -- but a file of the ordinary build
 may hold values the small one cannot read, so the slot records the digit
@@ -275,7 +277,7 @@ nothing until its sons are needed.
 `packnode()` packs a node but without the owner -- is kept in the apex
 record in its orgl crum, in place of the son block, when the record with
 the node takes at most `INLINEAPEXBYTES` (`headers/diskformat.h`): a
-quarter of `SONSPAYLOAD`, 469 bytes (213 with 1 KB blocks, 981 with 4 KB).
+quarter of `SONSPAYLOAD`, 482 bytes (226 with 1 KB blocks, 994 with 4 KB).
 On disk the record then ends with a 0 (no block is 0), the node's length
 and the node (`hputapex()`, `hgetapex()`).  So a document or link whose
 POOM is one small leaf -- most of them -- costs no block, and a taller
@@ -296,10 +298,12 @@ never inline.  The setting `test.inline_bytes` lowers the limit for tests
 (1: never inline).
 
 Limits: a node must fit any block, whatever the length of its owner:
-`MAXNODEBYTES` = 1,885 bytes (the block less the longest owner,
-`MAXBLOCKOWNERBYTES` = 163 with 16 tumbler places: a humber takes at most
-`MAXPACKEDHUMBER` = 9 bytes, a packed tumbler at most `MAXPACKEDTUMBLER` =
-162).  A text crum is its tumblers and an extent of at most 19 bytes,
+`MAXNODEBYTES` = 1,937 bytes (the block less the longest owner,
+`MAXBLOCKOWNERBYTES` = 111 with 20 tumbler places: a packed tumbler takes
+at most `MAXPACKEDTUMBLER` = 110 bytes, its length, exponent and 20
+digits below 2^32 of at most 5 bytes each -- a larger digit takes up to
+`MAXPACKEDHUMBER` = 9 bytes, but a tumbler with one holds only 10,
+`docs/tumblers.md` section 1).  A text crum is its tumblers and an extent of at most 19 bytes,
 whatever the length of its text (section 2.12), so the block size limits
 no text.  These are worst-case bounds: a value below 2^31 takes the same humber as with 32-bit
 digits, so typical nodes do not grow.
@@ -307,7 +311,7 @@ digits, so typical nodes do not grow.
 **The fan-out is by bytes** (`headers/diskformat.h`; how the trees are
 balanced is in `docs/algorithms.md` section 3): a crum has too many sons
 when their packed size exceeds `SONSPAYLOAD`, the largest node less its
-header (1,878 bytes).  A disk pointer not yet assigned -- it is assigned
+header (1,930 bytes).  A disk pointer not yet assigned -- it is assigned
 only when its crum is written -- counts `sonptrbytes()` bytes
 (`src/diskalloc.c`): the humber length of twice the high-water mark plus
 2^31, fixed at opening and after each checkpoint so that the estimates do
@@ -743,7 +747,7 @@ or 32 for the small build; `--places N`, the digits of a tumbler), the long sess
 other settings (`--set memory.crum_low_water=90`), whether to keep the
 syncs (`--sync`), and whether to profile each session with macOS's
 `sample` (`--profile DIR`; `tools/profile.py` summarizes the reports, by
-function, line and category of tumbler work, `docs/design/tumblers.md`); the whole default sweep (3 sizes, 4 budgets, 2 block
+function, line and category of tumbler work, `docs/history/tumblers.md` (the TODO 71 study)); the whole default sweep (3 sizes, 4 budgets, 2 block
 sizes) takes about five minutes.  `tools/bench.py concurrent` measures the
 daemon with several clients at once (`--clients 1,4,16`, `--requests` each,
 its syncs kept; `--daemon PATH` or `--build-dir TREE` to measure another
@@ -752,7 +756,7 @@ minute.  `tools/bench.py relation` times SHOWRELATIONOF2VERSIONS of
 fragmented versions of N pieces (`--pieces 1000,4000,16000`;
 `--backend PATH` or `--build-dir TREE` as for `concurrent`).  The docstring of the script describes the workloads in full.  Re-run them after each change to allocation or layout,
 and replace the tables below; the series of earlier results is in
-`docs/history/storage.md` sections 7, 13.2, 15, 17, 18 and 19.
+`docs/history/storage.md` sections 7, 13.2, 15, 17, 18, 19 and 20.
 
 **Instrumentation.**  Two run-time settings, both off by default:
 `stats.file = "PATH"` makes `dorequest()` write one line per request --
@@ -799,43 +803,43 @@ each version with its original).  `long` is one document and 8,000 inserts
 of 40 characters at random places, each retrieved.  Every reply is
 checked.
 
-**The current figures** (2027-01-01, commit 67c5ffd, after editing by
-descent (TODO 67); macOS on Apple silicon, APFS; the ordinary build (the
-default, `DEBUG=none CHECK=none`, `-O1 -g`), low-water mark 98, the
-request log's default triggers; `tools/bench.py run --sizes
-small,medium,long --budgets 3,64 --blocks 1024,2048,4096,8192`).  With
-128 MB, the default budget, every figure is that of 64 MB: nothing is
-reaped.  "ckpts" is the number of checkpoints in the session, the one at
-its end included; "writes/ckpt" the blocks they wrote, divided among
-them.  At 2 KB, the default block size:
+**The current figures** (2027-01-01, commit e086d62, after the inline
+tumblers of TODO 9: 88 bytes each, 20 places; macOS on Apple silicon,
+APFS; the ordinary build (the default, `DEBUG=none CHECK=none`, `-O1 -g`),
+low-water mark 98, the request log's default triggers; `tools/bench.py
+run --sizes small,medium,long --budgets 3,64 --blocks
+1024,2048,4096,8192`).  With 128 MB, the default budget, every figure is
+that of 64 MB: nothing is reaped.  "ckpts" is the number of checkpoints
+in the session, the one at its end included; "writes/ckpt" the blocks
+they wrote, divided among them.  At 2 KB, the default block size:
 
 | workload | budget | requests | ckpts | CPU s | reaps (longest) | p99 ms | block reads | writes/ckpt | peak crums MB | RSS MB | `enf.enf` MB | segments MB |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| medium load | 64 MB | 35,201 | 5 | 1.4 | 0 | 0.07 | 0 | 153 | 21.3 | 30.7 | 1.6 | 16.4 |
-| medium edit | 64 MB | 11,294 | 1 | 0.4 | 0 | 0.08 | 450 | 845 | 28.8 | 38.8 | 2.9 | 16.6 |
-| medium read-hot | 64 MB | 21,626 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 10.3 | 15.8 | 1.6 | 16.4 |
-| medium read-cold | 64 MB | 22,001 | 0 | 0.4 | 0 | 0.02 | 331 | -- | 11.0 | 16.8 | 1.6 | 16.4 |
-| medium links | 64 MB | 6,121 | 0 | 0.1 | 0 | 0.04 | 566 | -- | 21.7 | 29.3 | 1.6 | 16.4 |
-| long | 64 MB | 16,003 | 3 | 0.3 | 0 | 0.06 | 0 | 81 | 12.0 | 16.5 | 0.5 | 0.3 |
-| medium load | 3 MB | 35,201 | 45 | 1.5 | 1,457 (2.3 ms) | 0.07 | 1,338 | 97 | 4.5 | 17.6 | 1.4 | 16.4 |
-| medium edit | 3 MB | 11,294 | 195 | 0.6 | 4,012 (0.9 ms) | 0.70 | 7,080 | 86 | 3.6 | 12.5 | 2.3 | 16.6 |
-| medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 3,703 (0.0 ms) | 0.03 | 4,674 | -- | 3.0 | 8.9 | 1.4 | 16.4 |
-| long | 3 MB | 16,003 | 89 | 0.4 | 1,616 (1.1 ms) | 0.07 | 0 | 58 | 3.1 | 10.5 | 0.6 | 0.3 |
+| medium load | 64 MB | 35,201 | 5 | 1.5 | 0 | 0.06 | 0 | 152 | 14.8 | 24.7 | 1.6 | 16.4 |
+| medium edit | 64 MB | 11,294 | 1 | 0.4 | 0 | 0.09 | 447 | 823 | 20.0 | 30.5 | 2.9 | 16.6 |
+| medium read-hot | 64 MB | 21,626 | 0 | 0.4 | 0 | 0.02 | 330 | -- | 7.2 | 12.0 | 1.6 | 16.4 |
+| medium read-cold | 64 MB | 22,001 | 0 | 0.4 | 0 | 0.02 | 330 | -- | 7.8 | 12.6 | 1.6 | 16.4 |
+| medium links | 64 MB | 6,121 | 0 | 0.1 | 0 | 0.05 | 562 | -- | 15.2 | 21.1 | 1.6 | 16.4 |
+| long | 64 MB | 16,003 | 3 | 0.3 | 0 | 0.05 | 0 | 80 | 8.2 | 14.7 | 0.5 | 0.3 |
+| medium load | 3 MB | 35,201 | 32 | 1.5 | 12,337 (1.5 ms) | 0.07 | 1,448 | 130 | 3.3 | 16.1 | 1.4 | 16.4 |
+| medium edit | 3 MB | 11,294 | 126 | 0.5 | 16,335 (1.7 ms) | 0.84 | 7,346 | 122 | 3.9 | 13.0 | 2.3 | 16.6 |
+| medium read-cold | 3 MB | 22,001 | 0 | 0.5 | 27,735 (0.0 ms) | 0.03 | 3,483 | -- | 3.0 | 8.4 | 1.4 | 16.4 |
+| long | 3 MB | 16,003 | 50 | 0.3 | 2,399 (1.3 ms) | 0.05 | 9 | 79 | 3.1 | 12.5 | 0.6 | 0.3 |
 
 **At each block size** (the same runs):
 
 | | 1 KB | 2 KB | 4 KB | 8 KB |
 |---|---|---|---|---|
-| medium load, CPU s (64 MB) | 1.2 | 1.4 | 1.6 | 1.9 |
-| medium edit, CPU s / p99 ms (64 MB) | 0.3 / 0.05 | 0.4 / 0.08 | 0.5 / 0.16 | 0.7 / 0.41 |
-| long, CPU s (64 MB / 3 MB) | 0.3 / 0.3 | 0.3 / 0.4 | 0.4 / 0.5 | 0.5 / 0.8 |
-| long, 3 MB: block reads, `enf.enf` MB | 1,586, 0.7 | 0, 0.6 | 0, 0.6 | 0, 0.7 |
-| medium edit, 3 MB: checkpoints, block reads | 132, 13,941 | 195, 7,080 | 371, 3,904 | 620, 113 |
-| medium read-cold, block reads (3 MB / 64 MB) | 9,557 / 727 | 4,674 / 331 | 157 / 157 | 77 / 77 |
-| medium edit, 64 MB: blocks written by its checkpoint | 1,917 | 845 | 408 | 207 |
-| `enf.enf` after the medium edits, MB (64 MB) | 3.3 | 2.9 | 2.8 | 2.9 |
-| peak RSS, medium edit, MB (64 MB / 3 MB) | 38.8 / 11.7 | 38.8 / 12.5 | 39.0 / 11.0 | 39.7 / 12.2 |
-| medium edit, 3 MB: 4 KB pages / KB written per checkpoint | 143.2 / 181 | 79.9 / 175 | 46.8 / 187 | 26.7 / 214 |
+| medium load, CPU s (64 MB) | 1.2 | 1.5 | 1.4 | 1.8 |
+| medium edit, CPU s / p99 ms (64 MB) | 0.3 / 0.05 | 0.4 / 0.09 | 0.5 / 0.13 | 0.6 / 0.33 |
+| long, CPU s (64 MB / 3 MB) | 0.2 / 0.3 | 0.3 / 0.3 | 0.3 / 0.4 | 0.4 / 0.6 |
+| long, 3 MB: block reads, `enf.enf` MB | 1,276, 0.7 | 9, 0.6 | 0, 0.6 | 0, 0.7 |
+| medium edit, 3 MB: checkpoints, block reads | 79, 11,292 | 126, 7,346 | 218, 3,512 | 385, 115 |
+| medium read-cold, block reads (3 MB / 64 MB) | 7,479 / 671 | 3,483 / 330 | 154 / 154 | 76 / 76 |
+| medium edit, 64 MB: blocks written by its checkpoint | 1780 | 823 | 406 | 214 |
+| `enf.enf` after the medium edits, MB (64 MB) | 3.0 | 2.9 | 2.8 | 2.9 |
+| peak RSS, medium edit, MB (64 MB / 3 MB) | 30.3 / 11.3 | 30.5 / 13.0 | 31.5 / 14.7 | 32.5 / 12.2 |
+| medium edit, 3 MB: 4 KB pages / KB written per checkpoint | 183.5 / 243 | 111.6 / 246 | 65.6 / 262 | 35.7 / 285 |
 | tree heights after the medium edits: granfilade / spanfilade / tallest POOM (64 MB) | 3 / 4 / 3 | 3 / 3 / 2 | 2 / 3 / 2 | 2 / 2 / 2 |
 
 The block size sets the fan-out: wider nodes make shallower trees, fewer
@@ -851,15 +855,16 @@ reads come from the operating system's cache and cost little.
 `enf.enf` is about the same size at every block size; the long session's
 POOM, which inserts no longer fragment, stays compact under a small
 budget too (0.6 MB at 2 KB with 3 MB).  2 KB stays the default: 4 KB, one
-block per page of most file systems and SSDs, costs 20 to 40% more CPU in
-the edits (best of two runs: medium edit 0.55 s against 0.39, long 0.36
-against 0.30; the medium load 6% more).
+block per page of most file systems and SSDs, costs 20 to 30% more CPU in
+the edits (medium edit 0.47 s against 0.37, long 0.32 against 0.27; the
+medium load the same).
 The small build (`WORD_BITS=32`, 2 KB blocks; the same date and commit,
-`--word-bits 32 --blocks 2048`), where it differs: peak crums with 64 MB
-12.1 MB (medium load), 16.3 (edit), 5.9 (read-hot), 6.3 (read-cold), 12.4
-(links), 6.7 (long); with 3 MB checkpoints 22 (medium load), 82 (edit),
-33 (long), and block reads 5,843 (medium edit), 2,486 (read-cold), 48
-(long).
+`--word-bits 32 --blocks 2048`) holds the same tumblers (32-bit digits,
+20 places) and so takes the same crum memory as the ordinary build --
+peak crums with 64 MB 14.7 MB (medium load), 19.9 (edit), 7.2
+(read-hot), 7.7 (read-cold), 15.1 (links), 8.2 (long) -- and about the
+same CPU (medium edit 0.35 s, load 1.41); what remains of it is its
+32-bit `INT` and block numbers and digits below 2^31.
 
 * **Syncs and wall time** (with the syncs, `--sync --sizes small,long
   --long-n 2000 --budgets 128`, and the same with

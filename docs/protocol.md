@@ -80,7 +80,7 @@ not open for writing`).  The codes (`xu_status`, `headers/xuerror.h`):
 | Code | Meaning | Produced by |
 |---|---|---|
 | 1 | bad input: malformed request, invalid argument | a request that does not start with a number, the empty request `0:`, a number above `XU_INT_MAX`, a handler's `get*()` function that rejects the arguments (among them a tumbler of the wrong kind, below, OPEN's type or mode out of range, and address 0 where a document or link is looked up); a COPY or CREATELINK I-span whose width is zero or reaches across levels; a REARRANGE cut that is not a V-position in the first cut's subspace; a DELETEVSPAN of width 0 |
-| 2 | tumbler overflow: a result needs more than `NPLACES` digits, or a digit beyond `XU_INT_MAX` | a tumbler argument of more than `NPLACES` digits; a span whose end needs more than `NPLACES` digits (`spanarg()`); address arithmetic on the client's tumblers; a new address deeper than `NPLACES` digits; a new document of more than `NPLACES` - 3 digits, which would have no room for its content's addresses (CREATENEWDOCUMENT, CREATENEWVERSION, OPEN's copying modes; `createorglgr()`); an insertion that would put content past V-position `XU_INT_MAX` (INSERT, COPY, CREATELINK; `checkvroom()`, `src/do1.c`) |
+| 2 | tumbler overflow: a result needs more than `NPLACES` digits (more than `NWIDEPLACES` = `NPLACES` / 2 with a digit of 2^32 or more, `docs/tumblers.md` section 1), or a digit beyond `XU_INT_MAX` | a tumbler argument of more than `NPLACES` digits (`NWIDEPLACES` with a digit of 2^32 or more); a span whose end needs more than `NPLACES` digits (`spanarg()`); address arithmetic on the client's tumblers; a new address deeper than `NPLACES` digits; a new document of more than `NPLACES` - 3 digits, which would have no room for its content's addresses (CREATENEWDOCUMENT, CREATENEWVERSION, OPEN's copying modes; `createorglgr()`); an insertion that would put content past V-position `XU_INT_MAX` (INSERT, COPY, CREATELINK; `checkvroom()`, `src/do1.c`) |
 | 3 | limit: some other size or address-space limit | `memory.crum_max` reached while a retrieval reads nodes from disk |
 | 4 | not found: no such document, link or account | a document, link or account that a request needs and that has no orgl in the granfilade (`requireorgl()`, `src/granf1.c`): a V-spec's document where the request needs no open (FINDDOCSCONTAINING, RETRIEVEENDSETS, the link searches, COPY's source, CREATELINK's endsets), CREATENEWVERSION's original, FOLLOWLINK's link, OPEN's document; the account of CREATENEWDOCUMENT |
 | 5 | not permitted: not open, not open for writing, not permitted | a document that a request needs open and the connection does not have open as needed -- for writing where it changes it (INSERT, COPY, REARRANGE, DELETEVSPAN, CREATELINK), for reading or writing where it reads (RETRIEVEV, RETRIEVEDOCVSPAN(SET), SHOWRELATIONOF2VERSIONS); this is checked before whether the document exists; CLOSE of a document the connection does not have open; OPEN with BERTMODEONLY that cannot be granted without a new version; a daemon connection's request before its login (`validrequest()`, section 2) |
@@ -111,7 +111,8 @@ daemon) and XACCOUNT sets it to the new account.  BASE
 bad input), clears it with `0~`, or, with `+~`, leaves it
 as it is; it answers the new base (`37~0.0~` when cleared).  A relative
 address with no base set is bad input (code 1); one that makes more than
-`NPLACES` digits is a tumbler overflow (code 2).  Replies always give
+`NPLACES` digits (`NWIDEPLACES` with a digit of 2^32 or more) is a tumbler
+overflow (code 2).  Replies always give
 addresses in full.  So, with D1 = 1.1.0.1.0.1:
 
     35~0.1.1.0.1.0.1~2~1~                    OPEN D1, in full
@@ -135,8 +136,8 @@ exactly two non-zero digits, subspace.position (`0.1.5~` is 1.5); an
 I-span is an I-address and an I-displacement whose sum is an I-address,
 a V-span a V-position and a V-displacement whose sum is a V-position
 (`0.1.1~3.1~`, from 1.1 for 0.0.0.1, ends at 1.1.0.1 and is refused).  A
-span whose end needs more than `NPLACES` digits is a tumbler overflow
-(code 2).
+span whose end needs more than `NPLACES` digits (`NWIDEPLACES` with a
+digit of 2^32 or more) is a tumbler overflow (code 2).
 
 **OPEN and CLOSE.**  OPEN takes a document, a type (0 NOBERTREQUIRED:
 nothing is recorded, 1 READBERT, 2 WRITEBERT) and a mode (1 BERTMODEONLY,

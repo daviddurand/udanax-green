@@ -137,9 +137,10 @@ void packedtumbler(typepackreader *r, tumbler *t, const char *what) {
     for (i = 0; in.p < in.end; i++) {
         if (i >= NPLACES)
             packedcorrupt(what, "more than NPLACES digits");
-        t->mantissa[i] = (tdigit)packedhumber(&in, what); /* 0 .. XU_INT_MAX */
+        /* 0 .. XU_INT_MAX; zero is stored as the digit 0 (no digits) */
+        if (!tumblersetdigit(t, i, (tdigit)packedhumber(&in, what)))
+            packedcorrupt(what, "more than NWIDEPLACES digits with one of 2^32 or more");
     }
-    tumblersetdigits(t);
     r->p += length;
 }
 
@@ -166,11 +167,13 @@ INT tumblerfixedtoptr(tumbler *ptr, humber p) {
     humberput(-ptr->exp, p, &lengthofexponent);
     p += lengthofexponent;
     tumblerlength += lengthofexponent;
-    numberofsignificantdigits = (UINT)nstories(ptr); /* 0 .. NPLACES */
+    numberofsignificantdigits = (UINT)nstories(ptr); /* 1 .. NPLACES: zero has the digit 0 */
     for (i = 0; i < numberofsignificantdigits; i++) {
-        if (ptr->mantissa[i] > (tdigit)XU_INT_MAX)
+        tdigit d = tumblerdigit(ptr, (INT)i); /* i < NPLACES */
+
+        if (d > (tdigit)XU_INT_MAX)
             gerror("tumblerfixedtoptr: a digit above XU_INT_MAX\n");
-        humberput((INT)ptr->mantissa[i], p, &digitlength); /* fits: checked above */
+        humberput((INT)d, p, &digitlength); /* fits: checked above */
         p += digitlength;
         tumblerlength += digitlength;
     }
@@ -192,10 +195,23 @@ UINT tumblerpackedsize(tumbler *ptr) {
     UINT body, i, n;
 
     body = intlengthoflength((UINT)-ptr->exp);
-    n = (UINT)nstories(ptr); /* 0 .. NPLACES */
-    for (i = 0; i < n; i++)
-        body += intlengthoflength((UINT)ptr->mantissa[i]);
-    return (calculatetotallength(body));
+    n = ptr->ndigits;
+    if (n == 0) {
+        body += 1; /* zero is packed with the digit 0 */
+    }
+    else if (!ptr->wide) { /* the common case (TODO 9): 32-bit digits */
+        for (i = 0; i < n; i++) {
+            uint32_t d = ptr->d.n[i];
+
+            body += d < 0x80 ? 1 : d < 0x100 ? 2 : d < 0x10000 ? 3 : d < 0x1000000 ? 4 : 5;
+        }
+    }
+    else {
+        for (i = 0; i < n; i++)
+            body += intlengthoflength((UINT)tumblerdigit(ptr, (INT)i)); /* i < NPLACES */
+    }
+    /* calculatetotallength(): a body below 127 bytes takes a 1-byte length */
+    return (body < 127 ? body + 1 : calculatetotallength(body));
 }
 
 /*

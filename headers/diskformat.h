@@ -28,10 +28,13 @@
 #define NUMBYTESINLOAF (NUMDISKBLOCKSINLOAF * XU_BLOCKSIZE)
 
 /* Bounds on packed values: a humber takes at most 9 bytes (a tag and a
-   64-bit value, src/tumbleari.c), a packed tumbler at most its length,
-   exponent and XU_TUMBLER_PLACES digits. */
+   64-bit value, src/tumbleari.c), a packed tumbler at most its length and
+   exponent (3 bytes each at most) and its digits: XU_TUMBLER_PLACES narrow
+   ones, below 2^32, of at most 5 bytes, or half as many wide ones of at
+   most 9 (docs/tumblers.md section 1). */
 #define MAXPACKEDHUMBER 9
-#define MAXPACKEDTUMBLER ((2 + XU_TUMBLER_PLACES) * MAXPACKEDHUMBER)
+#define MAXPACKEDNARROWHUMBER 5
+#define MAXPACKEDTUMBLER ((2 + XU_TUMBLER_PLACES) * MAXPACKEDNARROWHUMBER)
 
 /*
  * One node per block (docs/storage.md 2.4, TODO 36b): every block of a tree

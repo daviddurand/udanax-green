@@ -48,9 +48,8 @@ void defaultaccount(tumbler *account) {
     *account = *diskstorenode();
     n = nstories(account); /* at most NODEMAXDIGITS: isvalidnode() */
     assert(n + 2 <= NPLACES);
-    account->mantissa[n] = 0;
-    account->mantissa[n + 1] = 1;
-    tumblersetdigits(account);
+    if (!tumblersetdigit(account, n + 1, 1)) /* .0.1 (fits: above; a node's digits are narrow) */
+        assert(FALSE);
 }
 
 /* A new enf.enf gets the granfilade entry of the default account, as

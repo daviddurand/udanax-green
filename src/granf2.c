@@ -91,9 +91,10 @@ bool inserttextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, t
     if (!findisatoinsertgr((typecuc *)fullcrumptr, hintptr, &lsa))
         return (FALSE);
     movetumbler(&lsa, &spanorigin);
-    /* The text's I-addresses, doc.0.1.N on, need digits up to XU_INT_MAX
-       (tumblerincrement() below would only stop at the tdigit's wrap). */
-    room = XU_INT_MAX - lastdigitintumbler(&lsa);
+    /* The text's I-addresses, doc.0.1.N on, need digits up to XU_INT_MAX,
+       or below 2^32 in an address too long to be wide (tumblerincrement()
+       below would only stop at the tdigit's wrap, in the change phase). */
+    room = tumblerdigitroom(&lsa);
     total = 0;
     for (t = textset; t; t = t->next) {
         if (t->length < 0)
@@ -156,7 +157,7 @@ bool importtextgr(typetask *taskptr, typegranf fullcrumptr, typehint *hintptr, I
     if (!findisatoinsertgr((typecuc *)fullcrumptr, hintptr, &lsa))
         return (FALSE);
     movetumbler(&lsa, &spanorigin);
-    if (length > XU_INT_MAX - lastdigitintumbler(&lsa))
+    if (length > tumblerdigitroom(&lsa))
         /* failure: any request */
         xu_fail(XU_EOVERFLOW, "tumbler overflow: no I-addresses left in document %s for the text",
                 tumblerstring(&hintptr->hintisa));

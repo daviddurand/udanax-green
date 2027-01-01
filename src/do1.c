@@ -37,8 +37,9 @@ static void checkcuts(typecutseq *cutseqptr) {
 
     for (i = 0; i < cutseqptr->numberofcuts; ++i) {
         c = &cutseqptr->cutsarray[i];
-        if (c->sign || c->exp != 0 || nstories(c) != 2 || c->mantissa[0] == 0 ||
-            c->mantissa[1] == 0 || c->mantissa[0] != cutseqptr->cutsarray[0].mantissa[0])
+        if (c->sign || c->exp != 0 || nstories(c) != 2 || tumblerdigit(c, 0) == 0 ||
+            tumblerdigit(c, 1) == 0 ||
+            tumblerdigit(c, 0) != tumblerdigit(&cutseqptr->cutsarray[0], 0))
             xu_fail(XU_EINPUT,
                     "bad argument: cuts, item %" XU_PRId ": not a V-position subspace.position "
                     "in the first cut's subspace",
@@ -103,14 +104,14 @@ static void checkvroom(typetask *taskptr, typeorgl orgl, tumbler *vsaptr, INT wi
     assert(nstories(vsaptr) == 2 && vsaptr->exp == 0);
     /* digits of valid V-positions are at most XU_INT_MAX, so the casts keep
        them */
-    reach = (INT)vsaptr->mantissa[1];
+    reach = (INT)tumblerdigit(vsaptr, 1);
     if (!isemptyorgl(orgl))
         (void)retrievevspansetpm(taskptr, orgl, &vspanset);
     for (v = vspanset; v; v = v->next) {
         tumbleradd(&v->stream, &v->width, &end);
-        if (end.exp == 0 && nstories(&end) == 2 && end.mantissa[0] == vsaptr->mantissa[0] &&
-            (INT)end.mantissa[1] > reach)
-            reach = (INT)end.mantissa[1];
+        if (end.exp == 0 && nstories(&end) == 2 &&
+            tumblerdigit(&end, 0) == tumblerdigit(vsaptr, 0) && (INT)tumblerdigit(&end, 1) > reach)
+            reach = (INT)tumblerdigit(&end, 1);
     }
     if (width > XU_INT_MAX - reach)
         xu_fail(XU_EOVERFLOW, "tumbler overflow: an insertion past V-position %" XU_PRId,
@@ -272,8 +273,8 @@ bool doimportdocument(typetask *taskptr, int64_t size, typeisa *newdocisaptr, IN
         return (FALSE);
     makehint(DOCUMENT, ATOM, TEXTATOM, newdocisaptr, &hint);
     tumblerclear(&vsa);
-    vsa.mantissa[0] = vsa.mantissa[1] = 1; /* 1.1 */
-    tumblersetdigits(&vsa);
+    if (!tumblersetdigit(&vsa, 0, 1) || !tumblersetdigit(&vsa, 1, 1)) /* 1.1 */
+        assert(FALSE);
     return (importtextingranf(taskptr, xu.enf.granf, &hint, (INT)n, &ispanset) &&
             docopyinternal(taskptr, newdocisaptr, &vsa, (typespecset)ispanset));
 }

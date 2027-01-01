@@ -217,9 +217,8 @@ bool tl_parse_tumbler(const char *s, tumbler *t) {
             --t->exp; /* leading zero digit */
         }
         else {
-            if (n >= NPLACES)
+            if (!tumblersetdigit(t, n++, (tdigit)x)) /* too many digits */
                 goto bad;
-            t->mantissa[n++] = (tdigit)x;
         }
         p = e;
         if (*p == '\0')
@@ -229,7 +228,6 @@ bool tl_parse_tumbler(const char *s, tumbler *t) {
     }
     if (!raw && n == 0)
         t->exp = 0; /* all zeros: the zero tumbler */
-    tumblersetdigits(t);
     return TRUE;
 bad:
     tl_fail("bad tumbler '%s'", s);
@@ -238,13 +236,12 @@ bad:
 
 const char *tl_fmt_tumbler(const tumbler *t, char *buf, size_t size) {
     size_t len = 0;
-    int i, last;
-    bool zero = TRUE, raw;
+    int i, n;
+    bool zero, raw;
 
-    for (i = 0; i < NPLACES; ++i)
-        if (t->mantissa[i])
-            zero = FALSE;
-    raw = zero ? t->exp != 0 : (t->mantissa[0] == 0 || t->exp > 0);
+    n = (int)tumblerrawdigits(t); /* the digits that can be read */
+    zero = n == 0;
+    raw = zero ? t->exp != 0 : (tumblerdigit(t, 0) == 0 || t->exp > 0);
     buf[0] = '\0';
     if (t->sign)
         len += (size_t)snprintf(buf + len, size - len, "-");
@@ -255,12 +252,11 @@ const char *tl_fmt_tumbler(const tumbler *t, char *buf, size_t size) {
         for (i = t->exp; i < 0 && len < size; ++i)
             len += (size_t)snprintf(buf + len, size - len, "0.");
     }
-    for (last = NPLACES - 1; last > 0 && t->mantissa[last] == 0; --last)
-        ;
-    for (i = 0; i <= last && len < size; ++i)
-        len += (size_t)snprintf(buf + len, size - len, "%s%" XU_PRIu, i ? "." : "", t->mantissa[i]);
-    /* a digit count that disagrees with the digits (TODO 69) */
-    if (t->ndigits != (zero ? 0 : last + 1) && len < size)
+    for (i = 0; (i < n || i == 0) && len < size; ++i)
+        len += (size_t)snprintf(buf + len, size - len, "%s%" XU_PRIu, i ? "." : "",
+                                tumblerdigit(t, i));
+    /* a digit count that disagrees with the digits (TODO 69, 9) */
+    if ((n != t->ndigits || (n > 0 && tumblerdigit(t, n - 1) == 0)) && len < size)
         snprintf(buf + len, size - len, " [digit count %d]", t->ndigits);
     return buf;
 }
@@ -268,10 +264,11 @@ const char *tl_fmt_tumbler(const tumbler *t, char *buf, size_t size) {
 bool tl_tumbler_same(const tumbler *a, const tumbler *b) {
     int i;
 
-    if (a->sign != b->sign || a->exp != b->exp || a->ndigits != b->ndigits)
+    if (a->sign != b->sign || a->exp != b->exp || a->ndigits != b->ndigits || a->wide != b->wide ||
+        a->role != b->role)
         return FALSE;
-    for (i = 0; i < NPLACES; ++i)
-        if (a->mantissa[i] != b->mantissa[i])
+    for (i = 0; i < a->ndigits; ++i)
+        if (tumblerdigit(a, i) != tumblerdigit(b, i))
             return FALSE;
     return TRUE;
 }

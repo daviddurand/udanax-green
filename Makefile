@@ -11,9 +11,10 @@
 #                        32 the small build (less crum memory, digits and
 #                        block numbers below 2^31; docs/storage.md 2.3).
 #                        enf.enf files are not portable between them.
-#   PLACES=11..32        digits in a tumbler, NPLACES (default 16; build dir
-#                        gets -p<N> otherwise).  enf.enf files are not
-#                        portable between values.
+#   PLACES=12..32        digits a tumbler holds inline, NPLACES: 32-bit
+#                        ones, or half as many of 64 bits (an even number;
+#                        default 20, build dir gets -p<N> otherwise).
+#                        enf.enf files are not portable between values.
 #   BLOCKSIZE=1024|2048|4096|8192  bytes in a disk block, XU_BLOCKSIZE
 #                        (default 2048, build dir gets -b<N> otherwise).
 #                        Sets the largest node, so the fan-out of the
@@ -126,11 +127,11 @@ endif
 
 WORD_BITS    ?= 64
 ADDRESS_BITS ?=
-PLACES       ?= 16
-ifneq ($(shell [ "$(PLACES)" -ge 11 ] 2>/dev/null && [ "$(PLACES)" -le 32 ] && echo ok),ok)
-$(error PLACES must be a number from 11 to 32)
+PLACES       ?= 20
+ifneq ($(filter $(PLACES),12 14 16 18 20 22 24 26 28 30 32),$(PLACES))
+$(error PLACES must be an even number from 12 to 32)
 endif
-ifeq ($(PLACES),16)
+ifeq ($(PLACES),20)
 PLACES_TAG :=
 else
 PLACES_TAG := -p$(PLACES)
@@ -315,8 +316,8 @@ UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o \
                  $(if $(COVERAGE),$(UNIT_OBJ_DIR)/covexit.o)
 
 # Micro-benchmarks (tests/bench/): tumbler_bench times the tumbler
-# operations of the per-son walks in the engine's fixed form and in two
-# variable-length forms (TODO 71, docs/design/tumblers.md).  Linked like a
+# operations of the per-son walks in the engine's form and in two
+# variable-length forms (TODO 71, docs/history/tumblers.md).  Linked like a
 # unit-test driver; 'check' builds it, 'tumbler-bench' runs it.
 BENCH_DIR     := tests/bench
 BENCH_OBJ_DIR := $(OBJ_DIR)/bench

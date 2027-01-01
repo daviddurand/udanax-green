@@ -400,7 +400,7 @@ w=0.0.0.0.0.0.0.0.0.0.0.0.0.2
 out=$(printf '11\n5\ny\nn\n0\ny\n1.1\n0.13\nn\nn\n38\n%s\n34\n%s\n11\n0\nhello\n\n%s.0.1\n1.1\n27\n%s.0.1\ny\ny\n%s.0.1.0.1.1\n%s\nn\ny\ny\n%s.0.1.0.1.3\n%s\nn\nn\n18\n%s.0.1.0.2.1\n1\n16\n' \
     $a $a $a $a $a $w $a $w $a | with_timeout 10 "$BUILD_DIR/xumain" 2>&1)
 if echo "$out" | grep -q '? 1: bad argument: document 0' &&
-    echo "$out" | grep -q 'span width: <-13:2\.' && echo "$out" | grep -q 'Good Bye'; then
+    echo "$out" | grep -q 'span width: <-13:2>' && echo "$out" | grep -q 'Good Bye'; then
     pass "xumain fails a retrieve from document 0 and prints a deep address"
 else
     fail "xumain document 0 / deep address"

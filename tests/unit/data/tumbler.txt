@@ -11,7 +11,7 @@
 #                 Reported as XFAIL while it fails, as XPASS (an error) once
 #                 it passes -- then drop the prefix.
 #     w32 / w64   run the case only when INT is 32 / 64 bits wide.
-#     p11 / p16   run the case only when a tumbler has 11 / 16 places
+#     p16 / p20   run the case only when a tumbler has 16 / 20 places
 #                 (NPLACES; any pN works).
 #   Instead of the expected result(s) the token after the arguments may be
 #   "abort": the operation must abort() (gerror/qerror); words after it are
@@ -52,6 +52,8 @@
 #   behead A C                     beheadtumbler: drop the first place
 #   docvstream DOC V C             docidandvstream2tumbler: C = DOC.0.V
 #   is1story A BOOL, nstories A N, length A N, lastdigit A N
+#   digitroom A N                  tumblerdigitroom: how much A's last digit
+#                                  can grow
 #   check A BOOL                   tumblercheck (aborts on an invalid tumbler)
 #   iaddress A BOOL, vposition A BOOL, idisp A BOOL, vdisp A BOOL,
 #   spankey A BOOL, node A BOOL    the kind validators isvalidiaddress,
@@ -292,28 +294,31 @@ weaksub 1.2 0.5 abort               # 2 - 5
 # @-11:5 is 0.0.0.0.0.0.0.0.0.0.0.5 (11 leading zeros).
 # Adding a displacement that is MORE significant than the position is fine:
 # the position's lower digits are discarded by the rules of addition.
-p11 absadd @-11:5 1 1
 p16 absadd @-16:5 1 1
+p20 absadd @-20:5 1 1
 absadd @-40:7 1.2.3 1.2.3
-p11 add @-11:5 1 1
 p16 add @-16:5 1 1
+p20 add @-20:5 1 1
 # A result that needs more than NPLACES digits cannot be represented: it is
 # an overflow (xu_fail(XU_EOVERFLOW), which aborts outside a request; it
 # used to be cut to NPLACES digits silently).  Likewise a digit sum that
 # does not fit.
-p11 absadd 1 @-11:5 abort
 p16 absadd 1 @-11:5 1.0.0.0.0.0.0.0.0.0.0.5
 p16 absadd 1 @-16:5 abort
+p20 absadd 1 @-19:5 1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.5
+p20 absadd 1 @-20:5 abort
 absadd 1.2.3 @-40:7 abort
-p11 add 1 @-11:5 abort
 p16 add 1 @-16:5 abort
-p11 add 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.0.1 abort
+p20 add 1 @-20:5 abort
 p16 add 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.0.1 1.2.3.4.5.6.7.8.9.10.11.1
 p16 add 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16 0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.1 abort
-p11 add 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.1.1 abort
 p16 add 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16 0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.1.1 abort
 add 1.2.3.4.5.6.7.8.9.10.11 0.0.0.0.0.0.0.0.0.0.1 1.2.3.4.5.6.7.8.9.10.12
 p16 add 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16 0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.1 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.17
+p20 add 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19 0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.1 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19.1
+p20 add 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19.20 0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.1 abort
+p20 add 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19.20 0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.1.1 abort
+p20 add 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19.20 0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.1 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19.21
 w32 add 4294967295 1 abort
 w32 add 1.4294967295 0.1 abort
 w32 add 4294967294 1 4294967295
@@ -344,12 +349,14 @@ incr 0.5 1 1 0.5.1
 incr 0.0.5 0 2 0.0.7
 incr 1.1 9 1 1.1.0.0.0.0.0.0.0.0.1
 incr 1.2.3.4.5.6.7.8.9.10.11 0 1 1.2.3.4.5.6.7.8.9.10.12
-p11 incr 1.1 10 1 abort             # would need a 12th place
 p16 incr 1.1 10 1 1.1.0.0.0.0.0.0.0.0.0.1
 p16 incr 1.1 15 1 abort             # would need a 17th place
-p11 incr 1.2.3.4.5.6.7.8.9.10.11 1 1 abort
 p16 incr 1.2.3.4.5.6.7.8.9.10.11 1 1 1.2.3.4.5.6.7.8.9.10.11.1
 p16 incr 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16 1 1 abort
+p20 incr 1.1 18 1 1.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.1
+p20 incr 1.1 19 1 abort             # would need a 21st place
+p20 incr 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19 1 1 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19.1
+p20 incr 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19.20 1 1 abort
 incr 127 0 1 128
 incr 2147483646 0 1 2147483647
 # A digit must stay within 0 .. XU_INT_MAX: a step beyond is an overflow
@@ -456,8 +463,8 @@ node 5 true                                    # one digit
 node 1.2.3 true                                # a field of several
 p16 node 1.2.3.4.5.6.7 true                    # NODEMAXDIGITS: NPLACES - 9
 p16 node 1.2.3.4.5.6.7.8 false
-p11 node 1.2 true
-p11 node 1.2.3 false
+p20 node 1.2.3.4.5.6.7.8.9.10.11 true                    # NODEMAXDIGITS: NPLACES - 9
+p20 node 1.2.3.4.5.6.7.8.9.10.11.12 false
 node 0 false                                   # a store has a node
 node 1.1.0.1 false                             # an account, not a node
 node 1.0.1 false
@@ -541,11 +548,11 @@ prefix 1.2.3.4.5.6.7.8.9.10 1 1.1.2.3.4.5.6.7.8.9.10
 # The span key of a link in a version of a version needs 12 digits: an
 # overflow with 11 places (it used to drop the last digit, so links ...0.2.5
 # and ...0.2.6 got the same key).
-p11 prefix 1.1.0.1.0.1.1.1.0.2.5 1 abort
-p11 prefix 1.1.0.1.0.1.1.1.0.2.6 1 abort
 p16 prefix 1.1.0.1.0.1.1.1.0.2.5 1 1.1.1.0.1.0.1.1.1.0.2.5
 p16 prefix 1.1.0.1.0.1.1.1.0.2.6 1 1.1.1.0.1.0.1.1.1.0.2.6
 p16 prefix 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16 1 abort
+p20 prefix 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19 1 1.1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19
+p20 prefix 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19.20 1 abort
 # tumblerappend: a relative address (B) after the session's base (A)
 append 1.1.0.1 0.1 1.1.0.1.0.1
 append 1.1.0.1 0.1.1 1.1.0.1.0.1.1
@@ -555,12 +562,12 @@ append 1.1.0.1.0.1 0.1.5 1.1.0.1.0.1.0.1.5
 append 1.1.0.1 0.0.5 1.1.0.1.0.0.5
 append 1.1.0.1 0 1.1.0.1
 append 1 2.3 1.2.3
-p11 append 1.2.3.4.5.6.7.8.9.10 11 1.2.3.4.5.6.7.8.9.10.11
-p11 append 1.2.3.4.5.6.7.8.9.10 11.12 none
-p11 append 1.2.3.4.5.6.7.8.9.10 0.12 none
 p16 append 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15 16 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16
 p16 append 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15 16.17 none
 p16 append 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15 0.17 none
+p20 append 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19 20 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19.20
+p20 append 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19 20.21 none
+p20 append 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19 0.21 none
 append 0 1 abort
 append 0.0.1 1 abort
 behead 1.2.3 2.3
@@ -577,15 +584,16 @@ docvstream 1 1 1.0.1
 docvstream 1.2.3.4.5.6.7.8.9 7 1.2.3.4.5.6.7.8.9.0.7
 # A V address that does not fit after doc.0 is an overflow (it used to be
 # cut off silently).  ("abort": xu_fail() outside a request.)
-p11 docvstream 1.1.0.1.0.1.0.1 1.2.3 abort
 p16 docvstream 1.1.0.1.0.1.0.1 1.2.3 1.1.0.1.0.1.0.1.0.1.2.3
-p11 docvstream 1.2.3.4.5.6.7.8.9.10 5 abort
 p16 docvstream 1.2.3.4.5.6.7.8.9.10 5 1.2.3.4.5.6.7.8.9.10.0.5
 docvstream 1.2.3.4.5.6.7.8 1.2 1.2.3.4.5.6.7.8.0.1.2
-p11 docvstream 1.2.3.4.5.6.7.8 1.2.3 abort
 p16 docvstream 1.2.3.4.5.6.7.8 1.2.3 1.2.3.4.5.6.7.8.0.1.2.3
 p16 docvstream 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15 5 abort
 p16 docvstream 1.2.3.4.5.6.7.8.9.10.11.12.13 1.2.3 abort
+p20 docvstream 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18 5 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.0.5
+p20 docvstream 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17.18.19 5 abort
+p20 docvstream 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16 1.2.3 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.0.1.2.3
+p20 docvstream 1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17 1.2.3 abort
 
 # ------------------------------------------------------- tumblercheck
 check 0 true
@@ -598,6 +606,53 @@ check -0 abort                      # negative zero
 check @-1:0 abort                   # zero with an exponent
 check @0:0.5 abort                  # not normalized
 w32 check 2147483648 abort          # a digit that is negative as INT
+
+# ------------------------------------- narrow and wide digits (TODO 9)
+# A tumbler holds NPLACES digits of 32 bits, or NWIDEPLACES (NPLACES / 2) of
+# 64 bits when one of them is 2^32 or more (the ordinary build only;
+# docs/tumblers.md section 1).  The expected results are read in the form
+# their digits need, and compared with it: an answer must be narrow unless
+# a digit needs it wide.
+w64 add 1.4294967295 0.1 1.4294967296           # narrow operands, a wide answer
+w64 add 1.4294967296 -0.1 1.4294967295          # and back to narrow
+w64 add 4294967296.5 0.0.7 4294967296.5.7
+w64 add 0.4294967295 0.4294967295 0.8589934590
+w64 sub 1.4294967296 1.4294967295 0.1
+w64 sub 2.4294967296 1.5 1.4294967296
+w64 sub 1.4294967296 1.2 0.4294967294
+w64 cmp 1.4294967296 1.4294967295 GREATER
+w64 cmp 1.4294967295 1.4294967296 LESS
+w64 cmp 4294967296.1 4294967296.1 EQUAL
+w64 cmp 4294967296 1.1 GREATER
+w64 cmp 1.1.4294967296 1.1 GREATER
+w64 eq 1.4294967296 1.4294967296 true
+w64 incr 1.4294967295 0 1 1.4294967296
+w64 incr 1.4294967296 0 -1 1.4294967295
+w64 incr 4294967296 1 1 4294967296.1
+w64 intdiff 1.4294967296 1.1 4294967295
+w64 behead 1.4294967296 4294967296
+w64 append 1.1.0.1 0.4294967296 1.1.0.1.0.4294967296
+w64 check 1.4294967296 true
+w64 node 1.4294967296 false                      # a node's digits are narrow
+w64 packedsize 1.4294967296 9
+p20 w64 vtround 1.1.0.1.0.1.0.1.4294967296
+w32 digitroom 1.1.0.1.0.1.0.1.5 2147483642
+p20 w64 digitroom 1.1.0.1.0.1.0.1.5 9223372036854775802
+p16 w64 digitroom 1.1.0.1.0.1.0.1.5 4294967290   # 9 digits: more than a wide tumbler holds
+p20 w64 digitroom 1.1.0.1.0.1.1.0.1.5 9223372036854775802   # 10 digits: may turn wide
+p20 w64 digitroom 1.1.0.1.0.1.1.1.0.1.5 4294967290          # 11: must stay narrow
+p20 w64 iaddress 1.1.0.1.0.1.0.1.4294967296 true
+p20 w64 add 1.2.3.4.5.6.7.8.9 0.0.0.0.0.0.0.0.0.4294967296 1.2.3.4.5.6.7.8.9.4294967296
+p20 w64 add 1.2.3.4.5.6.7.8.9.10 0.0.0.0.0.0.0.0.0.0.4294967296 abort   # 11 digits, one wide
+p20 w64 add 1.2.3.4.5.6.7.8.9.10.4294967295 0.0.0.0.0.0.0.0.0.0.1 abort # the sum makes 11 wide
+p20 w64 add 1.2.3.4.5.6.7.8.9.10.4294967295 0.0.0.0.0.0.0.0.0.0.0.1 1.2.3.4.5.6.7.8.9.10.4294967295.1
+p20 w64 incr 1.2.3.4.5.6.7.8.9.10.4294967295 0 1 abort
+p20 w64 append 1.2.3.4.5.6.7.8.9 4294967296 1.2.3.4.5.6.7.8.9.4294967296
+p20 w64 append 1.2.3.4.5.6.7.8.9.10 4294967296 none
+p20 w64 prefix 2.3.4.5.6.7.8.9.4294967296 1 1.2.3.4.5.6.7.8.9.4294967296
+p20 w64 prefix 2.3.4.5.6.7.8.9.10.4294967296 1 abort
+p20 w64 docvstream 1.2.3.4.5.6.7 1.4294967296 1.2.3.4.5.6.7.0.1.4294967296
+p20 w64 docvstream 1.2.3.4.5.6.7.8 1.4294967296 abort
 
 # ------------------------------------------------------------ humberput
 # Values < 128 are one byte; otherwise a byte 128+N followed by N-1
@@ -841,8 +896,9 @@ vtround -1 abort                    # negative tumblers cannot be stored
 w32 vtround 2147483648 abort        # a digit above XU_INT_MAX
 w32 vtround 4294967295 abort
 w64 vtround 2147483648.4294967296.1099511627776.9223372036854775807
-w64 vtround 9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807
-p16 w64 vtround 9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807
+p20 w64 vtround 9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807
+p16 w64 vtround 9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807
+p32 w64 vtround 9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807.9223372036854775807
 w64 vtround 9223372036854775808 abort
 w64 vtround 18446744073709551615 abort
 
@@ -897,6 +953,9 @@ packedtumbler 030080 abort enf.enf: a corrupt test tumbler: not a humber
 packedtumbler 85 abort enf.enf: a corrupt test tumbler: past the end
 w32 packedtumbler 07008580000000 abort intof: a humber above XU_INT_MAX
 w64 packedtumbler 07008580000000 2147483648 7
-p11 packedtumbler 0e.00.0101010101010101010101.01 abort enf.enf: a corrupt test tumbler: more than NPLACES digits
 p16 packedtumbler 13.00.01010101010101010101010101010101.01 abort enf.enf: a corrupt test tumbler: more than NPLACES digits
 p16 packedtumbler 12.00.01010101010101010101010101010101 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1 18
+p20 packedtumbler 17.00.0101010101010101010101010101010101010101.01 abort enf.enf: a corrupt test tumbler: more than NPLACES digits
+p20 packedtumbler 16.00.0101010101010101010101010101010101010101 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1 22
+p20 w64 packedtumbler 3e.00.860100000000860100000000860100000000860100000000860100000000860100000000860100000000860100000000860100000000860100000000 4294967296.4294967296.4294967296.4294967296.4294967296.4294967296.4294967296.4294967296.4294967296.4294967296 62
+p20 w64 packedtumbler 44.00.860100000000860100000000860100000000860100000000860100000000860100000000860100000000860100000000860100000000860100000000860100000000 abort enf.enf: a corrupt test tumbler: more than NWIDEPLACES digits with one of 2^32 or more

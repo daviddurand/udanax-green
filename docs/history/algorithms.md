@@ -180,7 +180,7 @@ models.  Inserts and deletions work by descent since
 rearranges are still cut, and a 2D crum's sons are not yet kept in V
 order.  The enfilades and the cuts are described in
 `docs/algorithms.md`, the tumblers in `docs/tumblers.md`, the earlier study
-of tumbler CPU in `docs/design/tumblers.md`.  Figures are from macOS on
+of tumbler CPU in `docs/history/tumblers.md` (the TODO 71 study).  Figures are from macOS on
 Apple silicon, master 570a7ce plus the measurement tools (below), 64 MB of
 crum budget unless said otherwise; *estimates* are marked as such.
 
@@ -338,7 +338,7 @@ of the packed form (*estimate*: 50 to 70% of the digits those walks handle).
    order.  It removes 95 to 97% of the per-son work of the edits, makes
    their cost grow far more slowly with the block size, and leaves nothing
    for recombine to merge after an insert (leaves still split when full).
-2. **TODO 9 next** (`docs/design/tumblers.md`), sized to the operations
+2. **TODO 9 next** (`docs/history/tumblers.md` (the TODO 71 study)), sized to the operations
    that remain after 67 -- measured again with `tools/bench.py --measure`.
 3. **TODO 70 last**: the shared prefixes, in memory first (the relative
    probe of section 4, and a prefix shared by a node's sons in the form

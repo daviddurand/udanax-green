@@ -33,13 +33,15 @@
  * address machine, 64/64, ...).
  *
  *   Tumbler places (XU_TUMBLER_PLACES)
- *       The number of digits a tumbler holds (NPLACES): addresses and
- *       displacements longer than this are an overflow error.  Default 16
- *       (the original was 11, which a link in a version of a version
- *       already exceeds); 11 to 32.  It sets the size of every tumbler in
- *       memory (8 + 8 * NPLACES bytes with 64-bit words, 4 + 4 * NPLACES
- *       with 32-bit ones) and of the tumbler fields in enf.enf, so
- *       a file written with one value cannot be read with another.  The Makefile's PLACES variable sets it.
+ *       The number of digits a tumbler holds inline (NPLACES): 32-bit
+ *       digits, or half as many 64-bit ones in a tumbler with a digit of
+ *       2^32 or more (ordinary build only; docs/tumblers.md section 1).
+ *       Addresses and displacements longer than this are an overflow
+ *       error.  Default 20 (the original was 11, which a link in a version
+ *       of a version already exceeds); an even number from 12 to 32.  It
+ *       sets the size of every tumbler in memory (8 + 4 * NPLACES bytes),
+ *       and enf.enf records it, so a file written with one value cannot be
+ *       read with another.  The Makefile's PLACES variable sets it.
  *
  * The types defined here:
  *
@@ -130,7 +132,7 @@ typedef uint64_t xu_uint;
 #define SINT unsigned char
 
 /* ------------------------------------------------------------------ */
-/* Tumbler places: XU_TUMBLER_PLACES (default 16).                    */
+/* Tumbler places: XU_TUMBLER_PLACES (default 20).                    */
 /* ------------------------------------------------------------------ */
 
 /* The measurement build (make MEASURE=1; TODO 67): records the tumbler
@@ -141,10 +143,10 @@ typedef uint64_t xu_uint;
 #endif
 
 #ifndef XU_TUMBLER_PLACES
-#define XU_TUMBLER_PLACES 16
+#define XU_TUMBLER_PLACES 20
 #endif
-#if XU_TUMBLER_PLACES < 11 || XU_TUMBLER_PLACES > 32
-#error "XU_TUMBLER_PLACES must be between 11 and 32."
+#if XU_TUMBLER_PLACES < 12 || XU_TUMBLER_PLACES > 32 || XU_TUMBLER_PLACES % 2 != 0
+#error "XU_TUMBLER_PLACES must be an even number from 12 to 32."
 #endif
 
 /* ------------------------------------------------------------------ */

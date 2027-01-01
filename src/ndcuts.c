@@ -71,8 +71,9 @@ void slicecbcpm(typecorecrum *ptr, typewid *offset, typecorecrum *new, tumbler *
      * widths are its length -- and would corrupt a spanfilade crum's
      * ORGLRANGE width.  Only POOMs are cut (cutdownpm(), editdownpm()). */
     for (i = 0; i < widsize(enftype); i++) {
-        newwid.dsas[i].mantissa[0] = localcut.mantissa[0];
-        tumblersetdigits(&newwid.dsas[i]);
+        /* one-story widths: digit 0 is the count */
+        if (!tumblersetdigit(&newwid.dsas[i], 0, tumblerdigit(&localcut, 0)))
+            assert(FALSE);
         tumblerjustify(&newwid.dsas[i]);
     }
     locksubtract((tumbler *)&ptr->cwid, (tumbler *)&newwid, (tumbler *)&new->cwid,

@@ -8,6 +8,8 @@
  */
 /* spanf1.d - Xanadu spanfilade calls */
 
+#include <assert.h>
+
 #include "xanadu.h"
 #include "enf.h"
 #include "engine.h"
@@ -28,6 +30,15 @@ bool insertspanf(typetask *taskptr, typespanf spanfptr, typeisa *isaptr, typespo
        such version.  A document with fewer than 3 places left for its
        content is refused when it is allocated (createorglgr(), granf2.c),
        so isa has at most NPLACES - 3 digits here. */
+    /* REVIEW(c17): only when isa is a document (DOCISPAN).  For a link's
+       endsets (insertendsetsinspanf(), do2.c) isa is the link's address,
+       doc.0.2.N, three digits longer than its home document: in a document
+       of NPLACES - 3 digits -- which createorglgr() allows -- the link has
+       NPLACES digits and its key NPLACES + 1, so prefixtumbler() fails with
+       XU_EOVERFLOW in CREATELINK's change phase, after the link's orgl was
+       inserted: an internal error (the engine restarts, code 7, or the
+       process aborts) where the request should be refused (code 2) before
+       anything changes. */
     prefixtumbler(isaptr, spantype, &crumorigin.dsas[ORGLRANGE]);
     tumblerclear(&crumwidth.dsas[ORGLRANGE]);
     clear(&linfo, sizeof(linfo));
@@ -47,8 +58,9 @@ bool insertspanf(typetask *taskptr, typespanf spanfptr, typeisa *isaptr, typespo
 
             /*create lwidth out of sporglset->length*/
             tumblerclear(&lwidth);
-            lwidth.mantissa[1] = (tdigit)((typetext *)sporglset)->length;
-            tumblersetdigits(&lwidth);
+            /* 0.length: two digits fit in either width */
+            if (!tumblersetdigit(&lwidth, 1, (tdigit)((typetext *)sporglset)->length))
+                assert(FALSE);
             tumblerjustify(&lwidth);
 
             movetumbler(isaptr, &linfo.homedoc);
@@ -260,10 +272,9 @@ static typespanset endhits(typetask *taskptr, typespan *q, INT spantype) {
     typespanset hits = NULL, *tail = &hits;
 
     clear(&space, sizeof(typespan));
-    space.stream.mantissa[0] = (tdigit)spantype;
-    space.width.mantissa[0] = 1;
-    tumblersetdigits(&space.stream);
-    tumblersetdigits(&space.width);
+    if (!tumblersetdigit(&space.stream, 0, (tdigit)spantype) || /* 1 .. 4 */
+        !tumblersetdigit(&space.width, 0, 1))
+        assert(FALSE);
     context = retrieverestricted((typecuc *)xu.enf.spanf, q, SPANRANGE, &space, ORGLRANGE,
                                  (typeisa *)NULL);
     for (c = context; c; c = c->nextcontext) {

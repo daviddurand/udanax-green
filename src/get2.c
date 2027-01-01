@@ -62,17 +62,22 @@ bool getnumber(typetask *taskptr, INT *numptr) {
 }
 
 bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
-    INT i;
+    INT i, value;
 
     tumblerclear(tumblerptr);
     if (eatchar(taskptr, '-'))
         tumblerptr->sign = 1;
     for (i = 0; i < NPLACES; ++i) {
-        if (!getnum(taskptr, (INT *)&tumblerptr->mantissa[i])) /* tdigit is UINT, same width */
+        if (!getnum(taskptr, &value))
             return (FALSE);
-        if (tumblerptr->mantissa[i] == 0 && i == 0) {
+        if (value == 0 && i == 0) {
             --tumblerptr->exp;
             --i;
+        }
+        /* a negative value is a digit above XU_INT_MAX: refused below */
+        else if (!tumblersetdigit(tumblerptr, i, (tdigit)value)) {
+            fprintf(taskptr->errp, "tumbler overflow\n");
+            return (FALSE);
         }
         if (!eatchar(taskptr, '.'))
             break;
@@ -81,11 +86,8 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
         fprintf(taskptr->errp, "tumbler overflow\n");
         return (FALSE);
     }
-    for (i = 0; i < NPLACES && tumblerptr->mantissa[i] == 0; ++i)
-        ;
-    if (i == NPLACES)
+    if (iszerotumbler(tumblerptr))
         tumblerptr->exp = 0;
-    tumblersetdigits(tumblerptr);
 
     if (!needchar(taskptr, '\n'))
         return (FALSE);
@@ -140,11 +142,15 @@ bool getisa(typetask *taskptr, typeisa *isaptr) {
             refusearg(XU_EOVERFLOW, "a relative address of more than %d digits", NPLACES);
             return (FALSE);
         }
-        tail.mantissa[i] = (tdigit)value;
+        if (!tumblersetdigit(&tail, i, (tdigit)value)) {
+            refusearg(XU_EOVERFLOW,
+                      "a relative address of more than %d digits with one of 2^32 or more",
+                      NWIDEPLACES);
+            return (FALSE);
+        }
     }
     if (!needchar(taskptr, '\n'))
         return (FALSE);
-    tumblersetdigits(&tail);
     tumblerjustify(&tail); /* leading zero digits are kept, as the exponent */
     return (resolverelative(taskptr, &tail, isaptr) && iaddressarg(isaptr));
 }

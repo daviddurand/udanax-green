@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The sizes of the tumblers the engine holds (TODO 71, docs/design/tumblers.md).
+"""The sizes of the tumblers the engine holds (TODO 71, docs/history/tumblers.md).
 
 Usage:
   tools/tumblersizes.py [--backend PATH] [--json] SOURCE...

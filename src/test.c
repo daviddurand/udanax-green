@@ -515,14 +515,14 @@ void dumpinfo(typegranbottomcruminfo *infoptr, INT enftype) {
  * sign; a tumbler that is not normalized is shown raw as "<sign exp:digits>".
  */
 void printtumbler(FILE *f, const tumbler *t) {
-    INT i, last;
+    INT i, n;
 
-    for (last = NPLACES - 1; last > 0 && t->mantissa[last] == 0; --last)
-        ;
-    if (t->exp > 0 || (t->mantissa[0] == 0 && (last > 0 || t->exp != 0))) {
+    n = tumblerrawdigits(t); /* the digits that can be read */
+    if (t->exp > 0 || n != t->ndigits || (n > 0 && tumblerdigit(t, 0) == 0) ||
+        (n == 0 && t->exp != 0)) {
         fprintf(f, "<%s%d:", t->sign ? "-" : "", (int)t->exp);
-        for (i = 0; i < NPLACES; ++i)
-            fprintf(f, "%s%" XU_PRIu, i ? "." : "", (UINT)t->mantissa[i]);
+        for (i = 0; i < n || i == 0; ++i)
+            fprintf(f, "%s%" XU_PRIu, i ? "." : "", (UINT)tumblerdigit(t, i));
         fprintf(f, ">");
         return;
     }
@@ -530,8 +530,8 @@ void printtumbler(FILE *f, const tumbler *t) {
         fprintf(f, "-");
     for (i = t->exp; i < 0; ++i)
         fprintf(f, "0.");
-    for (i = 0; i <= last; ++i)
-        fprintf(f, "%s%" XU_PRIu, i ? "." : "", (UINT)t->mantissa[i]);
+    for (i = 0; i < n || i == 0; ++i)
+        fprintf(f, "%s%" XU_PRIu, i ? "." : "", (UINT)tumblerdigit(t, i));
 }
 
 /* t as printtumbler() prints it, for a message: one of a few static
@@ -562,9 +562,10 @@ void dumptumbler(tumbler *tumblerptr) {
         puttumbler(stderr, tumblerptr);
     else {
         fprintf(stderr, " %d | ", tumblerptr->sign);
-        fprintf(stderr, "%d | ", tumblerptr->exp);
-        for (i = 0; i < NPLACES; ++i)
-            fprintf(stderr, "%" XU_PRId " ", tumblerptr->mantissa[i]);
+        fprintf(stderr, "%d | %d%s | ", tumblerptr->exp, tumblerptr->ndigits,
+                tumblerptr->wide ? " wide" : "");
+        for (i = 0; i < tumblerrawdigits(tumblerptr); ++i)
+            fprintf(stderr, "%" XU_PRIu " ", (UINT)tumblerdigit(tumblerptr, i));
         if (tumblerptr->exp > 0) {
             fprintf(stderr,
                     "in dumptumbler exponent positive i.e. negative number of leading zeros!\n");
@@ -812,8 +813,8 @@ void dumpisagr(tumbler *offsetptr) {
     movetumbler(offsetptr, &offset);
     i = nstories(&offset) - offset.exp;
     i += i - 1;
-    for (j = 0; j < NPLACES; ++j)
-        for (k = offset.mantissa[j]; k /= 10; ++i)
+    for (j = 0; j < offset.ndigits; ++j)
+        for (k = tumblerdigit(&offset, j); k /= 10; ++i)
             ;
     i = TABSTOP - i;
     if (i < 2) {
@@ -1059,8 +1060,8 @@ void checkitem(char *msg, typeitem *ptr) {
     }
     /*checkpointer (sprintf (buf, "%s ptr->next: ", msg), ((typeitemheader *)ptr)->next);*/
     if (((typeitemheader *)ptr)->itemid == VSPANID) {
-        if (((typevspan *)ptr)->stream.mantissa[0] != 1 &&
-            ((typevspan *)ptr)->stream.mantissa[0] != 2) {
+        if (tumblerdigit(&((typevspan *)ptr)->stream, 0) != 1 &&
+            tumblerdigit(&((typevspan *)ptr)->stream, 0) != 2) {
             fputs(msg, stderr);
             puttumbler(stderr, &((typevspan *)ptr)->stream);
             fprintf(stderr, "  ");
