@@ -13,16 +13,16 @@ permanent: a removed note or question leaves a gap.
    `recombinend()` (`src/recombine.c`) merge only crums whose sons are in
    memory (`ishouldbother()` refuses a size of -1).  Under a small crum
    budget the brothers of a cut's fragments are often reaped, so the
-   fragments stay.  Only rearranges cut since inserts and deletions work
-   by descent (TODO 67): the long benchmark, which only inserts,
-   ends with POOM leaves of 69 sons on average with a 3 MB budget and 66
-   with 64 MB at 2 KB blocks, and a 0.6 MB `enf.enf` with either
-   (`docs/storage.md` section 2.11; 2026-12-31; before, 6.7 sons against
-   48 and 6.7 MB, `docs/history/storage.md` section 19).  Reading the sons
-   in to merge would cost block reads now and save nodes, reads and writes
-   later; a policy decision, now for rearranges only, until they too work
-   by descent.  (The `fanout-fragmented-poom` scenario in
-   `tests/unit/data/engine.txt` sets a large budget because of this.)
+   fragments stay.  Only rearrangements leave fragments since inserts and
+   deletions work by descent (TODO 67): the long benchmark, which only
+   inserts, ends with POOM leaves of 69 sons on average with a 3 MB
+   budget and 66 with 64 MB at 2 KB blocks, and a 0.6 MB `enf.enf` with
+   either (`docs/storage.md` section 2.11; 2026-12-31; before, 6.7 sons
+   against 48 and 6.7 MB, `docs/history/storage.md` section 19).  Reading
+   the sons in to merge would cost block reads now and save nodes, reads
+   and writes later; a policy decision, now for rearrangements only.
+   (The `fanout-fragmented-poom` scenario in `tests/unit/data/engine.txt`
+   sets a large budget because of this.)
 
 2. **Where the CPU of an insert goes.**  Checkpoints are rare (the request
    log, TODO 4) and under 1% of the CPU.  In the long session with 30,000
@@ -38,23 +38,7 @@ permanent: a removed note or question leaves a gap.
    the engine's parts is proportional to the fan-out.  A crum's sons are a
    linked list, so V order would not allow a binary search; a size kept
    up to date as sons change, or an array of sons, would be next
-   (TODO 67).
-
-3. **Over-full crums during a cut are relieved one son at a time.**
-   `makecutsbackuptohere()` (`src/ndcuts.c`) still calls
-   `peeloffcorrectson()` -> `newpeelcrumoffnd()` while a crum has too many
-   sons: each son goes to the first right brother with room (a room test
-   costs the brother's sons) or a new one, with `makeroomonleftnd()` and
-   `setwispupwards()` each -- the pattern TODO 39 removed from the cuts
-   themselves.  Rarely reached now (a cut no longer adds sons to the crum
-   it cuts, only one to its father per level and knife): only a crum that
-   was over-full before the cut gets there, and 12,750 random edits under
-   five settings (fan-outs of 3 and 4, a small crum budget) never made
-   one (TODO 18, 2026-12-27).  `engine-versions.txt` reaches it by
-   lowering `test.max_sons` after building wide trees.  So left alone;
-   `peeloffcorrectson()` could also put a son into a brother on the other
-   side of a cut, which the fixed-point loops (`cutsons()`,
-   `makecutsnd()`) then cut again.
+   (`docs/history/algorithms.md` section 5.6).
 
 5. **POOMs grouped by V only.**  `recombinepm()` merges neighbours in V,
    so a POOM's crums can overlap widely in I, and lookups in a POOM by
@@ -109,8 +93,7 @@ permanent: a removed note or question leaves a gap.
     link's POOM records the document each piece came from.
     `takenephewnd()` (`src/recombine.c`): `ishouldbother()` lets
     `takeovernephewsnd()` run only when the two brothers fit together,
-    so it always eats the whole brother.  The non-apex branch of
-    `makecutsdownnd()` (`src/ndcuts.c`): it is called on the apex only.
+    so it always eats the whole brother.
     The first two are tested through driver ops (`retrievend`,
     `retrieverestricted` in `engine.txt`).
 
@@ -128,13 +111,9 @@ come from the TODO 39 section, 11 from the TODO 18 section).
 1. **Should recombine read reaped sons in to merge fragments?**  The
    costs and savings are in note 1.  Always, never, or only when the
    fragment is small (say under a quarter of a block)?
-3. **Replace the one-son-at-a-time relief of over-full crums during a
-   cut?**  Leave it (note 3), or replace it with one split by V
-   (`splitcrumnd()`) followed by another pass of the cuts?
 5. **Is the V-only grouping of POOMs acceptable for I-lookups?**  Measure
    a workload of heavily edited, transcluded documents followed by
    FOLLOWLINK and RETRIEVEENDSETS (note 5) before deciding whether
    POOMs need a different merge order.
 11. **Keep or remove the paths no request takes** (note 18): the POOM
-    branch of `retrieve()`, `takenephewnd()`, the non-apex branch of
-    `makecutsdownnd()`?  (The homedoc restriction stays, for TODO 57.)
+    branch of `retrieve()`, `takenephewnd()`?  (The homedoc restriction stays, for TODO 57.)

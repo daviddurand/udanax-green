@@ -67,9 +67,10 @@ and 2.13).
    limit in bytes from node fit (section 7 there).  The packed form loses
    on the walks (compare and add 1.5 to 2.7 times slower) and is not a
    good in-memory form.  Do it with TODO 7 (a role tag in the same header
-   word), after TODO 67, and size it to the operations that remain then
-   (`tools/bench.py run --measure`; `docs/design/edit-by-descent.md`
-   section 4 has the operand lengths before 67).
+   word), and size it to the operations that remain after editing by
+   descent
+   (`tools/bench.py run --measure`; `docs/history/algorithms.md` section
+   5.4 has the operand lengths before 67).
 10. **Settle the open questions** in `docs/tumblers.md` section 8: how an
    account's `node.0.account` separator is created (nodes and accounts are
    both allocated with depth 1); whether I-displacements can be negative;
@@ -164,7 +165,7 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     request time when every request checkpointed is in
     `docs/history/storage.md` section 7.
 
-70. **Shorter keys** (scheduled 2026-12-31, after TODO 67 and 9;
+70. **Shorter keys** (scheduled 2026-12-31, after TODO 9;
     suggested 2026-12-31 with TODO 29): how much of a node is the sons' tumblers,
     and could they be packed shorter?  Every son stores its dsp and wid
     in full in each dimension (length, exponent and every digit as a
@@ -189,7 +190,7 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     4 to 10, and homedoc, 6 to 7), and a quarter of all tumblers are zero
     (each packed in 3 bytes, `nstories(0)` being 1).  Shorter keys do not
     follow from TODO 9: the in-memory form should not be the packed one.
-    Measured 2026-12-31 (`docs/design/edit-by-descent.md` section 4): the
+    Measured 2026-12-31 (`docs/history/algorithms.md` section 5.4): the
     tumbler operations of the I-side walks -- the granfilade's
     `whereoncrum()` and `intervalcmp()` (retrieving text, allocating
     addresses), `dspadd()`, the spanfilade's insertion -- handle 6 to 9
@@ -202,31 +203,6 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     those walks handle), and a prefix shared by a node's sons in the
     in-memory form TODO 9 chooses; the packed form after, where the node
     histogram says it pays.
-
-## Enfilade algorithms
-
-67. **Editing by descent** (scheduled 2026-12-31; measured and designed
-    in `docs/design/edit-by-descent.md`): edit a POOM by walking down only
-    through the crums a knife passes through and applying each section's
-    action -- shift, free, move -- to whole subtrees, slicing only bottom
-    crums, instead of cutting from the apex (`makecutsnd()`: every son of
-    each node tested against the knives, every upper crum on the way split,
-    the wisps above refitted after each cut, and recombine merging the
-    pieces again).  Inserts and deletions work this way
-    (`docs/algorithms.md` 3.5): an insert touches a fifth of the sons it
-    did by cutting, a deletion a quarter, and the long session takes a
-    third to two fifths of the CPU.  Left: rearranges, which by descent would move a
-    son of a node on the path outside the node's V range, so that the
-    levels would no longer be disjoint in V -- to be measured and decided
-    when they come up (detach the moved subtrees and re-insert them by
-    descent, cut only where ranges would overlap, or keep cutting).  Not
-    planned, for later if the per-son costs matter again
-    (`docs/design/edit-by-descent.md` section 6): a size kept up to date as
-    sons change (the split test's recount of a leaf), and, to go below
-    linear in the fan-out, a per-node array of sons (binary search) or V
-    displacements relative to the left brother (O(1) shifts).  A crum's
-    sons are a linked list, so keeping them in V order alone would not
-    allow a binary search.
 
 ## Editing semantics
 
