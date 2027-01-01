@@ -14,9 +14,8 @@ fewer operations first (editing by descent, done), then cheaper ones
 (the inline tumblers, done), then shorter ones, each sized by measuring
 again (`tools/bench.py run --measure`):
 
-1. Fix: RETRIEVEDOCVSPANSET merges only pairs of adjacent spans (the `src/orglinks.c` note in `docs/KNOWN_BUGS.md`)
-2. Shorter keys: the I-side walks compare relative to the node, shared prefixes in memory, then on disk (TODO 70)
+1. Shorter keys: the I-side walks compare relative to the node, shared prefixes in memory, then on disk (TODO 70)
 
 Large data (scheduled 2026-12-27; design in `docs/design/large-data.md`):
 
-3. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
+2. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)

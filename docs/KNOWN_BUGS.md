@@ -24,16 +24,9 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 
 | Category | Count |
 |---|---|
-| Logic errors | 1 |
 | Server robustness / security | 1 |
 | Error handling / crash consistency | 1 |
-| **Total** | **3** |
-
-## Logic errors (1)
-
-Wrong condition, sign, variable or list manipulation; results are wrong but memory is not directly corrupted.
-
-- `src/orglinks.c:230` -- after merging a span with the next one, the loop steps to the span after that without comparing it with the merged span, so of three or more adjacent spans only pairs are merged: RETRIEVEDOCVSPANSET returns a document...
+| **Total** | **2** |
 
 ## Server robustness / security (1)
 

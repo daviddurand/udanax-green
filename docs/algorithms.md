@@ -629,8 +629,11 @@ internal error.
 * RETRIEVEDOCVSPAN: the apex's V extent (section 2.2).
 * RETRIEVEDOCVSPANSET (`retrievevspansetpm()`): walk the POOM
   (`walkorglonvpm()`), collecting the V-span of every crum whose V width
-  is one-story, and merge adjacent ones (`putvspaninlist()`,
-  `cleanupvspanlist()`).  A document with text and a link gives two
+  is one-story, into a list sorted by V-address (`putvspaninlist()`),
+  then merge every run of adjacent spans into one
+  (`cleanupvspanlist()`): the walk meets the crums in tree order, not
+  always in V-order, so the list can hold several pieces of one
+  stretch.  A document with text and a link gives two
   spans: `1.1` width `0.11` and `2.1` width `0.1`.
 * RETRIEVEV (`doretrievev()`): specs -> I-spans -> the granfilade's
   bottom crums overlapping each I-span (`ispan2vstuffset()`,

@@ -236,23 +236,24 @@ typevspan *makevspan(typetask *taskptr, typevspan *spanptr, typevspan *nextspan)
     return (ret);
 }
 
-/* REVIEW(c17): after merging a span with the next one, the loop steps to
-   the span after that without comparing it with the merged span, so of
-   three or more adjacent spans only pairs are merged: RETRIEVEDOCVSPANSET
-   returns a document's text as several adjacent V-spans (1.1+0.25 and
-   1.26+0.7 instead of 1.1+0.32), depending on the order in which
-   walkorglonvpm() meets the crums -- seen in documents with links. */
+/* Fixed: after merging a span with the next one, the loop stepped to the
+   span after that without comparing it with the merged span, so of three
+   or more adjacent spans only pairs were merged (RETRIEVEDOCVSPANSET gave
+   a document's text as 1.1+0.25 and 1.26+0.7 instead of 1.1+0.32).  The
+   list is sorted (putvspaninlist()); a span that has absorbed its
+   successor is compared again with the new successor. */
 void cleanupvspanlist(typevspanset *vspansetptr) {
     typevspan *ptr;
     tumbler spanend;
 
-    if (!(ptr = *vspansetptr))
-        return;
-    for (; ptr && ptr->next; ptr = ptr->next) {
+    for (ptr = *vspansetptr; ptr && ptr->next;) {
         tumbleradd(&ptr->stream, &ptr->width, &spanend);
         if (tumblereq(&spanend, &ptr->next->stream)) {
             tumbleradd(&ptr->width, &ptr->next->width, &ptr->width);
             ptr->next = ptr->next->next;
+        }
+        else {
+            ptr = ptr->next;
         }
     }
 }
