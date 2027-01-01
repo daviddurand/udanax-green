@@ -729,6 +729,7 @@ _Noreturn void tumblerassertfailed(const char *what, tumbler *t, const char *fil
 INT nstories(tumbler *tumblerptr);
 bool tumblersetdigit(tumbler *t, INT i, tdigit v);
 INT tumblerrawdigits(const tumbler *t);
+INT tumblerplaces(const tumbler *t);
 INT tumblerdigitroom(tumbler *t);
 void assertdigitcount(tumbler *t);
 INT tumblerlength(tumbler *tumblerptr);

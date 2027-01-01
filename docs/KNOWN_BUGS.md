@@ -26,8 +26,7 @@ fixes.  Larger planned work that is not a specific bug is in `docs/TODO.md`.
 |---|---|
 | Logic errors | 1 |
 | Server robustness / security | 1 |
-| Error handling / crash consistency | 1 |
-| **Total** | **3** |
+| **Total** | **2** |
 
 ## Logic errors (1)
 
@@ -40,9 +39,3 @@ Wrong condition, sign, variable or list manipulation; results are wrong but memo
 Problems in the network-facing daemon: denial of service, unsafe signal handling, trusting client input.
 
 - `src/socketbe.c:467` -- the daemon has no authentication: the account a client names in its login (its first request, XACCOUNT) is taken as is, so anyone who can reach the daemon can act as any account -- open, edit and create documents in it.
-
-## Error handling / crash consistency (1)
-
-Ignored failures, short reads/writes, and disk updates that a crash can leave inconsistent.
-
-- `src/granf2.c:207` -- the limit counts NPLACES places, but an address with a digit of 2^32 or more holds only NWIDEPLACES (docs/tumblers.md section 1).

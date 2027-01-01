@@ -193,7 +193,8 @@ bool createorglgr(typegranf fullcrumptr, typehint *hintptr, typeisa *isaptr) {
        text's and its links' I-addresses (doc.0.1.N, doc.0.2.N) and the
        spanfilade keys, one digit before the document (its content) and
        before each link (its endsets, doc.0.2.N).  One with more than
-       NPLACES - 4 digits could not hold them all, so it is refused when it
+       NPLACES - 4 digits (NWIDEPLACES - 4 with a digit of 2^32 or more,
+       tumblerplaces()) could not hold them all, so it is refused when it
        is allocated, before anything changes (decided 2026-12-27,
        docs/history/protocol.md; 4 places since 2027-01-01). */
     /* Fixed: the limit was NPLACES - 3, which left no room for a link's
@@ -204,20 +205,22 @@ bool createorglgr(typegranf fullcrumptr, typehint *hintptr, typeisa *isaptr) {
        7, or an abort) where the request should have been refused.  Such a
        document is now refused when it is made (code 2): a behaviour
        change, documents of NPLACES - 3 digits can no longer be created. */
-    /* REVIEW(c17): the limit counts NPLACES places, but an address with a
-       digit of 2^32 or more holds only NWIDEPLACES (docs/tumblers.md
-       section 1).  In an account such as 1.1.0.4294967296 a document of
-       up to NPLACES - 4 digits is made, and its content's keys do not fit:
-       a version of 10 digits (NWIDEPLACES) is made, and copying its
-       content overflows the spanfilade key 4.doc in insertspanf()'s
-       prefixtumbler() -- XU_EOVERFLOW in CREATENEWVERSION's change phase,
-       an internal error (a restart, code 7, or an abort) where the
-       version should have been refused (code 2) when it was allocated. */
-    if (hintptr->subtype == DOCUMENT && tumblerlength(isaptr) > NPLACES - 4)
+    /* Fixed: the limit counted NPLACES places even when the address has a
+       digit of 2^32 or more, and so holds only NWIDEPLACES: in an account
+       such as 1.1.0.4294967296 a version of NWIDEPLACES digits was made,
+       and copying its content overflowed its spanfilade key in
+       insertspanf()'s prefixtumbler() -- XU_EOVERFLOW in CREATENEWVERSION's
+       change phase, an internal error (a restart, code 7, or an abort).
+       The limit is now the places of the address's width
+       (tumblerplaces()) less 4: such a version is refused (code 2) when it
+       is allocated.  A behaviour change: in an account with a wide digit,
+       documents of more than NWIDEPLACES - 4 digits can no longer be
+       made. */
+    if (hintptr->subtype == DOCUMENT && tumblerlength(isaptr) > tumblerplaces(isaptr) - 4)
         xu_fail(XU_EOVERFLOW,
-                "tumbler overflow: a new document of %" XU_PRId " digits, more than %d, would "
-                "have no room for its content's addresses",
-                tumblerlength(isaptr), NPLACES - 4);
+                "tumbler overflow: a new document of %" XU_PRId " digits, more than %" XU_PRId
+                ", would have no room for its content's addresses",
+                tumblerlength(isaptr), tumblerplaces(isaptr) - 4);
     (void)xu_changephase(); /* the new address is known; now insert it */
     locinfo.infotype = GRANORGL;
     locinfo.granstuff.orglstuff.orglptr = createenf(POOM);

@@ -201,7 +201,7 @@ bool tumblersetdigit(tumbler *t, INT i, tdigit v) {
  * width holds.  For printing a tumbler raw (put.c, test.c).
  */
 INT tumblerrawdigits(const tumbler *t) {
-    INT cap = isnarrow(t) ? NPLACES : NWIDEPLACES;
+    INT cap = tumblerplaces(t);
 
     return (t->ndigits < cap ? t->ndigits : cap);
 }
@@ -888,6 +888,16 @@ INT tumblerdigitroom(tumbler *t) {
     if (t->ndigits > NWIDEPLACES && limit > (tdigit)UINT32_MAX)
         limit = (tdigit)UINT32_MAX;
     return ((INT)(limit - tumblerdigit(t, nstories(t) - 1))); /* the last digit is at most limit */
+}
+
+/*
+ * tumblerplaces(t) -- how many digits a tumbler holds at t's width:
+ * NPLACES, or NWIDEPLACES if one of t's digits is 2^32 or more (a wide
+ * tumbler, docs/tumblers.md section 1).  Kinds: any -> count (a new
+ * document's room for its content's addresses, createorglgr()).
+ */
+INT tumblerplaces(const tumbler *t) {
+    return (isnarrow(t) ? NPLACES : NWIDEPLACES);
 }
 
 /* --------- Routines below set and change tumblers -------- */
