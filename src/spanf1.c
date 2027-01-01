@@ -27,18 +27,14 @@ bool insertspanf(typetask *taskptr, typespanf spanfptr, typeisa *isaptr, typespo
        change phase, and the backend aborted -- in CREATENEWVERSION of a
        document of NPLACES - 1 digits, after the version's orgl was
        inserted, while its content was copied, or in a COPY into an empty
-       such version.  A document with fewer than 3 places left for its
+       such version.  A document with fewer than 4 places left for its
        content is refused when it is allocated (createorglgr(), granf2.c),
-       so isa has at most NPLACES - 3 digits here. */
-    /* REVIEW(c17): only when isa is a document (DOCISPAN).  For a link's
-       endsets (insertendsetsinspanf(), do2.c) isa is the link's address,
-       doc.0.2.N, three digits longer than its home document: in a document
-       of NPLACES - 3 digits -- which createorglgr() allows -- the link has
-       NPLACES digits and its key NPLACES + 1, so prefixtumbler() fails with
-       XU_EOVERFLOW in CREATELINK's change phase, after the link's orgl was
-       inserted: an internal error (the engine restarts, code 7, or the
-       process aborts) where the request should be refused (code 2) before
-       anything changes. */
+       so isa has at most NPLACES - 4 digits here when it is a document
+       (DOCISPAN), and at most NPLACES - 1 when it is a link (its endsets,
+       insertendsetsinspanf(), do2.c: doc.0.2.N). */
+    /* Fixed: the limit was NPLACES - 3, so a link in a document of that
+       length had NPLACES digits and its key NPLACES + 1: CREATELINK failed
+       here in its change phase, an internal error (createorglgr()). */
     prefixtumbler(isaptr, spantype, &crumorigin.dsas[ORGLRANGE]);
     tumblerclear(&crumwidth.dsas[ORGLRANGE]);
     clear(&linfo, sizeof(linfo));

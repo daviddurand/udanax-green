@@ -46,10 +46,11 @@ def digits(d): return len(d.split('.'))
 
 
 def canversion(d):
-    """Can a version, d.N, be made?  A new document must leave 3 places for
-    its content's addresses (d.N.0.1.M): a deeper one is refused (code 2,
-    createorglgr(), src/granf2.c)."""
-    return digits(d) + 1 + 3 <= NPLACES
+    """Can a version, d.N, be made?  A new document must leave 4 places for
+    its content's addresses (d.N.0.1.M, and a link's spanfilade key
+    4.d.N.0.2.M): a deeper one is refused (code 2, createorglgr(),
+    src/granf2.c)."""
+    return digits(d) + 1 + 4 <= NPLACES
 
 
 def vpos(n): return '0.1.%d' % n   # V-position 1.n
@@ -304,8 +305,8 @@ TEXT = ('A displacement says "move by N at level L": its leading zeros are the '
 @scenario('version-chain', '''
 A chain of versions, each a version of the one before, each edited twice
 (insert, delete, rearrange or a copy from an earlier version) before the
-next is made: D1, D1.1, D1.1.1, ... as deep as 16 places allow (7
-versions, the last of 13 digits: a document needs 3 places for its
+next is made: D1, D1.1, D1.1.1, ... as deep as 16 places allow (6
+versions, the last of 12 digits: a document needs 4 places for its
 content's addresses).  Every
 version keeps its own text; SHOWRELATIONOF2VERSIONS relates the first and
 the last, the last two, and every version to the original.''', seed=11)

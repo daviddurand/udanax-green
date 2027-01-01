@@ -189,18 +189,26 @@ bool createorglgr(typegranf fullcrumptr, typehint *hintptr, typeisa *isaptr) {
 
     if (!findisatoinsertgr((typecuc *)fullcrumptr, hintptr, isaptr))
         return (FALSE);
-    /* A new document needs 3 places for its content's I-addresses
-       (doc.0.1.N, doc.0.2.N) and its spanfilade key (one digit before
-       doc): one with more than NPLACES - 3 digits could hold nothing, and
-       an INSERT, COPY or link into it would fail, or a version of it be
-       made and abort while its content is copied (insertspanf()).  So it
-       is refused when it is allocated, before anything changes (decided
-       2026-12-27, docs/history/protocol.md). */
-    if (hintptr->subtype == DOCUMENT && tumblerlength(isaptr) > NPLACES - 3)
+    /* A new document needs 4 places for its content's addresses: its
+       text's and its links' I-addresses (doc.0.1.N, doc.0.2.N) and the
+       spanfilade keys, one digit before the document (its content) and
+       before each link (its endsets, doc.0.2.N).  One with more than
+       NPLACES - 4 digits could not hold them all, so it is refused when it
+       is allocated, before anything changes (decided 2026-12-27,
+       docs/history/protocol.md; 4 places since 2027-01-01). */
+    /* Fixed: the limit was NPLACES - 3, which left no room for a link's
+       key: in a document of NPLACES - 3 digits a link has NPLACES digits
+       and its endsets' key NPLACES + 1, so CREATELINK's prefixtumbler()
+       (insertspanf()) failed with XU_EOVERFLOW in its change phase, after
+       the link's orgl was inserted -- an internal error (a restart, code
+       7, or an abort) where the request should have been refused.  Such a
+       document is now refused when it is made (code 2): a behaviour
+       change, documents of NPLACES - 3 digits can no longer be created. */
+    if (hintptr->subtype == DOCUMENT && tumblerlength(isaptr) > NPLACES - 4)
         xu_fail(XU_EOVERFLOW,
                 "tumbler overflow: a new document of %" XU_PRId " digits, more than %d, would "
                 "have no room for its content's addresses",
-                tumblerlength(isaptr), NPLACES - 3);
+                tumblerlength(isaptr), NPLACES - 4);
     (void)xu_changephase(); /* the new address is known; now insert it */
     locinfo.infotype = GRANORGL;
     locinfo.granstuff.orglstuff.orglptr = createenf(POOM);
