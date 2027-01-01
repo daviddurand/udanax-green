@@ -545,6 +545,7 @@ void findcbcinspanseq(typecorecrum *crumptr, typewid *offsetptr, tumbler *spanst
 void prologuend(typecorecrum *ptr, typedsp *offset, typedsp *grasp, typedsp *reach);
 INT whereoncrum(typecorecrum *ptr, typewid *offset, tumbler *address, INT index);
 INT whereonson(typecorecrum *son, tumbler *knife, INT dim);
+void seqstart(tumbler *rel, tumbler *sum, tumbler *offset, tumbler *address);
 bool crumintersectsspanseq(typecorecrum *crumptr, tumbler *offsetptr, tumbler *spanstart,
                            tumbler *spanend);
 

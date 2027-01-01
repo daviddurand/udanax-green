@@ -12,6 +12,7 @@
 #include "enf.h"
 #include "segment.h"
 #include "reqlog.h"
+#include "stats.h"
 
 static void klugefindisatoinsertnonmolecule(typehint *hintptr, typeisa *isaptr);
 static void findisatoinsertmolecule(typecuc *fullcrumptr, typehint *hintptr, typeisa *isaptr);
@@ -327,23 +328,49 @@ bool isaexistsgr(typecuc *crumptr, typeisa *isaptr) {
     return (ret);
 }
 
+/* The address of the last thing before upperbound under crumptr, whose
+   grasp is *offset, in *offset.  Each node's sons are compared with
+   upperbound relative to the node, by the running sum of their widths
+   (seqstart(), src/retrie.c). */
 void findpreviousisagr(typecorecrum *crumptr, typeisa *upperbound, typeisa *offset) {
-    RECURSIVE /* findpreviousisagr*/ INT tmp;
     typecorecrum *ptr;
+    tumbler rel, sums[2];
+    bool in;
+    tumbler *sum = &sums[0], *next = &sums[1], *t;
 
     if (crumptr->height == 0) {
         findlastisaincbcgr((typecbc *)crumptr, offset);
         return;
     }
+    seqstart(&rel, sum, offset, upperbound);
     for (ptr = findleftson((typecuc *)crumptr); ptr; ptr = findrightbro(ptr)) {
-        if ((tmp = whereoncrum(ptr, (typewid *)offset, upperbound, WIDTH)) == THRUME ||
-            tmp == /*ONMYLEFTBORDER*/ ONMYRIGHTBORDER || !ptr->rightbro) {
+        ++xustats.work[W_WHERE];
+        tumbleradd(sum, &ptr->cwid.dsas[WIDTH], next);
+        /* upperbound THRUME or ONMYRIGHTBORDER (not ONMYLEFTBORDER): in
+           (grasp, reach]; most sons end before it, so the reach first */
+        in = tumblercmp(&rel, next) != GREATER && tumblercmp(&rel, sum) == GREATER;
+#if CHECK_ENF
+        {
+            typewid grasp;
+            INT where;
+
+            clear(&grasp, sizeof(grasp));
+            tumbleradd(offset, sum, &grasp.dsas[WIDTH]);
+            where = whereoncrum(ptr, &grasp, upperbound, WIDTH);
+            if ((where == THRUME || where == ONMYRIGHTBORDER) != in)
+                gerror("findpreviousisagr: relative to the node is elsewhere\n");
+            --xustats.work[W_WHERE]; /* the check's call */
+        }
+#endif
+        if (in || !ptr->rightbro) {
+            if (!iszerotumbler(sum))
+                tumbleradd(offset, sum, offset);
             findpreviousisagr(ptr, upperbound, offset);
             return;
         }
-        else {
-            tumbleradd(offset, &ptr->cwid.dsas[WIDTH], offset);
-        }
+        t = sum;
+        sum = next;
+        next = t;
     }
 }
 

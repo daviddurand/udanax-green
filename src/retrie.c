@@ -162,16 +162,83 @@ typecontext *findlastcbcseq(typecorecrum *fullcrumptr) {
 **   recursion == height of enfilade being searched
 */
 
+/*
+ * seqstart(rel, sum, offset, address) -- rel = address - offset: address
+ * relative to the grasp of a granfilade node's first son, once for all
+ * the sons (TODO 70).  The sons' grasps and reaches relative to it are
+ * running sums of their widths, from zero: offset + s compares with
+ * address as s with rel (addition is monotonic in the displacement, and
+ * rel is the displacement that takes offset to address; if address is
+ * before offset, rel is negative and below every sum), and offset + s is
+ * the son's absolute grasp (the addition of displacements is
+ * associative), docs/tumblers.md section 4.  The sums are as short as
+ * the sons' widths -- within a document, the text's one digit --
+ * where the absolute addresses are doc.0.1.N, most of their digits
+ * shared.  sum is set to zero, the first son's grasp.
+ */
+void seqstart(tumbler *rel, tumbler *sum, tumbler *offset, tumbler *address) {
+    tumblersub(address, offset, rel);
+    tumblerclear(sum);
+    tumblertag(sum, ROLE_ID);
+}
+
+#if CHECK_ENF
+/* Under CHECK_ENF: does son, at offset + sum, say the same of address
+   absolutely (whereoncrum()) as where, found relative to offset? */
+static void checkseqwhere(typecorecrum *son, tumbler *offset, tumbler *sum, tumbler *address,
+                          INT where) {
+    typewid grasp;
+
+    clear(&grasp, sizeof(grasp));
+    tumbleradd(offset, sum, &grasp.dsas[WIDTH]);
+    if (whereoncrum(son, &grasp, address, WIDTH) != where)
+        gerror("granfilade walk: relative to the node is elsewhere\n");
+    --xustats.work[W_WHERE]; /* the check's call */
+}
+#endif
+
+/*
+ * findsonseq(ptr, offset, address) -- the first of ptr and its right
+ * brothers, in a granfilade node whose first son ptr is at *offset, that
+ * ends after address, or the last of them; *offset is moved to its
+ * grasp.  One subtraction per node and one addition and one compare per
+ * son, on values relative to the node (seqstart()), where comparing each
+ * son absolutely (whereoncrum()) took two of each on absolute addresses.
+ */
+static typecorecrum *findsonseq(typecorecrum *ptr, typedsp *offset, tumbler *address) {
+    tumbler rel, sums[2];
+    tumbler *sum = &sums[0], *next = &sums[1], *t;
+
+    if (!getrightbro(ptr))
+        return (ptr);
+    seqstart(&rel, sum, &offset->dsas[WIDTH], address);
+    for (; getrightbro(ptr); ptr = ptr->rightbro) {
+        ++xustats.work[W_WHERE];
+        tumbleradd(sum, &ptr->cwid.dsas[WIDTH], next);
+#if CHECK_ENF
+        {
+            INT where = intervalcmp(sum, next, &rel);
+
+            checkseqwhere(ptr, &offset->dsas[WIDTH], sum, address, where);
+        }
+#endif
+        if (tumblercmp(&rel, next) == LESS) /* whereoncrum() <= THRUME */
+            break;
+        t = sum;
+        sum = next;
+        next = t;
+    }
+    if (!iszerotumbler(sum))
+        tumbleradd(&offset->dsas[WIDTH], sum, &offset->dsas[WIDTH]);
+    return (ptr);
+}
+
 /* Model-T like retrieves */
 typecrumcontext *findcbcseqcrum(typecorecrum *ptr, typedsp *offsetptr, tumbler *address) {
 
     if (!ptr)
         gerror("findcbcseqcrum called with NULL ptr.");
-    for (; getrightbro(ptr); ptr = ptr->rightbro) {
-        if (whereoncrum(ptr, offsetptr, address, WIDTH) <= THRUME)
-            break;
-        dspadd(offsetptr, &ptr->cwid, offsetptr, (INT)ptr->cenftype);
-    }
+    ptr = findsonseq(ptr, offsetptr, address);
     if (ptr->height != 0) {
         ptr = findleftson((typecuc *)ptr);
         return (findcbcseqcrum(ptr, offsetptr, address));
@@ -183,11 +250,7 @@ typecrumcontext *findcbcseqcrum(typecorecrum *ptr, typedsp *offsetptr, tumbler *
 
 typecontext *findcbcseq(typecorecrum *ptr, typedsp *offsetptr, tumbler *address) {
 
-    for (; getrightbro(ptr); ptr = ptr->rightbro) {
-        if (whereoncrum(ptr, offsetptr, address, WIDTH) <= THRUME)
-            break;
-        dspadd(offsetptr, &ptr->cwid, offsetptr, (INT)ptr->cenftype);
-    }
+    ptr = findsonseq(ptr, offsetptr, address);
     if (ptr->height != 0) {
         ptr = findleftson((typecuc *)ptr);
         return (findcbcseq(ptr, offsetptr, address));
@@ -308,36 +371,59 @@ bool crumqualifies2d(/* NOTE in retrieves this is ---40% -- of cpu*/
 /* Put a context for each bottom crum under crumptr (and its right
    brothers) that meets the span at the head of *headptr: the list is in
    the reverse of the granfilade's order (retrieveinspan() turns it
-   round). */
+   round).  The span is made relative to the node once (seqstart()), and
+   each son compared with it by the running sum of its brothers' widths;
+   the sons are in address order, so the walk stops at the first son
+   that ends at or after the span's end. */
 void findcbcinspanseq(typecorecrum *crumptr, typewid *offsetptr, tumbler *spanstart,
                       tumbler *spanend, typecontext **headptr) {
 
     typewid localoffset;
     typecontext *context;
+    tumbler relstart, relend, sums[2];
+    tumbler *sum = &sums[0], *next = &sums[1], *t;
+    bool meets;
 
     movewisp(offsetptr, &localoffset);
+    seqstart(&relstart, sum, &offsetptr->dsas[WIDTH], spanstart);
+    tumblersub(spanend, &offsetptr->dsas[WIDTH], &relend);
     for (; crumptr; crumptr = getrightbro(crumptr)) {
-        if (!crumintersectsspanseq(crumptr, (tumbler *)&localoffset, spanstart, spanend)) {
-            dspadd(&localoffset, &crumptr->cwid, &localoffset, (INT)crumptr->cenftype);
-
-            continue;
+        tumbleradd(sum, &crumptr->cwid.dsas[WIDTH], next);
+        /* as crumintersectsspanseq(): not empty, and the span starts
+           before the son's reach and ends after its grasp */
+        xustats.work[W_WHERE] += 2;
+        meets = !iszerotumbler(&crumptr->cwid.dsas[WIDTH]) && tumblercmp(&relstart, next) == LESS &&
+                tumblercmp(&relend, sum) == GREATER;
+#if CHECK_ENF
+        tumbleradd(&offsetptr->dsas[WIDTH], sum, &localoffset.dsas[WIDTH]);
+        if (meets != crumintersectsspanseq(crumptr, (tumbler *)&localoffset, spanstart, spanend))
+            gerror("findcbcinspanseq: relative to the node is elsewhere\n");
+        xustats.work[W_WHERE] -= 2; /* the check's calls */
+#endif
+        if (meets) {
+            tumbleradd(&offsetptr->dsas[WIDTH], sum, &localoffset.dsas[WIDTH]);
+            if (crumptr->height == 0) {
+                /* Fixed: this used offsetptr (the offset of the FIRST
+                 * sibling) instead of localoffset (this crum's), so every
+                 * bottom crum after the first of its brothers got the wrong
+                 * totaloffset.  Masked while MAXBCINLOAF was 1 (one
+                 * granfilade bottom crum per loaf); since the fan-out by
+                 * bytes (TODO 36a) a granfilade leaf holds many, and this is
+                 * what keeps their offsets right. */
+                context = makecontextfromcbc((typecbc *)crumptr, &localoffset);
+                context->nextcontext = *headptr; /* reversed by retrieveinspan() */
+                *headptr = context;
+            }
+            else {
+                findcbcinspanseq(findleftson((typecuc *)crumptr), &localoffset, spanstart, spanend,
+                                 headptr);
+            }
         }
-        if (crumptr->height == 0) {
-            /* Fixed: this used offsetptr (the offset of the FIRST sibling)
-             * instead of localoffset (this crum's), so every bottom crum after
-             * the first of its brothers got the wrong totaloffset.  Masked
-             * while MAXBCINLOAF was 1 (one granfilade bottom crum per loaf);
-             * since the fan-out by bytes (TODO 36a) a granfilade leaf holds
-             * many, and this is what keeps their offsets right. */
-            context = makecontextfromcbc((typecbc *)crumptr, &localoffset);
-            context->nextcontext = *headptr; /* reversed by retrieveinspan() */
-            *headptr = context;
-        }
-        else {
-            findcbcinspanseq(findleftson((typecuc *)crumptr), &localoffset, spanstart, spanend,
-                             headptr);
-        }
-        dspadd(&localoffset, &crumptr->cwid, &localoffset, (INT)crumptr->cenftype);
+        if (tumblercmp(&relend, next) != GREATER)
+            break; /* no later brother meets the span */
+        t = sum;
+        sum = next;
+        next = t;
     }
 }
 
