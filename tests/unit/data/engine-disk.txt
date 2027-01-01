@@ -498,13 +498,11 @@ scenario reaper-frees-whole-trees
     febe 0~0.1.1.0.1.0.1~0.1.305~1~t10~abcdefghij~ 0~
     checktrees
     reap 100000
-    w32 crummemory 1024              # the two apexes
-    w64 crummemory 1536
+    crummemory 1280                  # the two apexes (976 to 1,056 bytes; a crum more is 440)
     febe 5~1~v~0.1.1.0.1.0.1~1~0.1.1~1.400~ 5~1~t400~aabcdefabcdefghabcdefghijijghijabcdefghijbcabcdeabcdabcdefghijefghijabcdefghijabcdefghijfghijabcdefababcdefghijcdefghijghijdefgabcdefghijabcdefghijababcdefghijcdefghiabcdefghabcdefghijijjhabcabcdefgabcdefghijhijdefghijababcdefgabcaabcdefghijbabcdefghijcdefghijdefghijhababcabcdefabcdefghijghijdefghijcdefabcdefghijghijijcdefabcdefghijghijijabcdefghijabcdefghijaaabcdefghijbcdefabcdefghijghijbcdefghij
     checktrees
     reap 100000
-    w32 crummemory 1024
-    w64 crummemory 1536
+    crummemory 1280
 end
 
 # Deleting all of a document's text leaves an empty document, which survives
