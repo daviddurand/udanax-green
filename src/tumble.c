@@ -971,11 +971,14 @@ void absadd(tumbler *aptr, tumbler *bptr, tumbler *cptr) {
             for (i = bn - 1; i >= 1; --i)
                 cptr->d.n[temp + i] = bptr->d.n[i];
             cptr->d.n[temp] = (uint32_t)sum; /* checked above */
+            i = temp < an ? temp : an;
             if (cptr != aptr) {
-                for (i = 0; i < temp && i < an; ++i)
-                    cptr->d.n[i] = aptr->d.n[i];
+                INT k;
+
+                for (k = 0; k < i; ++k)
+                    cptr->d.n[k] = aptr->d.n[k];
             }
-            for (i = an; i < temp; ++i)
+            for (; i < temp; ++i)
                 cptr->d.n[i] = 0;             /* a ends above b's level */
             cptr->ndigits = (unsigned char)n; /* at most NPLACES: checked */
             cptr->exp = aptr->exp;

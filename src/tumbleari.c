@@ -195,10 +195,23 @@ UINT tumblerpackedsize(tumbler *ptr) {
     UINT body, i, n;
 
     body = intlengthoflength((UINT)-ptr->exp);
-    n = (UINT)nstories(ptr); /* 1 .. NPLACES: zero has the digit 0 */
-    for (i = 0; i < n; i++)
-        body += intlengthoflength((UINT)tumblerdigit(ptr, (INT)i)); /* i < NPLACES */
-    return (calculatetotallength(body));
+    n = ptr->ndigits;
+    if (n == 0) {
+        body += 1; /* zero is packed with the digit 0 */
+    }
+    else if (!ptr->wide) { /* the common case (TODO 9): 32-bit digits */
+        for (i = 0; i < n; i++) {
+            uint32_t d = ptr->d.n[i];
+
+            body += d < 0x80 ? 1 : d < 0x100 ? 2 : d < 0x10000 ? 3 : d < 0x1000000 ? 4 : 5;
+        }
+    }
+    else {
+        for (i = 0; i < n; i++)
+            body += intlengthoflength((UINT)tumblerdigit(ptr, (INT)i)); /* i < NPLACES */
+    }
+    /* calculatetotallength(): a body below 127 bytes takes a 1-byte length */
+    return (body < 127 ? body + 1 : calculatetotallength(body));
 }
 
 /*
