@@ -239,8 +239,8 @@ int hashoftumbler(tumbler *tp) {
        client-controlled, and digit sums overflow), and a negative % gave a
        negative berttable[] index.  Unsigned arithmetic wraps harmlessly. */
     ret = (unsigned)tp->exp;
-    for (i = 0; i < NPLACES; i++) {
-        ret += (unsigned)tp->mantissa[i] * (unsigned)primes[i];
+    for (i = 0; i < tp->ndigits; i++) { /* the digits from ndigits on are 0 */
+        ret += (unsigned)tumblerdigit(tp, i) * (unsigned)primes[i];
     }
     return (int)(ret % NUMBEROFBERTTABLE);
 }

@@ -70,9 +70,9 @@ bool vfromtumbler(const tumbler *t, vtumbler *v) {
     if (n > VPLACES)
         return FALSE;
     for (i = 0; i < n; ++i) {
-        if (t->mantissa[i] > (tdigit)UINT32_MAX)
+        if (tumblerdigit(t, i) > (tdigit)UINT32_MAX)
             return FALSE;
-        v->d[i] = (uint32_t)t->mantissa[i]; /* fits: checked */
+        v->d[i] = (uint32_t)tumblerdigit(t, i); /* fits: checked */
     }
     v->n = (unsigned char)n; /* at most VPLACES */
     v->exp = t->exp;
@@ -85,8 +85,7 @@ void vtotumbler(const vtumbler *v, tumbler *t) {
 
     tumblerclear(t);
     for (i = 0; i < v->n; ++i)
-        t->mantissa[i] = v->d[i];
-    tumblersetdigits(t);
+        (void)tumblersetdigit(t, i, v->d[i]); /* narrow digits, at most VPLACES: fit */
     t->exp = v->exp;
     t->sign = v->n ? (char)v->sign : 0;
 }

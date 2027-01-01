@@ -74,14 +74,10 @@ void puttumbler(FILE *outfile, tumbler *tumblerptr) {
     INT i, place;
 
     putnum(outfile, -tumblerptr->exp);
-    place = NPLACES;
-    do {
-        --place;
-    }
-    while (place > 0 && tumblerptr->mantissa[place] == 0);
+    place = nstories(tumblerptr) - 1; /* zero is written with the digit 0 */
     for (i = 0; i <= place; ++i) {
         xuputc(TUMDELIM, outfile);
-        putnum(outfile, (INT)tumblerptr->mantissa[i]);
+        putnum(outfile, (INT)tumblerdigit(tumblerptr, i)); /* at most XU_INT_MAX */
     }
     xuputc(WORDELIM, outfile);
 }

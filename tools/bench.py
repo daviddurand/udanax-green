@@ -54,9 +54,9 @@ Options for run:
                               memory.crum_low_water=90; repeatable, kept
                               with the results
   --word-bits 64              the digit width (64, the ordinary build, or 32)
-  --places 16                 digits in a tumbler (the Makefile's PLACES,
-                              11 to 32), kept with the results with the
-                              word width: TODO 71 compares the widths
+  --places 20                 digits a tumbler holds (the Makefile's PLACES,
+                              an even number from 12 to 32), kept with the
+                              results with the word width
   --measure DIR               run the measurement build (make MEASURE=1: the
                               work of the edits and the tumbler operations
                               by call site, TODO 67) and copy each session's
@@ -356,7 +356,7 @@ def timing_build(tree, *settings):
                         % (s.get("WORD_BITS", 64), "" if block == 2048 else "-b%d" % block))
 
 
-def backend_for(block, word_bits, places=16, measure=False):
+def backend_for(block, word_bits, places=20, measure=False):
     return os.path.join(timing_build(ROOT, "WORD_BITS=%d" % word_bits, "BLOCKSIZE=%d" % block,
                                      "PLACES=%d" % places, *(["MEASURE=1"] if measure else [])),
                         "backend")
@@ -594,7 +594,7 @@ def run_suite(a):
                             x["size"] == size and x["block"] == block and x["budget_mb"] == budget_mb
                             and x["phase"] == phase and x["sync"] == a.sync
                             and x.get("word_bits", 64) == a.word_bits
-                            and x.get("places", 16) == a.places
+                            and x.get("places", 16) == a.places  # before TODO 9: 16
                             and x.get("measure", False) == bool(a.measure)
                             and x.get("settings", "") == " ".join(a.set))]
                         results.append(s)
@@ -1081,8 +1081,8 @@ def main():
     ap.add_argument("--blocks", default="1024,2048")
     ap.add_argument("--word-bits", type=int, choices=[32, 64], default=64,
                     help="64: the ordinary build; 32: the small build")
-    ap.add_argument("--places", type=int, default=16,
-                    help="digits in a tumbler (the Makefile's PLACES, 11 to 32)")
+    ap.add_argument("--places", type=int, default=20,
+                    help="digits a tumbler holds (the Makefile's PLACES, even, 12 to 32)")
     ap.add_argument("--profile")
     ap.add_argument("--measure")
     ap.add_argument("--long-n", type=int, default=8000)

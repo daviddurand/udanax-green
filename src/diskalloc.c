@@ -318,8 +318,9 @@ void initheader(void) {
     newstoreid(xu.alloc.storeid);
     tumblerclear(&xu.alloc.storenode);
     if (!storenode[0]) {
-        xu.alloc.storenode.mantissa[0] = xu.alloc.storenode.mantissa[1] = 1; /* 1.1 */
-        tumblersetdigits(&xu.alloc.storenode);
+        if (!tumblersetdigit(&xu.alloc.storenode, 0, 1) ||
+            !tumblersetdigit(&xu.alloc.storenode, 1, 1)) /* 1.1 */
+            assert(FALSE);
     }
     else if (!parsenode(storenode, &xu.alloc.storenode)) {
         gerror("store.node is not a node address\n"); /* (settingscheck()) */

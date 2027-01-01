@@ -266,7 +266,7 @@ void measuretumblerop(int op, tumbler *a, tumbler *b) {
         digits = a->ndigits > b->ndigits ? a->ndigits : b->ndigits;
         if (a->exp == b->exp && a->sign == b->sign)
             for (; shared < a->ndigits && shared < b->ndigits &&
-                   a->mantissa[shared] == b->mantissa[shared];
+                   tumblerdigit(a, shared) == tumblerdigit(b, shared);
                  ++shared)
                 ;
     }
@@ -415,7 +415,7 @@ static void statstumblers(void) {
                     ++n[e][b][f][d];
                     for (k = 0; k < d; ++k) {
                         ++total;
-                        if (t->mantissa[k] > (tdigit)INT32_MAX)
+                        if (tumblerdigit(t, k) > (tdigit)INT32_MAX)
                             ++wide;
                     }
                 }

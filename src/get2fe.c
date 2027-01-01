@@ -243,7 +243,7 @@ static void readrequest(typetask *taskptr) {
 }
 
 /* Fixed: the tumbler was not checked to be well formed: a first digit 0
-   ("0.0.5~" is exponent 0 with the digits 0.5) left mantissa[0] == 0,
+   ("0.0.5~" is exponent 0 with the digits 0.5) left its first digit 0,
    which iszerotumbler() takes for zero although other digits follow, so
    the argument was zero to some code and not to other; and a digit >= 2^31
    is negative as an INT (tumblercheck()).  Such a tumbler is now refused
@@ -273,9 +273,13 @@ bool gettumbler(typetask *taskptr, tumbler *tumblerptr) {
             refusearg(XU_EOVERFLOW, "a tumbler of more than %d digits", NPLACES);
             return (FALSE);
         }
-        tumblerptr->mantissa[i] = (tdigit)value; /* >= 0: digits only */
+        if (!tumblersetdigit(tumblerptr, i, (tdigit)value)) { /* >= 0: digits only */
+            /* failure: any request */
+            refusearg(XU_EOVERFLOW, "a tumbler of more than %d digits with one of 2^32 or more",
+                      NWIDEPLACES);
+            return (FALSE);
+        }
     }
-    tumblersetdigits(tumblerptr);
     /*fprintf (logfile, " "); puttumbler (logfile, tumblerptr); */
     if (!((c = pullc(taskptr)) == WORDELIM || c == '\n'))
         return (FALSE);
@@ -315,11 +319,16 @@ bool getisa(typetask *taskptr, typeisa *isaptr) {
             refusearg(XU_EOVERFLOW, "a relative address of more than %d digits", NPLACES);
             return (FALSE);
         }
-        tail.mantissa[i] = (tdigit)value; /* >= 0: digits only */
+        if (!tumblersetdigit(&tail, i, (tdigit)value)) { /* >= 0: digits only */
+            /* failure: any request */
+            refusearg(XU_EOVERFLOW,
+                      "a relative address of more than %d digits with one of 2^32 or more",
+                      NWIDEPLACES);
+            return (FALSE);
+        }
     }
     if (!((c = pullc(taskptr)) == WORDELIM || c == '\n'))
         return (FALSE);
-    tumblersetdigits(&tail);
     tumblerjustify(&tail); /* leading zero digits are kept, as the exponent */
     return (resolverelative(taskptr, &tail, isaptr) && iaddressarg(isaptr));
 }

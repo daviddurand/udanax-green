@@ -8,6 +8,8 @@
  */
 /* spanf1.d - Xanadu spanfilade calls */
 
+#include <assert.h>
+
 #include "xanadu.h"
 #include "enf.h"
 #include "engine.h"
@@ -47,8 +49,9 @@ bool insertspanf(typetask *taskptr, typespanf spanfptr, typeisa *isaptr, typespo
 
             /*create lwidth out of sporglset->length*/
             tumblerclear(&lwidth);
-            lwidth.mantissa[1] = (tdigit)((typetext *)sporglset)->length;
-            tumblersetdigits(&lwidth);
+            /* 0.length: two digits fit in either width */
+            if (!tumblersetdigit(&lwidth, 1, (tdigit)((typetext *)sporglset)->length))
+                assert(FALSE);
             tumblerjustify(&lwidth);
 
             movetumbler(isaptr, &linfo.homedoc);
@@ -260,10 +263,9 @@ static typespanset endhits(typetask *taskptr, typespan *q, INT spantype) {
     typespanset hits = NULL, *tail = &hits;
 
     clear(&space, sizeof(typespan));
-    space.stream.mantissa[0] = (tdigit)spantype;
-    space.width.mantissa[0] = 1;
-    tumblersetdigits(&space.stream);
-    tumblersetdigits(&space.width);
+    if (!tumblersetdigit(&space.stream, 0, (tdigit)spantype) || /* 1 .. 4 */
+        !tumblersetdigit(&space.width, 0, 1))
+        assert(FALSE);
     context = retrieverestricted((typecuc *)xu.enf.spanf, q, SPANRANGE, &space, ORGLRANGE,
                                  (typeisa *)NULL);
     for (c = context; c; c = c->nextcontext) {

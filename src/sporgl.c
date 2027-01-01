@@ -8,6 +8,8 @@
  */
 /* Xanadu Back-end routines to handle sporgls */
 
+#include <assert.h>
+
 #include "xanadu.h"
 #include "enf.h"
 #include "engine.h"
@@ -237,10 +239,9 @@ void sporglset2linkset(typetask *taskptr, typecuc *spanfptr, typesporglset sporg
     if (!homeset) {
         tumblerclear(&range.stream);
         tumblerclear(&range.width);
-        range.stream.mantissa[0] = (tdigit)spantype;
-        range.width.mantissa[0] = 1;
-        tumblersetdigits(&range.stream);
-        tumblersetdigits(&range.width);
+        if (!tumblersetdigit(&range.stream, 0, (tdigit)spantype) || /* 1 .. 4 */
+            !tumblersetdigit(&range.width, 0, 1))
+            assert(FALSE);
         range.next = NULL;
         sporglset2linksetinrange(taskptr, spanfptr, sporglset, linksetptr, &range);
         return;

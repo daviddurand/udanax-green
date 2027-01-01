@@ -35,8 +35,9 @@ void puttumbler(FILE *outfile, tumbler *tumblerptr) {
        gerror()). */
     if (!tumblerisvalid(tumblerptr) || tumblerptr->exp < MINEXP) {
         fprintf(outfile, "<%s%d:", tumblerptr->sign ? "-" : "", tumblerptr->exp);
-        for (i = 0; i < NPLACES; ++i)
-            fprintf(outfile, "%s%" XU_PRIu, i ? "." : "", (UINT)tumblerptr->mantissa[i]);
+        place = tumblerrawdigits(tumblerptr);
+        for (i = 0; i < place || i == 0; ++i)
+            fprintf(outfile, "%s%" XU_PRIu, i ? "." : "", (UINT)tumblerdigit(tumblerptr, i));
         fprintf(outfile, ">");
         return;
     }
@@ -44,13 +45,10 @@ void puttumbler(FILE *outfile, tumbler *tumblerptr) {
         fprintf(outfile, "-");
     for (i = tumblerptr->exp; i < 0; ++i)
         fprintf(outfile, "0.");
-    place = NPLACES;
-    do {
-        --place;
-    }
-    while (place > 0 && tumblerptr->mantissa[place] == 0);
+    place = nstories(tumblerptr) - 1;
     for (i = 0; i <= place; ++i) {
-        putnum(outfile, (INT)tumblerptr->mantissa[i]); /* at most XU_INT_MAX in a valid tumbler */
+        /* at most XU_INT_MAX in a valid tumbler */
+        putnum(outfile, (INT)tumblerdigit(tumblerptr, i));
         if (i < place)
             putc('.', outfile);
     }

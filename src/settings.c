@@ -392,8 +392,8 @@ bool parsenode(const char *text, tumbler *node) {
             d = d * 10 + (unsigned long long)(*p - '0');
         if (p == start || d > (unsigned long long)XU_INT_MAX || n >= NPLACES)
             return FALSE;
-        node->mantissa[n++] = (tdigit)d; /* at most XU_INT_MAX: checked */
-        tumblersetdigits(node);
+        if (!tumblersetdigit(node, n++, (tdigit)d)) /* at most XU_INT_MAX: checked */
+            return FALSE;                           /* too many digits with one of 2^32 or more */
         if (*p == '\0')
             break;
         if (*p++ != '.')

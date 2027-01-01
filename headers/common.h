@@ -46,7 +46,7 @@ typedef int bool;
 #define ESC '\033'                /* Standard ASCII 'escape' character */
 #define OK 0                      /* General purpose "no error" return value */
 #define MAXLINE 400               /* Longest line of input expected from the console */
-#define NPLACES XU_TUMBLER_PLACES /* places in mantissa of tumbler (headers/config.h) */
+#define NPLACES XU_TUMBLER_PLACES /* the narrow digits a tumbler holds (headers/config.h) */
 /* The most digits of a store's node (isvalidnode(), tumble.c), leaving 9
    places for an atom of a version of a version, node.0.1.0.D.V.W.0.1.N. */
 #define NODEMAXDIGITS (NPLACES - 9)
@@ -54,28 +54,60 @@ typedef int bool;
 typedef unsigned char *humber;
 #define TUMBLERMINUS 129
 typedef UINT tdigit;
-/* tumbler */
-/* ndigits (TODO 69) is the number of digits up to the last non-zero one, 0
-   for zero (so zeroed memory is the zero tumbler): the functions of
-   tumble.c keep it, and code that writes mantissa[] itself calls
-   tumblersetdigits() afterwards.  Digits from ndigits on are 0.  nstories()
-   reads it, and compares and arithmetic stop there; tumblerwellformed()
-   checks it, and CHECK_TUMBLER asserts it on the operands of tumblercmp(),
-   tumbleradd() and tumblersub() (docs/tumblers.md sections 1 and 7). */
+/*
+ * XU_WIDE_DIGITS: whether a tumbler can hold digits of 2^32 or more (the
+ * ordinary build, 64-bit digits); the small build's digits are at most
+ * XU_INT_MAX = 2^31 - 1 and always narrow.
+ */
+#define XU_WIDE_DIGITS (XU_WORD_BITS == 64)
+/* The most digits of a wide tumbler (one with a digit of 2^32 or more). */
+#define NWIDEPLACES (NPLACES / 2)
+/* tumbler (TODO 9; docs/tumblers.md section 1): a digit count, a sign, an
+   exponent and the significant digits, inline in one of two widths: up to
+   NPLACES digits of 32 bits (narrow), or, when some digit is 2^32 or more,
+   up to NWIDEPLACES digits of 64 bits (wide).  ndigits is the number of
+   digits up to the last non-zero one, 0 for zero (so zeroed memory is the
+   zero tumbler); the storage from ndigits on is not part of the value and
+   is not kept zero.  A tumbler is wide exactly when one of its digits needs
+   it.  Code outside tumble.c reads digits with tumblerdigit() (0 from
+   ndigits on) and writes them with tumblersetdigit(), never through the
+   union.  tumblerwellformed() checks the form, and CHECK_TUMBLER asserts
+   the digit count on the operands of tumblercmp(), tumbleradd() and
+   tumblersub() (docs/tumblers.md sections 1 and 7). */
 typedef struct structtumbler {
-    unsigned char ndigits; /* 0 .. NPLACES */
+    unsigned char ndigits; /* 0 .. NPLACES narrow, .. NWIDEPLACES wide */
     char sign BIT;         /* 1 if negative, otherwise 0 */
+    unsigned char role;    /* reserved for TODO 7's role tag; always 0 */
+    unsigned char wide;    /* 1: the digits are d.w[], otherwise d.n[] */
     short exp;
-    tdigit mantissa[NPLACES];
+    union {
+        uint32_t n[NPLACES]; /* narrow digits */
+#if XU_WIDE_DIGITS
+        uint64_t w[NWIDEPLACES]; /* wide digits */
+#endif
+    } d;
 } tumbler;
+
+/*
+ * tumblerdigit(t, i) -- t's significant digit i (0 .. NPLACES - 1), 0 from
+ * its digit count on.  Any kind.
+ */
+static inline tdigit tumblerdigit(const tumbler *t, INT i) {
+    if (i >= t->ndigits)
+        return 0;
+#if XU_WIDE_DIGITS
+    if (t->wide)
+        return t->d.w[i];
+#endif
+    return t->d.n[i];
+}
 
 extern tumbler ZEROTUMBLERvar; /* EXTERNAL BEWARE */
 
 /*
  * Tumbler macros (kinds as in docs/tumblers.md and src/tumble.c):
  *   tumblerclear(t)     t = zero: the origin point or the null displacement
- *   iszerotumbler(t)    is t zero (tests mantissa[0], so t must be
- *                       normalized)
+ *   iszerotumbler(t)    is t zero (no digits)
  *   movetumbler(a, b)   *b = *a, any kind
  *   tumbleradd(a, d, c) functiontumbleradd(): point/displacement + displacement
  */
@@ -89,7 +121,7 @@ extern tumbler ZEROTUMBLERvar; /* EXTERNAL BEWARE */
 #define asserttumbler(ok, t, what)                                                                 \
     ((ok) ? (void)0 : tumblerassertfailed((what), (t), __FILE__, __LINE__))
 #define tumblerclear(tumblerptr) ((*(tumblerptr)) = ZEROTUMBLERvar)
-#define iszerotumbler(tumblerptr) (!((tumblerptr)->mantissa[0]))
+#define iszerotumbler(tumblerptr) ((tumblerptr)->ndigits == 0)
 #define movetumbler(A, B) (*((tumbler *)(B)) = *((tumbler *)(A)))
 /*#define movetumbler(A,B) tumblercopy((A),(B)) */
 

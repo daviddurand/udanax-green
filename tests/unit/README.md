@@ -70,8 +70,8 @@ The drivers link the engine and the FEBE front end like `backend` does;
     REVIEW note yet.
   * `w32` / `w64` -- run the case only for `WORD_BITS=32` / `64`.
   * `a32` / `a64` -- run the case only with 32- / 64-bit addresses.
-  * `p11`, `p16`, ... (`pN`) -- run the case only when tumblers have N
-    places (`NPLACES`, `make PLACES=N`; default 16).
+  * `p16`, `p20`, ... (`pN`) -- run the case only when tumblers have N
+    places (`NPLACES`, `make PLACES=N`; default 20).
 * The disk tests use scenarios: `scenario NAME` ... `end` around a sequence
   of steps that share state.  Every step is a case of its own.  A step
   whose operation ends the process (the engine tests' `restart`) splits a

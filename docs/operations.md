@@ -107,8 +107,10 @@ The details any request can get, by basic message (*argument* names the argument
 * 2 `tumbler overflow:`
   * *argument*: a relative address of more than `NPLACES` digits
   * *argument*: a relative address of more than `NPLACES` digits with the base
+  * *argument*: a relative address of more than `NWIDEPLACES` digits with one of 2^32 or more
   * *argument*: a span whose end needs more than `NPLACES` digits
   * *argument*: a tumbler of more than `NPLACES` digits
+  * *argument*: a tumbler of more than `NWIDEPLACES` digits with one of 2^32 or more
   * a digit beyond its range
   * a displacement that starts beyond `NPLACES` digits
   * a sum of more than `NPLACES` digits
@@ -117,6 +119,8 @@ The details any request can get, by basic message (*argument* names the argument
   * an insertion of more than `XU_INT_MAX` bytes
   * document.0.V-position of more than `NPLACES` digits
   * level *N* beyond `NPLACES` digits
+  * more than `NPLACES` digits
+  * more than `NWIDEPLACES` digits with one of 2^32 or more
   * no I-addresses left in document *address* for the text
 * 3 `limit exceeded:`
   * a *text* crum of *N* bytes does not fit in a loaf of `SONSPAYLOAD` bytes (a tumbler is too long)
@@ -322,7 +326,7 @@ Create an empty document in the account.
 
 Its own failures (the general ones are under [Errors](#errors)):
 
-* 2: tumbler overflow: a new document of 14 digits, more than 13, would have no room for its content's addresses -- `> 3:11~`
+* 2: tumbler overflow: a new document of 18 digits, more than 17, would have no room for its content's addresses -- `> 3:11~`
 
 ### 12 DELETEVSPAN
 

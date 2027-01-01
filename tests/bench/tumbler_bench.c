@@ -141,7 +141,7 @@ static INT fadd_op(fson *s, INT n) {
     for (i = 0; i < n; ++i) {
         tumbleradd(&s[i].dsp[0], &s[i].wid[0], &r[0]);
         tumbleradd(&s[i].dsp[1], &s[i].wid[1], &r[1]);
-        x += (INT)r[1].mantissa[0];
+        x += (INT)tumblerdigit(&r[1], 0);
     }
     return x;
 }
@@ -190,7 +190,7 @@ static INT fsetwisp_op(fson *s, INT n) {
             if (tumblercmp(&temp[j], &newwid[j]) == GREATER)
                 newwid[j] = temp[j];
         }
-    return (INT)newwid[0].mantissa[0] + mind[1].exp;
+    return (INT)tumblerdigit(&newwid[0], 0) + mind[1].exp;
 }
 
 static tumbler fknife, foffset;
