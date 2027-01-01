@@ -423,23 +423,7 @@ void initincorealloctables(void);
 INT fdhash(typediskloafptrdigit diskblocknumber);
 
 /* ndcuts.c */
-void measureedit(typecuc *fullcrumptr, typeknives *knives);
-void makecutsnd(typecuc *fullcrumptr, typeknives *knives);
-void makecutsdownnd(typecuc *fullcrumptr, typewid *offset, typeknives *knives);
-void makecutsbackuptohere(typecuc *ptr, typewid *offset, typeknives *knives);
-void cutsons(typecuc *ptr, typewid *offset, typeknives *knives);
-void cutcrumnd(typecuc *ptr, typewid *offset, typeknives *knives, INT i);
-int peeloffcorrectson(typecorecrum *ptr);
-void newpeelcrumoffnd(typecorecrum *ptr, typecorecrum *newuncle);
-bool crumiscut(typecuc *ptr, typewid *offset, typeknives *knives);
-bool crumiscutbyithknife(typecuc *ptr, typewid *offset, typeknives *knives, INT i);
-bool sonsarecut(typecuc *ptr, typewid *offset, typeknives *knives);
 void slicecbcpm(typecorecrum *ptr, typewid *offset, typecorecrum *new, tumbler *cut, INT index);
-
-/* ndinters.c */
-void newfindintersectionnd(typecuc *fullcrumptr, typecuc **ptrptr, typewid *offset);
-bool cutinthiscrumnd(typecorecrum *ptr, typewid *offset, typeknives *knives);
-bool allcutswiththiscrumnd(typecorecrum *ptr, typewid *offset, typeknives *knives);
 
 /* orglinks.c */
 bool appendpm(typetask *taskptr, typeisa *docisaptr, typetextset textset);

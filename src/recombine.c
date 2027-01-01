@@ -181,7 +181,7 @@ static int comparevdsps(const void *a, const void *b) {
    merged with its neighbour in V when their sons fit together within the
    fill target (ishouldbother()).  A POOM's bottom crums never overlap in V
    (a document maps each V-address once), and splitting (splitcrumnd(), by
-   V) and cutting (cutcrumnd()) divide sons by V, so merging only
+   V) and cutting (cutdownpm(), edit.c) divide sons by V, so merging only
    neighbours keeps the crums of each level apart in V: a cut passes
    through one crum per level.  recombinend()'s diagonal order (V + I),
    with any pair merged, made merged POOM crums span wide, overlapping V

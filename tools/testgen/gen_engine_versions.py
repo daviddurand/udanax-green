@@ -496,13 +496,13 @@ def overfull(build, narrow, nedits):
 
 
 OVERFULL = '''
-Cuts through crums that are already over-full: the POOMs are built with
+Edits through crums that are already over-full: the POOMs are built with
 a wide fan-out, then test.max_sons is lowered, so that crums the next
-edits do not otherwise touch have too many sons when a cut reaches them
-(makecutsbackuptohere() peels sons off to brothers or a new uncle,
-peeloffcorrectson(): its loop over the brothers used to step the wrong
-pointer).  Deletes and rearrangements only, each checked, and retrieve()
-after each.'''
+edits do not otherwise touch have too many sons when an edit reaches
+them (the cuts once peeled their sons off one at a time, and a loop over
+the brothers there stepped the wrong pointer; the edits by descent split
+them after the edit).  Deletes and rearrangements only, each checked, and
+retrieve() after each.'''
 SCENARIOS.append(('cuts-through-over-full-crums-8-3', OVERFULL, 21,
                   overfull(60, 3, 25), ('test.max_sons=8',)))
 SCENARIOS.append(('cuts-through-over-full-crums-6-4', '', 22,

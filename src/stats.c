@@ -206,9 +206,8 @@ static uint64_t nrequests, totrun, totckpt, totreap, maxreap, maxrequest;
 /* The work of the edits (xustats.work[], stats.h), summed per request
    type: "# work" lines at exit. */
 static const char *const worknames[NWORK] = {
-    "where",    "cutsplit", "slice",     "split",    "merge",   "nephew", "wispfit", "wispstep",
-    "sizewalk", "sizestep", "shift",     "m_edits",  "m_nodes", "m_sons", "m_log2",  "m_sect1",
-    "m_sect2",  "m_slices", "m_overlap", "m_unread", "t_cmp",   "t_add",  "t_sub"};
+    "where",    "cutsplit", "slice",    "split", "merge", "nephew", "wispfit",
+    "wispstep", "sizewalk", "sizestep", "shift", "t_cmp", "t_add",  "t_sub"};
 static uint64_t workbyrequest[NREQUESTS][NWORK], requestsbytype[NREQUESTS];
 
 /* The tumbler operations of the measurement build (XU_MEASURE): for each
@@ -226,7 +225,6 @@ typedef struct {
 } opsite;
 static opsite *opsites;
 static uint64_t opsitesfull; /* calls not recorded: the table was full */
-static bool measurepaused;
 
 /* measuretumblerop(op, a, b) -- record an operation on a and b, called at
    the start of tumblercmp(), tumbleradd() and tumblersub() in the
@@ -240,8 +238,6 @@ void measuretumblerop(int op, tumbler *a, tumbler *b) {
     INT digits, shared, temp;
     opsite *s = NULL;
 
-    if (measurepaused)
-        return;
     ++xustats.work[W_TCMP + op];
     if (!opsites && !(opsites = calloc(OPSITES, sizeof(*opsites))))
         return;
@@ -297,12 +293,6 @@ void measuretumblerop(int op, tumbler *a, tumbler *b) {
     ++s->calls;
     ++s->digits[digits];
     ++s->shared[shared];
-}
-
-/* measurepause(on) -- stop (or resume) recording, around the model of
-   measureedit(), whose own operations are not the engine's. */
-void measurepause(bool on) {
-    measurepaused = on;
 }
 
 static void statsops(void) {

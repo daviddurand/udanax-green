@@ -28,8 +28,9 @@
  *   size     the packed size of a son's five tumblers (sonsbytes())
  *   setwisp  setwispnd(): the least dsp over the sons, then the greatest
  *            dsp + wid, in both dimensions (the lock routines of wisp.c)
- *   cut      cutsons()'s whereoncrum() on every son: offset + dsp and that
- *            + wid compared with a knife
+ *   cut      whereoncrum() on every son, as the cuts did before the
+ *            edits by descent (TODO 67): offset + dsp and that + wid
+ *            compared with a knife
  *   pack     write a son's five tumblers as humbers (a checkpoint)
  *   unpack   read them back (a node read)
  *

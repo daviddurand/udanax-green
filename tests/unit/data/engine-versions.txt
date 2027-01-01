@@ -8270,13 +8270,13 @@ scenario relation-specsets-4
     febe 10~3~v~0.1.1.0.1.0.1.2~2~0.1.57~1.42~0.1.34~0~v~0.1.1.0.1.0.1.1.1~2~0.1.12~0~0.1.18~1.7~v~0.1.1.0.1.0.1.1~2~0.1.27~0~0.1.40~1.39~3~v~0.1.1.0.1.0.1.3~1~0.1.13~0~v~0.1.1.0.1.0.1.1~3~0.1.19~1.32~0.1.70~1.43~0.1.27~0~v~0.1.1.0.1.0.1.2~1~0.1.62~1.18~ 10~20~0.1.1.0.1.0.1.1.0.1.56~0.1.1.0.1.0.1.1.0.1.19~1.1~0.1.1.0.1.0.1.1.0.1.64~0.1.1.0.1.0.1.1.0.1.19~1.3~0.1.1.0.1.0.1.2.0.1.83~0.1.1.0.1.0.1.1.0.1.19~1.3~0.1.1.0.1.0.1.1.0.1.67~0.1.1.0.1.0.1.1.0.1.20~1.2~0.1.1.0.1.0.1.2.0.1.86~0.1.1.0.1.0.1.1.0.1.20~1.2~0.1.1.0.1.0.1.1.1.0.1.18~0.1.1.0.1.0.1.1.0.1.21~1.1~0.1.1.0.1.0.1.2.0.1.75~0.1.1.0.1.0.1.1.0.1.22~1.1~0.1.1.0.1.0.1.1.0.1.55~0.1.1.0.1.0.1.1.0.1.23~1.1~0.1.1.0.1.0.1.2.0.1.82~0.1.1.0.1.0.1.1.0.1.23~1.1~0.1.1.0.1.0.1.1.0.1.58~0.1.1.0.1.0.1.1.0.1.24~1.1~0.1.1.0.1.0.1.2.0.1.69~0.1.1.0.1.0.1.1.0.1.24~1.14~0.1.1.0.1.0.1.1.0.1.59~0.1.1.0.1.0.1.1.0.1.27~1.2~0.1.1.0.1.0.1.1.0.1.47~0.1.1.0.1.0.1.1.0.1.31~1.6~0.1.1.0.1.0.1.1.0.1.53~0.1.1.0.1.0.1.1.0.1.35~1.3~0.1.1.0.1.0.1.1.0.1.40~0.1.1.0.1.0.1.1.0.1.40~1.11~0.1.1.0.1.0.1.2.0.1.76~0.1.1.0.1.0.1.1.0.1.47~1.4~0.1.1.0.1.0.1.2.0.1.62~0.1.1.0.1.0.1.2.0.1.62~1.18~0.1.1.0.1.0.1.1.0.1.57~0.1.1.0.1.0.1.2.0.1.68~1.2~0.1.1.0.1.0.1.1.0.1.59~0.1.1.0.1.0.1.2.0.1.72~1.2~0.1.1.0.1.0.1.1.0.1.47~0.1.1.0.1.0.1.2.0.1.76~1.4~
 end
 
-# Cuts through crums that are already over-full: the POOMs are built with
+# Edits through crums that are already over-full: the POOMs are built with
 # a wide fan-out, then test.max_sons is lowered, so that crums the next
-# edits do not otherwise touch have too many sons when a cut reaches them
-# (makecutsbackuptohere() peels sons off to brothers or a new uncle,
-# peeloffcorrectson(): its loop over the brothers used to step the wrong
-# pointer).  Deletes and rearrangements only, each checked, and retrieve()
-# after each.
+# edits do not otherwise touch have too many sons when an edit reaches
+# them (the cuts once peeled their sons off one at a time, and a loop over
+# the brothers there stepped the wrong pointer; the edits by descent split
+# them after the edit).  Deletes and rearrangements only, each checked, and
+# retrieve() after each.
 scenario cuts-through-over-full-crums-8-3
     set disk.unsafe_nosync=true
     set test.max_sons=8
