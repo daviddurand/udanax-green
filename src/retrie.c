@@ -403,6 +403,32 @@ INT whereoncrum(/*speed up by subsuming intervalcmp*/
     return (0); /* for lint */
 }
 
+/* Where the knife, relative to the grasp of son's father, is on son, in
+   dimension dim: whereoncrum() without its addition of the grasp to son's
+   displacement, the knife having been made relative to the grasp once
+   for all the sons (editdownpm(), findsontoinsertundernd()).  grasp + d compares with the knife as
+   d with knife - grasp: tumbler addition is monotonic, and the difference
+   is the displacement that takes the grasp to the knife (tumblersub(),
+   docs/tumblers.md section 4).  Counted as a whereoncrum() call. */
+INT whereonson(typecorecrum *son, tumbler *knife, INT dim) {
+    tumbler right;
+    INT cmp;
+
+    ++xustats.work[W_WHERE];
+    cmp = tumblercmp(knife, &son->cdsp.dsas[dim]);
+    if (cmp == LESS)
+        return (TOMYLEFT);
+    if (cmp == EQUAL)
+        return (ONMYLEFTBORDER);
+    tumbleradd(&son->cdsp.dsas[dim], &son->cwid.dsas[dim], &right);
+    cmp = tumblercmp(knife, &right);
+    if (cmp == LESS)
+        return (THRUME);
+    if (cmp == EQUAL)
+        return (ONMYRIGHTBORDER);
+    return (TOMYRIGHT);
+}
+
 bool crumintersectsspanseq(typecorecrum *crumptr, tumbler *offsetptr, tumbler *spanstart,
                            tumbler *spanend) {
     if (iszerotumbler(&crumptr->cwid.dsas[WIDTH])) {

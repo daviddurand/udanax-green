@@ -213,17 +213,20 @@ into Xanadu's directory, never referenced in place (all built: items 42,
     each node tested against the knives, every upper crum on the way split,
     the wisps above refitted after each cut, and recombine merging the
     pieces again).  Inserts and deletions work this way
-    (`docs/algorithms.md` 3.5): an insert touches about a third of the
-    sons it did by cutting, a deletion a quarter, and the long session
-    takes half the CPU.  Left: a 2D crum's sons kept in V order (a binary
-    search per knife instead of classifying every son, in the descent and
-    in `findsontoinsertundernd()`, and wisps and sizes refitted
-    incrementally where possible); then rearranges, which by descent would
-    move a son of a node on the path outside the node's V range, so that
-    the levels would no longer be disjoint in V -- to be measured and
-    decided when they come up (detach the moved subtrees and re-insert
-    them by descent, cut only where ranges would overlap, or keep
-    cutting).
+    (`docs/algorithms.md` 3.5): an insert touches a fifth of the sons it
+    did by cutting, a deletion a quarter, and the long session takes a
+    third to two fifths of the CPU.  Left: rearranges, which by descent would move a
+    son of a node on the path outside the node's V range, so that the
+    levels would no longer be disjoint in V -- to be measured and decided
+    when they come up (detach the moved subtrees and re-insert them by
+    descent, cut only where ranges would overlap, or keep cutting).  Not
+    planned, for later if the per-son costs matter again
+    (`docs/design/edit-by-descent.md` section 6): a size kept up to date as
+    sons change (the split test's recount of a leaf), and, to go below
+    linear in the fan-out, a per-node array of sons (binary search) or V
+    displacements relative to the left brother (O(1) shifts).  A crum's
+    sons are a linked list, so keeping them in V order alone would not
+    allow a binary search.
 
 ## Editing semantics
 

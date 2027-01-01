@@ -216,3 +216,28 @@ after a deletion 0.4 and 0.2 per deletion before, none since.  CPU of the
 medium edit (best of two runs; 1 / 2 / 4 / 8 KB) 0.41 / 0.52 / 0.73 /
 0.99 s with inserts by descent, 0.37 / 0.47 / 0.68 / 0.92 with deletions
 too.
+
+**The sons in V order, reconsidered** (2027-01-01).  Section 3's "descent,
+V order" column counted a binary search per knife.  A crum's sons are a
+linked list (`leftson`, `rightbro`), so there is nothing to search: in V
+order a walk could stop after the last knife, but an insert's or a
+deletion's sons after the first knife are shifted anyway, so only a
+document's link subspace would be skipped.  The remaining per-son cost
+was cut instead without changing the structure: an insert's wisps
+refitted by growth (`growwispupwards()`, and the gap's nodes widened to
+the furthest reach of the sons that moved), the gap no longer sizing the
+leaf the insertion sizes again, and the sons compared with positions made
+relative to the node once (`whereonson()`, `docs/tumblers.md` section 4).
+Sons touched per insert in the long session: 425 / 714 / 1,247 / 1,974
+at 1 / 2 / 4 / 8 KB before, 257 / 407 / 701 / 1,039 after (sons refitted
+246 to 7 at 2 KB); CPU (best of two) 0.33 / 0.40 / 0.55 / 0.81 s before,
+0.25 / 0.30 / 0.36 / 0.47 after; with 30,000 inserts 1.61 / 2.36 s at 2 /
+4 KB, now 1.21 / 1.56; the medium edit 0.37 / 0.47 / 0.68 / 0.92, now
+0.34 / 0.43 / 0.60 / 0.81.  What is left per insert at 2 KB: 243 sons
+classified (by the gap and again by `findsontoinsertundernd()`), 98 sized
+(the leaf, for the split test) and 59 shifted.  Going further would take
+a per-node array of sons (a binary search, the array kept by every
+adoption and disowning) or V displacements relative to the left brother
+(a shift in O(1), every lookup a running sum), and a size kept up to date
+as the sons change.
+
