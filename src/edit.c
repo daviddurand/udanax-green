@@ -13,6 +13,32 @@
 #include "enf.h"
 #include "stats.h"
 
+/* Where the knife, relative to the grasp of son's father, is on son, in
+   dimension dim: whereoncrum() without its addition of the grasp to son's
+   displacement, the knife having been made relative to the grasp once
+   for all the sons (editdownpm()).  grasp + d compares with the knife as
+   d with knife - grasp: tumbler addition is monotonic, and the difference
+   is the displacement that takes the grasp to the knife (tumblersub(),
+   docs/tumblers.md section 4).  Counted as a whereoncrum() call. */
+static INT whereonson(typecorecrum *son, tumbler *knife, INT dim) {
+    tumbler right;
+    INT cmp;
+
+    ++xustats.work[W_WHERE];
+    cmp = tumblercmp(knife, &son->cdsp.dsas[dim]);
+    if (cmp == LESS)
+        return (TOMYLEFT);
+    if (cmp == EQUAL)
+        return (ONMYLEFTBORDER);
+    tumbleradd(&son->cdsp.dsas[dim], &son->cwid.dsas[dim], &right);
+    cmp = tumblercmp(knife, &right);
+    if (cmp == LESS)
+        return (THRUME);
+    if (cmp == EQUAL)
+        return (ONMYRIGHTBORDER);
+    return (TOMYRIGHT);
+}
+
 /* Edit the subtree of father by descent (docs/algorithms.md 3.5; TODO
    67).  offset is the grasp of father's father, newoffset its grasp in
    the edited dimension once edited.  Every son of father is classified
@@ -44,7 +70,7 @@ static void editdownpm(typecuc *father, typewid *offset, tumbler *newoffset, typ
     typeknives *knives = &edit->knives;
     INT dim = knives->dimension;
     typewid grasp;
-    tumbler newgrasp, back, moved, reach, furthest;
+    tumbler newgrasp, back, moved, reach, furthest, knifeat[MAXCUTS];
     typecorecrum *son, *next, *new;
     INT where, section;
     bool changed = FALSE, slicedhere = FALSE, anchored = FALSE, freed = FALSE;
@@ -52,6 +78,9 @@ static void editdownpm(typecuc *father, typewid *offset, tumbler *newoffset, typ
     prologuend((typecorecrum *)father, offset, &grasp, (typedsp *)NULL);
     movetumbler(&grasp.dsas[dim], &newgrasp);
     movetumbler(&father->cwid.dsas[dim], &furthest);
+    assert(knives->nblades <= MAXCUTS);
+    for (section = 0; section < knives->nblades; ++section)
+        tumblersub(&knives->blades[section], &grasp.dsas[dim], &knifeat[section]);
     tumblerclear(&back);
     if (edit->closesgap) {
         /* back = the width; father's new grasp: unchanged before the
@@ -71,7 +100,12 @@ static void editdownpm(typecuc *father, typewid *offset, tumbler *newoffset, typ
         /* section: the first knife the son lies wholly before */
         where = TOMYLEFT;
         for (section = 0; section < knives->nblades; ++section) {
-            where = whereoncrum(son, &grasp, &knives->blades[section], dim);
+            where = whereonson(son, &knifeat[section], dim);
+#if CHECK_ENF
+            if (where != whereoncrum(son, &grasp, &knives->blades[section], dim))
+                gerror("editdownpm: a knife relative to the grasp is elsewhere on a son\n");
+            --xustats.work[W_WHERE]; /* the check's call */
+#endif
             if (where != TOMYLEFT && where != ONMYLEFTBORDER)
                 break; /* through the son, or at or past its end */
         }
