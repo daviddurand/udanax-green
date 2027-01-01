@@ -57,6 +57,10 @@ Options for run:
   --places 20                 digits a tumbler holds (the Makefile's PLACES,
                               an even number from 12 to 32), kept with the
                               results with the word width
+  --check AREAS               build with CHECK=AREAS (e.g. tumbler; the
+                              consistency checks, headers/debug.h) instead
+                              of CHECK=none, to measure what they cost;
+                              kept with the results
   --measure DIR               run the measurement build (make MEASURE=1: the
                               work of the edits and the tumbler operations
                               by call site, TODO 67) and copy each session's
@@ -356,9 +360,10 @@ def timing_build(tree, *settings):
                         % (s.get("WORD_BITS", 64), "" if block == 2048 else "-b%d" % block))
 
 
-def backend_for(block, word_bits, places=20, measure=False):
+def backend_for(block, word_bits, places=20, measure=False, check="none"):
     return os.path.join(timing_build(ROOT, "WORD_BITS=%d" % word_bits, "BLOCKSIZE=%d" % block,
-                                     "PLACES=%d" % places, *(["MEASURE=1"] if measure else [])),
+                                     "PLACES=%d" % places, *(["MEASURE=1"] if measure else []),
+                                     *(["CHECK=%s" % check] if check != "none" else [])),
                         "backend")
 
 
@@ -541,7 +546,7 @@ def run_suite(a):
     work = tempfile.mkdtemp(prefix="xubench.")
     try:
         for block in a.blocks:
-            backend = backend_for(block, a.word_bits, a.places, bool(a.measure))
+            backend = backend_for(block, a.word_bits, a.places, bool(a.measure), a.check)
             for budget_mb in a.budgets:
                 budget = budget_mb * 1000000
                 for size in a.sizes:
@@ -588,7 +593,7 @@ def run_suite(a):
                         s.update(size=size, block=block, budget_mb=budget_mb, phase=phase,
                                  word_bits=a.word_bits, places=a.places,
                                  sync=a.sync, seed=a.seed, settings=" ".join(a.set),
-                                 measure=bool(a.measure),
+                                 measure=bool(a.measure), check=a.check,
                                  long_n=a.long_n if size == "long" else None)
                         results = [x for x in results if not (
                             x["size"] == size and x["block"] == block and x["budget_mb"] == budget_mb
@@ -596,6 +601,7 @@ def run_suite(a):
                             and x.get("word_bits", 64) == a.word_bits
                             and x.get("places", 16) == a.places  # before TODO 9: 16
                             and x.get("measure", False) == bool(a.measure)
+                            and x.get("check", "none") == a.check
                             and x.get("settings", "") == " ".join(a.set))]
                         results.append(s)
                         with open(a.out, "w") as f:
@@ -1085,6 +1091,7 @@ def main():
                     help="digits a tumbler holds (the Makefile's PLACES, even, 12 to 32)")
     ap.add_argument("--profile")
     ap.add_argument("--measure")
+    ap.add_argument("--check", default="none")
     ap.add_argument("--long-n", type=int, default=8000)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--sync", action="store_true")
