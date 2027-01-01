@@ -326,7 +326,7 @@ Create an empty document in the account.
 
 Its own failures (the general ones are under [Errors](#errors)):
 
-* 2: tumbler overflow: a new document of 18 digits, more than 17, would have no room for its content's addresses -- `> 3:11~`
+* 2: tumbler overflow: a new document of 17 digits, more than 16, would have no room for its content's addresses -- `> 3:11~`
 
 ### 12 DELETEVSPAN
 

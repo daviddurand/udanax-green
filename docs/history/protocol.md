@@ -131,7 +131,11 @@ changes in `docs/design/protocol-2.md`.
   the line -- found before anything changed, an `xu_fail()` with its code
   in the read phase; after, an internal error.  Decided with the user
   (2026-12-27): a document address with fewer than 3 places left for its
-  content is refused when it is allocated (code 2).  Decided while
+  content is refused when it is allocated (code 2).  (Raised to 4 places
+  on 2027-01-01: with 3, a link in a document of `NPLACES` - 3 digits had
+  a spanfilade key of `NPLACES` + 1, and CREATELINK failed in its change
+  phase, an internal error -- the `src/spanf1.c` note; decided with the
+  user to refuse such documents rather than the links in them.)  Decided while
   building it (2026-12-28): code 7 is retired, a `do*()` FALSE after the
   checks is an internal error; when a document is both missing and not
   open, not permitted (5) is reported, permission being checked first; a
