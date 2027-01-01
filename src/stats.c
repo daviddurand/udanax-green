@@ -59,7 +59,10 @@
  * dimension) and home (a 2D bottom crum's homedoc) tumblers with N
  * significant digits (nstories(); 0 for the zero tumbler) in the bottom or upper crums of the
  * granfilade, the POOMs and the spanfilade, and how many of their
- * significant digits need more than 31 bits (TODO 71); then a line
+ * significant digits need more than 31 bits (TODO 71); a line "# nodebytes"
+ * with the bytes of the nodes in memory as they are packed, by tree, son
+ * and field, and the nodes by how full they are (statsnodebytes(); TODO
+ * 70); then a line
  * "# work req=R requests=N ..." for each request type that ran, the work
  * of its requests in all (xustats.work[], headers/stats.h: what the edits'
  * cuts and balancing did, and in the measurement build a model of editing
@@ -82,6 +85,7 @@
 #include "crum.h"
 #include "coredisk.h"
 #include "stats.h"
+#include "diskformat.h"
 #include "engine.h"
 
 xustatcounters xustats;
@@ -436,6 +440,87 @@ static void statstumblers(void) {
     fprintf(statsfp, "\n");
 }
 
+/* The bytes of the nodes in memory as packnode() packs them (see the
+   comment at the top; TODO 70): per tree and bottom or upper son, the
+   sons, their bytes (packedsonsize()), of which those of each field's
+   tumblers, those of zero tumblers and those of a homedoc equal to the
+   previous brother's; and the nodes by their sons' bytes, in tenths of
+   SONSPAYLOAD (the fan-out's measure, sonsbytes()). */
+static void statsnodebytes(void) {
+    static const char *const names[] = {"", "gran", "poom", "span"};
+    static const char *const fields[] = {"dsp0", "dsp1", "wid0", "wid1", "home"};
+    long long sons[4][2], bytes[4][2], field[4][2][5], zero[4][2], homerepeat[4][2];
+    long long fill[4][11];
+    typecorecrum *ptr, *son, *prev;
+    tumbler *t;
+    INT nodebytes, tb;
+    int e, b, f, k;
+
+    memset(sons, 0, sizeof(sons));
+    memset(bytes, 0, sizeof(bytes));
+    memset(field, 0, sizeof(field));
+    memset(zero, 0, sizeof(zero));
+    memset(homerepeat, 0, sizeof(homerepeat));
+    memset(fill, 0, sizeof(fill));
+    if ((ptr = xu.crum.allcrums)) {
+        do {
+            e = (int)ptr->cenftype;
+            if (ptr->height > 0 && ((typecuc *)ptr)->leftson && e >= GRAN && e <= SPAN) {
+                nodebytes = 0;
+                prev = NULL;
+                for (son = ((typecuc *)ptr)->leftson; son; son = son->rightbro) {
+                    b = son->height > 0;
+                    ++sons[e][b];
+                    bytes[e][b] += packedsonsize(son, TRUE);
+                    nodebytes += packedsonsize(son, FALSE);
+                    for (f = 0; f < 5; ++f) {
+                        if (f < 2)
+                            t = f < (INT)dspsize(e) ? &son->cdsp.dsas[f] : NULL;
+                        else if (f < 4)
+                            t = f - 2 < (INT)widsize(e) ? &son->cwid.dsas[f - 2] : NULL;
+                        else
+                            t = !b && is2dcrum(son) ? &((type2dcbc *)son)->c2dinfo.homedoc : NULL;
+                        if (!t)
+                            continue;
+                        tb = (INT)tumblerpackedsize(t);
+                        field[e][b][f] += tb;
+                        if (iszerotumbler(t))
+                            zero[e][b] += tb;
+                        if (f == 4 && prev && prev->height == 0 &&
+                            tumblereq(t, &((type2dcbc *)prev)->c2dinfo.homedoc))
+                            homerepeat[e][b] += tb;
+                    }
+                    prev = son;
+                }
+                k = (int)(nodebytes * 10 / SONSPAYLOAD);
+                ++fill[e][k > 10 ? 10 : k];
+            }
+            ptr = ptr->nextcrum;
+        }
+        while (ptr != xu.crum.allcrums);
+    }
+    fprintf(statsfp, "# nodebytes payload=%d", (int)SONSPAYLOAD);
+    for (e = GRAN; e <= SPAN; ++e) {
+        for (b = 0; b < 2; ++b) {
+            if (!sons[e][b])
+                continue;
+            fprintf(statsfp, " %s.%s.sons=%lld %s.%s.bytes=%lld", names[e], b ? "upper" : "bottom",
+                    sons[e][b], names[e], b ? "upper" : "bottom", bytes[e][b]);
+            for (f = 0; f < 5; ++f)
+                if (field[e][b][f])
+                    fprintf(statsfp, " %s.%s.%s=%lld", names[e], b ? "upper" : "bottom", fields[f],
+                            field[e][b][f]);
+            fprintf(statsfp, " %s.%s.zero=%lld %s.%s.homerepeat=%lld", names[e],
+                    b ? "upper" : "bottom", zero[e][b], names[e], b ? "upper" : "bottom",
+                    homerepeat[e][b]);
+        }
+        for (k = 0; k <= 10; ++k)
+            if (fill[e][k])
+                fprintf(statsfp, " %s.fill.%d=%lld", names[e], k, fill[e][k]);
+    }
+    fprintf(statsfp, "\n");
+}
+
 static void statssummary(void) {
     struct rusage ru;
     long long rss;
@@ -477,6 +562,7 @@ static void statssummary(void) {
     }
     statstrees();
     statstumblers();
+    statsnodebytes();
     statswork();
     statsops();
     fclose(statsfp);
