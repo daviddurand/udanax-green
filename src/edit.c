@@ -229,10 +229,113 @@ void deletend(typecuc *fullcrumptr, tumbler *origin, tumbler *width, INT index) 
     recombine(fullcrumptr);
 }
 
+/* What cutdownpm() needs: the knives, and the crums that gained sons
+   (sliced bottom crums' fathers, and the fathers of crums split at a
+   knife), to be split once the edit is done if they are too big. */
+#define MAXGROWN (MAXCUTS * 64) /* a knife's path per level, 64 levels */
+struct cutbydescent {
+    typeknives *knives;
+    typecuc *grown[MAXGROWN];
+    INT ngrown;
+};
+
+/* Is son at or past the knife (relative to the grasp of son's father)?
+   No son straddles it (transfersons()). */
+struct pastknife {
+    tumbler *knife;
+    INT dim;
+};
+
+static bool sonpastknife(typecorecrum *son, void *arg) {
+    struct pastknife *past = arg;
+    INT where = whereonson(son, past->knife, past->dim);
+
+    if (where == THRUME)
+        gerror("cutdownpm: a son straddles the knife\n");
+    return (where <= ONMYLEFTBORDER);
+}
+
+/* Cut the subtree of father, whose father's grasp is offset, at the knives
+   by descent (docs/algorithms.md 3.4; TODO 67), so that each of father's
+   sons lies between two knives: only the crums a knife passes through are
+   visited.  A bottom crum a knife passes through is sliced (both pieces
+   then classified in turn); an upper one is cut below first, so that each
+   of its sons lies between two knives, and then split at each knife that
+   passes through it, the last first: the sons beyond the knife move, as
+   one batch, to a new right brother that takes its displacement (so that
+   theirs stay valid), and each piece is fitted to its sons once.  father's
+   own extent does not change, so it is not refitted; it is noted if it
+   gained sons, to be split afterwards if it must be (a split now would
+   give the crums being walked new brothers). */
+static void cutdownpm(typecuc *father, typewid *offset, struct cutbydescent *cut) {
+    typeknives *knives = cut->knives;
+    INT dim = knives->dimension;
+    typewid grasp, songrasp;
+    tumbler knifeat[MAXCUTS], sonknife;
+    typecorecrum *son, *next, *new;
+    struct pastknife past;
+    INT where, k, j;
+    bool grew = FALSE;
+
+    prologuend((typecorecrum *)father, offset, &grasp, (typedsp *)NULL);
+    assert(knives->nblades <= MAXCUTS);
+    for (k = 0; k < knives->nblades; ++k)
+        tumblersub(&knives->blades[k], &grasp.dsas[dim], &knifeat[k]);
+    for (son = findleftson(father); son; son = next) {
+        next = findrightbro(son);
+        /* the first knife the son does not lie wholly past */
+        where = TOMYLEFT;
+        for (k = 0; k < knives->nblades; ++k) {
+            where = whereonson(son, &knifeat[k], dim);
+            if (where != TOMYLEFT && where != ONMYLEFTBORDER)
+                break;
+        }
+        if (k == knives->nblades || where != THRUME)
+            continue; /* between two knives already */
+        if (son->height == 0) {
+            new = createcrum(0, (INT)father->cenftype);
+            slicecbcpm(son, &grasp, new, &knives->blades[k], dim);
+            ivemodified(son);
+            ivemodified(new);
+            grew = TRUE;
+            next = son; /* both pieces classified again */
+            continue;
+        }
+        cutdownpm((typecuc *)son, &grasp, cut);
+        /* son's sons now lie between knives; son keeps those before the
+           first knife through it, the rest go to new right brothers, the
+           ones past the last knife first (next is after all of them) */
+        prologuend(son, &grasp, &songrasp, (typedsp *)NULL);
+        past.dim = dim;
+        for (j = knives->nblades - 1; j >= k; --j) {
+            if (whereonson(son, &knifeat[j], dim) != THRUME)
+                continue;
+            ++xustats.work[W_CUTSPLIT];
+            new = createcrum((INT)son->height, (INT)son->cenftype);
+            adopt(new, RIGHTBRO, son);
+            movewisp(&son->cdsp, &new->cdsp);
+            tumblersub(&knives->blades[j], &songrasp.dsas[dim], &sonknife);
+            past.knife = &sonknife;
+            if (!transfersons((typecuc *)son, (typecuc *)new, sonpastknife, &past) ||
+                ((typecuc *)son)->numberofsons == 0)
+                gerror("cutdownpm: the knife does not divide the sons\n");
+            (void)setwispnd((typecuc *)new);
+            grew = TRUE;
+        }
+        (void)setwispnd((typecuc *)son);
+    }
+    if (grew) {
+        if (cut->ngrown >= MAXGROWN)
+            gerror("cutdownpm: too many crums gained sons\n");
+        cut->grown[cut->ngrown++] = father;
+    }
+}
+
 void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index) {
     typecuc *father, *ptr;
     typewid foffset, fgrasp;
     typeknives knives;
+    struct cutbydescent cut;
     tumbler diff[4];
     INT i;
     /*displaycutspm(cutseqptr); */
@@ -258,11 +361,16 @@ void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index) {
         fprintf(stderr, "\n");
     }
 #endif
-#if XU_MEASURE
-    measureedit(fullcrumptr, &knives);
-#endif
-    makecutsnd(fullcrumptr, &knives);
-    newfindintersectionnd(fullcrumptr, &father, &foffset);
+    /* Cut by descent: then every son of the apex lies between two knives,
+       and moves by its section's offset. */
+    if (fullcrumptr->cenftype != POOM)
+        gerror("rearrangend: cuts are made only in POOMs\n");
+    logbertmodifiedforcrum();
+    cut.knives = &knives;
+    cut.ngrown = 0;
+    clear(&foffset, sizeof(foffset));
+    cutdownpm(fullcrumptr, &foffset, &cut);
+    father = fullcrumptr;
     prologuend((typecorecrum *)father, &foffset, &fgrasp, (typedsp *)NULL);
     for (ptr = (typecuc *)findleftson(father); ptr;
          ptr = (typecuc *)findrightbro((typecorecrum *)ptr)) {
@@ -306,8 +414,12 @@ void rearrangend(typecuc *fullcrumptr, typecutseq *cutseqptr, INT index) {
                 gerror("unexpected cutsection\n");
         }
     }
-    setwispupwards(father, 1); /* should do nothing, */
-    /* but, just on general principles.. */
+    setwispupwards(father, 1); /* the apex, fitted to its moved sons */
+    /* The crums that gained sons in the cut are split if they are too
+       big -- after the moves: a level pushed at the apex before them
+       would have put sons of different sections under one crum. */
+    for (i = 0; i < cut.ngrown; ++i)
+        (void)splitcrumupwards(cut.grown[i]);
     recombine(fullcrumptr);
     (void)splitcrumupwards(fullcrumptr); /* can we move this before recombine ?*/
 }
