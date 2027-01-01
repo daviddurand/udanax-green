@@ -635,9 +635,10 @@ w64 append 1.1.0.1 0.4294967296 1.1.0.1.0.4294967296
 w64 check 1.4294967296 true
 w64 node 1.4294967296 false                      # a node's digits are narrow
 w64 packedsize 1.4294967296 9
-w64 vtround 1.1.0.1.0.1.0.1.4294967296
+p20 w64 vtround 1.1.0.1.0.1.0.1.4294967296
 w32 digitroom 1.1.0.1.0.1.0.1.5 2147483642
-w64 digitroom 1.1.0.1.0.1.0.1.5 9223372036854775802
+p20 w64 digitroom 1.1.0.1.0.1.0.1.5 9223372036854775802
+p16 w64 digitroom 1.1.0.1.0.1.0.1.5 4294967290   # 9 digits: more than a wide tumbler holds
 p20 w64 digitroom 1.1.0.1.0.1.1.0.1.5 9223372036854775802   # 10 digits: may turn wide
 p20 w64 digitroom 1.1.0.1.0.1.1.1.0.1.5 4294967290          # 11: must stay narrow
 p20 w64 iaddress 1.1.0.1.0.1.0.1.4294967296 true
