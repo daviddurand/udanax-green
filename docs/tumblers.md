@@ -315,6 +315,7 @@ e.g. applying rearrangement offsets.
 | `tumblerdigit(t, i)` | any -> digit | digit `i`, 0 from the digit count on (section 1) |
 | `tumblersetdigit(t, i, d)` | any | set digit `i`, keeping the digit count and width; FALSE if the digits would not fit (section 1) |
 | `tumblerrawdigits(t)` | any -> count | the digits that can be read from `t` even if it is not well formed (printing) |
+| `tumblerplaces(t)` | any -> count | the digits a tumbler of `t`'s width holds: `NPLACES`, or `NWIDEPLACES` if a digit of `t` is 2^32 or more (a new document's room for its content's addresses, `createorglgr()`) |
 | `tumblerdigitroom(t)` | IA -> count | how far `t`'s last digit can grow: to `XU_INT_MAX`, or below 2^32 if `t` has more than `NWIDEPLACES` digits (a document's room for text, `inserttextgr()`) |
 | `tumbleraccounteq(doc, account)` | IA, IA -> bool | same node and account fields |
 | `tumblertruncate(t, n)` | IA -> IA | keep the first `n` digits (address allocation) |

@@ -626,8 +626,9 @@ them.
 
 A new document's address must leave 4 places for its content's
 addresses (`doc.0.1.N`, `doc.0.2.N`) and the spanfilade keys, one digit
-longer than `doc` and than each link's `doc.0.2.N`: `createorglgr()`
-refuses a deeper one (code 2), so with 20 places (the default) a chain
+longer than `doc` and than each link's `doc.0.2.N`, in the places a
+tumbler of its width holds (`tumblerplaces()`: `NWIDEPLACES` with a digit
+of 2^32 or more): `createorglgr()` refuses a deeper one (code 2), so with 20 places (the default) a chain
 of versions from 1.1.0.1.0.1 ends at the 10th, of 16 digits.  The
 copy cannot fail once the version is made; if it does, that is an
 internal error.
