@@ -19,4 +19,4 @@ again (`tools/bench.py run --measure`):
 
 Large data (scheduled 2026-12-27; design in `docs/design/large-data.md`):
 
-4. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
+3. Segment rewrites: sealing, compression (TODO 44; set aside 2026-12-29)
