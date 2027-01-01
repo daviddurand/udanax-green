@@ -169,13 +169,28 @@ INT insertmorend(typecuc *father, typedsp *offset, typewid *origin, typewid *wid
 INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin, typewid *width,
                 type2dbottomcruminfo *infoptr) {
     typecorecrum *ptr, *new;
+    typedsp originrel;
     bool splitsomething, fatherwasreserved;
 
 #if DEBUG_ENF
     foo("insertcbcnd\n");
 #endif
+    /* origin relative to father's grasp, for all the sons (as
+       whereonson()): makeroomonleftnd() has put the grasp at or before it */
+    dspsub(origin, grasp, &originrel, (INT)father->cenftype);
     for (ptr = findleftson(father); ptr; ptr = findrightbro(ptr)) {
-        if (isanextensionnd((typecbc *)ptr, grasp, origin, infoptr)) {
+#if CHECK_ENF
+        {
+            typedsp sgrasp, sreach;
+
+            prologuend(ptr, grasp, &sgrasp, &sreach);
+            if (isanextensionnd((typecbc *)ptr, &originrel, infoptr) !=
+                (tumblereq(&infoptr->homedoc, &((type2dcbc *)ptr)->c2dinfo.homedoc) &&
+                 lockeq(sreach.dsas, origin->dsas, (unsigned)dspsize(ptr->cenftype))))
+                gerror("insertcbcnd: an extension relative to the grasp is not one\n");
+        }
+#endif
+        if (isanextensionnd((typecbc *)ptr, &originrel, infoptr)) {
             dspadd(&ptr->cwid, width, &ptr->cwid, (INT)father->cenftype);
             ivemodified(ptr);
             /* Fixed (TODO 67): this then refitted father's father again,
@@ -220,30 +235,55 @@ INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin, typewid *width
 typecorecrum *findsontoinsertundernd(typecuc *father, typedsp *grasp, typewid *origin,
                                      typewid *width, INT index) {
     typecorecrum *ptr, *nearestonleft;
-    tumbler spanend, sonstart;
+    tumbler spanend, originrel, spanendrel;
 
     if (iszerotumbler(&width->dsas[index]))
         gerror("width is zero in findsontoinsertundernd\n");
     tumbleradd(&origin->dsas[index], &width->dsas[index], &spanend);
+    /* origin and the span's end relative to father's grasp, once for all
+       the sons (whereonson()) */
+    tumblersub(&origin->dsas[index], &grasp->dsas[index], &originrel);
+    tumblersub(&spanend, &grasp->dsas[index], &spanendrel);
     ptr = nearestonleft = findleftson(father);
     for (; ptr; ptr = findrightbro(ptr)) {
-        tumbleradd(&grasp->dsas[index], &ptr->cdsp.dsas[index], &sonstart);
-        if (tumblercmp(&sonstart, &origin->dsas[index]) != GREATER &&
+#if CHECK_ENF
+        {
+            tumbler sonstart;
+
+            tumbleradd(&grasp->dsas[index], &ptr->cdsp.dsas[index], &sonstart);
+            if ((tumblercmp(&sonstart, &origin->dsas[index]) != GREATER) !=
+                    (tumblercmp(&ptr->cdsp.dsas[index], &originrel) != GREATER) ||
+                whereonson(ptr, &originrel, index) !=
+                    whereoncrum(ptr, grasp, &origin->dsas[index], index) ||
+                whereonson(ptr, &spanendrel, index) != whereoncrum(ptr, grasp, &spanend, index))
+                gerror("findsontoinsertundernd: relative to the grasp is elsewhere\n");
+            xustats.work[W_WHERE] -= 4; /* the check's calls */
+        }
+#endif
+        if (tumblercmp(&ptr->cdsp.dsas[index], &originrel) != GREATER &&
             tumblercmp(&ptr->cdsp.dsas[index], &nearestonleft->cdsp.dsas[index]) != LESS) {
             nearestonleft = ptr;
         }
-        if (whereoncrum(ptr, grasp, &origin->dsas[index], index) >= ONMYLEFTBORDER &&
-            whereoncrum(ptr, grasp, &spanend, index) <= ONMYRIGHTBORDER)
+        if (whereonson(ptr, &originrel, index) >= ONMYLEFTBORDER &&
+            whereonson(ptr, &spanendrel, index) <= ONMYRIGHTBORDER)
             return (ptr);
     }
     return (nearestonleft);
 }
 
-bool isanextensionnd(typecbc *ptr, typedsp *offsetptr, typedsp *originptr,
-                     type2dbottomcruminfo *infoptr) {
-    typedsp grasp, reach;
+/* Does ptr end where the new content starts, in every dimension (originrel:
+   origin relative to the grasp of ptr's father, as whereonson()), and
+   come from the same home document?  Then the content extends it. */
+bool isanextensionnd(typecbc *ptr, typedsp *originrel, type2dbottomcruminfo *infoptr) {
+    tumbler reach;
+    INT i;
+
     if (!tumblereq(&infoptr->homedoc, &((type2dcbc *)ptr)->c2dinfo.homedoc))
         return (FALSE);
-    prologuend((typecorecrum *)ptr, offsetptr, &grasp, &reach);
-    return (lockeq(reach.dsas, originptr->dsas, (unsigned)dspsize(ptr->cenftype)));
+    for (i = 0; i < dspsize(ptr->cenftype); ++i) {
+        tumbleradd(&ptr->cdsp.dsas[i], &ptr->cwid.dsas[i], &reach);
+        if (!tumblereq(&reach, &originrel->dsas[i]))
+            return (FALSE);
+    }
+    return (TRUE);
 }

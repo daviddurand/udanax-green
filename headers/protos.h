@@ -409,8 +409,7 @@ INT insertcbcnd(typecuc *father, typedsp *grasp, typewid *origin, typewid *width
                 type2dbottomcruminfo *infoptr);
 typecorecrum *findsontoinsertundernd(typecuc *father, typedsp *grasp, typewid *origin,
                                      typewid *width, INT index);
-bool isanextensionnd(typecbc *ptr, typedsp *offsetptr, typedsp *originptr,
-                     type2dbottomcruminfo *infoptr);
+bool isanextensionnd(typecbc *ptr, typedsp *originrel, type2dbottomcruminfo *infoptr);
 
 /* makeroom.c */
 void makeroomonleftnd(typecuc *father, typedsp *offset, typewid *origin, typedsp *grasp);
@@ -561,6 +560,7 @@ void findcbcinspanseq(typecorecrum *crumptr, typewid *offsetptr, tumbler *spanst
                       tumbler *spanend, typecontext **headptr);
 void prologuend(typecorecrum *ptr, typedsp *offset, typedsp *grasp, typedsp *reach);
 INT whereoncrum(typecorecrum *ptr, typewid *offset, tumbler *address, INT index);
+INT whereonson(typecorecrum *son, tumbler *knife, INT dim);
 bool crumintersectsspanseq(typecorecrum *crumptr, tumbler *offsetptr, tumbler *spanstart,
                            tumbler *spanend);
 
