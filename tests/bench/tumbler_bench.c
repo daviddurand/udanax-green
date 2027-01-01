@@ -1,12 +1,13 @@
 /*
  * tumbler_bench.c -- micro-benchmark of the tumbler operations of the
- * per-son walks, in three forms (TODO 71; docs/design/tumblers.md).
+ * per-son walks, in three forms (TODO 71; docs/history/tumblers.md).
  *
  * Usage: tumbler_bench [-q] [MS]
  *   (built and run by `make tumbler-bench`, the timing build)
  *
- * The forms: F, the engine's fixed tumbler (NPLACES digits) and its
- * functions in src/tumble.c and src/tumbleari.c; V, an inline
+ * The forms: F, the engine's tumbler (inline, TODO 9: digits of 32
+ * bits, or 64 when one needs it, up to NPLACES; docs/tumblers.md section
+ * 1) and its functions in src/tumble.c and src/tumbleari.c; V, an inline
  * variable-length form (a digit count and the significant digits, 32 bits
  * each, inline up to VPLACES); P, the packed humbers of enf.enf kept in
  * memory (tests/bench/vtumbler.c).  The data are nodes of S sons (S =

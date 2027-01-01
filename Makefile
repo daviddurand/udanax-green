@@ -316,8 +316,8 @@ UNIT_LIB_OBJS := $(UNIT_OBJ_DIR)/testlib.o $(UNIT_OBJ_DIR)/stubs.o \
                  $(if $(COVERAGE),$(UNIT_OBJ_DIR)/covexit.o)
 
 # Micro-benchmarks (tests/bench/): tumbler_bench times the tumbler
-# operations of the per-son walks in the engine's fixed form and in two
-# variable-length forms (TODO 71, docs/design/tumblers.md).  Linked like a
+# operations of the per-son walks in the engine's form and in two
+# variable-length forms (TODO 71, docs/history/tumblers.md).  Linked like a
 # unit-test driver; 'check' builds it, 'tumbler-bench' runs it.
 BENCH_DIR     := tests/bench
 BENCH_OBJ_DIR := $(OBJ_DIR)/bench

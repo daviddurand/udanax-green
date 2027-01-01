@@ -1,7 +1,7 @@
 /*
  * vtumbler.h -- two variable-length tumbler forms for the micro-benchmark
- * tests/bench/tumbler_bench.c (TODO 71; docs/design/tumblers.md).  Not
- * part of the engine: sketches of what TODO 9 might build, with enough
+ * tests/bench/tumbler_bench.c (TODO 71; docs/history/tumblers.md).  Not
+ * part of the engine: the sketches TODO 9 was measured with, with enough
  * of the arithmetic to time the operations that the per-son walks use.
  *
  * vtumbler: the inline form -- a digit count, then only the significant
